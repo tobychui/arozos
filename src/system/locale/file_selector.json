@@ -89,7 +89,10 @@
                 "overwrite/replace": "取代",
                 "overwrite/cancel": "取消",
                 "ctx/newfolder": "新增資料夾",
-                "ctx/folderproperties": "資料夾內容"
+                "ctx/folderproperties": "資料夾內容",
+                "footer/folder": "資料夾：",
+                "footer/folderhint": "目前資料夾，或輸入路徑",
+                "message/cannotopenfolder": "找不到或無法開啟資料夾"
             },
             "titles": {
                 "Back": "上一頁",
@@ -199,7 +202,10 @@
                 "overwrite/replace": "取代",
                 "overwrite/cancel": "取消",
                 "ctx/newfolder": "新增資料夾",
-                "ctx/folderproperties": "資料夾內容"
+                "ctx/folderproperties": "資料夾內容",
+                "footer/folder": "資料夾：",
+                "footer/folderhint": "目前資料夾，或輸入路徑",
+                "message/cannotopenfolder": "找不到或無法開啟資料夾"
             },
             "titles": {
                 "Back": "上一頁",
@@ -309,7 +315,10 @@
                 "overwrite/replace": "替换",
                 "overwrite/cancel": "取消",
                 "ctx/newfolder": "新建文件夹",
-                "ctx/folderproperties": "文件夹属性"
+                "ctx/folderproperties": "文件夹属性",
+                "footer/folder": "文件夹：",
+                "footer/folderhint": "当前文件夹，或输入路径",
+                "message/cannotopenfolder": "找不到或无法打开文件夹"
             },
             "titles": {
                 "Back": "上一页",
@@ -419,7 +428,10 @@
                 "overwrite/replace": "Replace",
                 "overwrite/cancel": "Cancel",
                 "ctx/newfolder": "New Folder",
-                "ctx/folderproperties": "Folder Properties"
+                "ctx/folderproperties": "Folder Properties",
+                "footer/folder": "Folder:",
+                "footer/folderhint": "Current folder, or type a path",
+                "message/cannotopenfolder": "Folder not found or cannot be opened"
             },
             "titles": {
                 "Back": "Back",
@@ -529,7 +541,10 @@
                 "overwrite/replace": "置き換える",
                 "overwrite/cancel": "キャンセル",
                 "ctx/newfolder": "新しいフォルダー",
-                "ctx/folderproperties": "フォルダーのプロパティ"
+                "ctx/folderproperties": "フォルダーのプロパティ",
+                "footer/folder": "フォルダー：",
+                "footer/folderhint": "現在のフォルダー、またはパスを入力",
+                "message/cannotopenfolder": "フォルダーが見つからないか開けません"
             },
             "titles": {
                 "Back": "戻る",
@@ -639,7 +654,10 @@
                 "overwrite/replace": "바꾸기",
                 "overwrite/cancel": "취소",
                 "ctx/newfolder": "새 폴더",
-                "ctx/folderproperties": "폴더 속성"
+                "ctx/folderproperties": "폴더 속성",
+                "footer/folder": "폴더:",
+                "footer/folderhint": "현재 폴더 또는 경로 입력",
+                "message/cannotopenfolder": "폴더를 찾을 수 없거나 열 수 없습니다"
             },
             "titles": {
                 "Back": "뒤로",
