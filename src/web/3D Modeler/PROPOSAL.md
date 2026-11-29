@@ -3186,6 +3186,11 @@ js/drawing/         drawing mode (14.17): drawing.js (controller, panels),
 js/silhouette.js    outlines of round faces for the view (14.24)
 js/planedrag.js     dragging a plane into an offset sketch plane, with
                     offsetbox.js (the value box by the pointer) (14.24)
+js/regionpick.js    which shaded sketch area a click picks when areas of
+                    two sketches lie over each other (the smallest)
+js/featuremark.js   the faces and edges a feature made, by face name, for
+                    the dotted green outline shown while its row in the
+                    model browser is hovered
 js/io/              files.js (AGI open / save / export, browser fallback),
                     exchange.js (STL, OBJ, 3MF writers), drawsvg.js,
                     pdf.js, dxf.js, png.js (drawing writers), paths.js

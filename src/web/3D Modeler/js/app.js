@@ -260,6 +260,10 @@ const browser = createBrowser($('tree'), doc, {
     onPlaneHover: function (key) {
         viewport.setHotPlane(key);
     },
+    // A feature row hovered: outline in the model what it made
+    onFeatureHover: function (id) {
+        viewport.setFeatureMark(id);
+    },
     onPlaneClick: function (key) {
         // A work feature panel waiting for a plane takes it
         if (viewport.offerRef({ kind: 'plane', target: { kind: 'origin', key: key } })) {

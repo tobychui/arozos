@@ -15,6 +15,8 @@
     slanted); To Next (the first face of the solid ahead); Through All.
     A taper leans the sides in (out when negative) for one-way extents.
     The card beside the panel animates the chosen extent and Boolean.
+    Flipping the direction (the button, or the arrow pulled through the
+    plane) turns a Join into a Cut and back (followDirection).
 
     createExtrude(options)
         stage       element the panel is added to
@@ -255,8 +257,10 @@ export function createExtrude(options) {
         }, function (distance) {
             // Pulled through the plane: the extrusion turns round
             if (distance < 0 && (draft.direction === 'positive' || draft.direction === 'negative')) {
-                draft.direction = draft.direction === 'positive' ? 'negative' : 'positive';
+                const from = draft.direction;
+                draft.direction = from === 'positive' ? 'negative' : 'positive';
                 directionTouched = true;
+                followDirection(from, draft.direction);
             }
             const size = Math.abs(distance) * (draft.direction === 'symmetric' ? 2 : 1);
             draft.value = Math.max(Math.round(size * 4) / 4, 0.25); // the arrow moves in quarter millimetres; type for anything finer
@@ -308,6 +312,20 @@ export function createExtrude(options) {
         }, 40);
     }
 
+    // Turning the extrusion round turns a Join into a Cut and a Cut back
+    // into a Join: flipped, it grows into the material. Intersect and New
+    // Solid stay as chosen, and with no solid yet there is nothing to cut.
+    // The card beside the panel shows the new Boolean.
+    function followDirection(from, to) {
+        if (from === 'positive' && to === 'negative' && draft.operation === 'join' && viewport.bodyCount() > 0) {
+            draft.operation = 'cut';
+            lastSeg = 'operation';
+        } else if (from === 'negative' && to === 'positive' && draft.operation === 'cut') {
+            draft.operation = 'join';
+            lastSeg = 'operation';
+        }
+    }
+
     function setOperation(id) {
         draft.operation = id;
         // A cut usually goes into the material, a join away from it; follow
@@ -341,8 +359,10 @@ export function createExtrude(options) {
         refresh();
     });
     segmented(el.direction, DIRECTIONS, function (id) {
+        const from = draft.direction;
         draft.direction = id;
         directionTouched = true;
+        followDirection(from, id);
         refresh();
     });
     segmented(el.operation, OPERATIONS, function (id) {

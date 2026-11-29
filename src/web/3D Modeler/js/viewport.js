@@ -30,6 +30,8 @@ import { transformInfo } from './assembly/geometry.js';
 import { silhouetteSource, silhouetteSegments } from './silhouette.js';
 import { dragOffset, snapOffset } from './planedrag.js';
 import { faceView } from './faceview.js';
+import { pickRegion, trianglesArea } from './regionpick.js';
+import { featureEdgePoints } from './featuremark.js';
 
 const HOME_DIRECTION = new THREE.Vector3(1, -1, 1).normalize();
 const WORLD_UP = new THREE.Vector3(0, 0, 1);
@@ -588,6 +590,16 @@ export function createViewport(options) {
         selectededge: new LineMaterial({ color: SELECTED, linewidth: 3, depthWrite: false }),
         selectededgehidden: new LineMaterial({ color: SELECTED, linewidth: 2, depthTest: false, depthWrite: false, transparent: true, opacity: 0.35 })
     };
+    // What a feature made, while its row in the model browser is hovered
+    // (setFeatureMark): dotted light green, fainter behind the model
+    const FEATURE_MARK = 0x7ddc6f;
+    const featureMarkMaterials = {
+        front: new LineMaterial({ color: FEATURE_MARK, linewidth: 3, dashed: true, depthWrite: false }),
+        behind: new LineMaterial({ color: FEATURE_MARK, linewidth: 2, dashed: true, depthTest: false, depthWrite: false, transparent: true, opacity: 0.45 })
+    };
+    const featureMarkGroup = new THREE.Group();
+    scene.add(featureMarkGroup);
+    let featureMark = null;     // the id of the feature shown, or null
     let visualStyle = 'shaded-edges';
     let interactive = true; // false while the sketcher owns the pointer
     let pickFilter = null;  // { edges, faces, toggle } while a feature panel picks, else null
@@ -628,6 +640,43 @@ export function createViewport(options) {
             material.dashSize = 6 * w;
             material.gapSize = 4 * w;
         });
+        // short dashes: a dotted line
+        [featureMarkMaterials.front, featureMarkMaterials.behind].forEach(function (material) {
+            material.dashSize = 3 * w;
+            material.gapSize = 4 * w;
+        });
+    }
+
+    // Outline what feature `id` made: the edges of the faces it made, which
+    // keep its id in their names while later features trim them
+    // (kernel/naming.js: "<id>/start", "<id>/side:<curve>", "<id>/new").
+    // null takes it away. Drawn again when the bodies change (setBodies).
+    function setFeatureMark(id) {
+        featureMark = id || null;
+        disposeGroup(featureMarkGroup);
+        if (featureMark) {
+            bodies.forEach(function (body) {
+                if (body.off) {
+                    return;
+                }
+                const points = featureEdgePoints(body.data, featureMark);
+                if (!points.length) {
+                    return;
+                }
+                const geometry = new LineSegmentsGeometry();
+                geometry.setPositions(points);
+                [['behind', 8], ['front', 9]].forEach(function (layer) {
+                    const line = new LineSegments2(geometry, featureMarkMaterials[layer[0]]);
+                    line.computeLineDistances();
+                    line.renderOrder = layer[1];
+                    if (body.matrix) {
+                        new THREE.Matrix4().fromArray(body.matrix).decompose(line.position, line.quaternion, line.scale);
+                    }
+                    featureMarkGroup.add(line);
+                });
+            });
+        }
+        invalidate();
     }
 
     // Put a body's objects where its placement matrix says (assemblies)
@@ -914,6 +963,10 @@ export function createViewport(options) {
                 child.material.opacity = hiddenEdgeMaterial.opacity;
             }
         });
+        // new bodies, or one hidden or shown: the hovered feature's outline again
+        if (featureMark) {
+            setFeatureMark(featureMark);
+        }
     }
 
     /* ---------------- section view ---------------- */
@@ -1418,6 +1471,8 @@ export function createViewport(options) {
         ['hoveredge', 'hoveredgehidden', 'selectededge', 'selectededgehidden'].forEach(function (key) {
             overlayMaterials[key].resolution.set(w, h);
         });
+        featureMarkMaterials.front.resolution.set(w, h);
+        featureMarkMaterials.behind.resolution.set(w, h);
         Object.keys(axisMaterials).forEach(function (key) {
             axisMaterials[key].resolution.set(w, h);
         });
@@ -2029,6 +2084,7 @@ export function createViewport(options) {
         selectedHot: regionMaterial(HOVER, 0.68)
     };
     let regionItems = [];
+    let regionAreas = [];       // per region, its area (regionUnderPointer)
     let regionHandler = null;
     let hotRegion = -1;
 
@@ -2047,6 +2103,9 @@ export function createViewport(options) {
         regionItems = list || [];
         regionHandler = list ? handler : null;
         hotRegion = -1;
+        regionAreas = regionItems.map(function (item) {
+            return trianglesArea(item.positions);
+        });
         regionItems.forEach(function (item) {
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute('position', new THREE.BufferAttribute(item.positions, 3));
@@ -2460,10 +2519,14 @@ export function createViewport(options) {
         return best;
     }
 
+    // Areas of two sketches can lie over each other: the smallest one under
+    // the pointer wins, not the nearest (regionpick.js says why)
     function regionUnderPointer(event) {
         aim(event);
-        const hit = raycaster.intersectObjects(regionGroup.children, false)[0];
-        return hit ? regionGroup.children.indexOf(hit.object) : -1;
+        const hits = raycaster.intersectObjects(regionGroup.children, false);
+        return pickRegion(hits.map(function (hit) {
+            return regionGroup.children.indexOf(hit.object);
+        }), regionAreas);
     }
 
     const previewColors = { join: 0x4caf6d, new: 0x4caf6d, cut: 0xd64545, intersect: 0x3b78e0 };
@@ -3458,6 +3521,8 @@ export function createViewport(options) {
             }
         },
         coveredEdges: coveredEdges,
+        // Outline what a feature made (its id; null: none), dotted light green
+        setFeatureMark: setFeatureMark,
         setRegions: setRegions,
         setAxes: setAxes,
         setPreview: setPreview,

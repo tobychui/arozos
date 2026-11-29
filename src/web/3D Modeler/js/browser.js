@@ -544,6 +544,27 @@ export function createBrowser(el, doc, handlers) {
         }
     });
 
+    // The feature row under the pointer (onFeatureHover(id), null when it
+    // leaves), so the model can show where that feature changed it. Watched
+    // on the whole tree: rows are made anew on every render, and a row that
+    // goes away under the pointer never says it was left.
+    let hovering = null;
+    function hoverFeature(id) {
+        if (id !== hovering) {
+            hovering = id;
+            if (handlers.onFeatureHover) {
+                handlers.onFeatureHover(id);
+            }
+        }
+    }
+    el.addEventListener('mouseover', function (event) {
+        const node = event.target && event.target.closest ? event.target.closest('.node[data-feature]') : null;
+        hoverFeature(node && el.contains(node) ? node.dataset.feature : null);
+    });
+    el.addEventListener('mouseleave', function () {
+        hoverFeature(null);
+    });
+
     return {
         // Redraw; pass the rebuild report and body count when they changed
         render: function (newReport, newBodyCount) {

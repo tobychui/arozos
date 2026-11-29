@@ -1,8 +1,10 @@
 /*
     A chamfer exactly as wide as a face next to its edge takes that face away
-    (10 mm on the end of a 10 mm plate). OpenCascade's chamfer builder refuses
-    it while 9.99 builds, so the kernel cuts it as a wedge instead (cutChamfer
-    in kernel/occt.js). Run with: node tests/run.mjs chamfer-whole
+    (10 mm on the end of a 10 mm plate, or in the inside corner of a 10 mm
+    step, which fills the step up into a ramp). OpenCascade's chamfer builder
+    refuses it while 9.99 builds, so the kernel builds it as a wedge instead,
+    cut off at an outside corner and added in an inside one (wedgeChamfer in
+    kernel/occt.js). Run with: node tests/run.mjs chamfer-whole
 */
 import init from '../lib/occt/replicad_single.js';
 import { createRebuilder } from '../js/kernel/rebuild.js';
@@ -88,6 +90,62 @@ r = chamfered(column, e => near(e.mid[2], 30), { distance: 5 });
 a(r.edges === 4 && r.status === 'ok', 'four chamfers of half the width build', r.message);
 a(r.body && near(r.body.volume, 3000 - (500 - 100 * 5 / 3)), 'the column ends in a pyramid 5 tall', r.body && r.body.volume);
 a(r.body && r.body.faces.length === 9, 'four sides, bottom and four bevels', r.body && r.body.faces.length);
+
+/* ---- inside corners: the chamfer adds a wedge ---- */
+// An outline on the XZ plane extruded 20, as the reported part was drawn:
+// a sketch of a 10 x 10 square beside a 10 x 20 rectangle
+function outline(points, inside, extraLines) {
+    const g = points.map((p, i) => ({ id: 'p' + i, type: 'point', x: p[0], y: p[1] }));
+    points.forEach((p, i) => g.push({ id: 'l' + i, type: 'line', p1: 'p' + i, p2: 'p' + ((i + 1) % points.length) }));
+    (extraLines || []).forEach((l, i) => g.push({ id: 'x' + i, type: 'line', p1: l[0], p2: l[1] }));
+    return { features: [
+        { id: 's', type: 'sketch', name: 'S', plane: { ref: 'origin:xz' }, geometry: g, constraints: [] },
+        { id: 'e', type: 'extrude', name: 'E', sketch: 's', regions: inside, operation: 'join', extent: { type: 'distance', value: 20, direction: 'positive' } }
+    ] };
+}
+const line = e => e.curve && e.curve.type === 'line';
+// The report: both regions of the sketch (the line between them splits it)
+const step = outline([[-20, -20], [-10, -20], [0, -20], [0, 0], [-10, 0], [-10, -10], [-20, -10]], [[-15, -15], [-5, -10]], [['p1', 'p5']]);
+const corner = e => line(e) && near(e.mid[0], -10) && near(e.mid[2], -10);
+r = chamfered(step, corner, { distance: 9.99 });
+a(r.status === 'ok' && r.body.faces.length === r.before.faces.length + 1, '9.99 in the inside corner builds as before, with slivers of the step top and the wall', r.body && r.body.faces.length);
+r = chamfered(step, corner, { distance: 10 });
+a(r.edges === 1 && r.status === 'ok', 'a 10 chamfer in the inside corner of a 10 x 10 step builds', r.message);
+a(r.body && near(r.body.volume, r.before.volume + 0.5 * 10 * 10 * 20), 'it adds half of 10 x 10 x 20: the step becomes a ramp', r.body && [r.before.volume, r.body.volume]);
+a(r.body && r.body.faces.length === r.before.faces.length - 1, 'the step top and the wall both went into the one ramp face', r.body && [r.before.faces.length, r.body.faces.length]);
+['two', 'angle'].forEach(function (mode) {
+    r = chamfered(step, corner, { distance: 10, mode: mode, distance2: 10, angle: 45 });
+    a(r.status === 'ok' && near(r.body.volume, r.before.volume + 1000), mode === 'two' ? 'two distances 10 and 10 fill it the same' : 'distance 10 at 45 degrees fills it the same', r);
+});
+
+// A step 20 wide below a wall 10 tall: only the wall is used up. Sizes a
+// hair either side of the wall (as a solver may leave them) build cleanly.
+const wide = outline([[-30, -20], [0, -20], [0, 0], [-10, 0], [-10, -10], [-30, -10]], [[-5, -10]]);
+[10, 10.0000001, 9.9999999].forEach(function (d) {
+    r = chamfered(wide, corner, { distance: d });
+    a(r.status === 'ok' && near(r.body.volume, r.before.volume + 1000, 1e-3) && r.body.faces.length === r.before.faces.length, 'the wall becomes the bevel at ' + d + ', no sliver left', r.body && [r.status, r.message, r.body.volume, r.body.faces.length]);
+});
+r = chamfered(wide, corner, { distance: 12 });
+a(r.status !== 'ok' && near(r.body.volume, r.before.volume), 'a chamfer taller than the wall is still refused, the body untouched', r.status);
+
+// A U channel 10 wide: both inside bottom edges at 5 fill it to a V
+const channel = outline([[0, 0], [30, 0], [30, 20], [20, 20], [20, 10], [10, 10], [10, 20], [0, 20]], [[5, 5]]);
+r = chamfered(channel, e => line(e) && near(e.mid[2], 10) && (near(e.mid[0], 10) || near(e.mid[0], 20)), { distance: 5 });
+a(r.edges === 2 && r.status === 'ok' && near(r.body.volume, r.before.volume + 2 * 0.5 * 5 * 5 * 20), 'the channel bottom fills to a V', r);
+a(r.body && r.body.faces.length === r.before.faces.length + 1, 'the bottom went, two bevels came', r.body && [r.before.faces.length, r.body.faces.length]);
+
+// The preview of the reported step marks the ramp as the new face
+{
+    const rbStep = createRebuilder(oc);
+    const stepState = rbStep.shapesBefore(step, null);
+    const stepBody = rbStep.rebuild(step).bodies[0];
+    const stepReport = { fresh: [] };
+    const stepMade = kernel.chamfer(oc, stepState.bodies, { edges: stepBody.edges.filter(corner).map(ref), distance: 10 }, stepReport);
+    const stepFaces = kernel.describe(oc, stepMade[0]).faces;
+    const ramp = stepFaces.filter((f, i) => (stepReport.fresh[0] || [])[i]);
+    a(ramp.length === 1 && ramp[0].type === 'plane' && near(Math.abs(ramp[0].normal[0]), Math.SQRT1_2) && near(Math.abs(ramp[0].normal[2]), Math.SQRT1_2), 'the preview marks only the ramp as new', ramp.map(f => f.normal));
+    stepMade[0].delete();
+}
 
 // The live preview marks the bevel as the new face
 const rb = createRebuilder(oc);
