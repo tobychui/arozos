@@ -1,0 +1,212 @@
+{
+  "nav": { "en": "Download", "zh-tw": "下載", "zh-cn": "下载", "ja": "ダウンロード" },
+  "title": { "en": "Download — ArozOS", "zh-tw": "下載 — ArozOS", "zh-cn": "下载 — ArozOS", "ja": "ダウンロード — ArozOS" },
+  "description": {
+    "en": "Install ArozOS on Linux, Windows or macOS with a one-line installer or a precompiled binary, or build it from source.",
+    "zh-tw": "以一行指令的安裝程式或預先編譯的執行檔，在 Linux、Windows 或 macOS 上安裝 ArozOS，也可以從原始碼建置。",
+    "zh-cn": "以一行命令的安装程序或预编译的可执行文件，在 Linux、Windows 或 macOS 上安装 ArozOS，也可以从源码构建。",
+    "ja": "1 行のインストーラーまたはビルド済みの実行ファイルで、Linux、Windows、macOS に ArozOS をインストール。ソースからのビルドも可能です。"
+  },
+  "accent": "download",
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Download", "zh-tw": "下載", "zh-cn": "下载", "ja": "ダウンロード" },
+      "title": {
+        "en": "Get <span class=\"grad\">ArozOS.</span>",
+        "zh-tw": "取得 <span class=\"grad\">ArozOS。</span>",
+        "zh-cn": "获取 <span class=\"grad\">ArozOS。</span>",
+        "ja": "<span class=\"grad\">ArozOS</span> を始めよう。"
+      },
+      "text": {
+        "en": "Free and open source. Pick your platform and you’ll be up and running in a few minutes.",
+        "zh-tw": "免費、開源。選擇你的平台，幾分鐘內就能開始使用。",
+        "zh-cn": "免费、开源。选择你的平台，几分钟内就能开始使用。",
+        "ja": "無料のオープンソース。プラットフォームを選べば、数分で動き出します。"
+      }
+    },
+    {
+      "type": "install",
+      "items": [
+        {
+          "link": "linux", "icon": "terminal", "size": "wide",
+          "title": "Linux",
+          "eyebrow": "Debian · Ubuntu · Raspberry Pi OS · Armbian",
+          "text": {
+            "en": "Run the installer on the machine that will be your server. It fetches the right build, can set ArozOS up as a system service, and tells you where to go next.",
+            "zh-tw": "在要當作伺服器的機器上執行安裝程式。它會下載合適的版本，可將 ArozOS 設定為系統服務，最後告訴你下一步該怎麼做。",
+            "zh-cn": "在要作为服务器的机器上运行安装程序。它会下载合适的版本，可将 ArozOS 设置为系统服务，最后告诉你下一步该怎么做。",
+            "ja": "サーバーにするマシンでインストーラーを実行。適切なビルドを取得し、ArozOS をシステムサービスとして設定することもでき、次の手順を案内します。"
+          },
+          "code": "wget -O install.sh https://raw.githubusercontent.com/tobychui/arozos/master/installer/install.sh && bash install.sh",
+          "buttons": [
+            { "label": "x86-64", "href": "dl:arozos_linux_amd64", "style": "secondary", "icon": "download" },
+            { "label": "ARM64", "href": "dl:arozos_linux_arm64", "style": "secondary", "icon": "download" },
+            { "label": "ARMv6 / v7", "href": "dl:arozos_linux_arm", "style": "secondary", "icon": "download" },
+            { "label": "web.tar.gz", "href": "dl:web.tar.gz", "style": "secondary", "icon": "download" }
+          ],
+          "note": {
+            "en": "Installing by hand? Put web.tar.gz and the binary for your CPU in one folder and run the binary. Builds for RISC-V, LoongArch and MIPS (OpenWrt) are experimental and listed on the <a href=\"https://github.com/tobychui/arozos/releases\">releases page</a>.",
+            "zh-tw": "想手動安裝？把 web.tar.gz 與對應 CPU 的執行檔放在同一個資料夾，然後執行即可。RISC-V、LoongArch 與 MIPS（OpenWrt）版本仍屬實驗性質，可在<a href=\"https://github.com/tobychui/arozos/releases\">發行頁面</a>找到。",
+            "zh-cn": "想手动安装？把 web.tar.gz 与对应 CPU 的可执行文件放在同一个文件夹，然后运行即可。RISC-V、LoongArch 与 MIPS（OpenWrt）版本仍属实验性质，可在<a href=\"https://github.com/tobychui/arozos/releases\">发行页面</a>找到。",
+            "ja": "手動でインストールする場合は、web.tar.gz と CPU に合った実行ファイルを同じフォルダに置いて実行します。RISC-V、LoongArch、MIPS（OpenWrt）向けビルドは実験的で、<a href=\"https://github.com/tobychui/arozos/releases\">リリースページ</a>にあります。"
+          }
+        },
+        {
+          "link": "windows", "icon": "windows",
+          "title": "Windows",
+          "eyebrow": { "en": "x86-64 and ARM64", "zh-tw": "x86-64 與 ARM64", "zh-cn": "x86-64 与 ARM64", "ja": "x86-64 と ARM64" },
+          "bullets": [
+            { "en": "Create a folder whose path has no spaces or non-English characters.", "zh-tw": "建立一個路徑中沒有空格或非英文字元的資料夾。", "zh-cn": "创建一个路径中没有空格或非英文字符的文件夹。", "ja": "パスに空白や英数字以外の文字を含まないフォルダを作成します。" },
+            { "en": "Download web.tar.gz and the .exe into it.", "zh-tw": "把 web.tar.gz 與 .exe 下載到該資料夾。", "zh-cn": "把 web.tar.gz 与 .exe 下载到该文件夹。", "ja": "web.tar.gz と .exe をそのフォルダにダウンロードします。" },
+            { "en": "Double-click the .exe and allow access when Windows Firewall asks.", "zh-tw": "按兩下 .exe，並在 Windows 防火牆詢問時允許存取。", "zh-cn": "双击 .exe，并在 Windows 防火墙询问时允许访问。", "ja": ".exe をダブルクリックし、Windows ファイアウォールの確認でアクセスを許可します。" }
+          ],
+          "buttons": [
+            { "label": "x86-64", "href": "dl:arozos_windows_amd64.exe", "style": "secondary", "icon": "download" },
+            { "label": "ARM64", "href": "dl:arozos_windows_arm64.exe", "style": "secondary", "icon": "download" },
+            { "label": "web.tar.gz", "href": "dl:web.tar.gz", "style": "secondary", "icon": "download" }
+          ],
+          "note": {
+            "en": "Some hardware features, such as disk formatting and Wi-Fi, are Linux only.",
+            "zh-tw": "部分硬體功能（例如格式化硬碟與 Wi-Fi）僅支援 Linux。",
+            "zh-cn": "部分硬件功能（例如格式化硬盘与 Wi-Fi）仅支持 Linux。",
+            "ja": "ディスクのフォーマットや Wi-Fi など、一部のハードウェア機能は Linux のみ対応です。"
+          }
+        },
+        {
+          "link": "macos", "icon": "laptop",
+          "title": "macOS",
+          "eyebrow": { "en": "Apple silicon and Intel", "zh-tw": "Apple 晶片與 Intel", "zh-cn": "Apple 芯片与 Intel", "ja": "Apple シリコンと Intel" },
+          "bullets": [
+            { "en": "Download web.tar.gz and the build for your Mac into one folder.", "zh-tw": "把 web.tar.gz 與適合你 Mac 的版本下載到同一個資料夾。", "zh-cn": "把 web.tar.gz 与适合你 Mac 的版本下载到同一个文件夹。", "ja": "web.tar.gz と Mac に合ったビルドを同じフォルダにダウンロードします。" },
+            { "en": "In Terminal, run <code>chmod +x arozos_darwin_*</code>, then start it.", "zh-tw": "在終端機執行 <code>chmod +x arozos_darwin_*</code>，然後啟動它。", "zh-cn": "在终端执行 <code>chmod +x arozos_darwin_*</code>，然后启动它。", "ja": "ターミナルで <code>chmod +x arozos_darwin_*</code> を実行してから起動します。" },
+            { "en": "If macOS blocks it, allow it in System Settings › Privacy &amp; Security.", "zh-tw": "若 macOS 阻擋執行，請到「系統設定 › 隱私權與安全性」中允許。", "zh-cn": "如果 macOS 阻止运行，请到“系统设置 › 隐私与安全性”中允许。", "ja": "macOS にブロックされた場合は、「システム設定 › プライバシーとセキュリティ」で許可します。" }
+          ],
+          "buttons": [
+            { "label": { "en": "Apple silicon", "zh-tw": "Apple 晶片", "zh-cn": "Apple 芯片", "ja": "Apple シリコン" }, "href": "dl:arozos_darwin_arm64", "style": "secondary", "icon": "download" },
+            { "label": "Intel", "href": "dl:arozos_darwin_amd64", "style": "secondary", "icon": "download" },
+            { "label": "web.tar.gz", "href": "dl:web.tar.gz", "style": "secondary", "icon": "download" }
+          ]
+        },
+        {
+          "link": "source", "icon": "code", "size": "wide",
+          "title": { "en": "Build from source", "zh-tw": "從原始碼建置", "zh-cn": "从源码构建", "ja": "ソースからビルド" },
+          "eyebrow": { "en": "Needs Git and Go", "zh-tw": "需要 Git 與 Go", "zh-cn": "需要 Git 与 Go", "ja": "Git と Go が必要" },
+          "text": {
+            "en": "Clone the repository and build it with Go. That’s all there is to it.",
+            "zh-tw": "複製儲存庫，再用 Go 建置，就這麼簡單。",
+            "zh-cn": "克隆仓库，再用 Go 构建，就这么简单。",
+            "ja": "リポジトリをクローンして Go でビルドするだけです。"
+          },
+          "code": "git clone https://github.com/tobychui/arozos\ncd arozos/src\ngo build\n./arozos",
+          "buttons": [
+            { "label": { "en": "Source on GitHub", "zh-tw": "GitHub 上的原始碼", "zh-cn": "GitHub 上的源代码", "ja": "GitHub のソースコード" }, "href": "https://github.com/tobychui/arozos", "style": "link" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "steps",
+      "tone": "alt",
+      "title": { "en": "Then, three steps.", "zh-tw": "接下來，只要三步。", "zh-cn": "接下来，只要三步。", "ja": "あとは 3 ステップ。" },
+      "items": [
+        {
+          "title": { "en": "Start ArozOS", "zh-tw": "啟動 ArozOS", "zh-cn": "启动 ArozOS", "ja": "ArozOS を起動" },
+          "text": {
+            "en": "The first start unpacks web.tar.gz, which can take a few minutes on small boards.",
+            "zh-tw": "第一次啟動時會解壓縮 web.tar.gz，在小型開發板上可能需要幾分鐘。",
+            "zh-cn": "首次启动时会解压 web.tar.gz，在小型开发板上可能需要几分钟。",
+            "ja": "初回起動時に web.tar.gz を展開します。小型ボードでは数分かかることがあります。"
+          }
+        },
+        {
+          "title": { "en": "Open it in a browser", "zh-tw": "用瀏覽器開啟", "zh-cn": "用浏览器打开", "ja": "ブラウザで開く" },
+          "text": {
+            "en": "From any device on your network, go to <code>http://&lt;server-ip&gt;:8080</code>.",
+            "zh-tw": "在同一網路中的任何裝置上，前往 <code>http://&lt;伺服器 IP&gt;:8080</code>。",
+            "zh-cn": "在同一网络中的任何设备上，访问 <code>http://&lt;服务器 IP&gt;:8080</code>。",
+            "ja": "ネットワーク内のどのデバイスからでも <code>http://&lt;サーバーの IP&gt;:8080</code> を開きます。"
+          }
+        },
+        {
+          "title": { "en": "Follow Setup", "zh-tw": "依照設定精靈操作", "zh-cn": "按照设置向导操作", "ja": "セットアップに従う" },
+          "text": {
+            "en": "Create the administrator account, and the setup guide walks you through disks, users and sharing.",
+            "zh-tw": "建立管理員帳號後，設定精靈會帶你完成硬碟、使用者與分享的設定。",
+            "zh-cn": "创建管理员账号后，设置向导会带你完成硬盘、用户与共享的设置。",
+            "ja": "管理者アカウントを作成すると、セットアップガイドがディスク、ユーザー、共有の設定を案内します。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "bento",
+      "title": {
+        "en": "More ways to get it.",
+        "zh-tw": "其他取得方式。",
+        "zh-cn": "其他获取方式。",
+        "ja": "ほかの入手方法。"
+      },
+      "items": [
+        {
+          "icon": "download",
+          "title": { "en": "All releases", "zh-tw": "所有發行版本", "zh-cn": "所有发行版本", "ja": "すべてのリリース" },
+          "text": {
+            "en": "Every build, its checksums and the release notes.",
+            "zh-tw": "所有建置版本、校驗碼與發行說明。",
+            "zh-cn": "所有构建版本、校验码与发行说明。",
+            "ja": "すべてのビルド、チェックサム、リリースノート。"
+          },
+          "link": "https://github.com/tobychui/arozos/releases"
+        },
+        {
+          "icon": "box",
+          "title": "Docker",
+          "text": {
+            "en": "A Docker setup maintained by the community.",
+            "zh-tw": "由社群維護的 Docker 部署方式。",
+            "zh-cn": "由社区维护的 Docker 部署方式。",
+            "ja": "コミュニティがメンテナンスする Docker 構成。"
+          },
+          "link": "https://github.com/SysAdmin74/ArozOS-Docker"
+        },
+        {
+          "icon": "send",
+          "title": { "en": "Ask the community", "zh-tw": "詢問社群", "zh-cn": "询问社区", "ja": "コミュニティに質問" },
+          "text": {
+            "en": "Questions, ideas and help on Telegram.",
+            "zh-tw": "在 Telegram 上提問、交流與求助。",
+            "zh-cn": "在 Telegram 上提问、交流与求助。",
+            "ja": "Telegram で質問、アイデア、サポートを。"
+          },
+          "link": "https://t.me/ArOZBeta"
+        }
+      ]
+    },
+    {
+      "type": "specs",
+      "tone": "alt",
+      "title": { "en": "Requirements", "zh-tw": "系統需求", "zh-cn": "系统需求", "ja": "動作環境" },
+      "items": [
+        {
+          "title": { "en": "Minimum", "zh-tw": "最低需求", "zh-cn": "最低需求", "ja": "最小構成" },
+          "text": { "en": "512 MB of memory and 1.5 GB of storage, such as a Raspberry Pi Zero W.", "zh-tw": "512 MB 記憶體與 1.5 GB 儲存空間，例如樹莓派 Zero W。", "zh-cn": "512 MB 内存与 1.5 GB 存储空间，例如树莓派 Zero W。", "ja": "メモリ 512 MB、ストレージ 1.5 GB（Raspberry Pi Zero W など）。" }
+        },
+        {
+          "title": { "en": "Recommended", "zh-tw": "建議配置", "zh-cn": "推荐配置", "ja": "推奨構成" },
+          "text": { "en": "4 GB of memory or more, such as a Raspberry Pi 4 or 5 or an x86 mini PC.", "zh-tw": "4 GB 以上記憶體，例如樹莓派 4、5 或 x86 迷你電腦。", "zh-cn": "4 GB 以上内存，例如树莓派 4、5 或 x86 迷你主机。", "ja": "メモリ 4 GB 以上（Raspberry Pi 4 / 5、x86 のミニ PC など）。" }
+        },
+        {
+          "title": { "en": "Optional", "zh-tw": "選用", "zh-cn": "可选", "ja": "オプション" },
+          "text": { "en": "FFmpeg for video transcoding. Docker for containers.", "zh-tw": "FFmpeg 用於影片轉碼；Docker 用於容器。", "zh-cn": "FFmpeg 用于视频转码；Docker 用于容器。", "ja": "動画のトランスコードには FFmpeg、コンテナには Docker。" }
+        }
+      ],
+      "note": {
+        "en": "See every requirement on the <a href=\"server.html#requirements\">Server</a> page.",
+        "zh-tw": "完整需求請見<a href=\"server.html#requirements\">伺服器</a>頁面。",
+        "zh-cn": "完整需求请见<a href=\"server.html#requirements\">服务器</a>页面。",
+        "ja": "詳しい動作環境は<a href=\"server.html#requirements\">サーバー</a>のページをご覧ください。"
+      }
+    }
+  ]
+}

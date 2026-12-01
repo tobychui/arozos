@@ -1,0 +1,198 @@
+{
+  "nav": { "en": "Media", "zh-tw": "影音", "zh-cn": "影音", "ja": "メディア" },
+  "title": { "en": "Media — ArozOS", "zh-tw": "影音 — ArozOS", "zh-cn": "影音 — ArozOS", "ja": "メディア — ArozOS" },
+  "description": {
+    "en": "Stream music, films and photos from your own drives with Musicify, Movie and Photo, cast to the big screen, and edit audio, video and images.",
+    "zh-tw": "用 Musicify、Movie 與 Photo 串流你自己硬碟裡的音樂、電影與相片，投放到大螢幕，還能編輯音訊、影片與影像。",
+    "zh-cn": "用 Musicify、Movie 与 Photo 串流你自己硬盘里的音乐、电影与照片，投屏到大屏幕，还能编辑音频、视频与图像。",
+    "ja": "Musicify、Movie、Photo で自分のドライブの音楽、映画、写真をストリーミング。大画面へのキャストや、音声・動画・画像の編集も。"
+  },
+  "accent": "media",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Media", "zh-tw": "影音", "zh-cn": "影音", "ja": "メディア" },
+      "title": {
+        "en": "Your own<br><span class=\"grad\">streaming service.</span>",
+        "zh-tw": "專屬於你的<br><span class=\"grad\">串流服務。</span>",
+        "zh-cn": "专属于你的<br><span class=\"grad\">流媒体服务。</span>",
+        "ja": "自分だけの<br><span class=\"grad\">ストリーミングサービス。</span>"
+      },
+      "text": {
+        "en": "Music, films and photos from your own drives, beautifully presented on any screen. No subscription, no upload limits and no algorithm deciding what you see.",
+        "zh-tw": "播放你自己硬碟裡的音樂、電影與相片，在任何螢幕上都呈現得美輪美奐。沒有訂閱費、沒有上傳限制，也沒有演算法替你決定要看什麼。",
+        "zh-cn": "播放你自己硬盘里的音乐、电影与照片，在任何屏幕上都呈现得美轮美奂。没有订阅费、没有上传限制，也没有算法替你决定要看什么。",
+        "ja": "自分のドライブにある音楽、映画、写真を、どの画面でも美しく。サブスクリプションも、アップロード制限も、見るものを決めるアルゴリズムもありません。"
+      },
+      "image": "shots/media-players"
+    },
+    {
+      "type": "feature",
+      "apps": ["musicify"],
+      "eyebrow": "Musicify",
+      "title": {
+        "en": "Your music library, at its best.",
+        "zh-tw": "你的音樂收藏，最佳呈現。",
+        "zh-cn": "你的音乐收藏，最佳呈现。",
+        "ja": "音楽ライブラリを、最高の形で。"
+      },
+      "text": {
+        "en": "Browse by folder, artist or recently added, build playlists and set a sleep timer. The mini player stays out of your way, and Musicify installs as an app that keeps playing offline.",
+        "zh-tw": "依資料夾、演出者或最近新增瀏覽，建立播放清單、設定睡眠定時器。迷你播放器不會擋住你的工作，Musicify 還能安裝成應用程式，離線也能繼續播放。",
+        "zh-cn": "按文件夹、艺人或最近添加浏览，创建播放列表、设置睡眠定时器。迷你播放器不会挡住你的工作，Musicify 还能安装成应用，离线也能继续播放。",
+        "ja": "フォルダ、アーティスト、最近追加した曲から探して、プレイリストを作り、スリープタイマーもセット。ミニプレーヤーは作業の邪魔をせず、Musicify はアプリとしてインストールすればオフラインでも再生できます。"
+      },
+      "image": "shots/music-files"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "apps": ["movie"],
+      "eyebrow": "Movie",
+      "title": {
+        "en": "A cinema in every browser.",
+        "zh-tw": "每個瀏覽器都是電影院。",
+        "zh-cn": "每个浏览器都是电影院。",
+        "ja": "どのブラウザも映画館に。"
+      },
+      "text": {
+        "en": "Movie lays out your films and TV series like a streaming service, shows subtitles and casts to a bigger screen. On a slow connection, videos are transcoded on the fly to 360p, 720p or 1080p.",
+        "zh-tw": "Movie 像串流服務一樣陳列你的電影與影集，支援字幕，還能投放到更大的螢幕。網路較慢時，影片會即時轉碼為 360p、720p 或 1080p。",
+        "zh-cn": "Movie 像流媒体服务一样陈列你的电影与剧集，支持字幕，还能投屏到更大的屏幕。网速较慢时，视频会实时转码为 360p、720p 或 1080p。",
+        "ja": "Movie は映画やドラマシリーズをストリーミングサービスのように並べ、字幕を表示し、大きな画面へキャストもできます。回線が遅いときは、360p、720p、1080p へリアルタイムにトランスコード。"
+      },
+      "image": "shots/movie"
+    },
+    {
+      "type": "feature",
+      "tone": "dark",
+      "apps": ["photo"],
+      "eyebrow": "Photo",
+      "title": {
+        "en": "Every memory, in order.",
+        "zh-tw": "每段回憶，井然有序。",
+        "zh-cn": "每段回忆，井然有序。",
+        "ja": "すべての思い出を、時の流れのままに。"
+      },
+      "text": {
+        "en": "See your photos on a timeline by day, month or year, in a tidy grid or a waterfall. Search by name, camera, ISO, aperture or date.",
+        "zh-tw": "以日、月或年的時間軸瀏覽相片，可選整齊的格狀或瀑布流排列。還能依名稱、相機、ISO、光圈或日期搜尋。",
+        "zh-cn": "以日、月或年的时间轴浏览照片，可选整齐的网格或瀑布流排列。还能按名称、相机、ISO、光圈或日期搜索。",
+        "ja": "写真を日・月・年のタイムラインで、整ったグリッドやウォーターフォールで。名前、カメラ、ISO、絞り、日付でも検索できます。"
+      },
+      "image": "shots/photo-pdf"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "flip": true,
+      "apps": ["arozcast", "musicify"],
+      "eyebrow": "Arozcast",
+      "title": {
+        "en": "Send it to the big screen.",
+        "zh-tw": "投放到大螢幕。",
+        "zh-cn": "投屏到大屏幕。",
+        "ja": "大きな画面へ。"
+      },
+      "text": {
+        "en": "Open Arozcast on a TV, a projector or a spare tablet and it becomes a receiver. Send music from Musicify on your phone and control it from the couch.",
+        "zh-tw": "在電視、投影機或閒置的平板上開啟 Arozcast，它就成了接收器。從手機上的 Musicify 傳送音樂，坐在沙發上就能控制。",
+        "zh-cn": "在电视、投影仪或闲置的平板上打开 Arozcast，它就成了接收器。从手机上的 Musicify 发送音乐，坐在沙发上就能控制。",
+        "ja": "テレビやプロジェクター、使っていないタブレットで Arozcast を開けば、それがレシーバーに。スマートフォンの Musicify から音楽を送り、ソファから操作できます。"
+      },
+      "image": "shots/arozcast"
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "Don’t just play. Make.",
+        "zh-tw": "不只播放，也能創作。",
+        "zh-cn": "不只播放，也能创作。",
+        "ja": "観るだけでなく、つくる。"
+      },
+      "text": {
+        "en": "Studio tools for sound, video and images, right next to your library.",
+        "zh-tw": "音訊、影片與影像的創作工具，就在你的媒體庫旁邊。",
+        "zh-cn": "音频、视频与图像的创作工具，就在你的媒体库旁边。",
+        "ja": "サウンド、映像、画像の制作ツールが、ライブラリのすぐ隣に。"
+      },
+      "items": [
+        {
+          "apps": ["audiostudio"],
+          "title": "Audio Studio",
+          "text": {
+            "en": "Record and edit on multiple tracks.",
+            "zh-tw": "多軌錄音與剪輯。",
+            "zh-cn": "多轨录音与剪辑。",
+            "ja": "マルチトラックで録音・編集。"
+          }
+        },
+        {
+          "apps": ["cinestudio"],
+          "title": "Cine Studio",
+          "text": {
+            "en": "Cut videos on a clean, minimal timeline.",
+            "zh-tw": "在簡潔的時間軸上剪輯影片。",
+            "zh-cn": "在简洁的时间轴上剪辑视频。",
+            "ja": "シンプルなタイムラインで動画を編集。"
+          }
+        },
+        {
+          "apps": ["pixelstudio"],
+          "title": "Pixel Studio",
+          "text": {
+            "en": "A layered image editor for PSD and OpenRaster, with a RAW editor for camera files.",
+            "zh-tw": "支援 PSD 與 OpenRaster 的圖層式影像編輯器，另附處理相機檔案的 RAW 編輯器。",
+            "zh-cn": "支持 PSD 与 OpenRaster 的图层式图像编辑器，另附处理相机文件的 RAW 编辑器。",
+            "ja": "PSD と OpenRaster に対応したレイヤー画像エディタ。カメラの RAW ファイル用エディタも。"
+          }
+        },
+        {
+          "apps": ["camera"],
+          "title": "Camera",
+          "text": {
+            "en": "Filters, ISO and video recording, saved straight to your server so it never runs out of space.",
+            "zh-tw": "濾鏡、ISO 設定與錄影功能，直接存到伺服器，永遠不怕空間不足。",
+            "zh-cn": "滤镜、ISO 设置与录像功能，直接存到服务器，永远不怕空间不足。",
+            "ja": "フィルター、ISO、動画撮影。サーバーに直接保存するので、容量不足の心配はありません。"
+          }
+        },
+        {
+          "apps": ["ffmpeg"],
+          "title": "FFmpeg Factory",
+          "text": {
+            "en": "Convert audio and video between formats in a few clicks.",
+            "zh-tw": "點幾下就能轉換音訊與影片格式。",
+            "zh-cn": "点几下就能转换音频与视频格式。",
+            "ja": "数クリックで音声や動画の形式を変換。"
+          }
+        },
+        {
+          "apps": ["manga"],
+          "title": "Manga",
+          "text": {
+            "en": "A comfortable reader for your comic collection.",
+            "zh-tw": "舒適閱讀你的漫畫收藏。",
+            "zh-cn": "舒适阅读你的漫画收藏。",
+            "ja": "マンガコレクションを快適に読めるリーダー。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "title": {
+        "en": "Bring your library home.",
+        "zh-tw": "把你的媒體庫帶回家。",
+        "zh-cn": "把你的媒体库带回家。",
+        "ja": "ライブラリを、自分の手もとに。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}
