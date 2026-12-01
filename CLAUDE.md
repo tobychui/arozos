@@ -18,7 +18,7 @@ In this codebase **AGI** stands for **ArOZ Online JavaScript Gateway Interface**
 runtime that powers ArozOS web apps: module scripts with a `.agi` (or `.js`)
 extension are executed inside a sandboxed [Otto](https://github.com/robertkrimen/otto)
 JavaScript VM, **one fresh VM per request/script**, with permission-checked
-access to ArozOS functions (file system, database, sharing, IoT, image/zip/
+access to ArozOS functions (file system, database, sharing, image/zip/
 ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
 
 - **Where it lives:** [`src/mod/agi/`](src/mod/agi/) (`agi*.go`); the runtime
@@ -33,7 +33,7 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
 - **Loadable libraries** — pulled in on demand with `requirelib("name")`;
   registered in `LoadAllFunctionalModules`
   ([`src/mod/agi/moduleManager.go`](src/mod/agi/moduleManager.go)): `filelib`,
-  `imagelib`, `http`, `share`, `iot`, `appdata`, `sysinfo`, `ziplib` (incl. 7z),
+  `imagelib`, `http`, `share`, `appdata`, `sysinfo`, `ziplib` (incl. 7z),
   `sqlite`, `aimodel`, `sharedspace` (multi-user collaboration spaces with
   texts/images/files, revision-synced documents, open/public/private ACLs and
   optional persistence, [`src/mod/sharedspace/`](src/mod/sharedspace/); web
@@ -42,7 +42,12 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   permission), `git` (version control over folders in the user's file system —
   clone/status/stage/commit/branch/diff/fetch/pull/push via go-git with no `git`
   binary on the host, plus encrypted per-user HTTPS credentials,
-  [`src/mod/git/`](src/mod/git/); the GitApp WebApp is its front end), and
+  [`src/mod/git/`](src/mod/git/); the GitApp WebApp is its front end), `email`
+  (IMAP / SMTP mail client — accounts with password or Google / Microsoft OAuth
+  sign-in, sanitised reading, drafts, undo / scheduled sending through a
+  server-side outbox, contacts, labels and snooze; mail data and the encrypted
+  secrets live in their own `system/mail/mail.db`,
+  [`src/mod/email/`](src/mod/email/); the Mail WebApp is its front end), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.
@@ -75,6 +80,17 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   `Group`, `IconPath`, `Version`, `StartDir`, `SupportFW`/`LaunchFWDir`,
   `SupportEmb`/`LaunchEmb`, `InitFWSize`, `InitEmbSize`, `SupportedExt`. See
   [`src/web/Photo/init.agi`](src/web/Photo/init.agi) for a minimal example.
+- **`Group` (start menu category):** use one of `Media`, `Office`, `Internet`
+  (shown as *Network*), `Engineering` (e.g. Gerber Viewer, 3D Viewer),
+  `Development` (Code Studio, GitApp, Terminal, SQLite Admin, …), `System Tools`
+  or `Utilities`; anything else lands under *Other*. The desktop maps groups
+  to categories in `listMenuCategories` ([`src/web/script/desktop/state.js`](src/web/script/desktop/state.js),
+  used by `listMenuCategoryOf` in `launcher.js`),
+  and adds a *Container Apps* category (published container apps, not
+  modules) only when `/system/appproxy/apps` reports `Containers: true`.
+  The group is also a **permission** decision: `Utilities`, `System Tools`
+  modules are open to every user (`modules.IsUniversalGroup`);
+  every other group needs a permission group grant.
 - **Launch modes:** full page (`StartDir`), **floatWindow** (`SupportFW` +
   `LaunchFWDir`, sized by `InitFWSize`), and **embedded** (`SupportEmb` +
   `LaunchEmb`, sized by `InitEmbSize`) — embedded is what loads when a file is
@@ -85,11 +101,46 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   loaded-module list; `RegisterModuleFromAGI` is the hook `init.agi` drives, and
   module visibility is filtered per user by `GetModuleListJSONForUser` (users
   only see modules they have permission for).
+- **Backend script permission:** a request for `<Folder>/…/x.agi` is allowed
+  when the user may access a module named `<Folder>` *or any module registered
+  from that folder* (`ModuleInfo.SourceFolder`, set from the `init.agi` path;
+  `static.CheckUserAccessToScript`). So one folder may register several modules
+  with other names (`Office/` → Docs, Sheets, Slides), and any of them unlocks
+  the folder's shared backend scripts.
 - **Scope reminder:** `init.agi` runs with **system scope** (registration /
   system functions only — don't call user or file functions there); backend
   `.agi` scripts invoked from the front end run with the **invoking user's**
   scope. Subservices (below) also register through `ModuleInfo`, so they appear
   on the desktop just like WebApps.
+- **Disabling:** an admin can switch a module off without removing it
+  (System Settings > Add & Remove Module, `/system/modules/setEnabled`,
+  [`src/mod/modules/disable.go`](src/mod/modules/disable.go)). The choice is
+  kept as `disabled/<name>` in the `module` table and applied when the module
+  registers, so it survives restarts. A disabled module sits on
+  `ModuleHandler.DisabledModule` instead of `LoadedModule`; once every module of
+  a folder is off, its files (except images) and AGI scripts are refused
+  (`serveDisabledModuleFolder`, `ScriptFolderDisabled`). System Setting, System
+  Tools, the Desktop and any module a group boots into cannot be disabled.
+
+## What Setup is
+
+The first-run guide. On a new installation the `administrator` group boots into
+the **Setup** interface module (`permission.SetupWizardModule`, folder
+[`src/web/Setup/`](src/web/Setup/), read its `README.md`)
+instead of the desktop: server name (with the Runtime settings under Advanced
+settings, saved through `/system/bootflags`), workspace (Desktop or Drive), disks and folders,
+network drives, who uses the server (just me, everyone admin, or a limited
+group), accounts and drive access, and file sharing. Finishing or skipping it
+calls `/system/setup/finish`, which sets the admins' interface and disables the
+wizard. Backend endpoints are in [`src/setupwizard.go`](src/setupwizard.go);
+the disk listing and the format safety checks (Linux only, nothing on the disk
+may be in use) in [`src/mod/setupwizard/`](src/mod/setupwizard/).
+
+Usernames of new accounts must pass `auth.ValidateUsername`
+([`src/mod/auth/username.go`](src/mod/auth/username.go)), which
+`CreateUserAccount` runs for every way an account is made: letters of any
+script and digits, then `. - _ @`, no spaces, separators, `..` or Windows
+device names. Existing accounts are not checked.
 
 ## What a SubService is
 
@@ -242,6 +293,303 @@ through AGI, while a **subservice** is an *external* program ArozOS launches,
 supervises and reverse-proxies. Use a webapp by default; reach for a subservice
 when the work doesn't fit the in-core JavaScript sandbox.
 
+## System locale files and fonts
+
+The translation files of the system pages (SystemAO, the desktop, File
+Manager, System Settings) live in [`src/system/locale/`](src/system/locale/),
+not in the web root, and are still loaded from their old address
+`/SystemAO/locale/<file>.json`: the router hands every request below that path
+to the locale server ([`src/mod/locale/`](src/mod/locale/), wired in
+[`src/locale.fonts.go`](src/locale.fonts.go)). Add new system locale files
+there; WebApps keep their own `<App>/locale/` folder in the web root.
+
+- **Fonts are not set per locale file.** A language's font is picked in System
+  Settings > Desktop & Themes > System Fonts: per user, else the admin's
+  default, else the factory default in
+  [`src/system/locale/fonts/defaults.json`](src/system/locale/fonts/defaults.json).
+  When a language uses a library font, the server puts it in front of the
+  file's own `fontFamily` and adds `systemFont` and `fontCSS` to that
+  language's block; [`applocale.js`](src/web/script/applocale.js) links
+  `fontCSS` once per page and, instead of inline fonts, adds a style sheet
+  that puts the system font in front of every `font-family` rule naming a
+  general UI font (Segoe UI, Arial, Lato, Microsoft JhengHei, ...), so text
+  created later gets it too. Rules naming any other font (monospace, icon
+  fonts, an app's own web fonts) are the app's choice and stay. Files whose
+  languages use no library font are sent byte for byte. No font ships with
+  the system: every language defaults to the device fonts.
+- **Font library** ([`src/mod/locale/fonts/`](src/mod/locale/fonts/)): one
+  folder per family in `src/system/locale/fonts/`. Admins upload TTF, OTF,
+  WOFF or WOFF2; uploads are validated and WOFF is unpacked. Big TrueType
+  fonts are cut on demand into WOFF2 slices with disjoint `unicode-range`s (a
+  "ui" slice holding the characters of the interface strings, then 2000
+  codepoints each), cached in `system/cache/fonts/`. API:
+  `/system/fonts/{list,preference,faces}` for users,
+  `/system/fonts/{default,upload,delete}` for admins. The Office apps use
+  library families as document fonts: `faces` lists every face's slices and,
+  when its licence (OS/2 fsType) allows embedding, the whole font at
+  `/SystemAO/locale/fonts/file/<key>.ttf` that the PDF export embeds
+  (`OfficeFonts` in `web/Office/common/fonts.js`); a family Office ships
+  itself keeps its own file.
+
+## What the share:/ drive is
+
+Files and folders other users shared with someone appear as a read only
+virtual drive, `share:/`, shown in the File Manager sidebar as *Shared with me*
+(sentinel `%share%`, right above the trash bin) instead of among the devices.
+
+- **Backend:** the abstraction
+  [`src/mod/filesystem/abstractions/sharefs/`](src/mod/filesystem/abstractions/sharefs/)
+  resolves every path against the requesting user's shares on every call and
+  reads from the owner's drive; its real paths are `sharefs/<signed user>/...`
+  and never exist on the host. What a user sees (only shares addressed to them
+  by user or group - not link-only, signed-in or password shares), the unique
+  names at the root and the merged permissions come from
+  [`src/mod/share/drive.go`](src/mod/share/drive.go); wiring in
+  [`src/file_system.share.go`](src/file_system.share.go). The handler is mounted
+  in the base pool by `LoadBaseStoragePool`, is skipped by `listRoots` and the
+  trash scan, and counts as a network drive (`arozfs.IsNetworkDrive("share")`).
+  `share` is therefore a reserved storage id. Copy and zip of a shared item
+  whose owner disallows downloads are refused by `sharedDriveCopyDenied`;
+  files on the drive cannot be shared again.
+- **File Manager:** [`js/explorer/shared.js`](src/web/SystemAO/file_system/js/explorer/shared.js)
+  registers a *drive view* (`registerSpecialView` with a `root`, see
+  `specialview.js`): the drive is listed like any directory, but toolbar,
+  context menu (`data-opr` entries) and the file operation host functions ask
+  `driveViewAllows` / `driveViewBlocks` first, using
+  `/system/file_system/share/sharedWithMe`.
+
+## Who can use a drive
+
+Every drive (File System Handler) has one **access list**: a level per
+permission group plus a **default access** level, set on the Storage Pools page
+([`poolList.html`](src/web/SystemAO/storage/poolList.html)). A pool is only where
+a drive is configured; its group is the drive's *home group*. This replaced the
+per pool "other permission" and bridging a drive into another pool.
+
+- **Where it lives:** the rules, the calculation and the rule file in
+  [`src/mod/storage/access/`](src/mod/storage/access/); wiring in
+  [`src/storage.access.go`](src/storage.access.go), endpoints
+  (`/system/storage/drives`, `/system/storage/access`, `.../access/explain`) in
+  [`src/storage.pool.go`](src/storage.pool.go). `User.GetAllFileSystemHandler`
+  and `GetPathAccessPermission` ([`src/mod/user/`](src/mod/user/)) are the only
+  two places that ask, and both walk every pool, not just the user's groups.
+- **How a level is decided, first match wins:** `user:/` and `tmp:/` are open to
+  everyone; home group members get read write; admins get read write on the
+  system pool (built-in drives included); then the highest row of the user's
+  groups, which may be None; then the default access. A read only drive caps it at
+  Read. Defaults (`access.DefaultRule`) keep the old behaviour: system pool
+  open, group pools closed, so a drive with no saved rule needs no entry.
+- **Rules are stored** in `system/storage.access.json` (not in `system/storage/`,
+  whose files are named after groups). A file that cannot be read closes every
+  drive to non admins rather than reopening them. The rule of `cluster:/` is a
+  replicated cluster setting instead, because all members serve the same files.
+- **Drive ids are global:** a rule and every path lookup find a drive by id
+  alone. New drives are checked against all pools. Old duplicates are only
+  flagged, since renaming would break paths; a rule then applies to all of them.
+- **Writing to a drive must check `CanWrite`.** A user can now see a drive they
+  may only read, so a write that skips the check is a bypass, not a harmless
+  shortcut. `GetFSHandlerSubpathFromVpath` and `GetFsHandlerByUUID` search every
+  pool, so anything using them must call `CanRead` / `CanWrite` itself. SFTP and
+  WebDAV write straight to the drive and ask per operation; Samba keeps its own
+  copy of the outcome in smb.conf, updated by `SyncDriveAccess`.
+- **After a rule change** call `driveAccessChanged()`: it clears the per user
+  quota managers and updates the Samba shares.
+
+## What the built-in SMB server is
+
+A pure Go SMB 2.1 to 3.1.1 server, so Windows Explorer can open ArozOS drives
+with no Samba install. It is experimental and off by default: an admin turns it
+on in System Settings > File Servers, and each user then sets their own SMB
+password there.
+
+- **Where it lives:** the protocol is the separate MIT-licensed module
+  [`github.com/tobychui/smbsrv`](https://github.com/tobychui/smbsrv) (its
+  `internal/` holds `wire`, `crypt`, `auth`, `rpc` and `state`; `wsd` is the
+  WS-Discovery and LLMNR responder for the Windows Network view), required in
+  [`src/go.mod`](src/go.mod). ArozOS keeps only the parts that import ArozOS
+  code: the backend [`src/mod/storage/smbserver/aroz/`](src/mod/storage/smbserver/aroz/),
+  in the same split as `sftpserver.Access`, which stages files of WebDAV, FTP
+  and S3 drives that have no random access (`staged.go`), keeps named streams
+  in `.metadata/.streams` and maps Previous Versions onto `.metadata/.localver`;
+  and the file server entry, settings, endpoints and announcements in
+  [`src/mod/fileservers/servers/smbserv/`](src/mod/fileservers/servers/smbserv/),
+  wired in [`src/smbserver.go`](src/smbserver.go). smbsrv logs through
+  `log/slog`; ArozOS passes `logger.NewSlog("SMB")` / `logger.NewSlog("WSD")`.
+- **`.metadata` must stay hidden:** smbsrv only hides a folder and refuses
+  writes into it when the share names it through `smbsrv.InternalShare`, which
+  the aroz share does (`InternalFolder`). Keep that method;
+  `TestMetadataFolderIsProtected` fails without it.
+- **macOS and Time Machine:** the admin toggle "macOS support and Time
+  Machine" (setting `apple`, off by default; changing it restarts the server)
+  turns on smbsrv's AAPL answers (`smbsrv.Config.Apple`): Finder info in
+  listings and zero file ids for Macs. Each user picks one of their writable
+  local drives for backups (`tm/<username>`, endpoint
+  `/system/storage/smb/timemachine`); it is served to them as the
+  `TimeMachine` share rooted at `Time Machine` on their user drive or
+  `Time Machine/<username>` on a shared one (`aroz/timemachine.go`), with full
+  sync, the admin's per user size limit (`tmlimit`, GB, reported as the disk
+  size through `smbsrv.TimeMachineShare`), and no trash bin. Bonjour announces
+  it as `_adisk._tcp` while anyone has picked a drive (`discovery.go`).
+- **Changing the protocol:** fix it in the smbsrv repository, tag a release
+  and bump it here with `go get github.com/tobychui/smbsrv@vX.Y.Z`. To try an
+  untagged smbsrv checkout against ArozOS, point a `go.work` outside the
+  repository at both (`GOWORK=/path/go.work`) rather than committing a
+  `replace` line. Rules that are easy to break there: a lease is a promise to
+  break before anything makes the client's cache wrong, so every new way to
+  change a file must call `breakForWrite`, `breakForOpen` or `breakHandles`
+  first, and leases stay limited to drives the validator can check for changes
+  made around the server (`PollableShare`). Ask `CanRead` / `CanWrite` on every
+  operation, not once at connect. Every request on a session must be signed or
+  arrive encrypted; interim `STATUS_PENDING` responses and lease break
+  notifications stay unsigned. Grant credits as charge plus request minus one
+  (`TestWindowsStyleCopyPipelines`).
+- **Passwords:** NTLM needs the NT hash, which cannot come from the stored login
+  hash, so SMB has its own password per user, sealed in the system database with
+  a key in `system/smb/` (`aroz/credentials.go`, hashed with `smbsrv.NTHash`).
+  Changing or revoking it drops that user's live sessions.
+- **Debugging:** `-smb_capture <folder>` writes a pcap and a trace log with no
+  root. Windows sends a login derived from the signed in user's real password on
+  its own, so captures blank every NTLM response: keep it that way, and never
+  commit a raw capture.
+- **Testing:** real clients count most. Protocol tests (`go-smb2`, `smbclient`
+  on every dialect and cipher, `rpcclient`, Wireshark where installed) run in
+  the smbsrv repository with `go test ./...`; here,
+  `go test ./mod/storage/smbserver/... ./mod/fileservers/servers/smbserv/...`
+  covers the backend and the file server entry. The macOS client
+  (`mount_smbfs`) asks for leases and durable handles, which makes it a good
+  check of breaks. Windows cannot host it on 445, so test from a Windows client
+  against another machine.
+
+## What Container Apps are
+
+**Container Apps** publish a web server running on another port (usually a
+Docker container's published port) through a built-in reverse proxy, so it is
+reachable on the ArozOS port itself (and therefore through Cloudflare or a
+single forwarded port) and can be pinned to the desktop by every user.
+
+- **Where it lives:** [`src/mod/appproxy/`](src/mod/appproxy/) (routing,
+  rewriting, detection, subdomain login hand-off); wiring and endpoints in
+  [`src/appproxy.go`](src/appproxy.go). `mrouter` calls
+  `appProxyManager.HandleRequest` **before any other branch**
+  ([`src/main.router.go`](src/main.router.go)); `app` is a reserved
+  subservice path. Records live in the `appproxy` table of the system DB.
+- **Two modes:** *path* (`/app/<slug>/`, same origin as the desktop, so it
+  requires the admin's "I trust this container" flag) and *subdomain* (its own
+  hostname; `/app/<slug>/` on the ArozOS host issues a one-time ticket and
+  redirects to `https://<hostname>/__appproxy/claim`, which sets an HttpOnly
+  `ao_appsess` cookie). `/app/<slug>/` is always the canonical entry point.
+- **Root paths in path mode:** "catch root requests" 307-redirects requests
+  whose Referer is an app page back under `/app/<slug>/` (so they never hit
+  the ArozOS web root); "rewrite root paths" rewrites HTML/CSS and injects
+  `/app/<slug>/__appproxy/shim.js` (patches fetch/XHR/WebSocket/history/DOM
+  setters). The redirect alone loses to the browser cache and `pushState`, so
+  most apps need the rewrite. ArozOS cookies (`ao_*`) are never forwarded.
+- **UI:** the `ContainerApps` web app (all users see the apps they may open and
+  pin them; admins publish/edit and get a detection verdict from
+  `/system/appproxy/admin/probe`), a "Publish as app" action in Docker Manager,
+  and the `app` desktop shortcut type, which asks `/system/appproxy/launch`
+  how to open on every launch so admin changes apply to existing shortcuts.
+
+## What the Cluster is
+
+Several independent ArozOS installations can form a **cluster** that exposes one
+logical computer (namespace, identity, compute) while each node keeps its own
+hardware, OS and storage and keeps working standalone when the cluster is away.
+The runtime lives in [`src/mod/cluster/`](src/mod/cluster/) and is documented in
+[`src/mod/cluster/README.md`](src/mod/cluster/README.md) — read that first.
+All nine phases are built and verified: membership, identity, metadata store,
+the `cluster:/` drive, replication, the AGI library and event bus, jobs,
+map/reduce and scheduling.
+[`src/mod/cluster/TASKS.md`](src/mod/cluster/TASKS.md) is kept as the design
+record, with every deviation from the original plan listed at the top; read it
+before changing how a phase works, but start new work from the packages below.
+
+- **ACN** ([`src/mod/cluster/acn/`](src/mod/cluster/acn/)) is the node-to-node
+  protocol: Ed25519 node keys, signed requests with replay protection, and a
+  transport that routes **direct** (advertised URL, Cloudflare-friendly),
+  over a **tunnel** (a NAT-only node keeps one WebSocket open to a reachable
+  member) or by **relay** through the tunnel host. It is mounted at
+  `/cluster/acn/*` in [`src/main.router.go`](src/main.router.go) *before* the
+  user-session check; `cluster` is a reserved subservice path. Register new
+  signed endpoints with `acn.Server.HandleFunc` and call peers with
+  `acn.Transport.DoJSON` — never talk to node addresses directly.
+- **Membership** ([`src/mod/cluster/membership/`](src/mod/cluster/membership/))
+  is the cluster agent: create / join (pasteable join tokens) / leave, records
+  merged last-writer-wins by gossip, heartbeats, computed node states, health
+  and capability manifests ([`src/mod/cluster/capability/`](src/mod/cluster/capability/)).
+  Admin API `/system/cluster/*` and the System Settings tabs Cluster
+  Settings ([`cluster.html`](src/web/SystemAO/cluster/cluster.html)), Cluster
+  Info ([`clusterinfo.html`](src/web/SystemAO/cluster/clusterinfo.html)) and
+  Cluster Jobs; all three are localized through
+  [`src/system/locale/cluster.json`](src/system/locale/cluster.json)
+  (server messages included, via `CL.tr`), so add new user-facing strings and
+  server messages there. Wiring in [`src/cluster.go`](src/cluster.go);
+  `-disable_cluster` turns the whole feature off.
+- **Identity** ([`src/mod/cluster/identity/`](src/mod/cluster/identity/)):
+  one member is the *identity origin*; other members forward logins to it
+  through the auth agent's `ForwardAuth` hook (password hash only), mirror the
+  account locally, pull the origin's account directory as a fallback when the
+  origin is unreachable, and write password changes back. Cross-node requests
+  carry signed user assertions (`X-Aroz-User`). Password changes in core code
+  must call `clusterNotifyPasswordChanged` after writing the hash.
+- **Metadata store** ([`src/mod/cluster/metadata/`](src/mod/cluster/metadata/)):
+  the replicated namespace index (file records with their copies, volumes,
+  folder replica policies). Records merge last-writer-wins by version; a
+  quorum-free leader lease (first joiner) serialises decisions and drives a
+  replicated log with catch-up and snapshots. Write through
+  `Submit(kind, record)`, read through `Stat` / `ListDir` / `Volumes` /
+  `PolicyFor`; new cluster tables go through `membership.RegisterClusterTable`.
+  The disk copy is written behind (`persist.go`, batched through
+  `database.WriteBatch`): never add a synced disk write inside the store
+  lock, or a write burst starves lease renewal and the leader loses its lease.
+- **Storage and the `cluster:/` drive**
+  ([`src/mod/cluster/storage/`](src/mod/cluster/storage/),
+  [`src/mod/filesystem/abstractions/clusterfs/`](src/mod/filesystem/abstractions/clusterfs/)):
+  admins contribute folders (volumes); files stay whole files inside them.
+  The drive is only mounted while the node is in a cluster that has at least
+  one volume (`clusterSyncDrive`), so otherwise nothing sees or scans it.
+  Nightly maintenance of a drive shared by the cluster belongs to the master
+  node (the metadata leader) alone, through
+  `nightly.TaskOption{MasterNodeOnly: true}` and `nightlyShouldMaintainFsh`,
+  so expired trash and old version history are not swept once per member.
+  The abstraction also answers `arozfs.StorageInfoProvider`, which is what
+  puts the copies of a file, their nodes, volumes and states in the File
+  Manager properties dialog (`src/cluster.fsinfo.go`).
+  Writes spool and hash locally, get placed by the leader, are copied
+  (locally or by the 4 MiB chunked, SHA-256 verified `store/*` protocol) and
+  only then published. The core mounts the drive into the base storage pool
+  whenever the node is in a cluster (`clusterMountDrive` in `src/cluster.go`),
+  so every app, WebDAV and the AGI `filelib` see `cluster:/` unchanged.
+- **Replication** ([`src/mod/cluster/replication/`](src/mod/cluster/replication/)):
+  a planner on the metadata leader keeps every file at its folder policy's
+  copy count (pull tasks to nodes without a copy, in-place repair of stale
+  copies, drop of extras, evacuation of retiring volumes, stale marking for
+  nodes offline over 10 minutes); workers pull with `storage.Service.PullCopy`
+  and report back under a task lease. A nightly pass re-checksums local copies.
+- **Jobs** ([`src/mod/cluster/jobs/`](src/mod/cluster/jobs/)): AGI job scripts
+  defining `run(job)` are captured at submit time, scheduled by the metadata
+  leader on capability match and input locality, executed per node through
+  `agi.Gateway.ExecuteJobScript` (core adapter `src/cluster.jobs.go`) with
+  progress, logs, leases, timeouts and cancellation. AGI: `cluster.jobs.*`.
+- **Scheduling** ([`src/mod/cluster/scheduling/`](src/mod/cluster/scheduling/)):
+  one weighted scorer answers "which node?" for jobs, write placement and
+  replication. Weights (locality, free CPU/RAM/disk, queue depth, network
+  distance, health, wanted features) are a replicated cluster setting edited
+  on the Cluster Settings page; every score carries its factors, so
+  `/system/cluster/sched/explain?job=<id>` can show why a node won. Heartbeat
+  round trips feed `NodeView.LatencyMs`, and a volume under 5 % free goes
+  read only with a `node.diskfull` event. For a second copy the planner also
+  scores site diversity, using a pairwise latency matrix collected on demand
+  from the members (`GET /cluster/acn/latency`, cached two minutes) instead of
+  gossiping latency vectors.
+- **State** lives in its own key-value file `system/cluster.db` (never `ao.db`)
+  and the node key in `system/cluster/node.key`.
+- **Design rules:** whole files, never chunked storage; cross-node transfers in
+  ≤4 MB hash-verified chunks (Cloudflare limits); metadata consistency by
+  leader lease + replicated log (no Raft, 2-node clusters must work); jobs are
+  `.agi` scripts because nodes differ in architecture; keep everything portable
+  (build-tagged files for syscalls, see `capability/diskusage_*.go`).
+
 ## Build, run and test
 
 All Go commands run from `src/`:
@@ -283,7 +631,8 @@ log.Println("could not open config", err)   // and log.Printf/Fatal/Panic
 
 The package-level `logger.PrintAndLog` delegates to the system-wide logger wired
 up in [`src/main.go`](src/main.go); you do not need your own `*logger.Logger`
-instance. The only file allowed to wrap the standard `log` package is the logger
+instance. A library that takes a `*slog.Logger` gets `logger.NewSlog("Title")`,
+which writes its records through `PrintAndLog`. The only file allowed to wrap the standard `log` package is the logger
 implementation itself ([`src/mod/info/logger/`](src/mod/info/logger/)).
 
 *Enforced as an ERROR* (blocks CI) on added `log.Print*` / `log.Fatal*` /
@@ -441,7 +790,21 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/info/logger/`](src/mod/info/logger/) — the system logger (rule 1).
 - [`src/mod/prouter/`](src/mod/prouter/) — permission/auth router (rule 4).
 - [`src/mod/agi/`](src/mod/agi/) — the AGI JavaScript gateway runtime (see "What AGI is"); API reference in [`src/mod/agi/README.md`](src/mod/agi/README.md).
-- [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices (see "What a WebApp is").
+- [`src/mod/storage/access/`](src/mod/storage/access/) — drive access lists (see "Who can use a drive").
+- [`src/mod/storage/smbserver/aroz/`](src/mod/storage/smbserver/aroz/) — the ArozOS backend of the built-in SMB server; the protocol itself is the `github.com/tobychui/smbsrv` module (see "What the built-in SMB server is").
+- [`src/mod/fileservers/servers/syncserv/`](src/mod/fileservers/servers/syncserv/) — the Sync Server file server: `/api/syncserver/upload` for phone automations (an iOS Shortcut every night). It is deliberately outside the session router and signs every request in itself (`Username` header plus `Authorization: Bearer`, or `X-User-Name` plus `X-User-Cred` behind proxies that strip `Authorization`, with a per user sync password or the login password). Each user picks a folder, type and date folders, and skip or replace; files are matched by name, and names received in the last 30 days are remembered. Wired in [`src/syncserver.go`](src/syncserver.go).
+- [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
+- [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
+- [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
+- [`src/mod/office/`](src/mod/office/) — converters behind the `office` AGI library and the Office suite ([`src/web/Office/`](src/web/Office/), read its `README.md` first): one package per format — `docx` / `xlsx` / `pptx` and `odf` import and export, import-only `doc` / `xls` / `ppt` for Office 97-2003 (converted to OOXML), `pdf`; the map is in [`doc.go`](src/mod/office/doc.go).
+- [`src/mod/filesystem/metadata/pdfrender/`](src/mod/filesystem/metadata/pdfrender/) — pure Go PDF page renderer behind the File Manager's PDF thumbnails (`mod/filesystem/metadata/pdf.go`); parses untrusted files, so read its `README.md` rules before changing it.
+- [`src/mod/locale/`](src/mod/locale/) — serves [`src/system/locale/`](src/system/locale/) at `/SystemAO/locale/` and the system font library (see "System locale files and fonts").
+- [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
+- [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").
+- [`src/web/script/desktop/`](src/web/script/desktop/) — scripts and styles of the web desktop; `desktop.html` holds only its markup. Read its `README.md` (load order, the `parent.` API WebApps call) before changing it, and `PROPOSAL.md` for the planned redesign.
 - [`src/system/`](src/system/) — runtime data and config (not shipped in release).
+- [`docs/`](docs/) — the os.aroz.org website (GitHub Pages). Its pages are generated by
+  [`scripts/sitegen/`](scripts/sitegen/) (a separate, standard-library-only Go module; read its
+  `README.md`): edit the JSON, templates and styles there and run `go run .`, never the HTML in `docs/`.

@@ -1,0 +1,136 @@
+{
+  "baseURL": "https://os.aroz.org",
+  "downloads": "https://github.com/tobychui/arozos/releases/latest/download",
+  "ogImage": "/img/og.png",
+
+  "languages": [
+    { "code": "en", "dir": "", "html": "en", "name": "English", "locale": "en_US" },
+    { "code": "zh-tw", "dir": "zh-tw", "html": "zh-Hant", "name": "繁體中文", "locale": "zh_TW" },
+    { "code": "zh-cn", "dir": "zh-cn", "html": "zh-Hans", "name": "简体中文", "locale": "zh_CN" },
+    { "code": "ja", "dir": "ja", "html": "ja", "name": "日本語", "locale": "ja_JP" }
+  ],
+
+  "nav": ["desktop", "media", "office", "ai", "makers", "storage", "server"],
+
+  "ui": {
+    "skip": { "en": "Skip to content", "zh-tw": "跳至主要內容", "zh-cn": "跳至主要内容", "ja": "本文へスキップ" },
+    "navLabel": { "en": "Main", "zh-tw": "主選單", "zh-cn": "主菜单", "ja": "メインメニュー" },
+    "overview": { "en": "Overview", "zh-tw": "總覽", "zh-cn": "概览", "ja": "概要" },
+    "download": { "en": "Download", "zh-tw": "下載", "zh-cn": "下载", "ja": "ダウンロード" },
+    "language": { "en": "Language", "zh-tw": "語言", "zh-cn": "语言", "ja": "言語" },
+    "theme": { "en": "Appearance", "zh-tw": "外觀", "zh-cn": "外观", "ja": "外観" },
+    "themeLight": { "en": "Light", "zh-tw": "淺色", "zh-cn": "浅色", "ja": "ライト" },
+    "themeDark": { "en": "Dark", "zh-tw": "深色", "zh-cn": "深色", "ja": "ダーク" },
+    "themeAuto": { "en": "Auto", "zh-tw": "自動", "zh-cn": "自动", "ja": "自動" },
+    "menu": { "en": "Menu", "zh-tw": "選單", "zh-cn": "菜单", "ja": "メニュー" },
+    "learnMore": { "en": "Learn more", "zh-tw": "了解更多", "zh-cn": "了解更多", "ja": "詳しく見る" },
+    "previous": { "en": "Previous", "zh-tw": "上一頁", "zh-cn": "上一页", "ja": "前へ" },
+    "next": { "en": "Next", "zh-tw": "下一頁", "zh-cn": "下一页", "ja": "次へ" },
+    "morePages": { "en": "More features", "zh-tw": "更多功能", "zh-cn": "更多功能", "ja": "その他の機能" },
+    "copy": { "en": "Copy", "zh-tw": "複製", "zh-cn": "复制", "ja": "コピー" },
+    "github": { "en": "View on GitHub", "zh-tw": "在 GitHub 上查看", "zh-cn": "在 GitHub 上查看", "ja": "GitHub で見る" },
+    "agiDocs": { "en": "Read the AGI reference", "zh-tw": "閱讀 AGI 參考文件", "zh-cn": "阅读 AGI 参考文档", "ja": "AGI リファレンスを読む" },
+    "footerTagline": {
+      "en": "The web desktop for the server you own.",
+      "zh-tw": "為你自己的伺服器而生的網頁桌面。",
+      "zh-cn": "为你自己的服务器而生的网页桌面。",
+      "ja": "自分のサーバーのための Web デスクトップ。"
+    },
+    "copyright": { "en": "Copyright ©", "zh-tw": "版權所有 ©", "zh-cn": "版权所有 ©", "ja": "Copyright ©" },
+    "madeIn": { "en": "Made in Hong Kong.", "zh-tw": "香港製造。", "zh-cn": "香港制造。", "ja": "香港発。" },
+    "license": {
+      "en": "Open source under <a href=\"https://github.com/tobychui/arozos/blob/master/LICENSE\">GPLv3</a>.",
+      "zh-tw": "以 <a href=\"https://github.com/tobychui/arozos/blob/master/LICENSE\">GPLv3</a> 授權開源。",
+      "zh-cn": "以 <a href=\"https://github.com/tobychui/arozos/blob/master/LICENSE\">GPLv3</a> 许可开源。",
+      "ja": "<a href=\"https://github.com/tobychui/arozos/blob/master/LICENSE\">GPLv3</a> のオープンソースです。"
+    }
+  },
+
+  "footer": [
+    {
+      "title": { "en": "Explore", "zh-tw": "探索", "zh-cn": "探索", "ja": "見る" },
+      "links": [
+        { "href": "@desktop" }, { "href": "@media" }, { "href": "@office" }, { "href": "@ai" },
+        { "href": "@makers" }, { "href": "@storage" }, { "href": "@server" }, { "href": "@download" }
+      ]
+    },
+    {
+      "title": { "en": "Developers", "zh-tw": "開發者", "zh-cn": "开发者", "ja": "開発者" },
+      "links": [
+        { "label": { "en": "AGI documentation", "zh-tw": "AGI 開發文件", "zh-cn": "AGI 开发文档", "ja": "AGI ドキュメント" }, "href": "https://aroz-online.github.io/ArozOS-Developers/" },
+        { "label": { "en": "WebApps and subservices", "zh-tw": "WebApp 與子服務", "zh-cn": "WebApp 与子服务", "ja": "WebApp とサブサービス" }, "href": "https://github.com/aroz-online/WebApp-and-Subservice-Index" },
+        { "label": { "en": "Subservice example", "zh-tw": "子服務範例", "zh-cn": "子服务示例", "ja": "サブサービスのサンプル" }, "href": "https://github.com/aroz-online/ArozOS-Subservice-Example" },
+        { "label": { "en": "Cluster whitepaper", "zh-tw": "叢集白皮書", "zh-cn": "集群白皮书", "ja": "クラスター ホワイトペーパー" }, "href": "/ArozOS-Cluster-Whitepaper.pdf" },
+        { "label": "ArozOS Launcher", "href": "https://github.com/aroz-online/launcher" }
+      ]
+    },
+    {
+      "title": { "en": "Community", "zh-tw": "社群", "zh-cn": "社区", "ja": "コミュニティ" },
+      "links": [
+        { "label": { "en": "Source code", "zh-tw": "原始碼", "zh-cn": "源代码", "ja": "ソースコード" }, "href": "https://github.com/tobychui/arozos" },
+        { "label": { "en": "Releases", "zh-tw": "發行版本", "zh-cn": "发行版本", "ja": "リリース" }, "href": "https://github.com/tobychui/arozos/releases" },
+        { "label": { "en": "Report an issue", "zh-tw": "回報問題", "zh-cn": "报告问题", "ja": "問題を報告" }, "href": "https://github.com/tobychui/arozos/issues" },
+        { "label": "Telegram", "href": "https://t.me/ArOZBeta" },
+        { "label": { "en": "Email", "zh-tw": "電子郵件", "zh-cn": "电子邮件", "ja": "メール" }, "href": "mailto:toby@imuslab.com" }
+      ]
+    },
+    {
+      "title": { "en": "Projects", "zh-tw": "相關專案", "zh-cn": "相关项目", "ja": "関連プロジェクト" },
+      "links": [
+        { "label": "Zoraxy", "href": "https://zoraxy.aroz.org" },
+        { "label": "imusutm", "href": "https://github.com/tobychui/imusutm" },
+        { "label": "Slicer A", "href": "https://github.com/tobychui/SlicerA" },
+        { "label": { "en": "ArozOS Docker (community)", "zh-tw": "ArozOS Docker（社群）", "zh-cn": "ArozOS Docker（社区）", "ja": "ArozOS Docker（コミュニティ）" }, "href": "https://github.com/SysAdmin74/ArozOS-Docker" },
+        { "label": "imuslab", "href": "https://imuslab.com" }
+      ]
+    }
+  ],
+
+  "apps": {
+    "docs": { "name": "Docs", "icon": "Office/docs/docs.png" },
+    "sheets": { "name": "Sheets", "icon": "Office/sheets/sheets.png" },
+    "slides": { "name": "Slides", "icon": "Office/slides/slides.png" },
+    "pdfviewer": { "name": "PDF Viewer", "icon": "PDF Viewer/icons/module_icon.png" },
+    "pdfeditor": { "name": "PDF Editor", "icon": "PDF Editor/img/module_icon.svg" },
+    "mail": { "name": "Mail", "icon": "Mail/img/icon.svg" },
+    "calendar": { "name": "Calendar", "icon": "Calendar/img/module_icon.png" },
+    "reminders": { "name": "Reminders", "icon": "Reminders/img/icon.svg" },
+    "notes": { "name": "Notes", "icon": "Notes/img/module_icon.png" },
+    "text": { "name": "Text", "icon": "Text/img/module_icon.png" },
+    "webbuilder": { "name": "Web Builder", "icon": "Web Builder/img/module_icon.png" },
+    "chatspace": { "name": "Chatspace", "icon": "Chatspace/img/module_icon.svg" },
+    "meetroom": { "name": "MeetRoom", "icon": "MeetRoom/img/module_icon.svg" },
+
+    "musicify": { "name": "Musicify", "icon": "Musicify/img/module_icon.png" },
+    "movie": { "name": "Movie", "icon": "Movie/img/module_icon.png" },
+    "photo": { "name": "Photo", "icon": "Photo/img/module_icon.png" },
+    "arozcast": { "name": "Arozcast", "icon": "Arozcast/img/module_icon.png" },
+    "audiostudio": { "name": "Audio Studio", "icon": "Audio Studio/img/icon.svg" },
+    "cinestudio": { "name": "Cine Studio", "icon": "Cine Studio/img/module_icon.png" },
+    "pixelstudio": { "name": "Pixel Studio", "icon": "Pixel Studio/img/module_icon.png" },
+    "camera": { "name": "Camera", "icon": "Camera/img/module_icon.png" },
+    "ffmpeg": { "name": "FFmpeg Factory", "icon": "FFmpeg Factory/img/module_icon.png" },
+    "manga": { "name": "Manga", "icon": "Manga/img/small_icon.png" },
+    "paint": { "name": "Paint", "icon": "Paint/img/module_icon.svg" },
+
+    "aichat": { "name": "AI Chat", "icon": "AIChat/img/icon.svg" },
+    "agiforge": { "name": "AGI Forge", "icon": "AGIForge/img/icon.svg" },
+
+    "modeler": { "name": "3D Modeler", "icon": "3D Modeler/img/module_icon.svg" },
+    "viewer3d": { "name": "3D Viewer", "icon": "3D Viewer/img/module_icon.svg" },
+    "gerber": { "name": "Gerber Viewer", "icon": "Gerber Viewer/img/module_icon.svg" },
+    "codestudio": { "name": "Code Studio", "icon": "Code Studio/img/module_icon.png" },
+    "gitapp": { "name": "GitApp", "icon": "GitApp/img/icon.svg" },
+    "terminal": { "name": "Terminal", "icon": "Terminal/img/module_icon.png" },
+
+    "files": { "name": { "en": "File Manager", "zh-tw": "檔案管理員", "zh-cn": "文件管理器", "ja": "ファイルマネージャー" }, "icon": "img/desktop/system_icon/folder.svg" },
+    "drive": { "name": "Drive", "icon": "Drive/img/module_icon.svg" },
+    "containers": { "name": "Container Apps", "icon": "ContainerApps/img/icon.svg" },
+    "docker": { "name": "Docker", "icon": "DockerManager/img/icon.svg" },
+    "clock": { "name": "Clock", "icon": "Clock/img/module_icon.png" },
+    "calculator": { "name": "Calculator", "icon": "Calculator/img/module_icon.png" },
+    "otp": { "name": "OTP Authenticator", "icon": "OTPAuth/img/module_icon.png" },
+    "browser": { "name": "Browser", "icon": "Browser/img/module_icon.png" },
+    "blocky": { "name": "Blocky", "icon": "Blocky/img/module_icon.svg" }
+  }
+}

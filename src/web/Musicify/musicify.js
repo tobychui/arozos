@@ -6,6 +6,38 @@
 // Set to true to enable verbose playback debug logging in the browser console.
 const MUSICIFY_DEBUG = false;
 
+// ─── Equalizer ───────────────────────────────────────────────────────────────
+// Ten octave bands; the outer two are shelves so they also cover the extremes.
+const MUSICIFY_EQ_BANDS = [
+    { freq: 31,    label: '31',  type: 'lowshelf' },
+    { freq: 62,    label: '62',  type: 'peaking' },
+    { freq: 125,   label: '125', type: 'peaking' },
+    { freq: 250,   label: '250', type: 'peaking' },
+    { freq: 500,   label: '500', type: 'peaking' },
+    { freq: 1000,  label: '1k',  type: 'peaking' },
+    { freq: 2000,  label: '2k',  type: 'peaking' },
+    { freq: 4000,  label: '4k',  type: 'peaking' },
+    { freq: 8000,  label: '8k',  type: 'peaking' },
+    { freq: 16000, label: '16k', type: 'highshelf' },
+];
+const MUSICIFY_EQ_Q = 1.41; // about one octave wide
+// Each preset lowers the pre-amp by roughly its largest boost so it does not clip.
+const MUSICIFY_EQ_PRESETS = [
+    { id: 'flat',       name: 'Flat',         preamp: 0,  gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { id: 'bass',       name: 'Bass Boost',   preamp: -5, gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+    { id: 'bassreduce', name: 'Bass Reduce',  preamp: 0,  gains: [-6, -5, -4, -2, 0, 0, 0, 0, 0, 0] },
+    { id: 'treble',     name: 'Treble Boost', preamp: -5, gains: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6] },
+    { id: 'vocal',      name: 'Vocal',        preamp: -3, gains: [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1] },
+    { id: 'rock',       name: 'Rock',         preamp: -3, gains: [4, 3, 2, 0, -1, -1, 1, 2, 3, 4] },
+    { id: 'pop',        name: 'Pop',          preamp: -3, gains: [-1, 0, 2, 3, 4, 3, 1, 0, -1, -1] },
+    { id: 'jazz',       name: 'Jazz',         preamp: -2, gains: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3] },
+    { id: 'classical',  name: 'Classical',    preamp: -2, gains: [3, 2, 1, 0, 0, 0, -1, -1, 1, 2] },
+    { id: 'electronic', name: 'Electronic',   preamp: -4, gains: [5, 4, 1, 0, -2, 1, 0, 1, 4, 5] },
+    { id: 'acoustic',   name: 'Acoustic',     preamp: -2, gains: [3, 3, 2, 1, 1, 1, 2, 2, 2, 1] },
+    { id: 'loudness',   name: 'Loudness',     preamp: -4, gains: [5, 3, 0, 0, -1, 0, -1, 1, 4, 3] },
+    { id: 'spoken',     name: 'Spoken Word',  preamp: -3, gains: [-4, -3, -1, 1, 3, 4, 4, 3, 1, -2] },
+];
+
 
 
 // ─── Default cover art SVG (music note) ──────────────────────────────────────
@@ -15,18 +47,23 @@ function musicifyApp() {
     return {
 
         // ── Navigation ──────────────────────────────────────────────────────
-        view: 'home',           // 'home' | 'folders' | 'artists' | 'recent' | 'playlist'
+        view: 'home',           // 'home' | 'folders' | 'artists' | 'recent' | 'playlist' | 'equalizer' | 'settings'
         sidebarOpen: false,
         isMobileLandscape: false, // true when a mobile browser is rotated into landscape
         loading: false,
         loadingMsg: '',
 
         // ── Folder Browser ──────────────────────────────────────────────────
-        folderRoot: 'user:/Music',
-        folderPath: 'user:/Music',
+        // Library last picked in the Folders view switcher (per browser),
+        // checked against the real list by _checkRememberedLibrary()
+        folderRoot: localStorage.getItem('musicify_folderRoot') || 'user:/Music',
+        folderPath: localStorage.getItem('musicify_folderRoot') || 'user:/Music',
         folderStack: [],        // stack of previous paths for back navigation
         folderContents: { folders: [], songs: [] },
         musicLibraries: [],     // [ { label, root } ] from listRoots.js
+
+        // ── Favorite (pinned) folders ───────────────────────────────────────
+        favoriteFolders: [],    // [ { path, name, root } ] persisted per user
 
         // ── Artists ─────────────────────────────────────────────────────────
         artists: [],
@@ -77,6 +114,8 @@ function musicifyApp() {
         volume: 80,
         isMuted: false,
         forceShowVolumeControl: false, // user override: force-show the in-app volume slider on mobile devices
+        scrollLongTitles: true, // Now Playing: scroll a title too long for one line instead of cutting it off
+        npNoArt: false,         // Now Playing: the current track has no cover art (purple theme)
         shuffle: false,
         repeat: 'none',         // 'none' | 'all' | 'one'
         showQueue: false,
@@ -106,6 +145,8 @@ function musicifyApp() {
 
         // ── Internal playback guard ──────────────────────────────────────────
         _suppressEnded: false,  // true while a new track is loading (prevents double-skip)
+        _skipTimer: null,       // pending "skip after playback error" timeout
+        _skipTrack: null,       // the track that failed and armed _skipTimer
 
         // ── Helpers (accessible from Alpine template expressions) ─────────────
         // A "desktop" sidebar is a static, always-visible column. Mobile browsers
@@ -131,6 +172,18 @@ function musicifyApp() {
         _vizData: null,
         _vizAnimId: null,
         _syntheticViz: false,          // iOS: animate the bars without Web Audio so screen-lock doesn't stop playback
+        spectrumSupported: false,      // Now Playing spectrum bars (hidden where Web Audio can't be used)
+        _spectrumIdleKey: '',          // size of the last idle spectrum frame, so a paused one isn't repainted
+
+        // ── Equalizer ────────────────────────────────────────────────────────
+        eqSupported: false,            // hidden on iOS / iPadOS and on Safari for macOS
+        eqEnabled: false,
+        eqPreset: 'flat',              // a MUSICIFY_EQ_PRESETS id, or 'custom'
+        eqPreamp: 0,                   // dB
+        eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // dB per band
+        eqBands: MUSICIFY_EQ_BANDS,
+        _eqPreampNode: null,
+        _eqFilters: null,
 
         // ── Arozcast ─────────────────────────────────────────────────────────
         castMode: false,
@@ -207,7 +260,7 @@ function musicifyApp() {
                 if (MUSICIFY_DEBUG) console.log('[Musicify] audio waiting – pos:', (self._audio.currentTime + self._transcodeSeekOffset).toFixed(2), '/ dur:', self.duration.toFixed(2), '| transcoded:', self._currentTrackTranscoded);
             });
             this._audio.addEventListener('play',  () => {
-                self.isPlaying = true; self._suppressEnded = false; self._fullBufferLoading = false; self._updateMediaSession();
+                self.isPlaying = true; self._suppressEnded = false; self._fullBufferLoading = false; self._cancelErrorSkip(); self._updateMediaSession();
                 if (self._audioCtx && self._audioCtx.state === 'suspended') self._audioCtx.resume().catch(() => {});
             });
             this._audio.addEventListener('pause', () => { self.isPlaying = false; self._updateMediaSession(); });
@@ -233,6 +286,13 @@ function musicifyApp() {
                 this.isMuted = false;
                 this._audio.volume = 1;
             }
+
+            // Long title scrolling (on unless turned off in Settings)
+            var _savedScrollTitles = localStorage.getItem('musicify_scrollLongTitles');
+            if (_savedScrollTitles !== null) {
+                this.scrollLongTitles = (_savedScrollTitles === 'true');
+            }
+            this.$watch('currentTrack', () => this.$nextTick(() => this._updateTitleMarquee()));
 
             // Restore shuffle / repeat / recently-played from server-side prefs
             // (cross-device: stored per user, not per browser)
@@ -272,11 +332,29 @@ function musicifyApp() {
                 this._startVizLoop();
             }
 
+            // Now Playing spectrum: real Web Audio analysis only, so it is left
+            // out wherever routing playback through Web Audio is not safe (iOS, Safari).
+            this.spectrumSupported = !this._webAudioUnsafe() && !!(window.AudioContext || window.webkitAudioContext);
+
+            // Equalizer: restore from localStorage (per device, like volume)
+            this.eqSupported = this.spectrumSupported;
+            if (this.eqSupported) {
+                this._loadEq();
+                if (this.eqEnabled) this._ensureAnalyser();
+                this._applyEq(); // the graph may already exist for Privacy Mode
+            }
+
+            // Float window: below this the player bar runs out of room
+            if (typeof ao_module_setWindowMinSize === 'function') ao_module_setWindowMinSize(400, 480);
+
             // MediaSession
             this._setupMediaSession();
 
             // Load playlists for sidebar
             this._loadPlaylists();
+
+            // Load pinned folders for the sidebar Favorites section
+            this._loadFavoriteFolders();
 
             // Pre-load available music library roots for the folder-view switcher
             this._loadMusicLibraries();
@@ -295,6 +373,9 @@ function musicifyApp() {
                 window.history.replaceState(null, '', window.location.pathname);
                 this.view = 'folders';
                 this.folderStack = [];
+                // The linked folder may be on another drive than the remembered one
+                var _linkedRoot = _folder.split(':/')[0] + ':/Music';
+                if ((_folder + '/').indexOf(_linkedRoot + '/') === 0) this.folderRoot = _linkedRoot;
                 this.loadFolder(_folder);
             }
 
@@ -331,6 +412,7 @@ function musicifyApp() {
                 resizeT = setTimeout(() => {
                     this._updateLandscapeState();
                     if (window.innerWidth <= 768 || this.isMobileLandscape) this.sidebarOpen = false;
+                    this._updateTitleMarquee();
                 }, 150);
             });
             window.addEventListener('orientationchange', () => this._updateLandscapeState());
@@ -376,18 +458,30 @@ function musicifyApp() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({})
             }).then(r => r.json()).then(data => {
-                // Remove tmp:/ and trash:/ from the array 
-                data = Array.isArray(data) ? data.map(d => {
-                    if (d.root.startsWith('tmp:/') || d.root.startsWith('trash:/')) {
-                        return null;
-                    }
-                    return d;
-                }) : [];
-                self.musicLibraries = Array.isArray(data) ? data : [];
+                // Remove tmp:/ and trash:/ from the array
+                self.musicLibraries = Array.isArray(data) ? data.filter(d =>
+                    !d.root.startsWith('tmp:/') && !d.root.startsWith('trash:/')
+                ) : [];
+                self._checkRememberedLibrary();
             }).catch(() => {});
         },
 
+        // The remembered drive may be gone (unmounted, or no longer accessible):
+        // show the default library instead. The stored choice is kept so it
+        // comes back together with the drive.
+        _checkRememberedLibrary() {
+            var saved = localStorage.getItem('musicify_folderRoot');
+            if (!saved || this.folderRoot !== saved || this.musicLibraries.length === 0) return;
+            if (this.musicLibraries.some(lib => lib.root === saved)) return;
+            this.folderRoot = 'user:/Music';
+            this.folderPath = this.folderRoot;
+            this.folderStack = [];
+            this.folderContents = { folders: [], songs: [] };
+            if (this.view === 'folders') this.loadFolder(this.folderRoot);
+        },
+
         switchLibrary(root) {
+            localStorage.setItem('musicify_folderRoot', root);
             this.folderRoot = root;
             this.folderStack = [];
             this.folderContents = { folders: [], songs: [] };
@@ -399,7 +493,7 @@ function musicifyApp() {
         // ════════════════════════════════════════════════════════════════════
         loadFolder(path, showLoading = true) {
             if (showLoading) {
-                this.loadingMsg = 'Loading folder…';
+                this.loadingMsg = T('loading/folder', 'Loading folder…');
                 this.loading = true;
             }
             const self = this;
@@ -408,7 +502,7 @@ function musicifyApp() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ folder: path })
             }).then(r => r.json()).then(data => {
-                if (data.error) { self._showToast(data.error, 'error'); if (showLoading) self.loading = false; return; }
+                if (data.error) { self._showToast(self._serverError(data.error), 'error'); if (showLoading) self.loading = false; return; }
                 self.folderContents = data;
                 self.folderPath = path;
                 if (showLoading) {
@@ -421,8 +515,9 @@ function musicifyApp() {
 
         folderNavigate(path) {
             this.folderStack.push(this.folderPath);
+            // selectedArtist is left as it is: the detail view's bindings can
+            // still run while it is being removed, and would fail on null
             this.artistDetailOpen = false;
-            this.selectedArtist = null;
             this.loadFolder(path);
         },
 
@@ -441,6 +536,87 @@ function musicifyApp() {
                 crumbs.push({ name: parts[i], path: acc });
             }
             return crumbs;
+        },
+
+        // ════════════════════════════════════════════════════════════════════
+        //  FAVORITE (PINNED) FOLDERS
+        // ════════════════════════════════════════════════════════════════════
+        _loadFavoriteFolders() {
+            const self = this;
+            ao_module_storage.loadStorage("Musicify", "favorites", function(val) {
+                if (!val) return;
+                try {
+                    var list = JSON.parse(val);
+                    if (Array.isArray(list)) {
+                        self.favoriteFolders = list.filter(f => f && f.path);
+                    }
+                } catch(e) {}
+            });
+        },
+
+        _saveFavoriteFolders() {
+            ao_module_storage.setStorage("Musicify", "favorites", JSON.stringify(this.favoriteFolders));
+        },
+
+        // The library root itself is always reachable from the Folders tab, so
+        // there is nothing to gain from pinning it.
+        canFavoriteCurrentFolder() {
+            return !!this.folderPath && this.folderPath !== this.folderRoot;
+        },
+
+        isFolderFavorited(path) {
+            var p = path || this.folderPath;
+            return this.favoriteFolders.some(f => f.path === p);
+        },
+
+        toggleFavoriteFolder() {
+            if (!this.canFavoriteCurrentFolder()) return;
+            var path = this.folderPath;
+            var name = path.split('/').filter(s => s !== '').pop() || path;
+            if (this.isFolderFavorited(path)) {
+                this.favoriteFolders = this.favoriteFolders.filter(f => f.path !== path);
+                this._saveFavoriteFolders();
+                this._showToast(T('toast/favRemoved', 'Removed "{name}" from Favorites', { name: name }));
+            } else {
+                this.favoriteFolders.push({ path: path, name: name, root: this.folderRoot });
+                this._saveFavoriteFolders();
+                this._showToast(T('toast/favAdded', 'Added "{name}" to Favorites', { name: name }));
+            }
+        },
+
+        removeFavoriteFolder(path, event) {
+            if (event) event.stopPropagation();
+            var fav = this.favoriteFolders.find(f => f.path === path);
+            this.favoriteFolders = this.favoriteFolders.filter(f => f.path !== path);
+            this._saveFavoriteFolders();
+            this._showToast(T('toast/favRemoved', 'Removed "{name}" from Favorites',
+                { name: (fav && fav.name) || T('common/folderWord', 'folder') }));
+        },
+
+        // Open the Folders view straight at a pinned folder. The ancestor paths
+        // between the library root and the target are pushed onto the folder
+        // stack so the Back button still walks back up the tree.
+        openFavoriteFolder(fav) {
+            if (!fav || !fav.path) return;
+            this.view = 'folders';
+            this.searchQuery = '';
+            this.artistDetailOpen = false;
+            if (window.innerWidth <= 768) this.sidebarOpen = false;
+            if (this.showNowPlaying) this.closeNowPlaying();
+
+            var root = fav.root || this.folderRoot;
+            this.folderRoot = root;
+            this.folderStack = [];
+            if (fav.path.indexOf(root + '/') === 0) {
+                var rest = fav.path.substring(root.length + 1).split('/');
+                var acc = root;
+                this.folderStack.push(acc);
+                for (var i = 0; i < rest.length - 1; i++) {
+                    acc = acc + '/' + rest[i];
+                    this.folderStack.push(acc);
+                }
+            }
+            this.loadFolder(fav.path);
         },
 
         // ════════════════════════════════════════════════════════════════════
@@ -557,7 +733,12 @@ function musicifyApp() {
                         break;
                     }
                 }
-                this.selectedArtist = matched;
+                if (matched) {
+                    this.selectedArtist = matched;
+                } else {
+                    // Gone since the last scan: back to the artist list
+                    this.artistDetailOpen = false;
+                }
             }
 
             this._finalizeArtistsFetch(reqId);
@@ -623,29 +804,30 @@ function musicifyApp() {
 
         artistsStatusText() {
             if (this.artistsRefreshing && this.artistsFromCache) {
-                return 'Showing cached artists while refreshing in background';
+                return T('artists/status/cachedRefreshing', 'Showing cached artists while refreshing in background');
             }
             if (this.artistsFromCache) {
-                return 'Showing cached artists';
+                return T('artists/status/cached', 'Showing cached artists');
             }
             if (this.artistsRefreshing) {
-                return 'Refreshing artist list';
+                return T('artists/status/refreshing', 'Refreshing artist list');
             }
             if (this._artistsUpdateFlash) {
-                return 'Artist list updated';
+                return T('artists/status/updated', 'Artist list updated');
             }
-            return 'Live artist list';
+            return T('artists/status/live', 'Live artist list');
         },
 
         artistsUpdatedTimeText() {
             if (!this.artistsCacheUpdatedAt) return '';
             var d = new Date(this.artistsCacheUpdatedAt);
-            return 'Updated at ' + d.toLocaleTimeString([], {
+            var time = d.toLocaleTimeString(localeTag() || [], {
                 hour: '2-digit',
                 minute: '2-digit',
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 timeZoneName: 'short'
             });
+            return T('artists/updatedAt', 'Updated at {time}', { time: time });
         },
 
         _getSelectedArtistListContainer() {
@@ -775,7 +957,7 @@ function musicifyApp() {
         // ════════════════════════════════════════════════════════════════════
         _loadRecent() {
             this.loading = true;
-            this.loadingMsg = 'Loading recent tracks…';
+            this.loadingMsg = T('loading/recent', 'Loading recent tracks…');
             const self = this;
             fetch(ao_root + 'system/ajgi/interface?script=Musicify/backend/listRecent.js', {
                 method: 'POST', cache: 'no-cache',
@@ -803,7 +985,7 @@ function musicifyApp() {
 
         _loadPlaylistSongs(name) {
             this.loading = true;
-            this.loadingMsg = 'Loading playlist…';
+            this.loadingMsg = T('loading/playlist', 'Loading playlist…');
             const self = this;
             fetch(ao_root + 'system/ajgi/interface?script=Musicify/backend/playlist.js', {
                 method: 'POST', cache: 'no-cache',
@@ -824,16 +1006,16 @@ function musicifyApp() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ opr: 'create', name: n })
             }).then(r => r.json()).then(data => {
-                if (data.error) { self._showToast(data.error, 'error'); return; }
+                if (data.error) { self._showToast(self._serverError(data.error), 'error'); return; }
                 self.newPlaylistName = '';
                 self.showNewPlaylistModal = false;
                 self._loadPlaylists();
-                self._showToast('Playlist "' + n + '" created');
+                self._showToast(T('toast/playlistCreated', 'Playlist "{name}" created', { name: n }));
             });
         },
 
         deletePlaylist(name) {
-            if (!confirm('Delete playlist "' + name + '"?')) return;
+            if (!confirm(T('confirm/deletePlaylist', 'Delete playlist "{name}"?', { name: name }))) return;
             const self = this;
             fetch(ao_root + 'system/ajgi/interface?script=Musicify/backend/playlist.js', {
                 method: 'POST', cache: 'no-cache',
@@ -842,7 +1024,7 @@ function musicifyApp() {
             }).then(() => {
                 if (self.currentPlaylistName === name) { self.currentPlaylistName = null; self.view = 'home'; }
                 self._loadPlaylists();
-                self._showToast('Playlist deleted');
+                self._showToast(T('toast/playlistDeleted', 'Playlist deleted'));
             });
         },
 
@@ -863,9 +1045,9 @@ function musicifyApp() {
             }).then(r => r.json()).then(data => {
                 self.showAddToPlaylistModal = false;
                 self.addToPlaylistSong = null;
-                if (data.error) { self._showToast(data.error, 'error'); return; }
-                if (data.duplicate) { self._showToast('Already in playlist'); return; }
-                self._showToast('Added to "' + playlistName + '"');
+                if (data.error) { self._showToast(self._serverError(data.error), 'error'); return; }
+                if (data.duplicate) { self._showToast(T('toast/duplicate', 'Already in playlist')); return; }
+                self._showToast(T('toast/addedTo', 'Added to "{name}"', { name: playlistName }));
                 self._loadPlaylists();
                 if (self.currentPlaylistName === playlistName) self._loadPlaylistSongs(playlistName);
             });
@@ -954,7 +1136,7 @@ function musicifyApp() {
             if (event) event.stopPropagation();
             this.queue.push(song);
             if (this.shuffle) this.shuffledQueue.push(song);
-            this._showToast('Added to queue');
+            this._showToast(T('toast/queued', 'Added to queue'));
         },
 
         playNext(song, event) {
@@ -962,7 +1144,7 @@ function musicifyApp() {
             var insertAt = this.queueIndex + 1;
             this.queue.splice(insertAt, 0, song);
             if (this.shuffle) this.shuffledQueue.splice(this._effectiveIndex(this.queueIndex) + 1, 0, song);
-            this._showToast('Playing next');
+            this._showToast(T('toast/playNext', 'Playing next'));
         },
 
         removeFromQueue(index, event) {
@@ -1004,6 +1186,7 @@ function musicifyApp() {
                 clearTimeout(this._transcodeEndFallbackTimer);
                 this._transcodeEndFallbackTimer = null;
             }
+            this._cancelErrorSkip();
             this.currentTrack = song;
             this._updateVizColor(song);
             this.coverError = false;
@@ -1153,13 +1336,13 @@ function musicifyApp() {
         saveForceShowVolumeControl() {
             localStorage.setItem('musicify_forceShowVolumeControl', String(this.forceShowVolumeControl));
             if (this.forceShowVolumeControl) {
-                this._showToast('Volume slider shown on this device');
+                this._showToast(T('toast/sliderShown', 'Volume slider shown on this device'));
             } else if (this._isMobile()) {
                 this.volume = 100;
                 this.isMuted = false;
                 this._audio.volume = 1;
                 localStorage.setItem('musicify_volume', this.volume);
-                this._showToast('Using native volume control – volume set to max');
+                this._showToast(T('toast/nativeVolume', 'Using native volume control – volume set to max'));
             }
         },
 
@@ -1211,6 +1394,23 @@ function musicifyApp() {
             return /Android/.test(navigator.userAgent);
         },
 
+        // iOS suspends a Web Audio graph when the screen locks, which would stop
+        // background playback once the <audio> element is routed through it.
+        // iPadOS reports a desktop Mac user agent, so it is caught by touch support.
+        // Safari on macOS stops honouring the <audio> element's volume once it is
+        // routed through Web Audio, so the volume slider would do nothing there.
+        _webAudioUnsafe() {
+            return this._isIOS() || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+                this._isMacSafari();
+        },
+
+        // Safari on macOS. Other Mac browsers keep Web Audio.
+        _isMacSafari() {
+            var ua = navigator.userAgent;
+            return /Macintosh|Mac OS X/.test(ua) && /Safari\//.test(ua) &&
+                !/Chrome|Chromium|CriOS|FxiOS|Firefox|Edg|OPR|Opera|Vivaldi|YaBrowser/.test(ua);
+        },
+
         _isMobile() {
             return this._isIOS() || this._isAndroid();
         },
@@ -1259,7 +1459,7 @@ function musicifyApp() {
                 if (!self.currentTrack || self.currentTrack.filepath !== _bufSong.filepath) return;
                 if (data.error || !data.path) {
                     if (MUSICIFY_DEBUG) console.warn('[Musicify FBM] server buffer failed:', data.error || '(no path returned)');
-                    self._showToast('Full buffer failed – streaming instead', 'error');
+                    self._showToast(T('toast/bufferFailed', 'Full buffer failed – streaming instead'), 'error');
                     self._playViaStream(_bufSong, resumeAt, wasPlaying);
                     return;
                 }
@@ -1285,7 +1485,7 @@ function musicifyApp() {
                 self._fullBufferLoading = false;
                 if (!self.currentTrack || self.currentTrack.filepath !== _bufSong.filepath) return;
                 if (MUSICIFY_DEBUG) console.warn('[Musicify FBM] network error contacting fullbuffer.js');
-                self._showToast('Full buffer error – streaming instead', 'error');
+                self._showToast(T('toast/bufferError', 'Full buffer error – streaming instead'), 'error');
                 self._playViaStream(_bufSong, resumeAt, wasPlaying);
             });
         },
@@ -1331,7 +1531,8 @@ function musicifyApp() {
 
         saveFullBufferMode() {
             localStorage.setItem('musicify_fullBufferMode', String(this.fullBufferMode));
-            this._showToast('Full Buffer Mode: ' + (this.fullBufferMode ? 'enabled' : 'disabled'));
+            this._showToast(this.fullBufferMode ? T('toast/fbmOn', 'Full Buffer Mode: enabled')
+                : T('toast/fbmOff', 'Full Buffer Mode: disabled'));
 
             // Reload the current track immediately so the change takes effect now
             // (not just on the next track). Preserves the current playback position.
@@ -1374,7 +1575,8 @@ function musicifyApp() {
                 }
             }
 
-            this._showToast('Transcode: ' + (this.transcodeMode === 'disabled' ? 'disabled' : this.transcodeMode + ' kHz'));
+            this._showToast(this.transcodeMode === 'disabled' ? T('toast/transcodeOff', 'Transcode: disabled')
+                : T('toast/transcodeRate', 'Transcode: {rate} kHz', { rate: this.transcodeMode }));
         },
 
         _onEnded() {
@@ -1406,8 +1608,38 @@ function musicifyApp() {
         },
 
         _onError() {
-            this._showToast('Playback error – skipping', 'error');
-            setTimeout(() => { this.nextTrack(); }, 1500);
+            var err = this._audio.error;
+            // MEDIA_ERR_ABORTED is not a playback failure: swapping the source while a
+            // fetch is still in flight raises one on Safari, and acting on it would skip
+            // a track that never even got a chance to play.
+            if (err && err.code === 1) return;
+            if (!this._audio.getAttribute('src')) return;
+            // Only one skip may be queued at a time. A single unplayable file can emit
+            // more than one error event (Safari does this when the failed source is torn
+            // down as the next track loads); without this guard the extra event queues a
+            // second skip and two tracks get passed over instead of one.
+            if (this._skipTimer) return;
+            var self = this;
+            var failed = this.currentTrack;
+            this._skipTrack = failed;
+            this._showToast(T('toast/playbackError', 'Playback error – skipping'), 'error');
+            this._skipTimer = setTimeout(function() {
+                self._skipTimer = null;
+                self._skipTrack = null;
+                // The user (or another code path) may have moved on during the countdown
+                if (failed && (!self.currentTrack || self.currentTrack.filepath !== failed.filepath)) return;
+                self.nextTrack();
+            }, 1500);
+        },
+
+        // Drop a queued error-skip — called whenever a new track starts loading or
+        // playback recovers, so a stale timer can't skip the track that follows.
+        _cancelErrorSkip() {
+            if (this._skipTimer) {
+                clearTimeout(this._skipTimer);
+                this._skipTimer = null;
+            }
+            this._skipTrack = null;
         },
 
         isCurrentTrack(song) {
@@ -1441,7 +1673,7 @@ function musicifyApp() {
                     self.sleepCountdown = m + ':' + String(s).padStart(2, '0');
                 }
             }, 1000);
-            this._showToast('Sleep timer set for ' + this.sleepMinutes + ' min');
+            this._showToast(T('toast/sleepSet', 'Sleep timer set for {n} min', { n: this.sleepMinutes }));
         },
 
         cancelSleepTimer() {
@@ -1464,7 +1696,7 @@ function musicifyApp() {
                     audio.volume = originalVol;
                     self.isPlaying = false;
                     clearInterval(fadeInterval);
-                    self._showToast('Sleep timer: music stopped');
+                    self._showToast(T('toast/sleepStopped', 'Sleep timer: music stopped'));
                 }
             }, 150);
         },
@@ -1518,6 +1750,19 @@ function musicifyApp() {
         // ════════════════════════════════════════════════════════════════════
         //  HELPERS
         // ════════════════════════════════════════════════════════════════════
+        // The backend answers in English; translate the messages a user can
+        // meet and pass any other through
+        _serverError(message) {
+            if (message === 'Playlist already exists') {
+                return T('error/playlistExists', 'Playlist already exists');
+            }
+            var missing = /^File not found: (.*)$/.exec(message);
+            if (missing) {
+                return T('error/fileNotFound', 'File not found: {path}', { path: missing[1] });
+            }
+            return message;
+        },
+
         formatTime(s) {
             if (!s || isNaN(s)) return '0:00';
             s = Math.floor(s);
@@ -1534,6 +1779,38 @@ function musicifyApp() {
             event.target.onerror = null;
         },
 
+        // ── Long title scrolling ─────────────────────────────────────────────
+        saveScrollLongTitles() {
+            localStorage.setItem('musicify_scrollLongTitles', String(this.scrollLongTitles));
+            this._updateTitleMarquee();
+        },
+
+        // Turns the Now Playing title into a looping marquee when it does not fit
+        // on one line. The second copy trails the first by a fixed gap, and the
+        // strip slides exactly one copy's width, so every pass ends where it began.
+        _updateTitleMarquee() {
+            var box = document.querySelector('.now-playing-overlay .np-title');
+            var text = box ? box.querySelector('.np-mq-text') : null;
+            if (!box || !text) return;
+            var range = document.createRange();
+            range.selectNodeContents(text);
+            var textW = range.getBoundingClientRect().width;
+            var scroll = this.scrollLongTitles && box.clientWidth > 0 && textW > box.clientWidth + 1;
+            if (scroll) {
+                var travel = textW + 56;    // text + the gap (.np-mq-text padding)
+                box.style.setProperty('--np-mq-shift', (-travel) + 'px');
+                // About 32 px/s while moving; the first 15% of a pass is a rest
+                box.style.setProperty('--np-mq-dur', (travel / 32 / 0.85).toFixed(1) + 's');
+            }
+            // A new title restarts the pass from the beginning
+            if (scroll && box._mqText !== text.textContent) {
+                box.classList.remove('scrolling');
+                void box.offsetWidth;
+            }
+            box._mqText = scroll ? text.textContent : '';
+            box.classList.toggle('scrolling', scroll);
+        },
+
         // ── Privacy / Audio Visualizer Mode ──────────────────────────────────
         savePrivacyVisualizerMode() {
             localStorage.setItem('musicify_privacyVisualizer', String(this.privacyVisualizerMode));
@@ -1541,11 +1818,11 @@ function musicifyApp() {
                 this._ensureAnalyser();
                 if (this._audioCtx && this._audioCtx.state === 'suspended') this._audioCtx.resume().catch(() => {});
                 this._updateVizColor(this.currentTrack);
-                this._startVizLoop();
-                this._showToast('Privacy Mode: album art hidden');
+                this._syncVizLoop();
+                this._showToast(T('toast/privacyHidden', 'Privacy Mode: album art hidden'));
             } else {
-                this._stopVizLoop();
-                this._showToast('Privacy Mode: album art shown');
+                this._syncVizLoop();
+                this._showToast(T('toast/privacyShown', 'Privacy Mode: album art shown'));
             }
         },
 
@@ -1556,10 +1833,11 @@ function musicifyApp() {
             if (this._analyser || this._syntheticViz || !this._audio) return;
             // iOS: routing the <audio> element through a Web Audio AudioContext
             // (createMediaElementSource) hands playback to that context, which iOS
-            // suspends when the screen locks — stopping background audio. Skip Web
+            // suspends when the screen locks — stopping background audio. Safari
+            // on macOS ignores the element's volume once it is routed. Skip Web
             // Audio there and drive the bars with a synthetic animation instead, so
             // playback behaves exactly like non-privacy mode.
-            if (this._isIOS()) {
+            if (this._webAudioUnsafe()) {
                 this._syntheticViz = true;
                 return;
             }
@@ -1568,14 +1846,177 @@ function musicifyApp() {
                 this._audioCtx = new AudioCtx();
                 var source = this._audioCtx.createMediaElementSource(this._audio);
                 this._analyser = this._audioCtx.createAnalyser();
-                this._analyser.fftSize = 64;
-                this._analyser.smoothingTimeConstant = 0.8;
+                // 128 bins for the Now Playing spectrum; the privacy bars fold
+                // them back into the 32 bands they were tuned on.
+                this._analyser.fftSize = 256;
+                this._analyser.smoothingTimeConstant = 0.78;
+                // The equalizer sits ahead of the analyser so the bars show
+                // what is heard. A disabled equalizer is all 0 dB, which is
+                // transparent, so the chain is built whenever it may be used.
+                this._eqPreampNode = this._audioCtx.createGain();
+                this._eqFilters = MUSICIFY_EQ_BANDS.map((band) => {
+                    var f = this._audioCtx.createBiquadFilter();
+                    f.type = band.type;
+                    f.frequency.value = band.freq;
+                    if (band.type === 'peaking') f.Q.value = MUSICIFY_EQ_Q;
+                    return f;
+                });
+                var node = source;
+                [this._eqPreampNode].concat(this._eqFilters).forEach((next) => {
+                    node.connect(next);
+                    node = next;
+                });
+                source = node;
+                this._applyEq();
                 source.connect(this._analyser);
                 this._analyser.connect(this._audioCtx.destination);
                 this._vizData = new Uint8Array(this._analyser.frequencyBinCount);
+                if (this._audioCtx.state === 'suspended') this._audioCtx.resume().catch(() => {});
             } catch (e) {
                 if (MUSICIFY_DEBUG) console.warn('[Musicify] visualizer unavailable', e);
                 this._analyser = null;
+                this._eqPreampNode = null;
+                this._eqFilters = null;
+                this.spectrumSupported = false;
+            }
+        },
+
+        // ── Equalizer ────────────────────────────────────────────────────────
+        eqPresetList() { return MUSICIFY_EQ_PRESETS; },
+
+        _loadEq() {
+            try {
+                var saved = JSON.parse(localStorage.getItem('musicify_eq') || 'null');
+                if (!saved) return;
+                var clamp = (v) => Math.max(-12, Math.min(12, Number(v) || 0));
+                this.eqEnabled = !!saved.enabled;
+                this.eqPreset = typeof saved.preset === 'string' ? saved.preset : 'custom';
+                this.eqPreamp = clamp(saved.preamp);
+                if (Array.isArray(saved.gains) && saved.gains.length === MUSICIFY_EQ_BANDS.length) {
+                    this.eqGains = saved.gains.map(clamp);
+                }
+            } catch (e) {}
+        },
+
+        // Persists the settings and applies them. Turning the equalizer on is a
+        // user gesture, so the AudioContext can be created and resumed here.
+        saveEq() {
+            try {
+                localStorage.setItem('musicify_eq', JSON.stringify({
+                    enabled: this.eqEnabled, preset: this.eqPreset,
+                    preamp: this.eqPreamp, gains: this.eqGains,
+                }));
+            } catch (e) {}
+            if (this.eqEnabled) {
+                this._ensureAnalyser();
+                if (this._audioCtx && this._audioCtx.state === 'suspended') this._audioCtx.resume().catch(() => {});
+            }
+            this._applyEq();
+        },
+
+        _applyEq() {
+            if (!this._eqFilters || !this._audioCtx) return;
+            var t = this._audioCtx.currentTime;
+            var on = this.eqEnabled;
+            // A short time constant avoids zipper noise while a slider is dragged
+            this._eqFilters.forEach((f, i) => f.gain.setTargetAtTime(on ? this.eqGains[i] : 0, t, 0.02));
+            this._eqPreampNode.gain.setTargetAtTime(on ? Math.pow(10, this.eqPreamp / 20) : 1, t, 0.02);
+        },
+
+        applyEqPreset(id) {
+            var p = MUSICIFY_EQ_PRESETS.find((x) => x.id === id);
+            if (!p) return;
+            this.eqPreset = id;
+            this.eqPreamp = p.preamp;
+            this.eqGains = p.gains.slice();
+            // Picking a shape means the user wants to hear it
+            if (id !== 'flat') this.eqEnabled = true;
+            this.saveEq();
+        },
+
+        setEqGain(i, v) {
+            var gains = this.eqGains.slice();
+            gains[i] = Number(v);
+            this.eqGains = gains;
+            this.eqPreset = 'custom';
+            this.eqEnabled = true;
+            this.saveEq();
+        },
+
+        setEqPreamp(v) {
+            this.eqPreamp = Number(v);
+            this.eqEnabled = true;
+            this.saveEq();
+        },
+
+        formatDb(v) {
+            v = Number(v) || 0;
+            return (v > 0 ? '+' : '') + (Number.isInteger(v) ? v : v.toFixed(1)) + ' dB';
+        },
+
+        // Fills a vertical slider from the 0 dB centre to its value
+        eqSliderStyle(v) {
+            var pct = (Number(v) + 12) / 24 * 100;
+            return '--lo:' + Math.min(50, pct) + '%;--hi:' + Math.max(50, pct) + '%';
+        },
+
+        // Combined response of the filter chain (RBJ biquad formulas, the same
+        // ones BiquadFilterNode uses), drawn over 20 Hz - 20 kHz into the
+        // 600 x 90 curve, +/-15 dB full scale. Computed here rather than read
+        // from the nodes so it also works before the audio graph exists.
+        eqCurvePath(fill) {
+            var fs = 48000, W = 600, H = 90, N = 120, range = 15;
+            var coeffs = MUSICIFY_EQ_BANDS.map((band, i) => this._biquadCoeffs(band, this.eqGains[i], fs));
+            var pts = [];
+            for (var k = 0; k <= N; k++) {
+                var freq = 20 * Math.pow(1000, k / N);
+                var w = 2 * Math.PI * freq / fs;
+                var db = this.eqPreamp;
+                coeffs.forEach((c) => { db += this._biquadDb(c, w); });
+                db = Math.max(-range, Math.min(range, db));
+                pts.push((k / N * W).toFixed(1) + ',' + (H / 2 - db / range * (H / 2)).toFixed(1));
+            }
+            var d = 'M' + pts.join('L');
+            return fill ? d + 'L' + W + ',' + (H / 2) + 'L0,' + (H / 2) + 'Z' : d;
+        },
+
+        _biquadCoeffs(band, gain, fs) {
+            var A = Math.pow(10, gain / 40);
+            var w0 = 2 * Math.PI * band.freq / fs;
+            var cs = Math.cos(w0), sn = Math.sin(w0);
+            if (band.type === 'peaking') {
+                var alpha = sn / (2 * MUSICIFY_EQ_Q);
+                return [1 + alpha * A, -2 * cs, 1 - alpha * A, 1 + alpha / A, -2 * cs, 1 - alpha / A];
+            }
+            // Shelves with slope S = 1, as Web Audio defines them
+            var s2 = 2 * Math.sqrt(A) * (sn / 2 * Math.SQRT2);
+            if (band.type === 'lowshelf') {
+                return [
+                    A * ((A + 1) - (A - 1) * cs + s2), 2 * A * ((A - 1) - (A + 1) * cs), A * ((A + 1) - (A - 1) * cs - s2),
+                    (A + 1) + (A - 1) * cs + s2, -2 * ((A - 1) + (A + 1) * cs), (A + 1) + (A - 1) * cs - s2,
+                ];
+            }
+            return [
+                A * ((A + 1) + (A - 1) * cs + s2), -2 * A * ((A - 1) + (A + 1) * cs), A * ((A + 1) + (A - 1) * cs - s2),
+                (A + 1) - (A - 1) * cs + s2, 2 * ((A - 1) - (A + 1) * cs), (A + 1) - (A - 1) * cs - s2,
+            ];
+        },
+
+        // Gain in dB of one biquad at angular frequency w
+        _biquadDb(c, w) {
+            var c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+            var nr = c[0] + c[1] * c1 + c[2] * c2, ni = -(c[1] * s1 + c[2] * s2);
+            var dr = c[3] + c[4] * c1 + c[5] * c2, di = -(c[4] * s1 + c[5] * s2);
+            return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+        },
+
+        // Runs the animation loop only while something on screen draws from it:
+        // the privacy bars, or the spectrum of an open Now Playing overlay.
+        _syncVizLoop() {
+            if (this.privacyVisualizerMode || (this.showNowPlaying && this.spectrumSupported)) {
+                this._startVizLoop();
+            } else {
+                this._stopVizLoop();
             }
         },
 
@@ -1593,17 +2034,27 @@ function musicifyApp() {
         },
 
         _renderViz() {
+            if (this._analyser && this._vizData) this._analyser.getByteFrequencyData(this._vizData);
+            if (this.privacyVisualizerMode) this._renderPrivacyViz();
+            if (this.showNowPlaying && this.spectrumSupported) {
+                this._paintSpectrum(document.getElementById('np-spectrum'), this.isPlaying && !!this._analyser);
+            }
+        },
+
+        _renderPrivacyViz() {
             var bars = 27;
             var mid = Math.floor(bars / 2);
             var heights = new Array(bars);
             if (this._analyser && this._vizData) {
-                this._analyser.getByteFrequencyData(this._vizData);
-                var binCount = this._vizData.length;
-                var step = Math.max(1, Math.floor(binCount / (mid + 2)));
+                var group = Math.max(1, Math.floor(this._vizData.length / 32));
+                var bands = Math.floor(this._vizData.length / group);
+                var step = Math.max(1, Math.floor(bands / (mid + 2)));
                 for (var i = 0; i < bars; i++) {
                     var dist = Math.abs(i - mid);
-                    var idx = Math.min(binCount - 1, dist * step);
-                    heights[i] = Math.max(0.06, this._vizData[idx] / 255);
+                    var band = Math.min(bands - 1, dist * step);
+                    var sum = 0;
+                    for (var g = 0; g < group; g++) sum += this._vizData[band * group + g];
+                    heights[i] = Math.max(0.06, sum / group / 255);
                 }
             } else if (this._syntheticViz) {
                 // iOS fallback: procedurally animated, center-weighted bars that
@@ -1645,6 +2096,55 @@ function musicifyApp() {
                 this._roundRectPath(ctx, x, y, barW, bh, barW / 2);
                 ctx.fill();
             }
+        },
+
+        // Now Playing spectrum, drawn like the Drive music player: 48 bars rising
+        // from the bottom, a blue-to-violet gradient, quiet bars more transparent.
+        _paintSpectrum(canvas, live) {
+            if (!canvas || !canvas.offsetParent) return;
+            var dpr = window.devicePixelRatio || 1;
+            var w = canvas.clientWidth, h = canvas.clientHeight;
+            if (!w || !h) return;
+            if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+                canvas.width = Math.round(w * dpr);
+                canvas.height = Math.round(h * dpr);
+            }
+            // While paused every bar rests at its floor: paint that frame once
+            var key = canvas.width + 'x' + canvas.height + (this.npNoArt ? 'p' : 'b');
+            if (!live && this._spectrumIdleKey === key) return;
+            this._spectrumIdleKey = live ? '' : key;
+
+            var ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+            var bars = 48, gap = 3;
+            var bw = (w - gap * (bars - 1)) / bars;
+            var grad = ctx.createLinearGradient(0, h, 0, 0);
+            // Blue to violet, or light purple to pink with the no-cover theme
+            grad.addColorStop(0, this.npNoArt ? 'rgba(168,120,255,.9)' : 'rgba(91,147,255,.9)');
+            grad.addColorStop(1, this.npNoArt ? 'rgba(240,120,210,.9)' : 'rgba(190,120,255,.9)');
+            ctx.fillStyle = grad;
+            var data = this._vizData;
+            for (var i = 0; i < bars; i++) {
+                var v = 0;
+                if (live && data) {
+                    // Lower bins carry most of the energy: spread them out
+                    v = data[Math.floor(Math.pow(i / bars, 1.6) * (data.length * 0.85))] / 255;
+                }
+                var bh = Math.max(3, v * h);
+                var x = i * (bw + gap);
+                var r = Math.min(3, bw / 2);
+                ctx.globalAlpha = 0.35 + v * 0.65;
+                ctx.beginPath();
+                ctx.moveTo(x + r, h - bh);
+                ctx.arcTo(x + bw, h - bh, x + bw, h, r);
+                ctx.lineTo(x + bw, h);
+                ctx.lineTo(x, h);
+                ctx.arcTo(x, h - bh, x + bw, h - bh, r);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
         },
 
         _roundRectPath(ctx, x, y, w, h, r) {
@@ -1762,9 +2262,9 @@ function musicifyApp() {
         },
 
         repeatTitle() {
-            if (this.repeat === 'none') return 'Repeat: off';
-            if (this.repeat === 'all') return 'Repeat: all';
-            return 'Repeat: one';
+            if (this.repeat === 'none') return T('repeat/off', 'Repeat: off');
+            if (this.repeat === 'all') return T('repeat/all', 'Repeat: all');
+            return T('repeat/one', 'Repeat: one');
         },
 
         // ════════════════════════════════════════════════════════════════════
@@ -1783,10 +2283,12 @@ function musicifyApp() {
                 }else{
                     $("#open-in-embedded").show();
                 }
-                this.$nextTick(() => {
+                // x-show reveals the section on the next animation frame, which
+                // comes after $nextTick: measure the scroll height one frame later.
+                this.$nextTick(() => requestAnimationFrame(() => {
                     var c = document.querySelector('.now-playing-overlay .np-content');
                     if (c) c.scrollTo({ top: c.scrollHeight, behavior: 'smooth' });
-                });
+                }));
             }
         },
 
@@ -1796,19 +2298,23 @@ function musicifyApp() {
         openNowPlaying() {
             if (!this.currentTrack) return;
             var mc = document.getElementById('mainContent');
-            // Pin the overlay to the current scroll position before Alpine shows it,
-            // then freeze scrolling underneath.
-            var overlay = mc ? mc.querySelector('.now-playing-overlay') : null;
-            if (overlay) overlay.style.top = (mc.scrollTop) + 'px';
+            // The overlay covers the main area from outside it (.main-wrap), so
+            // it needs no scroll offset; just freeze scrolling underneath.
+            var overlay = document.querySelector('.now-playing-overlay');
             if (mc) mc.style.overflow = 'hidden';
             this.showTrackInfo = false;   // start collapsed
             this.trackInfoSong = this.currentTrack;
             this.showNowPlaying = true;
+            // Opening the overlay is a user gesture, so the AudioContext the
+            // spectrum needs can start running right away.
+            if (this.spectrumSupported) this._ensureAnalyser();
+            this._syncVizLoop();
             this.$nextTick(() => {
                 var c = overlay ? overlay.querySelector('.np-content') : null;
                 if (c) c.scrollTop = 0;
-                if (overlay) overlay.style.top = (mc.scrollTop) + 'px'; // readjust after content is revealed
                 this.updateQueuePanelPosition();
+                // x-show reveals the overlay on the next frame: measure the title then
+                requestAnimationFrame(() => this._updateTitleMarquee());
             });
             
         },
@@ -1825,6 +2331,7 @@ function musicifyApp() {
             this.showNowPlaying = false;
             this.showTrackInfo = false;
             this._npSwipeDir = '';
+            this._syncVizLoop();
             var mc = document.getElementById('mainContent');
             if (mc) mc.style.overflow = '';
             this.$nextTick(() => {
@@ -1866,8 +2373,8 @@ function musicifyApp() {
             var text = song.name;
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(text)
-                    .then(() => { this._showToast('Title copied!'); })
-                    .catch(() => { this._showToast('Failed to copy', 'error'); });
+                    .then(() => { this._showToast(T('toast/titleCopied', 'Title copied!')); })
+                    .catch(() => { this._showToast(T('toast/copyFailed', 'Failed to copy'), 'error'); });
             } else {
                 var el = document.createElement('textarea');
                 el.value = text;
@@ -1875,7 +2382,7 @@ function musicifyApp() {
                 el.select();
                 document.execCommand('copy');
                 document.body.removeChild(el);
-                this._showToast('Title copied!');
+                this._showToast(T('toast/titleCopied', 'Title copied!'));
             }
         },
 
@@ -1931,7 +2438,7 @@ function musicifyApp() {
         connectToCast() {
             var code = this.castCodeInput.trim();
             if (!/^\d{4}$/.test(code)) {
-                this.castError = 'Enter a valid 4-digit code.';
+                this.castError = T('cast/errCode', 'Enter a valid 4-digit code.');
                 return;
             }
             this.castError = '';
@@ -1943,14 +2450,14 @@ function musicifyApp() {
                 .then(function(data) {
                     if (!data.exists) {
                         self.castConnecting = false;
-                        self.castError = 'Room not found. Check the code and try again.';
+                        self.castError = T('cast/errRoom', 'Room not found. Check the code and try again.');
                         return;
                     }
                     self._castOpen(code);
                 })
                 .catch(function() {
                     self.castConnecting = false;
-                    self.castError = 'Connection failed. Is Arozcast running?';
+                    self.castError = T('cast/errConnect', 'Connection failed. Is Arozcast running?');
                 });
         },
 
@@ -2011,7 +2518,7 @@ function musicifyApp() {
                     }
                 }, 4000);
 
-                self._showToast('Connected to Arozcast');
+                self._showToast(T('cast/connected', 'Connected to Arozcast'));
             };
 
             ws.onclose = function() {
@@ -2029,7 +2536,7 @@ function musicifyApp() {
 
             ws.onerror = function() {
                 self.castConnecting = false;
-                self.castError = 'WebSocket error. Check your connection.';
+                self.castError = T('cast/errSocket', 'WebSocket error. Check your connection.');
             };
 
             ws.onmessage = function(evt) {
@@ -2072,7 +2579,7 @@ function musicifyApp() {
                             }, { once: true });
                         }
                         this.isPlaying = false;
-                        this._showToast('Arozcast: reconnect failed — resuming locally', 'error');
+                        this._showToast(T('cast/reconnectFailed', 'Arozcast: reconnect failed — resuming locally'), 'error');
                     }
                 }
                 this._castReconnectCount = 0; this._castPendingCode = null;
@@ -2085,7 +2592,7 @@ function musicifyApp() {
                 self._castReconnectTimer = null;
                 self._attemptCastReconnect();
             }, delay);
-            this._showToast('Arozcast disconnected — reconnecting…');
+            this._showToast(T('cast/reconnecting', 'Arozcast disconnected — reconnecting…'));
         },
 
         _attemptCastReconnect() {
@@ -2144,7 +2651,7 @@ function musicifyApp() {
             this._castWatchTimer = setInterval(function() {
                 if (Date.now() - self._castLastSeen > 12000 && self._castWs) self._castWs.close();
             }, 4000);
-            this._showToast('Arozcast reconnected');
+            this._showToast(T('cast/reconnected', 'Arozcast reconnected'));
         },
 
         disconnectCast() {
@@ -2199,7 +2706,7 @@ function musicifyApp() {
                     this._audio.play().catch(function() {});
                 }
             }
-            this._showToast('Disconnected from Arozcast');
+            this._showToast(T('cast/disconnected', 'Disconnected from Arozcast'));
         },
 
         _castSend(topic, payload) {

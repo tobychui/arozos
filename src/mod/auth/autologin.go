@@ -153,13 +153,15 @@ func (a *AuthAgent) HandleAutologinTokenLogin(w http.ResponseWriter, r *http.Req
 	session.Values["authenticated"] = true
 	session.Values["username"] = username
 	session.Values["rememberMe"] = false
+	startSession(session)
 
 	logger.PrintAndLog("Auth", username+" logged in via auto-login token", nil)
 
 	//Check if remember me is clicked. If yes, set the maxage to 1 week.
 	session.Options = &sessions.Options{
-		MaxAge: 3600 * 1, //1 hour
-		Path:   "/",
+		MaxAge:   3600 * 1, //1 hour
+		Path:     "/",
+		HttpOnly: true,
 	}
 
 	session.Save(r, w)

@@ -1,0 +1,362 @@
+{
+  "nav": { "en": "Overview", "zh-tw": "總覽", "zh-cn": "概览", "ja": "概要" },
+  "title": {
+    "en": "ArozOS — Your cloud. Your desktop.",
+    "zh-tw": "ArozOS — 你的雲端，你的桌面。",
+    "zh-cn": "ArozOS — 你的云端，你的桌面。",
+    "ja": "ArozOS — あなたのクラウド、あなたのデスクトップ"
+  },
+  "description": {
+    "en": "ArozOS is an open-source web desktop for your own server: files, media, Office documents, AI and maker tools in one self-contained binary that runs from a Raspberry Pi to a rack server.",
+    "zh-tw": "ArozOS 是為你自己的伺服器打造的開源網頁桌面：檔案、影音、Office 文件、AI 與創客工具，全部收進一個獨立執行檔，從樹莓派到機架式伺服器都能執行。",
+    "zh-cn": "ArozOS 是为你自己的服务器打造的开源网页桌面：文件、影音、Office 文档、AI 与创客工具，全部装进一个独立可执行文件，从树莓派到机架式服务器都能运行。",
+    "ja": "ArozOS は自分のサーバーのためのオープンソース Web デスクトップ。ファイル、メディア、Office ドキュメント、AI、ものづくりのツールを単一の実行ファイルに収め、Raspberry Pi からラックサーバーまで動作します。"
+  },
+  "accent": "index",
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Open-source web desktop", "zh-tw": "開源網頁桌面系統", "zh-cn": "开源网页桌面系统", "ja": "オープンソースの Web デスクトップ" },
+      "title": {
+        "en": "Your cloud.<br><span class=\"grad\">Your desktop.</span>",
+        "zh-tw": "你的雲端，<br><span class=\"grad\">你的桌面。</span>",
+        "zh-cn": "你的云端，<br><span class=\"grad\">你的桌面。</span>",
+        "ja": "あなたのクラウド。<br><span class=\"grad\">あなたのデスクトップ。</span>"
+      },
+      "text": {
+        "en": "A complete desktop that runs on your own server and opens in any browser. Files, media, documents, AI and maker tools — all in one self-contained binary.",
+        "zh-tw": "一套完整的桌面系統，執行在你自己的伺服器上，用任何瀏覽器都能開啟。檔案、影音、文件、AI 與創客工具，全部收進一個獨立的執行檔。",
+        "zh-cn": "一套完整的桌面系统，运行在你自己的服务器上，用任何浏览器都能打开。文件、影音、文档、AI 与创客工具，全部装进一个独立的可执行文件。",
+        "ja": "自分のサーバーで動き、どのブラウザからでも開ける本格的なデスクトップ。ファイル、メディア、ドキュメント、AI、ものづくりのツールまで、すべてが単一の実行ファイルに。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ],
+      "image": "shots/desktop",
+      "alt": {
+        "en": "The ArozOS desktop open in a web browser",
+        "zh-tw": "在網頁瀏覽器中開啟的 ArozOS 桌面",
+        "zh-cn": "在网页浏览器中打开的 ArozOS 桌面",
+        "ja": "Web ブラウザで開いた ArozOS のデスクトップ"
+      }
+    },
+    {
+      "type": "showcase",
+      "eyebrow": { "en": "Desktop", "zh-tw": "桌面", "zh-cn": "桌面", "ja": "デスクトップ" },
+      "title": {
+        "en": "Feels like your computer.<br>Because it is one.",
+        "zh-tw": "用起來就像你的電腦，<br>因為它就是。",
+        "zh-cn": "用起来就像你的电脑，<br>因为它就是。",
+        "ja": "いつものパソコンのように。<br>実際、パソコンそのものだから。"
+      },
+      "items": [
+        {
+          "image": "shots/desktop",
+          "title": { "en": "A real desktop, in a tab.", "zh-tw": "分頁裡的真正桌面。", "zh-cn": "标签页里的真正桌面。", "ja": "タブの中に、本物のデスクトップ。" },
+          "text": {
+            "en": "Move, resize and snap windows. Pin apps to the dock, keep shortcuts on the desktop and pick your own wallpaper.",
+            "zh-tw": "視窗可以拖曳、縮放和貼齊。把應用程式釘選到 Dock，捷徑放在桌面，再換上你喜歡的桌布。",
+            "zh-cn": "窗口可以拖动、缩放和贴靠。把应用固定到 Dock，快捷方式放在桌面，再换上你喜欢的壁纸。",
+            "ja": "ウインドウは移動もサイズ変更もスナップも自在。アプリを Dock に固定し、ショートカットをデスクトップに置き、好きな壁紙を選べます。"
+          }
+        },
+        {
+          "image": "shots/launcher",
+          "title": { "en": "Every app, one click away.", "zh-tw": "所有應用程式，一按即達。", "zh-cn": "所有应用，一点即达。", "ja": "すべてのアプリに、ワンクリックで。" },
+          "text": {
+            "en": "The launcher sorts more than 60 built-in apps by category and finds any of them as you type.",
+            "zh-tw": "啟動器把 60 多款內建應用程式按類別整理好，輸入名稱就能立即找到。",
+            "zh-cn": "启动器把 60 多款内置应用按类别整理好，输入名称就能立即找到。",
+            "ja": "ランチャーが 60 以上の内蔵アプリをカテゴリ別に整理。名前を入力すればすぐに見つかります。"
+          }
+        },
+        {
+          "image": "shots/quick-settings",
+          "title": { "en": "Your server at a glance.", "zh-tw": "伺服器狀態，一目了然。", "zh-cn": "服务器状态，一目了然。", "ja": "サーバーの状態がひと目で。" },
+          "text": {
+            "en": "Quick settings show server health, network and storage, and switch dark mode, volume or brightness in a tap.",
+            "zh-tw": "快速設定顯示伺服器健康狀況、網路與儲存空間，深色模式、音量和亮度也能一鍵切換。",
+            "zh-cn": "快速设置显示服务器健康状况、网络与存储空间，深色模式、音量和亮度也能一键切换。",
+            "ja": "クイック設定でサーバーの状態、ネットワーク、ストレージを確認。ダークモードや音量、明るさもワンタップで切り替えられます。"
+          }
+        },
+        {
+          "image": "shots/windows",
+          "title": { "en": "Do more at once.", "zh-tw": "同時處理更多事情。", "zh-cn": "同时处理更多事情。", "ja": "いくつものことを同時に。" },
+          "text": {
+            "en": "Browse the web, take notes and watch a film side by side, each app in its own floating window.",
+            "zh-tw": "一邊瀏覽網頁、一邊做筆記、再一邊看電影，每個應用程式都在各自的浮動視窗中並排執行。",
+            "zh-cn": "一边浏览网页、一边记笔记、再一边看电影，每个应用都在各自的浮动窗口中并排运行。",
+            "ja": "Web を見ながらメモを取り、映画も流す。それぞれのアプリが独立したウインドウで並んで動きます。"
+          }
+        }
+      ],
+      "buttons": [
+        { "label": { "en": "Explore the desktop", "zh-tw": "探索桌面", "zh-cn": "探索桌面", "ja": "デスクトップを詳しく見る" }, "href": "@desktop", "style": "link" }
+      ]
+    },
+    {
+      "type": "lit",
+      "text": {
+        "en": "Plug in a Raspberry Pi or an old laptop. Open any browser. Everything you keep is right there, on hardware you own.",
+        "zh-tw": "接上樹莓派或舊筆電，打開任何瀏覽器。你的一切就在眼前，存放在你自己的硬體上。",
+        "zh-cn": "接上树莓派或旧笔记本，打开任何浏览器。你的一切就在眼前，存放在你自己的硬件上。",
+        "ja": "Raspberry Pi や古いノートパソコンをつないで、ブラウザを開くだけ。大切なものはすべて、自分のハードウェアの上に。"
+      }
+    },
+    {
+      "type": "cards",
+      "tone": "alt",
+      "title": {
+        "en": "Everything you need.<br>Already inside.",
+        "zh-tw": "你需要的一切，<br>早已內建。",
+        "zh-cn": "你需要的一切，<br>早已内置。",
+        "ja": "必要なものは、<br>はじめから全部。"
+      },
+      "text": {
+        "en": "Each part of ArozOS is a full app, not a demo. Pick a topic to see what it can do.",
+        "zh-tw": "ArozOS 的每個部分都是完整的應用程式，而不只是示範。選一個主題，看看它能做些什麼。",
+        "zh-cn": "ArozOS 的每个部分都是完整的应用，而不只是演示。选一个主题，看看它能做些什么。",
+        "ja": "ArozOS の各機能は、デモではなく本格的なアプリです。気になるテーマを選んで、何ができるか見てみましょう。"
+      },
+      "items": [
+        {
+          "accent": "media", "link": "@media", "image": "shots/media-players",
+          "eyebrow": { "en": "Media", "zh-tw": "影音", "zh-cn": "影音", "ja": "メディア" },
+          "title": { "en": "Your own streaming service.", "zh-tw": "專屬於你的串流服務。", "zh-cn": "专属于你的流媒体服务。", "ja": "自分だけのストリーミングサービス。" },
+          "text": {
+            "en": "Music, films and photos from your own drives, beautifully presented on any screen.",
+            "zh-tw": "播放你自己硬碟裡的音樂、電影與相片，在任何螢幕上都賞心悅目。",
+            "zh-cn": "播放你自己硬盘里的音乐、电影与照片，在任何屏幕上都赏心悦目。",
+            "ja": "自分のドライブにある音楽、映画、写真を、どの画面でも美しく。"
+          }
+        },
+        {
+          "accent": "office", "link": "@office", "image": "shots/office",
+          "eyebrow": { "en": "Office", "zh-tw": "辦公", "zh-cn": "办公", "ja": "オフィス" },
+          "title": { "en": "Real Office files. In a browser.", "zh-tw": "真正的 Office 檔案，就在瀏覽器裡。", "zh-cn": "真正的 Office 文件，就在浏览器里。", "ja": "本物の Office ファイルを、ブラウザで。" },
+          "text": {
+            "en": "Docs, Sheets and Slides open and save Word, Excel and PowerPoint files.",
+            "zh-tw": "Docs、Sheets 和 Slides 直接開啟並儲存 Word、Excel 和 PowerPoint 檔案。",
+            "zh-cn": "Docs、Sheets 和 Slides 直接打开并保存 Word、Excel 和 PowerPoint 文件。",
+            "ja": "Docs、Sheets、Slides で Word、Excel、PowerPoint のファイルをそのまま開いて保存できます。"
+          }
+        },
+        {
+          "accent": "ai", "link": "@ai", "image": "shots/ai-chat",
+          "eyebrow": { "en": "AI", "zh-tw": "AI", "zh-cn": "AI", "ja": "AI" },
+          "title": { "en": "Bring your own model.", "zh-tw": "用你自己的模型。", "zh-cn": "用你自己的模型。", "ja": "使うモデルは、あなたが選ぶ。" },
+          "text": {
+            "en": "Connect a local or cloud model and put it to work across the whole system.",
+            "zh-tw": "連接本地或雲端模型，讓 AI 在整個系統中為你效勞。",
+            "zh-cn": "连接本地或云端模型，让 AI 在整个系统中为你效劳。",
+            "ja": "ローカルでもクラウドでも、モデルをつなげばシステム全体で AI が働きます。"
+          }
+        },
+        {
+          "accent": "storage", "link": "@storage", "image": "shots/file-servers",
+          "eyebrow": { "en": "Storage", "zh-tw": "儲存", "zh-cn": "存储", "ja": "ストレージ" },
+          "title": { "en": "A NAS that speaks every language.", "zh-tw": "通曉各種協定的 NAS。", "zh-cn": "通晓各种协议的 NAS。", "ja": "あらゆるプロトコルを話す NAS。" },
+          "text": {
+            "en": "Windows sharing, WebDAV, SFTP, FTP and more — every drive, for every device.",
+            "zh-tw": "Windows 檔案共用、WebDAV、SFTP、FTP 等等——每顆硬碟，供每部裝置使用。",
+            "zh-cn": "Windows 文件共享、WebDAV、SFTP、FTP 等等——每块硬盘，供每台设备使用。",
+            "ja": "Windows ファイル共有、WebDAV、SFTP、FTP など。すべてのドライブを、すべてのデバイスから。"
+          }
+        },
+        {
+          "accent": "makers", "link": "@makers", "apps": ["modeler", "gerber", "gitapp", "viewer3d"],
+          "eyebrow": { "en": "Makers", "zh-tw": "創客", "zh-cn": "创客", "ja": "メイカー" },
+          "title": { "en": "Built for people who build.", "zh-tw": "為動手創造的人而設計。", "zh-cn": "为动手创造的人而设计。", "ja": "つくる人のために。" },
+          "text": {
+            "en": "3D CAD, PCB viewing, a code editor and Git, ready on every computer in the workshop.",
+            "zh-tw": "3D CAD、PCB 檢視、程式碼編輯器與 Git，工作室裡的每台電腦都能隨時使用。",
+            "zh-cn": "3D CAD、PCB 查看、代码编辑器与 Git，工作室里的每台电脑都能随时使用。",
+            "ja": "3D CAD、基板ビューア、コードエディタ、Git。工房のどのパソコンからでもすぐに使えます。"
+          }
+        },
+        {
+          "accent": "server", "link": "@server", "apps": ["docker", "containers", "terminal", "files"],
+          "eyebrow": { "en": "Server", "zh-tw": "伺服器", "zh-cn": "服务器", "ja": "サーバー" },
+          "title": { "en": "One server. Or a whole cluster.", "zh-tw": "一台伺服器，或一整個叢集。", "zh-cn": "一台服务器，或一整个集群。", "ja": "1 台のサーバーから、クラスターまで。" },
+          "text": {
+            "en": "Containers, users, security and clustering. It grows when you do.",
+            "zh-tw": "容器、使用者、安全性與叢集，隨著你的需要一起成長。",
+            "zh-cn": "容器、用户、安全性与集群，随着你的需要一起成长。",
+            "ja": "コンテナ、ユーザー、セキュリティ、クラスタリング。必要に応じて広がります。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "apps",
+      "title": {
+        "en": "Comes with the apps<br>you reach for every day.",
+        "zh-tw": "內建你每天<br>都會用到的應用程式。",
+        "zh-cn": "内置你每天<br>都会用到的应用。",
+        "ja": "毎日使うアプリが、<br>最初からそろっています。"
+      },
+      "apps": ["docs", "sheets", "slides", "pdfviewer", "mail", "calendar", "reminders", "notes",
+               "musicify", "movie", "photo", "camera", "audiostudio", "cinestudio", "pixelstudio", "paint",
+               "aichat", "agiforge", "codestudio", "gitapp", "terminal", "modeler", "gerber", "viewer3d",
+               "chatspace", "meetroom", "webbuilder", "clock", "calculator", "otp", "browser", "blocky"],
+      "note": {
+        "en": "And more. Add WebApps from System Settings whenever you like.",
+        "zh-tw": "還有更多，隨時可以從系統設定加入其他 WebApp。",
+        "zh-cn": "还有更多，随时可以从系统设置添加其他 WebApp。",
+        "ja": "ほかにも多数。WebApp はシステム設定からいつでも追加できます。"
+      }
+    },
+    {
+      "type": "stats",
+      "tone": "alt",
+      "title": {
+        "en": "Small footprint. Big ambitions.",
+        "zh-tw": "體積小巧，志向遠大。",
+        "zh-cn": "体积小巧，志向远大。",
+        "ja": "小さなフットプリント、大きな可能性。"
+      },
+      "items": [
+        {
+          "value": "60+",
+          "title": { "en": "built-in apps", "zh-tw": "內建應用程式", "zh-cn": "内置应用", "ja": "内蔵アプリ" },
+          "text": {
+            "en": "From office to engineering, ready the moment you sign in.",
+            "zh-tw": "從辦公到工程，登入就能使用。",
+            "zh-cn": "从办公到工程，登录就能使用。",
+            "ja": "オフィスからエンジニアリングまで、ログインした瞬間から。"
+          }
+        },
+        {
+          "value": "1",
+          "title": { "en": "self-contained binary", "zh-tw": "獨立執行檔", "zh-cn": "独立可执行文件", "ja": "単一の実行ファイル" },
+          "text": {
+            "en": "Copy it, run it. No database server or runtime to install.",
+            "zh-tw": "複製、執行，就這麼簡單。不需另外安裝資料庫或執行環境。",
+            "zh-cn": "复制、运行，就这么简单。无需另外安装数据库或运行环境。",
+            "ja": "コピーして実行するだけ。データベースサーバーやランタイムは不要です。"
+          }
+        },
+        {
+          "value": "512 MB",
+          "title": { "en": "of memory to start", "zh-tw": "記憶體即可起步", "zh-cn": "内存即可起步", "ja": "のメモリで動作" },
+          "text": {
+            "en": "Runs happily on a Raspberry Pi and scales up to a rack server.",
+            "zh-tw": "在樹莓派上就能順暢執行，也能擴展到機架式伺服器。",
+            "zh-cn": "在树莓派上就能流畅运行，也能扩展到机架式服务器。",
+            "ja": "Raspberry Pi で快適に動き、ラックサーバーまで拡張できます。"
+          }
+        },
+        {
+          "value": "0",
+          "title": { "en": "subscriptions", "zh-tw": "訂閱費用", "zh-cn": "订阅费用", "ja": "サブスクリプション" },
+          "text": {
+            "en": "Free and open source under GPLv3. Your data stays yours.",
+            "zh-tw": "以 GPLv3 免費開源，你的資料永遠屬於你。",
+            "zh-cn": "以 GPLv3 免费开源，你的数据永远属于你。",
+            "ja": "GPLv3 の無料オープンソース。データはずっとあなたのもの。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "bento",
+      "title": {
+        "en": "Yours, in every sense.",
+        "zh-tw": "從裡到外，都屬於你。",
+        "zh-cn": "从里到外，都属于你。",
+        "ja": "すべての意味で、あなたのもの。"
+      },
+      "items": [
+        {
+          "icon": "cpu", "size": "wide",
+          "title": { "en": "Runs on almost anything.", "zh-tw": "幾乎在任何機器上都能執行。", "zh-cn": "几乎在任何机器上都能运行。", "ja": "ほとんど何でも動きます。" },
+          "text": {
+            "en": "A Raspberry Pi, a mini PC, an old laptop or a server. Linux, Windows and macOS on ARM, x86, RISC-V and more.",
+            "zh-tw": "樹莓派、迷你電腦、舊筆電或伺服器皆可。支援 Linux、Windows 與 macOS，涵蓋 ARM、x86、RISC-V 等架構。",
+            "zh-cn": "树莓派、迷你主机、旧笔记本或服务器皆可。支持 Linux、Windows 与 macOS，涵盖 ARM、x86、RISC-V 等架构。",
+            "ja": "Raspberry Pi、ミニ PC、古いノートパソコン、サーバー。Linux、Windows、macOS に対応し、ARM、x86、RISC-V などで動作します。"
+          },
+          "link": "@server"
+        },
+        {
+          "icon": "phone",
+          "title": { "en": "On your phone, too.", "zh-tw": "手機上也能用。", "zh-cn": "手机上也能用。", "ja": "スマートフォンでも。" },
+          "text": {
+            "en": "Add ArozOS to your home screen for a touch-friendly mobile desktop. No app store needed.",
+            "zh-tw": "把 ArozOS 加到主畫面，就是為觸控而設計的行動桌面，不需要經過 App Store。",
+            "zh-cn": "把 ArozOS 添加到主屏幕，就是为触控而设计的移动桌面，无需经过应用商店。",
+            "ja": "ArozOS をホーム画面に追加すれば、タッチ操作に最適なモバイルデスクトップに。App Store は不要です。"
+          }
+        },
+        {
+          "icon": "users",
+          "title": { "en": "For the family. Or the team.", "zh-tw": "全家人或整個團隊都能用。", "zh-cn": "全家人或整个团队都能用。", "ja": "家族でも、チームでも。" },
+          "text": {
+            "en": "Everyone gets their own desktop and files. Groups decide who can open which apps and drives.",
+            "zh-tw": "每位使用者都有自己的桌面和檔案，再以群組決定誰能使用哪些應用程式和硬碟。",
+            "zh-cn": "每位用户都有自己的桌面和文件，再以用户组决定谁能使用哪些应用和硬盘。",
+            "ja": "ユーザーごとに専用のデスクトップとファイル。どのアプリやドライブを使えるかはグループで決められます。"
+          }
+        },
+        {
+          "icon": "translate",
+          "title": { "en": "Speaks your language.", "zh-tw": "說你的語言。", "zh-cn": "说你的语言。", "ja": "あなたの言語で。" },
+          "text": {
+            "en": "English, 繁體中文, 简体中文, 日本語, 한국어 and more, with a system font for each.",
+            "zh-tw": "支援繁體中文、简体中文、English、日本語、한국어 等介面語言，並可為每種語言設定系統字型。",
+            "zh-cn": "支持简体中文、繁體中文、English、日本語、한국어 等界面语言，并可为每种语言设置系统字体。",
+            "ja": "日本語、English、繁體中文、简体中文、한국어 などに対応。言語ごとにシステムフォントも選べます。"
+          }
+        },
+        {
+          "icon": "sparkles",
+          "title": { "en": "Set up in minutes.", "zh-tw": "幾分鐘就能設定完成。", "zh-cn": "几分钟就能设置完成。", "ja": "数分でセットアップ。" },
+          "text": {
+            "en": "On first sign-in, a guided setup names your server, finds your disks and creates accounts.",
+            "zh-tw": "首次登入時，設定精靈會引導你為伺服器命名、找到硬碟並建立帳號。",
+            "zh-cn": "首次登录时，设置向导会引导你为服务器命名、找到硬盘并创建账号。",
+            "ja": "初回ログイン時に、セットアップガイドがサーバー名の設定、ディスクの検出、アカウント作成まで案内します。"
+          }
+        },
+        {
+          "icon": "heart", "size": "wide",
+          "title": { "en": "Open source, for good.", "zh-tw": "開源，而且永遠開源。", "zh-cn": "开源，而且永远开源。", "ja": "オープンソース、これからも。" },
+          "text": {
+            "en": "ArozOS is free software under GPLv3, built in the open since 2016. No account to create, nothing to renew.",
+            "zh-tw": "ArozOS 是以 GPLv3 授權的自由軟體，自 2016 年起公開開發。不需註冊帳號，也沒有任何東西需要續約。",
+            "zh-cn": "ArozOS 是以 GPLv3 许可的自由软件，自 2016 年起公开开发。无需注册账号，也没有任何需要续费的东西。",
+            "ja": "ArozOS は 2016 年からオープンに開発されている GPLv3 のフリーソフトウェア。アカウント登録も更新も不要です。"
+          },
+          "link": "https://github.com/tobychui/arozos"
+        },
+        {
+          "icon": "lock",
+          "title": { "en": "Private by design.", "zh-tw": "以隱私為本。", "zh-cn": "以隐私为本。", "ja": "プライバシーを第一に。" },
+          "text": {
+            "en": "Your files stay on your hardware. Sign in with a password, OAuth or LDAP, and limit access by IP.",
+            "zh-tw": "檔案留在你自己的硬體上。支援密碼、OAuth 與 LDAP 登入，還能依 IP 限制存取。",
+            "zh-cn": "文件留在你自己的硬件上。支持密码、OAuth 与 LDAP 登录，还能按 IP 限制访问。",
+            "ja": "ファイルは自分のハードウェアに。パスワード、OAuth、LDAP でサインインでき、IP によるアクセス制限も可能です。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "tone": "alt",
+      "title": { "en": "Get ArozOS.", "zh-tw": "立即取得 ArozOS。", "zh-cn": "立即获取 ArozOS。", "ja": "ArozOS を手に入れよう。" },
+      "text": {
+        "en": "Free, open source and ready in minutes.",
+        "zh-tw": "免費、開源，幾分鐘就能開始使用。",
+        "zh-cn": "免费、开源，几分钟就能开始使用。",
+        "ja": "無料、オープンソース、数分で使い始められます。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

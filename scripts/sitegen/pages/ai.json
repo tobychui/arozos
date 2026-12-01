@@ -1,0 +1,168 @@
+{
+  "nav": { "en": "AI", "zh-tw": "AI", "zh-cn": "AI", "ja": "AI" },
+  "title": { "en": "AI — ArozOS", "zh-tw": "AI — ArozOS", "zh-cn": "AI — ArozOS", "ja": "AI — ArozOS" },
+  "description": {
+    "en": "Connect ArozOS to any OpenAI- or Anthropic-compatible model, local or in the cloud, and use it in AI Chat, AGI Forge and every app on your server.",
+    "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的模型，不論在本地或雲端，並在 AI Chat、AGI Forge 與伺服器上的每個應用程式中使用。",
+    "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的模型，不论在本地或云端，并在 AI Chat、AGI Forge 与服务器上的每个应用中使用。",
+    "ja": "ローカルでもクラウドでも、OpenAI や Anthropic 互換のモデルに ArozOS をつなぎ、AI Chat、AGI Forge、サーバー上のすべてのアプリで活用できます。"
+  },
+  "accent": "ai",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": "AI",
+      "title": {
+        "en": "Bring your<br><span class=\"grad\">own model.</span>",
+        "zh-tw": "用你自己的<br><span class=\"grad\">模型。</span>",
+        "zh-cn": "用你自己的<br><span class=\"grad\">模型。</span>",
+        "ja": "モデルは、<br><span class=\"grad\">あなたが選ぶ。</span>"
+      },
+      "text": {
+        "en": "Connect ArozOS to any OpenAI- or Anthropic-compatible service, or to a model running on your own hardware, and put AI to work across the system.",
+        "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的服務，或在你自己硬體上執行的模型，讓 AI 在整個系統中為你效勞。",
+        "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的服务，或在你自己硬件上运行的模型，让 AI 在整个系统中为你效劳。",
+        "ja": "OpenAI や Anthropic 互換のサービス、または自分のハードウェアで動くモデルに ArozOS をつなげば、システム全体で AI が働きます。"
+      },
+      "image": "shots/ai-chat"
+    },
+    {
+      "type": "feature",
+      "apps": ["aichat"],
+      "eyebrow": "AI Chat",
+      "title": {
+        "en": "A chat app that stays home.",
+        "zh-tw": "留在家裡的 AI 聊天。",
+        "zh-cn": "留在家里的 AI 聊天。",
+        "ja": "家の中にとどまる AI チャット。"
+      },
+      "text": {
+        "en": "AI Chat talks to every model you connect. Choose the model for each chat, attach images for vision models and documents for context, and keep your conversations on your own server.",
+        "zh-tw": "AI Chat 可以和你連接的每個模型對話。每段對話都能選擇模型，為視覺模型附加圖片、為對話附加文件，聊天紀錄則保存在你自己的伺服器上。",
+        "zh-cn": "AI Chat 可以和你连接的每个模型对话。每段对话都能选择模型，为视觉模型附加图片、为对话附加文档，聊天记录则保存在你自己的服务器上。",
+        "ja": "AI Chat は接続したすべてのモデルと会話できます。チャットごとにモデルを選び、ビジョンモデルには画像を、文脈にはドキュメントを添付。会話は自分のサーバーに残ります。"
+      }
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "eyebrow": { "en": "AI Model settings", "zh-tw": "AI 模型設定", "zh-cn": "AI 模型设置", "ja": "AI モデル設定" },
+      "title": {
+        "en": "One connection.<br>Your rules.",
+        "zh-tw": "一次連線，<br>規則由你定。",
+        "zh-cn": "一次连接，<br>规则由你定。",
+        "ja": "接続は一度。<br>ルールはあなたが決める。"
+      },
+      "text": {
+        "en": "Admins set the endpoint and key once in System Settings, price each model, add an optional token or cost quota, and track usage.",
+        "zh-tw": "管理員只需在系統設定中設定一次端點與金鑰，為每個模型訂價、設定選用的 Token 或費用配額，並追蹤用量。",
+        "zh-cn": "管理员只需在系统设置中设置一次端点与密钥，为每个模型定价、设定可选的 Token 或费用配额，并追踪用量。",
+        "ja": "管理者はシステム設定でエンドポイントとキーを一度設定するだけ。モデルごとの価格、任意のトークン・費用上限を決め、使用量を記録できます。"
+      },
+      "image": "shots/ai-settings"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "flip": true,
+      "apps": ["agiforge"],
+      "eyebrow": "AGI Forge",
+      "title": { "en": "Describe it. Done.", "zh-tw": "說出來，就完成。", "zh-cn": "说出来，就完成。", "ja": "言葉にすれば、できあがり。" },
+      "text": {
+        "en": "Tell AGI Forge what you need in plain words: rename these photos by date, summarise this folder, convert these files. AI writes an AGI script, runs it with your permissions and hands you the result.",
+        "zh-tw": "用日常語言告訴 AGI Forge 你想做什麼：依日期重新命名相片、摘要整個資料夾、轉換這些檔案。AI 會寫出 AGI 腳本，以你的權限執行，再把結果交給你。",
+        "zh-cn": "用日常语言告诉 AGI Forge 你想做什么：按日期重命名照片、总结整个文件夹、转换这些文件。AI 会写出 AGI 脚本，以你的权限运行，再把结果交给你。",
+        "ja": "やりたいことを普段の言葉で AGI Forge に伝えるだけ。写真を日付でリネーム、フォルダの内容を要約、ファイルを変換。AI が AGI スクリプトを書き、あなたの権限で実行し、結果を返します。"
+      },
+      "image": "shots/agi-forge"
+    },
+    {
+      "type": "feature",
+      "tone": "dark",
+      "layout": "split",
+      "eyebrow": { "en": "For developers", "zh-tw": "給開發者", "zh-cn": "给开发者", "ja": "開発者向け" },
+      "title": {
+        "en": "AI in any app,<br>in a few lines.",
+        "zh-tw": "幾行程式碼，<br>讓任何應用程式都有 AI。",
+        "zh-cn": "几行代码，<br>让任何应用都有 AI。",
+        "ja": "数行で、<br>どのアプリにも AI を。"
+      },
+      "text": {
+        "en": "The llm library gives every WebApp and AGI script the model the admin configured, with the same permission checks and usage tracking as everything else.",
+        "zh-tw": "llm 函式庫讓每個 WebApp 與 AGI 腳本都能使用管理員設定好的模型，並沿用與系統其他部分相同的權限檢查與用量追蹤。",
+        "zh-cn": "llm 库让每个 WebApp 与 AGI 脚本都能使用管理员配置好的模型，并沿用与系统其他部分相同的权限检查与用量追踪。",
+        "ja": "llm ライブラリを使えば、どの WebApp や AGI スクリプトからも管理者が設定したモデルを利用できます。権限チェックと使用量の記録も、ほかの機能と同じです。"
+      },
+      "code": "requirelib(\"llm\");\n\n// Caption a photo with the configured model\nvar caption = llm.chatWithFile(\n    \"Write a one-line caption for this photo.\",\n    \"user:/Photo/holiday.jpg\"\n);\nsendResp(caption);",
+      "buttons": [
+        { "ui": "agiDocs", "href": "https://github.com/tobychui/arozos/blob/master/src/mod/agi/README.md#llm-api", "style": "link" }
+      ]
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "Your model. Your data.<br>Your choice.",
+        "zh-tw": "你的模型、你的資料，<br>你的選擇。",
+        "zh-cn": "你的模型、你的数据，<br>你的选择。",
+        "ja": "モデルも、データも、<br>選ぶのはあなた。"
+      },
+      "items": [
+        {
+          "icon": "server",
+          "title": { "en": "Run it locally", "zh-tw": "在本地執行", "zh-cn": "在本地运行", "ja": "ローカルで動かす" },
+          "text": {
+            "en": "Point ArozOS at Ollama, LM Studio or any OpenAI-compatible server on your network, and nothing leaves the house.",
+            "zh-tw": "把 ArozOS 指向你網路中的 Ollama、LM Studio 或任何相容 OpenAI 的伺服器，資料就不會離開家門。",
+            "zh-cn": "把 ArozOS 指向你网络中的 Ollama、LM Studio 或任何兼容 OpenAI 的服务器，数据就不会离开家门。",
+            "ja": "ネットワーク内の Ollama、LM Studio、OpenAI 互換サーバーを指定すれば、データは家の外に出ません。"
+          }
+        },
+        {
+          "icon": "cloud",
+          "title": { "en": "Or use the cloud", "zh-tw": "或使用雲端", "zh-cn": "或使用云端", "ja": "クラウドも選べる" },
+          "text": {
+            "en": "Use OpenAI, Anthropic or any compatible provider when you need a bigger model.",
+            "zh-tw": "需要更大的模型時，可使用 OpenAI、Anthropic 或任何相容的服務商。",
+            "zh-cn": "需要更大的模型时，可使用 OpenAI、Anthropic 或任何兼容的服务商。",
+            "ja": "より大きなモデルが必要なときは、OpenAI、Anthropic、互換プロバイダーを。"
+          }
+        },
+        {
+          "icon": "gauge",
+          "title": { "en": "Costs under control", "zh-tw": "成本盡在掌握", "zh-cn": "成本尽在掌握", "ja": "コストも管理" },
+          "text": {
+            "en": "Per-model pricing, quotas and usage tracking, built in.",
+            "zh-tw": "內建依模型訂價、配額與用量追蹤。",
+            "zh-cn": "内置按模型定价、配额与用量追踪。",
+            "ja": "モデルごとの価格、上限、使用量の記録を標準で。"
+          }
+        },
+        {
+          "icon": "eye", "size": "full",
+          "title": { "en": "Computer vision, too", "zh-tw": "還有電腦視覺", "zh-cn": "还有计算机视觉", "ja": "画像認識も" },
+          "text": {
+            "en": "Connect a vision inference server for classification, object detection, segmentation, pose and face analysis. Scripts reach it through the cnn library.",
+            "zh-tw": "連接視覺推論伺服器，就能進行分類、物件偵測、影像分割、姿態與人臉分析，腳本可透過 cnn 函式庫使用。",
+            "zh-cn": "连接视觉推理服务器，就能进行分类、目标检测、图像分割、姿态与人脸分析，脚本可通过 cnn 库使用。",
+            "ja": "ビジョン推論サーバーをつなげば、分類、物体検出、セグメンテーション、姿勢推定、顔解析が可能に。スクリプトからは cnn ライブラリで使えます。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "title": {
+        "en": "Put AI to work. On your terms.",
+        "zh-tw": "按你的方式，讓 AI 為你工作。",
+        "zh-cn": "按你的方式，让 AI 为你工作。",
+        "ja": "自分のやり方で、AI を活用。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

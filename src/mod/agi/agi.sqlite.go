@@ -5,17 +5,21 @@ package agi
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
-	_ "github.com/glebarez/go-sqlite"
 	"github.com/robertkrimen/otto"
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/info/logger"
+	moderncsqlite "modernc.org/sqlite"
+	sqlitelib "modernc.org/sqlite/lib"
 )
 
 /*
@@ -103,11 +107,21 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 			panic(vm.MakeCustomError("IOError", err.Error()))
 		}
 
-		if err := os.MkdirAll(filepath.Dir(rpath), 0755); err != nil {
-			panic(vm.MakeCustomError("IOError", err.Error()))
+		dsn := sqliteBuildDSN(rpath)
+		if u.CanWrite(vpath) {
+			if err := os.MkdirAll(filepath.Dir(rpath), 0755); err != nil {
+				panic(vm.MakeCustomError("IOError", err.Error()))
+			}
+		} else {
+			//The user may only read this drive, so a database that does not
+			//exist cannot be created and an existing one stays as it is
+			if _, err := os.Stat(rpath); err != nil {
+				panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
+			}
+			dsn = sqliteBuildReadOnlyDSN(rpath)
 		}
 
-		db, err := sql.Open("sqlite", sqliteBuildDSN(rpath))
+		db, err := sql.Open("sqlite", dsn)
 		if err != nil {
 			panic(vm.MakeCustomError("SQLiteError", err.Error()))
 		}
@@ -121,7 +135,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 		db.SetMaxIdleConns(1)
 		db.SetConnMaxLifetime(0)
 
-		if err := db.Ping(); err != nil {
+		if err := sqlitePing(db, sqliteBusyTimeoutMs*time.Millisecond); err != nil {
 			db.Close()
 			panic(vm.MakeCustomError("SQLiteError", err.Error()))
 		}
@@ -397,8 +411,34 @@ sqlite.open = function(path) {
 // UI reads).
 const sqliteBusyTimeoutMs = 5000
 
+// sqliteBusyRetryInterval is the pause between two attempts of sqlitePing
+const sqliteBusyRetryInterval = 10 * time.Millisecond
+
+// sqlitePing opens the first connection of db, waiting up to wait for it.
+//
+// The busy timeout does not cover this one step: switching a new database to
+// WAL reports SQLITE_BUSY at once when another connection is doing the same, so
+// requests arriving together at a database that does not exist yet would all
+// fail but one. A failed Ping discards the connection; the next one starts over.
+func sqlitePing(db *sql.DB, wait time.Duration) error {
+	deadline := time.Now().Add(wait)
+	for {
+		err := db.Ping()
+		if err == nil || !sqliteIsBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(sqliteBusyRetryInterval)
+	}
+}
+
+// sqliteIsBusy reports whether err is SQLITE_BUSY or one of its extended codes
+func sqliteIsBusy(err error) bool {
+	var sqliteErr *moderncsqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlitelib.SQLITE_BUSY
+}
+
 // sqliteBuildDSN turns a real file path into a driver DSN carrying the pragmas
-// every ArozOS database needs. The glebarez/go-sqlite driver treats everything
+// every ArozOS database needs. The modernc.org/sqlite driver treats everything
 // after the first '?' as a query string, so a path already containing '?' cannot
 // carry pragmas - in that case the bare path is returned and SQLite falls back to
 // its defaults rather than failing to open.
@@ -423,6 +463,14 @@ func sqliteBuildDSN(rpath string) string {
 		"_txlock=immediate",
 	}
 	return rpath + "?" + strings.Join(pragmas, "&")
+}
+
+// sqliteBuildReadOnlyDSN opens a database that cannot be changed through this
+// connection. The driver only hands the query on to SQLite for a file: URI, and
+// the write oriented settings of sqliteBuildDSN would fail on such a connection.
+func sqliteBuildReadOnlyDSN(rpath string) string {
+	uri := url.URL{Path: filepath.ToSlash(rpath)}
+	return "file:" + uri.EscapedPath() + "?mode=ro&_pragma=busy_timeout(" + strconv.Itoa(sqliteBusyTimeoutMs) + ")"
 }
 
 // sqliteParseParams unmarshals a JSON array of query parameter values.

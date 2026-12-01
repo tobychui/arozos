@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/disintegration/imaging"
+	"github.com/gen2brain/h265/heic"
 	"github.com/oliamb/cutter"
 	"github.com/robertkrimen/otto"
 	"github.com/rwcarlsen/goexif/exif"
@@ -132,6 +133,11 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		height, err := call.Argument(3).ToInteger()
 		if err != nil {
 			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+
+		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
+			g.RaiseError(errors.New("Permission Denied"))
 			return otto.FalseValue()
 		}
 
@@ -359,6 +365,11 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			return otto.FalseValue()
 		}
 
+		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
+			g.RaiseError(errors.New("Permission Denied"))
+			return otto.FalseValue()
+		}
+
 		//Convert the virtual paths to realpaths
 
 		srcFsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
@@ -516,6 +527,10 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			defer file.Close()
 			reader = file
 		}
+		reader, err = exifSource(reader, imagePath)
+		if err != nil {
+			return otto.FalseValue()
+		}
 		_, err = exif.Decode(reader)
 		if err != nil {
 			return otto.FalseValue()
@@ -576,6 +591,11 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			defer file.Close()
 			reader = file
 		}
+		reader, err = exifSource(reader, imagePath)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
 		x, err := exif.Decode(reader)
 		if err != nil {
 			g.RaiseError(err)
@@ -615,6 +635,11 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			return otto.FalseValue()
 		}
 
+		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
+			g.RaiseError(errors.New("Permission Denied"))
+			return otto.FalseValue()
+		}
+
 		//Convert the virtual paths to real paths
 		srcfsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
@@ -641,6 +666,9 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		return otto.TrueValue()
 	})
 
+	//Photo previews that keep their shape (agi.image.preview.go)
+	g.injectImagePreviewFunction(payload)
+
 	//Wrap all the native code function into an imagelib class
 	vm.Run(`
 		var imagelib = {};
@@ -652,7 +680,22 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		imagelib.hasExif = _imagelib_hasExif;
 		imagelib.getExif = _imagelib_getExif;
 		imagelib.rawToJPEG = _imagelib_rawToJPEG;
+		imagelib.renderPreview = _imagelib_renderPreview;
 	`)
+}
+
+// exifSource returns what exif.Decode should read for the image at path. A
+// HEIC file keeps its Exif as an item of the container, so its TIFF payload
+// is taken out first; other formats are read as they are.
+func exifSource(r io.Reader, path string) (io.Reader, error) {
+	if !metadata.IsHEICImageFile(path) {
+		return r, nil
+	}
+	tiff, err := heic.RawExif(r)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.NewReader(tiff), nil
 }
 
 // convertRawToJPEG renders a RAW photo (ARW, CR2, DNG, NEF, RAF, ORF) into a

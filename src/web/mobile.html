@@ -617,15 +617,20 @@ function initModules(){
     }});
 }
 
+// Interface Modules (Desktop, Dashboard, ...) are what the user boots into, not apps to launch
+function isLaunchableModule(m){
+    return !!m.StartDir && m.Group!=="Interface Module";
+}
+
 function getOrderedModules(){
     var result = [];
     appOrder.forEach(function(n){
         var m=moduleInstalled.find(function(x){return x.Name===n;});
-        if(m) result.push(m);
+        if(m && isLaunchableModule(m)) result.push(m);
     });
     // Auto-include newly installed modules (not in appOrder and not explicitly removed)
     moduleInstalled.forEach(function(m){
-        if(m.StartDir
+        if(isLaunchableModule(m)
             && !result.find(function(x){return x.Name===m.Name;})
             && removedApps.indexOf(m.Name)===-1){
             result.push(m);
@@ -639,12 +644,12 @@ function renderGrid(filter){
     // Rebuild appOrder from active (non-removed) modules when not filtering
     if(!filter){
         appOrder = getOrderedModules()
-            .filter(function(m){return !!m.StartDir;})
+            .filter(isLaunchableModule)
             .map(function(m){return m.Name;});
     }
     var idx=0;
     getOrderedModules().forEach(function(m){
-        if(!m.StartDir) return;
+        if(!isLaunchableModule(m)) return;
         if(filter && !m.Name.toLowerCase().includes(filter.toLowerCase())) return;
         var ic = m.IconPath||"img/system/service.png";
         var name = escH(m.Name);
@@ -664,7 +669,7 @@ function renderGrid(filter){
     if(isEditMode && !filter){
         removedApps.forEach(function(name){
             var m=moduleInstalled.find(function(x){return x.Name===name;});
-            if(!m||!m.StartDir) return;
+            if(!m||!isLaunchableModule(m)) return;
             var ic = m.IconPath||"img/system/service.png";
             var attr = escA(m.Name);
             grid.append('<div class="app-item app-removed" data-mod="'+attr+'">'
@@ -811,7 +816,7 @@ function initFiles(){
         if(!data||data.error){$("#files-empty").show();return;}
 
         // URL shortcuts shown first
-        var urlShortcuts=data.filter(function(f){return f.IsShortcut&&f.ShortcutType==="url";});
+        var urlShortcuts=data.filter(function(f){return f.IsShortcut&&(f.ShortcutType==="url"||f.ShortcutType==="app");});
         // Folders shown after
         var folders=data.filter(function(f){return f.IsDir&&!f.IsShortcut;});
 
@@ -820,7 +825,8 @@ function initFiles(){
         urlShortcuts.forEach(function(f){
             var icon=f.ShortcutImage||"";
             var name=escH(f.ShortcutName||f.Filename);
-            var url=escA(f.ShortcutPath);
+            //Container apps always resolve through app/<slug>/
+            var url=escA(f.ShortcutType==="app"?"app/"+encodeURIComponent(f.ShortcutPath)+"/":f.ShortcutPath);
             $("#files-grid").append(
                 '<div class="folder-item" onclick="openUrlShortcut(\''+url+'\')">'
                 +'<img class="shortcut-icon" src="'+escA(icon)+'" onerror="this.src=\'img/system/favicon.png\'">'
@@ -1096,6 +1102,7 @@ function MoveFloatWindowToTop(fw){
 function setFloatWindowTitle(id,t){$(".fw-tab[data-wid='"+id+"'] .fw-tab-title").text(t);}
 function setFloatWindowResizePolicy(){}
 function setFloatWindowSize(){}
+function setFloatWindowMinSize(){}
 function setFloatWindowMinimizePolicy(){}
 function PinFloatWindowToTopMostMode(){}
 function UnpinFloatWindowFromTopMostMode(){}

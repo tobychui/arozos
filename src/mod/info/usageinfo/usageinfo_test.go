@@ -2,7 +2,9 @@ package usageinfo
 
 import (
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestGetCPUUsage tests the top-level GetCPUUsage function.
@@ -204,5 +206,93 @@ func TestGetCPUStatsNonLinux(t *testing.T) {
 	_, err := getCPUStats()
 	if err == nil {
 		t.Error("getCPUStats() should return an error on non-Linux platform")
+	}
+}
+
+// TestDarwinUsedBytesFromMemPercentSum guards the macOS RAM formula.
+// ps -A -o %mem sums percentages (e.g. 82.5), not a 0–1 fraction.
+// The old expression phyMem - phyMem*sum produced usedRam ≈ -1.4e15 on a 16GB Mac.
+func TestDarwinUsedBytesFromMemPercentSum(t *testing.T) {
+	phyMem := int64(17179869184) // 16 GiB
+	sumPercent := 82.5
+
+	oldBroken := int64(float64(phyMem) - float64(phyMem)*sumPercent)
+	if oldBroken >= 0 {
+		t.Fatalf("sanity: old formula should be negative for sum=82.5, got %d", oldBroken)
+	}
+
+	used := darwinUsedBytesFromMemPercentSum(phyMem, sumPercent)
+	if used < 0 {
+		t.Errorf("used=%d want >= 0", used)
+	}
+	if used > phyMem {
+		t.Errorf("used=%d > phyMem=%d", used, phyMem)
+	}
+	want := int64(float64(phyMem) * (sumPercent / 100.0))
+	if used != want {
+		t.Errorf("used=%d want %d", used, want)
+	}
+}
+
+func TestDarwinUsedBytesFromMemPercentSumClamps(t *testing.T) {
+	phyMem := int64(17179869184)
+	over := darwinUsedBytesFromMemPercentSum(phyMem, 250)
+	if over != phyMem {
+		t.Errorf("over-100%% sum: got %d want phyMem %d", over, phyMem)
+	}
+	neg := darwinUsedBytesFromMemPercentSum(phyMem, -10)
+	if neg != 0 {
+		t.Errorf("negative sum: got %d want 0", neg)
+	}
+}
+
+func TestGetNumericRAMUsageDarwin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("darwin-only live RAM check")
+	}
+	used, total := GetNumericRAMUsage()
+	if total <= 0 {
+		t.Fatalf("total=%d want > 0", total)
+	}
+	if used < 0 {
+		t.Errorf("used=%d want >= 0", used)
+	}
+	if used > total {
+		t.Errorf("used=%d > total=%d", used, total)
+	}
+}
+
+// windowsCPUUsage measures over half a second without a recent sample, and
+// since the previous call otherwise
+func TestWindowsCPUUsage(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows only")
+	}
+	for i := 0; i < 2; i++ {
+		start := time.Now()
+		usage := windowsCPUUsage()
+		took := time.Since(start)
+		if usage < 0 || usage > 100 {
+			t.Errorf("call %d: windowsCPUUsage = %v, want 0 to 100", i, usage)
+		}
+		if i == 1 && took > 100*time.Millisecond {
+			t.Errorf("second call took %v, want it to use the previous sample", took)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}
+
+// GetRAMUsage and GetNumericRAMUsage answer from the Win32 API on Windows
+func TestWindowsRAMUsage(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows only")
+	}
+	used, total := GetNumericRAMUsage()
+	if total <= 0 || used <= 0 || used > total {
+		t.Errorf("GetNumericRAMUsage = %d, %d, want 0 < used <= total", used, total)
+	}
+	usedText, totalText, pct := GetRAMUsage()
+	if !strings.HasSuffix(usedText, " MB") || !strings.HasSuffix(totalText, " MB") || pct <= 0 || pct > 100 {
+		t.Errorf("GetRAMUsage = %q, %q, %v", usedText, totalText, pct)
 	}
 }

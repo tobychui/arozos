@@ -28,6 +28,8 @@ var (
 		"STDERR",
 		"COM",
 		"ws",
+		"cluster",
+		"app",
 	}
 )
 

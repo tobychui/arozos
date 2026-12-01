@@ -1,0 +1,196 @@
+{
+  "nav": { "en": "Office", "zh-tw": "辦公", "zh-cn": "办公", "ja": "オフィス" },
+  "title": { "en": "Office — ArozOS", "zh-tw": "辦公 — ArozOS", "zh-cn": "办公 — ArozOS", "ja": "オフィス — ArozOS" },
+  "description": {
+    "en": "Docs, Sheets and Slides edit real Word, Excel and PowerPoint files in your browser, alongside PDF tools, Mail, Calendar, team chat and video meetings.",
+    "zh-tw": "Docs、Sheets 與 Slides 在瀏覽器中編輯真正的 Word、Excel 和 PowerPoint 檔案，另有 PDF 工具、郵件、行事曆、團隊聊天與視訊會議。",
+    "zh-cn": "Docs、Sheets 与 Slides 在浏览器中编辑真正的 Word、Excel 和 PowerPoint 文件，另有 PDF 工具、邮件、日历、团队聊天与视频会议。",
+    "ja": "Docs、Sheets、Slides でブラウザから本物の Word、Excel、PowerPoint ファイルを編集。PDF ツール、メール、カレンダー、チームチャット、ビデオ会議も。"
+  },
+  "accent": "office",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Office", "zh-tw": "辦公", "zh-cn": "办公", "ja": "オフィス" },
+      "title": {
+        "en": "Real documents.<br><span class=\"grad\">Right in your browser.</span>",
+        "zh-tw": "真正的文件，<br><span class=\"grad\">就在瀏覽器裡。</span>",
+        "zh-cn": "真正的文档，<br><span class=\"grad\">就在浏览器里。</span>",
+        "ja": "本物のドキュメントを、<br><span class=\"grad\">ブラウザで。</span>"
+      },
+      "text": {
+        "en": "Docs, Sheets and Slides save straight to Word, Excel and PowerPoint files, so what you send is exactly what others open.",
+        "zh-tw": "Docs、Sheets 與 Slides 直接儲存為 Word、Excel 和 PowerPoint 檔案，你寄出的，就是對方打開看到的。",
+        "zh-cn": "Docs、Sheets 与 Slides 直接保存为 Word、Excel 和 PowerPoint 文件，你发出的，就是对方打开看到的。",
+        "ja": "Docs、Sheets、Slides は Word、Excel、PowerPoint の形式でそのまま保存。送ったファイルは、相手が開いてもそのままです。"
+      },
+      "image": "shots/office"
+    },
+    {
+      "type": "showcase",
+      "title": {
+        "en": "Three apps.<br>One familiar way to work.",
+        "zh-tw": "三款應用程式，<br>同一套熟悉的操作方式。",
+        "zh-cn": "三款应用，<br>同一套熟悉的操作方式。",
+        "ja": "3 つのアプリ、<br>なじみのある操作感。"
+      },
+      "items": [
+        {
+          "image": "shots/docs",
+          "title": "Docs",
+          "text": {
+            "en": "Styles, tables, images, references and review. Saves .docx; opens .doc, .odt, Markdown, HTML and PDF; exports PDF.",
+            "zh-tw": "樣式、表格、圖片、參考資料與校閱。儲存為 .docx；可開啟 .doc、.odt、Markdown、HTML 與 PDF，並匯出 PDF。",
+            "zh-cn": "样式、表格、图片、引用与审阅。保存为 .docx；可打开 .doc、.odt、Markdown、HTML 与 PDF，并导出 PDF。",
+            "ja": "スタイル、表、画像、参考資料、校閲。.docx で保存し、.doc、.odt、Markdown、HTML、PDF を開いて、PDF に書き出せます。"
+          }
+        },
+        {
+          "image": "shots/sheets",
+          "title": "Sheets",
+          "text": {
+            "en": "Formulas, conditional formatting and multiple sheets. Saves .xlsx; opens .xls, .ods, CSV and TSV; exports PDF.",
+            "zh-tw": "公式、條件式格式設定與多個工作表。儲存為 .xlsx；可開啟 .xls、.ods、CSV 與 TSV，並匯出 PDF。",
+            "zh-cn": "公式、条件格式与多个工作表。保存为 .xlsx；可打开 .xls、.ods、CSV 与 TSV，并导出 PDF。",
+            "ja": "数式、条件付き書式、複数シート。.xlsx で保存し、.xls、.ods、CSV、TSV を開いて、PDF に書き出せます。"
+          }
+        },
+        {
+          "image": "shots/slides",
+          "title": "Slides",
+          "text": {
+            "en": "Transitions, animations and a full-screen slide show. Saves .pptx; opens .ppt and .odp; exports PDF and images.",
+            "zh-tw": "轉場、動畫與全螢幕投影片放映。儲存為 .pptx；可開啟 .ppt 與 .odp，並匯出 PDF 與圖片。",
+            "zh-cn": "切换效果、动画与全屏幻灯片放映。保存为 .pptx；可打开 .ppt 与 .odp，并导出 PDF 与图片。",
+            "ja": "画面切り替え、アニメーション、全画面スライドショー。.pptx で保存し、.ppt や .odp を開いて、PDF や画像に書き出せます。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "apps": ["pdfviewer", "pdfeditor"],
+      "eyebrow": "PDF",
+      "title": { "en": "PDFs, handled.", "zh-tw": "PDF，輕鬆搞定。", "zh-cn": "PDF，轻松搞定。", "ja": "PDF もおまかせ。" },
+      "text": {
+        "en": "Read with page thumbnails and an outline, or open PDF Editor to organise pages, fill in, sign and convert documents.",
+        "zh-tw": "以頁面縮圖與大綱閱讀；或開啟 PDF Editor 整理頁面、填寫、簽署與轉換文件。",
+        "zh-cn": "以页面缩略图与大纲阅读；或打开 PDF Editor 整理页面、填写、签署与转换文档。",
+        "ja": "ページのサムネイルとアウトラインで読みやすく。PDF Editor ならページの整理、入力、署名、変換もできます。"
+      },
+      "image": "shots/pdf"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "flip": true,
+      "apps": ["mail"],
+      "eyebrow": "Mail",
+      "title": {
+        "en": "All your mail.<br>One inbox.",
+        "zh-tw": "所有郵件，<br>一個收件匣。",
+        "zh-cn": "所有邮件，<br>一个收件箱。",
+        "ja": "すべてのメールを、<br>ひとつの受信箱に。"
+      },
+      "text": {
+        "en": "Add any IMAP account, or sign in with Google or Microsoft. Messages are cleaned before they’re shown, and passwords are stored encrypted.",
+        "zh-tw": "加入任何 IMAP 帳號，或以 Google、Microsoft 帳號登入。郵件在顯示前會先經過清理，密碼也以加密方式儲存。",
+        "zh-cn": "添加任何 IMAP 账号，或以 Google、Microsoft 账号登录。邮件在显示前会先经过清理，密码也以加密方式存储。",
+        "ja": "IMAP アカウントを追加するか、Google や Microsoft でサインイン。メールは表示前に安全に処理され、パスワードは暗号化して保存されます。"
+      },
+      "bullets": [
+        { "en": "Undo send and scheduled sending", "zh-tw": "復原傳送與排程寄送", "zh-cn": "撤销发送与定时发送", "ja": "送信の取り消しと予約送信" },
+        { "en": "Drafts, labels and snooze", "zh-tw": "草稿、標籤與延後提醒", "zh-cn": "草稿、标签与稍后提醒", "ja": "下書き、ラベル、スヌーズ" },
+        { "en": "A contact book of its own", "zh-tw": "內建通訊錄", "zh-cn": "内置通讯录", "ja": "専用の連絡先" }
+      ],
+      "image": "shots/mail"
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "Plan, write and meet.<br>Together.",
+        "zh-tw": "規劃、寫作、開會，<br>一起來。",
+        "zh-cn": "规划、写作、开会，<br>一起来。",
+        "ja": "計画も、執筆も、会議も。<br>みんなで。"
+      },
+      "items": [
+        {
+          "apps": ["calendar"],
+          "title": "Calendar",
+          "text": {
+            "en": "Schedule events and keep them in sync with your phone over CalDAV.",
+            "zh-tw": "安排行程，並透過 CalDAV 與手機同步。",
+            "zh-cn": "安排日程，并通过 CalDAV 与手机同步。",
+            "ja": "予定を管理し、CalDAV でスマートフォンと同期。"
+          }
+        },
+        {
+          "apps": ["reminders"],
+          "title": "Reminders",
+          "text": {
+            "en": "Lists, due dates, flags and priorities for everything on your plate.",
+            "zh-tw": "以清單、到期日、旗標與優先順序管理待辦事項。",
+            "zh-cn": "以列表、截止日期、旗标与优先级管理待办事项。",
+            "ja": "リスト、期限、フラグ、優先度でやることを整理。"
+          }
+        },
+        {
+          "apps": ["notes"],
+          "title": "Notes",
+          "text": {
+            "en": "Quick notes that are there on every device.",
+            "zh-tw": "隨手筆記，在每部裝置上都找得到。",
+            "zh-cn": "随手笔记，在每台设备上都找得到。",
+            "ja": "さっと書いたメモが、どのデバイスにも。"
+          }
+        },
+        {
+          "apps": ["chatspace"],
+          "title": "Chatspace",
+          "text": {
+            "en": "Team chat with channels, threads, reactions and file sharing.",
+            "zh-tw": "團隊聊天，支援頻道、討論串、表情回應與檔案分享。",
+            "zh-cn": "团队聊天，支持频道、话题、表情回应与文件分享。",
+            "ja": "チャンネル、スレッド、リアクション、ファイル共有に対応したチームチャット。"
+          }
+        },
+        {
+          "apps": ["meetroom"],
+          "title": "MeetRoom",
+          "text": {
+            "en": "Video meetings with chat, screen sharing and raised hands.",
+            "zh-tw": "視訊會議，支援聊天、螢幕分享與舉手功能。",
+            "zh-cn": "视频会议，支持聊天、屏幕共享与举手功能。",
+            "ja": "チャット、画面共有、挙手機能付きのビデオ会議。"
+          }
+        },
+        {
+          "apps": ["webbuilder"],
+          "title": "Web Builder",
+          "text": {
+            "en": "Design a website visually and publish it as your personal site.",
+            "zh-tw": "以視覺化方式設計網站，並發布為你的個人網站。",
+            "zh-cn": "以可视化方式设计网站，并发布为你的个人网站。",
+            "ja": "Web サイトを視覚的にデザインし、個人サイトとして公開。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "title": {
+        "en": "Your documents, on your terms.",
+        "zh-tw": "你的文件，由你作主。",
+        "zh-cn": "你的文档，由你做主。",
+        "ja": "ドキュメントは、自分の手で。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

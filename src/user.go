@@ -35,6 +35,22 @@ func UserSystemInit() {
 	}
 	userHandler = uh
 
+	//Account creation through /system/auth/register needs the user and permission handlers
+	authAgent.RegisterAuthorizer = &auth.RegisterAuthorizer{
+		CallerIsAdmin: func(w http.ResponseWriter, r *http.Request) bool {
+			userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
+			return err == nil && userinfo.IsAdmin()
+		},
+		GroupExists: func(group string) bool {
+			//Exact match, group membership lookups are case sensitive
+			return permissionHandler.GetPermissionGroupByName(group) != nil
+		},
+		GroupIsAdmin: func(group string) bool {
+			pg := permissionHandler.GetPermissionGroupByName(group)
+			return pg != nil && pg.IsAdmin
+		},
+	}
+
 	/*
 		router := prout.NewModuleRouter(prout.RouterOption{
 			ModuleName:  "System Settings",
@@ -330,6 +346,7 @@ func user_handleUserEdit(w http.ResponseWriter, r *http.Request) {
 			utils.SendErrorResponse(w, err.Error())
 			return
 		}
+		clusterNotifyPasswordChanged(username, hashedPassword)
 		//Finish. Send back the reseted password
 		utils.SendJSONResponse(w, "\""+tmppassword+"\"")
 
@@ -352,7 +369,12 @@ func user_getInterfaceInfo(w http.ResponseWriter, r *http.Request) {
 
 	interfaceModuleInfos := []module.ModuleInfo{}
 	for _, im := range interfacingModules {
-		interfaceModuleInfos = append(interfaceModuleInfos, *moduleHandler.GetModuleInfoByID(im))
+		info := moduleHandler.GetModuleInfoByID(im)
+		if info == nil {
+			//Removed or switched off by an admin
+			continue
+		}
+		interfaceModuleInfos = append(interfaceModuleInfos, *info)
 	}
 
 	jsonString, _ := json.Marshal(interfaceModuleInfos)
@@ -473,6 +495,7 @@ func user_handleUserInfo(w http.ResponseWriter, r *http.Request) {
 		//OK! Change user password
 		newHashedPassword := auth.Hash(newpw)
 		sysdb.Write("auth", "passhash/"+username, newHashedPassword)
+		clusterNotifyPasswordChanged(username, newHashedPassword)
 		utils.SendOK(w)
 	} else if opr == "changeprofilepic" {
 		picdata, _ := utils.PostPara(r, "picdata")

@@ -15,14 +15,25 @@ import (
 	"github.com/pkg/sftp"
 	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
+	"imuslab.com/arozos/mod/storage/quotafs"
 )
+
+// Access answers what the signed in user may do. It is asked on every
+// operation rather than once at login, so that a change of a drive's access
+// list reaches sessions that are already open. *user.User provides it.
+type Access interface {
+	GetAllFileSystemHandler() []*filesystem.FileSystemHandler
+	CanRead(vpath string) bool
+	CanWrite(vpath string) bool
+}
 
 // Root of the serving tree
 type root struct {
 	username       string
 	rootFile       *rootFolder
 	startDirectory string
-	fshs           []*filesystem.FileSystemHandler
+	access         Access
+	quota          quotafs.Quota //nil for no limit
 }
 
 type rootFolder struct {
@@ -62,92 +73,39 @@ func (r *rootEntry) Sys() interface{} {
 	return nil
 }
 
-type sftpFileInterface interface {
-	Name() string
-	Size() int64
-	Mode() os.FileMode
-	ModTime() time.Time
-	IsDir() bool
-	Sys() interface{}
-	ReadAt([]byte, int64) (int, error)
-	WriteAt([]byte, int64) (int, error)
-}
-
-// Wrapper for the arozfs File to provide missing functions
-type wrappedArozFile struct {
-	file arozfs.File
-}
-
-func newArozFileWrapper(arozfile arozfs.File) *wrappedArozFile {
-	return &wrappedArozFile{file: arozfile}
-}
-
-func (f *wrappedArozFile) Name() string {
-	return f.file.Name()
-}
-
-func (f *wrappedArozFile) Size() int64 {
-	stat, err := f.file.Stat()
-	if err != nil {
-		return 0
-	}
-
-	return stat.Size()
-}
-func (f *wrappedArozFile) Mode() os.FileMode {
-	stat, err := f.file.Stat()
-	if err != nil {
-		return 0
-	}
-
-	return stat.Mode()
-}
-func (f *wrappedArozFile) ModTime() time.Time {
-	stat, err := f.file.Stat()
-	if err != nil {
-		return time.Time{}
-	}
-
-	return stat.ModTime()
-}
-func (f *wrappedArozFile) IsDir() bool {
-	stat, err := f.file.Stat()
-	if err != nil {
-		return false
-	}
-
-	return stat.IsDir()
-}
-func (f *wrappedArozFile) Sys() interface{} {
-	return nil
-}
-
-func (f *wrappedArozFile) ReadAt(b []byte, off int64) (int, error) {
-	return f.file.ReadAt(b, off)
-}
-
-func (f *wrappedArozFile) WriteAt(b []byte, off int64) (int, error) {
-	return f.file.WriteAt(b, off)
-}
-
-func GetNewSFTPRoot(username string, accessibleFileSystemHandlers []*filesystem.FileSystemHandler) sftp.Handlers {
+// GetNewSFTPRoot serves the drives of a user. userQuota is the storage quota
+// the user's writes are held to, or nil for none.
+func GetNewSFTPRoot(username string, userAccess Access, userQuota quotafs.Quota) sftp.Handlers {
 	root := &root{
 		username:       username,
 		rootFile:       &rootFolder{name: "/", modtime: time.Now(), isdir: true},
 		startDirectory: "/",
-		fshs:           accessibleFileSystemHandlers,
+		access:         userAccess,
+		quota:          userQuota,
 	}
 	return sftp.Handlers{root, root, root, root}
 }
 
 func (fs *root) getFshFromID(fshID string) *filesystem.FileSystemHandler {
-	for _, thisFsh := range fs.fshs {
+	for _, thisFsh := range fs.access.GetAllFileSystemHandler() {
 		if thisFsh.UUID == fshID && !thisFsh.Closed {
 			return thisFsh
 		}
 	}
 
 	return nil
+}
+
+// getWritableFsh resolves a path the user is about to change
+func (fs *root) getWritableFsh(pathname string) (*filesystem.FileSystemHandler, string, error) {
+	fsh, subpath, rpath, err := fs.getFshAndSubpathFromSFTPPathname(pathname)
+	if err != nil {
+		return nil, "", err
+	}
+	if !fs.access.CanWrite(fsh.UUID + ":/" + subpath) {
+		return nil, "", os.ErrPermission
+	}
+	return fsh, rpath, nil
 }
 
 func (fs *root) Fileread(r *sftp.Request) (io.ReaderAt, error) {
@@ -157,7 +115,18 @@ func (fs *root) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 		return nil, os.ErrInvalid
 	}
 
-	return fs.OpenFile(r)
+	//Read only, or a user without write access could not read at all
+	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(r.Filepath)
+	if err != nil {
+		return nil, err
+	}
+
+	f, err := fsh.FileSystemAbstraction.OpenFile(rpath, os.O_RDONLY, 0775)
+	if err != nil {
+		return nil, err
+	}
+
+	return f, nil
 }
 
 func (fs *root) Filewrite(r *sftp.Request) (io.WriterAt, error) {
@@ -166,12 +135,12 @@ func (fs *root) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 		return nil, errors.New("ArozOS SFTP root is read only")
 	}
 
-	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(r.Filepath)
+	fsh, rpath, err := fs.getWritableFsh(r.Filepath)
 	if err != nil {
 		return nil, err
 	}
 
-	f, err := fsh.FileSystemAbstraction.OpenFile(rpath, os.O_CREATE|os.O_WRONLY, 0775)
+	f, err := quotafs.For(fsh, fs.quota).OpenFile(rpath, os.O_WRONLY|openFlags(r.Pflags()), 0775)
 	if err != nil {
 		return nil, err
 	}
@@ -180,18 +149,40 @@ func (fs *root) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 }
 
 func (fs *root) OpenFile(r *sftp.Request) (sftp.WriterAtReaderAt, error) {
-	//fmt.Println("Open File", r.Filepath)
-	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(r.Filepath)
+	if arozfs.ToSlash(filepath.Dir(r.Filepath)) == "/" {
+		return nil, errors.New("ArozOS SFTP root is read only")
+	}
+	fsh, rpath, err := fs.getWritableFsh(r.Filepath)
 	if err != nil {
 		return nil, err
 	}
 
-	f, err := fsh.FileSystemAbstraction.OpenFile(rpath, os.O_RDWR, 0775)
+	f, err := quotafs.For(fsh, fs.quota).OpenFile(rpath, os.O_RDWR|openFlags(r.Pflags()), 0775)
 	if err != nil {
 		return nil, err
 	}
 
 	return f, nil
+}
+
+// openFlags carries the create, truncate, exclusive and append choices of a
+// client over. Without the truncate flag, a smaller file uploaded over a
+// bigger one would keep the old file's tail.
+func openFlags(p sftp.FileOpenFlags) int {
+	flags := 0
+	if p.Creat {
+		flags |= os.O_CREATE
+	}
+	if p.Trunc {
+		flags |= os.O_TRUNC
+	}
+	if p.Excl {
+		flags |= os.O_EXCL
+	}
+	if p.Append {
+		flags |= os.O_APPEND
+	}
+	return flags
 }
 
 func (fs *root) Filecmd(r *sftp.Request) error {
@@ -231,38 +222,128 @@ func (fs *root) Filecmd(r *sftp.Request) error {
 }
 
 func (fs *root) rename(oldpath, newpath string) error {
-	oldFsh, _, realOldPath, err := fs.getFshAndSubpathFromSFTPPathname(oldpath)
+	oldFsh, realOldPath, err := fs.getWritableFsh(oldpath)
 	if err != nil {
 		return err
 	}
-	newFsh, _, realNewPath, err := fs.getFshAndSubpathFromSFTPPathname(newpath)
+	newFsh, realNewPath, err := fs.getWritableFsh(newpath)
 	if err != nil {
 		return err
 	}
 
+	destDrive := quotafs.For(newFsh, fs.quota)
 	if oldFsh.UUID == newFsh.UUID {
+		//A rename can replace a file, whose space comes back
+		replaced := int64(0)
+		if destDrive.Tracked() && !strings.EqualFold(realOldPath, realNewPath) {
+			if info, err := newFsh.FileSystemAbstraction.Stat(realNewPath); err == nil && !info.IsDir() {
+				replaced = info.Size()
+			}
+		}
+
 		//Use rename function
 		err = oldFsh.FileSystemAbstraction.Rename(realOldPath, realNewPath)
 		if err != nil {
 			return err
 		}
+		destDrive.Claim(-replaced)
 	} else {
-		//Cross root rename (aka move)
-		src, err := oldFsh.FileSystemAbstraction.ReadStream(realOldPath)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-
-		err = newFsh.FileSystemAbstraction.WriteStream(realNewPath, src, 0775)
-		if err != nil {
-			return err
-		}
-
-		//Remove the src
-		//oldFsh.FileSystemAbstraction.RemoveAll(realOldPath)
+		return fs.moveAcross(oldFsh, realOldPath, newFsh, realNewPath)
 	}
 
+	return nil
+}
+
+// moveAcross moves a file or folder tree to another drive: everything is
+// copied over, and the source is only removed once the whole copy succeeded.
+// A copy that fails leaves the source as it was and removes what it wrote.
+func (fs *root) moveAcross(srcFsh *filesystem.FileSystemHandler, src string, destFsh *filesystem.FileSystemHandler, dest string) error {
+	srcFsa, destFsa := srcFsh.FileSystemAbstraction, destFsh.FileSystemAbstraction
+	srcInfo, err := srcFsa.Stat(src)
+	if err != nil {
+		return err
+	}
+	destExisted := false
+	if destInfo, err := destFsa.Stat(dest); err == nil {
+		if destInfo.IsDir() || srcInfo.IsDir() {
+			//Like a rename on one drive, a folder is not merged into another
+			//and a file does not replace a folder
+			return os.ErrExist
+		}
+		destExisted = true
+	}
+
+	//What each drive gains or loses, of which only the gain is claimed up
+	//front, so that a refused move changes nothing
+	srcDrive, destDrive := quotafs.For(srcFsh, fs.quota), quotafs.For(destFsh, fs.quota)
+	moved := srcDrive.Size(src)
+	change := int64(0)
+	if destDrive.Tracked() {
+		change += moved - destDrive.Size(dest)
+	}
+	if srcDrive.Tracked() {
+		change -= moved
+	}
+	if change > 0 {
+		if err := destDrive.Claim(change); err != nil {
+			return err
+		}
+	}
+
+	if err := copyTree(srcFsa, src, destFsa, dest); err != nil {
+		if !destExisted {
+			destFsa.RemoveAll(dest)
+		}
+		if change > 0 {
+			destDrive.Claim(-change)
+		}
+		return err
+	}
+	if err := srcFsa.RemoveAll(src); err != nil {
+		//Both copies are on disk now; the recount at the end of the session
+		//corrects the usage
+		return err
+	}
+	if change < 0 {
+		//Space comes back to the quota, through whichever drive counts
+		counted := destDrive
+		if !counted.Tracked() {
+			counted = srcDrive
+		}
+		counted.Claim(change)
+	}
+	return nil
+}
+
+// copyTree copies a file or folder tree from one drive to another
+func copyTree(srcFsa filesystem.FileSystemAbstraction, src string, destFsa filesystem.FileSystemAbstraction, dest string) error {
+	info, err := srcFsa.Stat(src)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		f, err := srcFsa.ReadStream(src)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return destFsa.WriteStream(dest, f, 0775)
+	}
+
+	if err := destFsa.MkdirAll(dest, 0775); err != nil {
+		return err
+	}
+	entries, err := srcFsa.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		//Real paths of remote drives use forward slashes on every host
+		err := copyTree(srcFsa, path.Join(arozfs.ToSlash(src), entry.Name()), destFsa, path.Join(arozfs.ToSlash(dest), entry.Name()))
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -275,7 +356,7 @@ func (fs *root) StatVFS(r *sftp.Request) (*sftp.StatVFS, error) {
 }
 
 func (fs *root) mkdir(pathname string) error {
-	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(pathname)
+	fsh, rpath, err := fs.getWritableFsh(pathname)
 	if err != nil {
 		return err
 	}
@@ -284,11 +365,11 @@ func (fs *root) mkdir(pathname string) error {
 }
 
 func (fs *root) rmdir(pathname string) error {
-	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(pathname)
+	fsh, rpath, err := fs.getWritableFsh(pathname)
 	if err != nil {
 		return err
 	}
-	return fsh.FileSystemAbstraction.RemoveAll(rpath)
+	return quotafs.For(fsh, fs.quota).RemoveAll(rpath)
 }
 
 func (fs *root) link(oldpath, newpath string) error {
@@ -302,7 +383,7 @@ func (fs *root) symlink(target, linkpath string) error {
 }
 
 func (fs *root) unlink(pathname string) error {
-	fsh, _, rpath, err := fs.getFshAndSubpathFromSFTPPathname(pathname)
+	fsh, rpath, err := fs.getWritableFsh(pathname)
 	if err != nil {
 		return err
 	}
@@ -313,7 +394,7 @@ func (fs *root) unlink(pathname string) error {
 		return os.ErrInvalid
 	}
 
-	return fsh.FileSystemAbstraction.Remove(rpath)
+	return quotafs.For(fsh, fs.quota).Remove(rpath)
 }
 
 type listerat []os.FileInfo
@@ -358,7 +439,7 @@ func (fs *root) readdir(pathname string) ([]os.FileInfo, error) {
 	if cleanPath(pathname) == "/" {
 		//Handle special root listing
 		results := []os.FileInfo{}
-		for _, fsh := range fs.fshs {
+		for _, fsh := range fs.access.GetAllFileSystemHandler() {
 			results = append(results, NewVrootEmulatedDirEntry(fsh))
 		}
 		return results, nil
@@ -438,6 +519,9 @@ func (fs *root) getFshAndSubpathFromSFTPPathname(pathname string) (*filesystem.F
 
 	//Combined virtual path
 	vpath := vrootID + ":/" + subpath
+	if !fs.access.CanRead(vpath) {
+		return nil, "", "", os.ErrPermission
+	}
 
 	//Translate it realpath and get from fsh
 	fshAbs := fsh.FileSystemAbstraction
@@ -449,7 +533,7 @@ func (fs *root) getFshAndSubpathFromSFTPPathname(pathname string) (*filesystem.F
 	return fsh, subpath, rpath, nil
 }
 
-func (fs *root) lfetch(path string) (sftpFileInterface, error) {
+func (fs *root) lfetch(path string) (os.FileInfo, error) {
 	path = strings.TrimSpace(path)
 	if path == "/" {
 		//fmt.Println("Requesting SFTP Root")
@@ -461,24 +545,19 @@ func (fs *root) lfetch(path string) (sftpFileInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	fshAbs := fsh.FileSystemAbstraction
-
-	if !fshAbs.FileExists(rpath) {
-		//Target file not exists
-		return nil, os.ErrExist
-	}
-
-	//Open the file and return
-	f, err := fshAbs.Open(rpath)
+	//Stat only: a file opened here would never be closed again, and every
+	//stat of a client would keep one more file open on the server
+	info, err := fsh.FileSystemAbstraction.Stat(rpath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, os.ErrNotExist
+		}
 		return nil, err
 	}
-
-	f2 := newArozFileWrapper(f)
-	return f2, nil
+	return info, nil
 }
 
-func (fs *root) fetch(path string) (sftpFileInterface, error) {
+func (fs *root) fetch(path string) (os.FileInfo, error) {
 	file, err := fs.lfetch(path)
 	if err != nil {
 		return nil, err
@@ -522,7 +601,9 @@ func cleanPath(p string) string {
 }
 
 func cleanPathWithBase(base, p string) string {
-	p = filepath.ToSlash(filepath.Clean(p))
+	//SFTP paths are POSIX paths on every host: filepath.Clean would read a
+	//leading // as a Windows network path
+	p = path.Clean(filepath.ToSlash(p))
 	if !path.IsAbs(p) {
 		return path.Join(base, p)
 	}

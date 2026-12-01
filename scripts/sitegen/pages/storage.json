@@ -1,0 +1,199 @@
+{
+  "nav": { "en": "Storage", "zh-tw": "儲存", "zh-cn": "存储", "ja": "ストレージ" },
+  "title": { "en": "Storage — ArozOS", "zh-tw": "儲存 — ArozOS", "zh-cn": "存储 — ArozOS", "ja": "ストレージ — ArozOS" },
+  "description": {
+    "en": "Turn any disk into shared storage: built-in SMB, WebDAV, SFTP, FTP and Syncthing, link and user sharing, storage pools with per-group access, RAID and quotas.",
+    "zh-tw": "把任何硬碟變成共用儲存空間：內建 SMB、WebDAV、SFTP、FTP 與 Syncthing，支援連結與使用者分享、可依群組設定權限的儲存池、RAID 與配額。",
+    "zh-cn": "把任何硬盘变成共享存储空间：内置 SMB、WebDAV、SFTP、FTP 与 Syncthing，支持链接与用户分享、可按用户组设置权限的存储池、RAID 与配额。",
+    "ja": "どんなディスクも共有ストレージに。SMB、WebDAV、SFTP、FTP、Syncthing を内蔵し、リンク共有やユーザー共有、グループ別の権限を持つストレージプール、RAID、容量制限に対応。"
+  },
+  "accent": "storage",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Storage", "zh-tw": "儲存", "zh-cn": "存储", "ja": "ストレージ" },
+      "title": {
+        "en": "A NAS that speaks<br><span class=\"grad\">every language.</span>",
+        "zh-tw": "通曉各種協定的<br><span class=\"grad\">NAS。</span>",
+        "zh-cn": "通晓各种协议的<br><span class=\"grad\">NAS。</span>",
+        "ja": "あらゆるプロトコルを<br><span class=\"grad\">話す NAS。</span>"
+      },
+      "text": {
+        "en": "Turn any disk into shared storage for every device in the house, whether it runs Windows, macOS, Linux or just a browser.",
+        "zh-tw": "把任何硬碟變成全家每部裝置都能使用的共用儲存空間，不論是 Windows、macOS、Linux，或只有一個瀏覽器。",
+        "zh-cn": "把任何硬盘变成全家每台设备都能使用的共享存储空间，不论是 Windows、macOS、Linux，或只有一个浏览器。",
+        "ja": "どんなディスクも、家中のデバイスで使える共有ストレージに。Windows でも macOS でも Linux でも、ブラウザだけでも。"
+      },
+      "image": "shots/file-servers"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "eyebrow": { "en": "Built-in SMB", "zh-tw": "內建 SMB", "zh-cn": "内置 SMB", "ja": "SMB を内蔵" },
+      "title": {
+        "en": "Windows and Mac sharing.<br>Built in.",
+        "zh-tw": "Windows 與 Mac 檔案共用，<br>原生內建。",
+        "zh-cn": "Windows 与 Mac 文件共享，<br>原生内置。",
+        "ja": "Windows と Mac の共有を、<br>標準で。"
+      },
+      "text": {
+        "en": "A built-in SMB server opens your drives straight from Windows Explorer or Finder, with no Samba to install. It supports Previous Versions on Windows and Time Machine backups for Macs.",
+        "zh-tw": "內建的 SMB 伺服器讓你直接從 Windows 檔案總管或 Finder 開啟硬碟，不需要安裝 Samba。還支援 Windows 的「舊版本」與 Mac 的 Time Machine 備份。",
+        "zh-cn": "内置的 SMB 服务器让你直接从 Windows 资源管理器或 Finder 打开硬盘，无需安装 Samba。还支持 Windows 的“以前的版本”与 Mac 的 Time Machine 备份。",
+        "ja": "内蔵の SMB サーバーで、Windows のエクスプローラーや Finder から直接ドライブを開けます。Samba のインストールは不要。Windows の「以前のバージョン」や Mac の Time Machine バックアップにも対応します。"
+      },
+      "note": {
+        "en": "The built-in SMB server is experimental and off until an administrator turns it on.",
+        "zh-tw": "內建 SMB 伺服器目前為實驗性功能，需由管理員開啟後才會啟用。",
+        "zh-cn": "内置 SMB 服务器目前为实验性功能，需由管理员开启后才会启用。",
+        "ja": "内蔵 SMB サーバーは実験的な機能で、管理者が有効にするまでオフになっています。"
+      },
+      "image": "shots/smb-explorer"
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "Every protocol you need.",
+        "zh-tw": "你需要的協定，一應俱全。",
+        "zh-cn": "你需要的协议，一应俱全。",
+        "ja": "必要なプロトコルは、すべて。"
+      },
+      "text": {
+        "en": "Turn each one on or off in System Settings. They all follow the same users and permissions.",
+        "zh-tw": "在系統設定中個別開啟或關閉，每一種都遵循相同的使用者與權限設定。",
+        "zh-cn": "在系统设置中单独开启或关闭，每一种都遵循相同的用户与权限设置。",
+        "ja": "システム設定でそれぞれオン・オフ。どれも同じユーザーと権限に従います。"
+      },
+      "items": [
+        {
+          "icon": "windows",
+          "title": "SMB",
+          "text": { "en": "Windows file sharing, with nothing extra to install.", "zh-tw": "Windows 檔案共用，不必另外安裝任何東西。", "zh-cn": "Windows 文件共享，无需另外安装任何东西。", "ja": "Windows ファイル共有。追加のインストールは不要です。" }
+        },
+        {
+          "icon": "globe",
+          "title": "WebDAV",
+          "text": { "en": "Mount your drives on any system or app that speaks WebDAV.", "zh-tw": "在任何支援 WebDAV 的系統或應用程式中掛載硬碟。", "zh-cn": "在任何支持 WebDAV 的系统或应用中挂载硬盘。", "ja": "WebDAV に対応した OS やアプリでドライブをマウント。" }
+        },
+        {
+          "icon": "terminal",
+          "title": "SFTP",
+          "text": { "en": "Secure file transfer over SSH.", "zh-tw": "透過 SSH 安全傳輸檔案。", "zh-cn": "通过 SSH 安全传输文件。", "ja": "SSH 経由の安全なファイル転送。" }
+        },
+        {
+          "icon": "sync",
+          "title": "Syncthing",
+          "text": { "en": "Keep folders in sync with phones and computers.", "zh-tw": "讓資料夾與手機和電腦保持同步。", "zh-cn": "让文件夹与手机和电脑保持同步。", "ja": "フォルダをスマートフォンやパソコンと同期。" }
+        },
+        {
+          "icon": "phone",
+          "title": "Sync Server",
+          "text": { "en": "Back up your phone’s photos every night with a shortcut automation.", "zh-tw": "用捷徑自動化，每晚備份手機裡的相片。", "zh-cn": "用快捷指令自动化，每晚备份手机里的照片。", "ja": "ショートカットのオートメーションで、毎晩スマートフォンの写真をバックアップ。" }
+        },
+        {
+          "icon": "folder",
+          "title": { "en": "FTP, TFTP and more", "zh-tw": "FTP、TFTP 等等", "zh-cn": "FTP、TFTP 等等", "ja": "FTP、TFTP なども" },
+          "text": { "en": "For older devices, cameras, network boot and very old browsers.", "zh-tw": "適用於舊裝置、攝影機、網路開機與非常舊的瀏覽器。", "zh-cn": "适用于旧设备、摄像头、网络启动与非常旧的浏览器。", "ja": "古い機器、カメラ、ネットワークブート、とても古いブラウザ向けに。" }
+        }
+      ]
+    },
+    {
+      "type": "showcase",
+      "id": "drive",
+      "tone": "dark",
+      "eyebrow": "Drive",
+      "title": {
+        "en": "Just want your files?<br>There’s Drive.",
+        "zh-tw": "只想存取檔案？<br>還有 Drive。",
+        "zh-cn": "只想访问文件？<br>还有 Drive。",
+        "ja": "ファイルだけでいいなら、<br>Drive があります。"
+      },
+      "text": {
+        "en": "Not everyone needs a web desktop. Drive is a classic cloud drive interface: choose it as your workspace and ArozOS opens straight to your files.",
+        "zh-tw": "不是每個人都需要網頁桌面。Drive 是傳統的雲端硬碟介面：把它設為你的工作區，ArozOS 一打開就是你的檔案。",
+        "zh-cn": "不是每个人都需要网页桌面。Drive 是传统的云盘界面：把它设为你的工作区，ArozOS 一打开就是你的文件。",
+        "ja": "Web デスクトップが必要ない人もいます。Drive は昔ながらのクラウドドライブ画面。作業環境に選べば、ArozOS を開いた瞬間からファイルが並びます。"
+      },
+      "items": [
+        {
+          "image": "shots/drive-files",
+          "title": { "en": "Everything in one list.", "zh-tw": "所有檔案，一個清單。", "zh-cn": "所有文件，一个列表。", "ja": "すべてを、ひとつのリストに。" },
+          "text": {
+            "en": "My Drive, Shared with me, Recent, Starred and Trash, with search, uploads and sharing a click away.",
+            "zh-tw": "我的雲端硬碟、與我共用、最近使用、已加星號與垃圾桶，搜尋、上傳與分享都只差一下。",
+            "zh-cn": "我的云盘、与我共享、最近使用、已加星标与回收站，搜索、上传与分享都只需一下。",
+            "ja": "マイドライブ、共有アイテム、最近使用、スター付き、ゴミ箱。検索もアップロードも共有もワンクリックで。"
+          }
+        },
+        {
+          "image": "shots/drive-photos",
+          "title": { "en": "Sorted for you.", "zh-tw": "自動幫你分類。", "zh-cn": "自动帮你分类。", "ja": "自動で整理。" },
+          "text": {
+            "en": "Documents, photos, videos and music gather in their own views, wherever they are stored.",
+            "zh-tw": "文件、相片、影片與音樂各自集中在專屬檢視中，不論它們存放在哪裡。",
+            "zh-cn": "文档、照片、视频与音乐各自集中在专属视图中，不论它们存放在哪里。",
+            "ja": "ドキュメント、写真、ビデオ、音楽が、保存場所に関係なくそれぞれのビューにまとまります。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "apps": ["files"],
+      "eyebrow": { "en": "Sharing", "zh-tw": "分享", "zh-cn": "分享", "ja": "共有" },
+      "title": {
+        "en": "Share with a link.<br>Or with a person.",
+        "zh-tw": "用連結分享，<br>或直接分享給某人。",
+        "zh-cn": "用链接分享，<br>或直接分享给某人。",
+        "ja": "リンクで共有。<br>相手を指定して共有。"
+      },
+      "text": {
+        "en": "Right-click any file to share it with anyone who has the link, with signed-in users, with a group or with particular people. Files shared with you appear in the File Manager under Shared with me.",
+        "zh-tw": "對任何檔案按右鍵即可分享：給任何擁有連結的人、已登入的使用者、某個群組或特定的人。別人分享給你的檔案，會出現在檔案管理員的「與我共用」中。",
+        "zh-cn": "对任何文件右键即可分享：给任何拥有链接的人、已登录的用户、某个用户组或特定的人。别人分享给你的文件，会出现在文件管理器的“与我共享”中。",
+        "ja": "どのファイルも右クリックで共有。リンクを知っている人、ログインユーザー、グループ、特定の人に。共有されたファイルは、ファイルマネージャーの「共有アイテム」に表示されます。"
+      },
+      "image": "shots/share"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "flip": true,
+      "eyebrow": { "en": "Storage pools", "zh-tw": "儲存池", "zh-cn": "存储池", "ja": "ストレージプール" },
+      "title": {
+        "en": "Every drive.<br>The right people.",
+        "zh-tw": "每顆硬碟，<br>都交給對的人。",
+        "zh-cn": "每块硬盘，<br>都交给对的人。",
+        "ja": "どのドライブも、<br>ふさわしい人に。"
+      },
+      "text": {
+        "en": "Mount local disks, USB drives and network storage over WebDAV, SMB, SFTP, FTP or S3, then decide for each group who may read or write each drive.",
+        "zh-tw": "掛載本機硬碟、USB 隨身碟，以及透過 WebDAV、SMB、SFTP、FTP 或 S3 連接的網路儲存空間，再為每個群組決定誰能讀取或寫入哪顆硬碟。",
+        "zh-cn": "挂载本机硬盘、U 盘，以及通过 WebDAV、SMB、SFTP、FTP 或 S3 连接的网络存储，再为每个用户组决定谁能读取或写入哪块硬盘。",
+        "ja": "ローカルディスク、USB ドライブ、WebDAV・SMB・SFTP・FTP・S3 のネットワークストレージをマウントし、グループごとに各ドライブの読み書き権限を決められます。"
+      },
+      "bullets": [
+        { "en": "ext4, NTFS, exFAT and FAT32 disks", "zh-tw": "支援 ext4、NTFS、exFAT 與 FAT32 硬碟", "zh-cn": "支持 ext4、NTFS、exFAT 与 FAT32 硬盘", "ja": "ext4、NTFS、exFAT、FAT32 のディスクに対応" },
+        { "en": "RAID 0, 1 and 5 with mdadm on Linux", "zh-tw": "在 Linux 上以 mdadm 建立 RAID 0、1 與 5", "zh-cn": "在 Linux 上以 mdadm 创建 RAID 0、1 与 5", "ja": "Linux では mdadm で RAID 0、1、5" },
+        { "en": "Storage quotas for each user", "zh-tw": "每位使用者的儲存配額", "zh-cn": "每位用户的存储配额", "ja": "ユーザーごとのストレージ容量制限" },
+        { "en": "Version history and a 30-day trash", "zh-tw": "版本歷史與保留 30 天的垃圾桶", "zh-cn": "版本历史与保留 30 天的回收站", "ja": "バージョン履歴と 30 日間のゴミ箱" }
+      ],
+      "image": "shots/storage-pools"
+    },
+    {
+      "type": "cta",
+      "title": {
+        "en": "Give every disk a purpose.",
+        "zh-tw": "讓每顆硬碟都物盡其用。",
+        "zh-cn": "让每块硬盘都物尽其用。",
+        "ja": "すべてのディスクに、役割を。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

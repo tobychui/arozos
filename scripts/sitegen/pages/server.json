@@ -1,0 +1,215 @@
+{
+  "nav": { "en": "Server", "zh-tw": "伺服器", "zh-cn": "服务器", "ja": "サーバー" },
+  "title": { "en": "Server — ArozOS", "zh-tw": "伺服器 — ArozOS", "zh-cn": "服务器 — ArozOS", "ja": "サーバー — ArozOS" },
+  "description": {
+    "en": "One self-contained binary for Linux, Windows and macOS that grows with Docker containers, Container Apps, users and groups, and a multi-node cluster.",
+    "zh-tw": "一個適用於 Linux、Windows 與 macOS 的獨立執行檔，可隨著 Docker 容器、容器應用程式、使用者與群組，以及多節點叢集一起擴展。",
+    "zh-cn": "一个适用于 Linux、Windows 与 macOS 的独立可执行文件，可随着 Docker 容器、容器应用、用户与用户组，以及多节点集群一起扩展。",
+    "ja": "Linux、Windows、macOS 向けの単一の実行ファイル。Docker コンテナ、Container Apps、ユーザーとグループ、マルチノードクラスターへと拡張できます。"
+  },
+  "accent": "server",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Server", "zh-tw": "伺服器", "zh-cn": "服务器", "ja": "サーバー" },
+      "title": {
+        "en": "One server.<br><span class=\"grad\">Or a whole cluster.</span>",
+        "zh-tw": "一台伺服器，<br><span class=\"grad\">或一整個叢集。</span>",
+        "zh-cn": "一台服务器，<br><span class=\"grad\">或一整个集群。</span>",
+        "ja": "1 台のサーバーから、<br><span class=\"grad\">クラスターまで。</span>"
+      },
+      "text": {
+        "en": "ArozOS starts as one self-contained binary, then grows with containers, more users and more machines when you need them.",
+        "zh-tw": "ArozOS 從一個獨立的執行檔開始，需要時再隨著容器、使用者和機器一起擴展。",
+        "zh-cn": "ArozOS 从一个独立的可执行文件开始，需要时再随着容器、用户和机器一起扩展。",
+        "ja": "ArozOS は単一の実行ファイルから始まり、必要に応じてコンテナ、ユーザー、マシンとともに拡張できます。"
+      },
+      "apps": ["docker", "containers", "terminal", "files", "drive"]
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "apps": ["docker", "containers"],
+      "eyebrow": { "en": "Containers", "zh-tw": "容器", "zh-cn": "容器", "ja": "コンテナ" },
+      "title": {
+        "en": "Containers,<br>made friendly.",
+        "zh-tw": "容器，<br>變得平易近人。",
+        "zh-cn": "容器，<br>变得平易近人。",
+        "ja": "コンテナを、<br>もっと身近に。"
+      },
+      "text": {
+        "en": "Manage Docker containers, images and compose stacks from System Settings. Then publish any container’s web interface as a Container App: reachable on the ArozOS port, and ready for every user to pin to their desktop.",
+        "zh-tw": "在系統設定中管理 Docker 容器、映像檔與 Compose 堆疊，再把任何容器的網頁介面發布為容器應用程式：透過 ArozOS 的連接埠即可存取，每位使用者都能把它釘選到桌面。",
+        "zh-cn": "在系统设置中管理 Docker 容器、镜像与 Compose 栈，再把任何容器的网页界面发布为容器应用：通过 ArozOS 的端口即可访问，每位用户都能把它固定到桌面。",
+        "ja": "Docker のコンテナ、イメージ、Compose スタックをシステム設定から管理。コンテナの Web 画面を Container App として公開すれば、ArozOS のポートからアクセスでき、ユーザーはデスクトップにピン留めできます。"
+      },
+      "image": "shots/container-apps"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "flip": true,
+      "eyebrow": { "en": "Cluster", "zh-tw": "叢集", "zh-cn": "集群", "ja": "クラスター" },
+      "title": {
+        "en": "Many machines.<br>One ArozOS.",
+        "zh-tw": "多台機器，<br>一個 ArozOS。",
+        "zh-cn": "多台机器，<br>一个 ArozOS。",
+        "ja": "複数のマシンを、<br>ひとつの ArozOS に。"
+      },
+      "text": {
+        "en": "Join several ArozOS servers into a cluster with one sign-in, a shared cluster:/ drive that replicates files between nodes, and jobs that run on the best machine for the work. Every node keeps working on its own when the others are away.",
+        "zh-tw": "把多台 ArozOS 伺服器組成叢集：共用一組登入帳號、一個會在節點之間複寫檔案的 cluster:/ 共用硬碟，以及會派送到最適合機器執行的工作。其他節點離線時，每個節點仍能獨立運作。",
+        "zh-cn": "把多台 ArozOS 服务器组成集群：共用一套登录账号、一个会在节点之间复制文件的 cluster:/ 共享硬盘，以及会派送到最合适机器运行的任务。其他节点离线时，每个节点仍能独立运行。",
+        "ja": "複数の ArozOS サーバーをクラスターに。サインインは 1 つ、ノード間でファイルを複製する共有ドライブ cluster:/、最適なマシンで実行されるジョブ。他のノードが離れていても、各ノードは単独で動き続けます。"
+      },
+      "buttons": [
+        { "label": { "en": "Read the cluster whitepaper", "zh-tw": "閱讀叢集白皮書", "zh-cn": "阅读集群白皮书", "ja": "クラスターのホワイトペーパーを読む" }, "href": "/ArozOS-Cluster-Whitepaper.pdf", "style": "link" }
+      ],
+      "image": "shots/cluster"
+    },
+    {
+      "type": "feature",
+      "layout": "split",
+      "eyebrow": { "en": "Users and security", "zh-tw": "使用者與安全", "zh-cn": "用户与安全", "ja": "ユーザーとセキュリティ" },
+      "title": {
+        "en": "Everyone gets their own.<br>Safely.",
+        "zh-tw": "人人各有一份，<br>安全無虞。",
+        "zh-cn": "人人各有一份，<br>安全无虞。",
+        "ja": "一人ひとりに、<br>安全に。"
+      },
+      "text": {
+        "en": "Users and groups decide who sees which apps and drives. Sign in with a password, OAuth or LDAP, allow or block by IP, and slow down password guessing with growing login delays.",
+        "zh-tw": "以使用者和群組決定誰能看到哪些應用程式與硬碟。支援密碼、OAuth 或 LDAP 登入，可依 IP 允許或封鎖連線，並以遞增的登入延遲拖慢密碼猜測。",
+        "zh-cn": "以用户和用户组决定谁能看到哪些应用与硬盘。支持密码、OAuth 或 LDAP 登录，可按 IP 允许或封锁连接，并以递增的登录延迟拖慢密码猜测。",
+        "ja": "ユーザーとグループで、誰がどのアプリやドライブを使えるかを管理。パスワード、OAuth、LDAP でサインインでき、IP による許可・拒否や、失敗するたびに延びるログイン待ち時間でパスワードの推測を防ぎます。"
+      },
+      "bullets": [
+        { "en": "Login log and connection history", "zh-tw": "登入紀錄與連線歷史", "zh-cn": "登录日志与连接历史", "ja": "ログイン記録と接続履歴" },
+        { "en": "Auto-login tokens for kiosks and wall displays", "zh-tw": "供資訊站與牆面顯示器使用的自動登入權杖", "zh-cn": "供自助终端与墙面显示器使用的自动登录令牌", "ja": "キオスクや壁掛けディスプレイ向けの自動ログイントークン" },
+        { "en": "HTTPS with your own certificate", "zh-tw": "使用你自己的憑證啟用 HTTPS", "zh-cn": "使用你自己的证书启用 HTTPS", "ja": "独自の証明書で HTTPS" }
+      ],
+      "image": "shots/users"
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "From a Raspberry Pi to a rack.",
+        "zh-tw": "從樹莓派到機架。",
+        "zh-cn": "从树莓派到机架。",
+        "ja": "Raspberry Pi からラックまで。"
+      },
+      "items": [
+        {
+          "icon": "cpu", "size": "wide",
+          "title": { "en": "Every major platform", "zh-tw": "支援各大平台", "zh-cn": "支持各大平台", "ja": "主要なプラットフォームに対応" },
+          "text": {
+            "en": "Linux on x86, ARM, RISC-V, LoongArch and MIPS, plus Windows and macOS. One binary per platform and nothing else to install.",
+            "zh-tw": "支援 x86、ARM、RISC-V、LoongArch 與 MIPS 上的 Linux，以及 Windows 和 macOS。每個平台一個執行檔，其他什麼都不用裝。",
+            "zh-cn": "支持 x86、ARM、RISC-V、LoongArch 与 MIPS 上的 Linux，以及 Windows 和 macOS。每个平台一个可执行文件，其他什么都不用装。",
+            "ja": "x86、ARM、RISC-V、LoongArch、MIPS の Linux、そして Windows と macOS。プラットフォームごとに実行ファイルが 1 つ、ほかのインストールは不要です。"
+          },
+          "link": "@download"
+        },
+        {
+          "icon": "network",
+          "title": { "en": "Easy to find", "zh-tw": "輕鬆被找到", "zh-cn": "轻松被找到", "ja": "見つけやすい" },
+          "text": {
+            "en": "mDNS and SSDP announce the server, so it shows up on your network on its own.",
+            "zh-tw": "透過 mDNS 與 SSDP 廣播，伺服器會自動出現在你的網路上。",
+            "zh-cn": "通过 mDNS 与 SSDP 广播，服务器会自动出现在你的网络上。",
+            "ja": "mDNS と SSDP でサーバーを告知するので、ネットワーク上に自動で現れます。"
+          }
+        },
+        {
+          "icon": "wifi",
+          "title": { "en": "Network tools", "zh-tw": "網路工具", "zh-cn": "网络工具", "ja": "ネットワークツール" },
+          "text": {
+            "en": "Manage Wi-Fi, forward ports with UPnP and watch traffic live.",
+            "zh-tw": "管理 Wi-Fi、以 UPnP 轉送連接埠，並即時查看流量。",
+            "zh-cn": "管理 Wi-Fi、以 UPnP 转发端口，并实时查看流量。",
+            "ja": "Wi-Fi の管理、UPnP によるポート転送、トラフィックのリアルタイム表示。"
+          }
+        },
+        {
+          "icon": "puzzle",
+          "title": { "en": "Extend it your way", "zh-tw": "以你的方式擴充", "zh-cn": "以你的方式扩展", "ja": "自由に拡張" },
+          "text": {
+            "en": "WebApps in HTML and JavaScript, or subservices in any language.",
+            "zh-tw": "以 HTML 與 JavaScript 撰寫 WebApp，或以任何語言撰寫子服務。",
+            "zh-cn": "以 HTML 与 JavaScript 编写 WebApp，或以任何语言编写子服务。",
+            "ja": "HTML と JavaScript の WebApp、またはどの言語でもサブサービスを。"
+          },
+          "link": "@makers"
+        },
+        {
+          "icon": "history",
+          "title": { "en": "Looks after itself", "zh-tw": "自我維護", "zh-cn": "自我维护", "ja": "自分で手入れ" },
+          "text": {
+            "en": "Nightly maintenance clears out expired trash and old version history.",
+            "zh-tw": "每晚自動維護，清理過期的垃圾桶與舊的版本歷史。",
+            "zh-cn": "每晚自动维护，清理过期的回收站与旧的版本历史。",
+            "ja": "夜間メンテナンスで、期限切れのゴミ箱や古いバージョン履歴を整理。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "specs",
+      "id": "requirements",
+      "title": { "en": "Requirements", "zh-tw": "系統需求", "zh-cn": "系统需求", "ja": "動作環境" },
+      "items": [
+        {
+          "title": { "en": "Minimum", "zh-tw": "最低需求", "zh-cn": "最低需求", "ja": "最小構成" },
+          "bullets": [
+            { "en": "512 MB of memory and 1.5 GB of storage", "zh-tw": "512 MB 記憶體與 1.5 GB 儲存空間", "zh-cn": "512 MB 内存与 1.5 GB 存储空间", "ja": "メモリ 512 MB、ストレージ 1.5 GB" },
+            { "en": "For example, a Raspberry Pi Zero W", "zh-tw": "例如樹莓派 Zero W", "zh-cn": "例如树莓派 Zero W", "ja": "例：Raspberry Pi Zero W" }
+          ]
+        },
+        {
+          "title": { "en": "Recommended", "zh-tw": "建議配置", "zh-cn": "推荐配置", "ja": "推奨構成" },
+          "bullets": [
+            { "en": "4 GB of memory or more", "zh-tw": "4 GB 以上記憶體", "zh-cn": "4 GB 以上内存", "ja": "メモリ 4 GB 以上" },
+            { "en": "For example, a Raspberry Pi 4 or 5, or an x86 mini PC", "zh-tw": "例如樹莓派 4 或 5，或 x86 迷你電腦", "zh-cn": "例如树莓派 4 或 5，或 x86 迷你主机", "ja": "例：Raspberry Pi 4 / 5、x86 のミニ PC" }
+          ]
+        },
+        {
+          "title": { "en": "Operating system", "zh-tw": "作業系統", "zh-cn": "操作系统", "ja": "OS" },
+          "bullets": [
+            { "en": "Debian-based Linux: Debian, Ubuntu, Raspberry Pi OS, Armbian", "zh-tw": "基於 Debian 的 Linux：Debian、Ubuntu、Raspberry Pi OS、Armbian", "zh-cn": "基于 Debian 的 Linux：Debian、Ubuntu、Raspberry Pi OS、Armbian", "ja": "Debian 系 Linux：Debian、Ubuntu、Raspberry Pi OS、Armbian" },
+            { "en": "Windows and macOS (some hardware features are Linux only)", "zh-tw": "Windows 與 macOS（部分硬體功能僅限 Linux）", "zh-cn": "Windows 与 macOS（部分硬件功能仅限 Linux）", "ja": "Windows と macOS（一部のハードウェア機能は Linux のみ）" }
+          ]
+        },
+        {
+          "title": { "en": "Optional", "zh-tw": "選用", "zh-cn": "可选", "ja": "オプション" },
+          "bullets": [
+            { "en": "FFmpeg for video transcoding and media conversion", "zh-tw": "FFmpeg：影片轉碼與媒體轉換", "zh-cn": "FFmpeg：视频转码与媒体转换", "ja": "FFmpeg：動画のトランスコードとメディア変換" },
+            { "en": "mdadm for RAID; nmcli or wpa_supplicant for Wi-Fi", "zh-tw": "mdadm：RAID；nmcli 或 wpa_supplicant：Wi-Fi", "zh-cn": "mdadm：RAID；nmcli 或 wpa_supplicant：Wi-Fi", "ja": "mdadm：RAID、nmcli または wpa_supplicant：Wi-Fi" },
+            { "en": "Docker for containers", "zh-tw": "Docker：容器", "zh-cn": "Docker：容器", "ja": "Docker：コンテナ" }
+          ]
+        },
+        {
+          "title": { "en": "On your devices", "zh-tw": "用戶端", "zh-cn": "客户端", "ja": "クライアント" },
+          "bullets": [
+            { "en": "Any modern browser: Chrome, Edge, Firefox or Safari, on a computer, tablet or phone", "zh-tw": "任何現代瀏覽器：Chrome、Edge、Firefox 或 Safari，電腦、平板或手機皆可", "zh-cn": "任何现代浏览器：Chrome、Edge、Firefox 或 Safari，电脑、平板或手机皆可", "ja": "最新のブラウザ（Chrome、Edge、Firefox、Safari）。パソコン、タブレット、スマートフォンで" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "tone": "alt",
+      "title": {
+        "en": "Start with one. Grow to many.",
+        "zh-tw": "從一台開始，擴展到許多台。",
+        "zh-cn": "从一台开始，扩展到许多台。",
+        "ja": "1 台から始めて、いくつにでも。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

@@ -12,6 +12,10 @@
 /* ============ Workspace / paper ============ */
 #workspace {
     padding: 26px 12px 64px;
+    /* the layout moves the text itself (page spacers, split paragraphs);
+       the browser's scroll anchoring would chase those moves and scroll the
+       page away from the paragraph just restyled */
+    overflow-anchor: none;
 }
 #pageWrap {
     width: -moz-max-content;
@@ -23,16 +27,40 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    background: #ffffff;
+    /* #page is the frame the flow is laid out in; the paper is drawn by one
+       .doc-sheet per page behind it, so the gap between two sheets is real
+       empty space rather than a band painted over one long sheet */
+    background: transparent;
     color: #1f2328;
-    /*box-shadow: 0 1px 3px var(--of-paper-shadow), 0 4px 14px var(--of-paper-shadow); */
-    border: 1px solid #e2e5e9;
-    border-radius: 2px;
+    /* Word and Google Docs draw "ti" / "fi" as two letters; a browser
+       would join them wherever the font has the ligature (Carlito does) */
+    font-variant-ligatures: no-common-ligatures;
 }
-body.dark #page {
+#editor {
+    position: relative;
+    z-index: 1;
+}
+#pageSheets {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+.doc-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
     /* paper stays white in dark mode - deliberate, see header comment */
     background: #ffffff;
-    color: #1f2328;
+    /* an outline, not a border: the sheet is exactly the page's size */
+    outline: 1px solid #e2e5e9;
+    border-radius: 2px;
+}
+body.dark .doc-sheet {
+    outline: none;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 22px rgba(0, 0, 0, 0.6);
 }
 
@@ -51,17 +79,15 @@ body.dark #page {
     font-family: Arial, Helvetica, sans-serif;
     font-size: 9pt;
     color: #6b7078;
-    padding: 2px 0;
-    border-bottom: 1px dashed transparent;
+    padding: 0;
     cursor: text;
     z-index: 6;
 }
-.doc-hf.doc-hf-footer {
-    border-bottom: none;
-    border-top: 1px dashed transparent;
-}
+/* the edit affordance is an outline: a border would move the content off
+   the header/footer distance the document states */
 .doc-hf:hover, .doc-hf:focus {
-    border-color: #c9cdd3;
+    outline: 1px dashed #c9cdd3;
+    outline-offset: 1px;
 }
 /* only the first visible copy nags: one placeholder per document, not one
    per page */
@@ -71,22 +97,67 @@ body.dark #page {
     pointer-events: none;
 }
 .doc-hf[hidden] { display: none; }
+/* rich header/footer content (an imported header, a picture) is document
+   text: it takes the body's typography, not the placeholder grey */
+.doc-hf > p, .doc-hf > h1, .doc-hf > h2, .doc-hf > h3, .doc-hf > h4,
+.doc-hf > h5, .doc-hf > h6, .doc-hf > table, .doc-hf > ul, .doc-hf > ol {
+    margin: 0;
+    font-family: Arial, "Noto Sans", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
+    font-size: 11pt;
+    color: #000000;
+}
+.doc-hf img { max-width: none; }
+.doc-hf img.doc-anchor { display: block; }
+.doc-hf .doc-field { font-variant-numeric: tabular-nums; }
+
+/* the page number of "Page setup > Print page numbers" (no PAGE field) */
+.doc-pagenum {
+    position: absolute;
+    text-align: center;
+    font-family: Arial, "Noto Sans", sans-serif;
+    font-size: 10pt;
+    color: #444444;
+    pointer-events: none;
+    z-index: 6;
+}
 
 /* ============ Editor content ============ */
+/* Typography follows the word processors a .docx comes from: spacing
+   before/after is margin (neighbouring spacing collapses to the larger of
+   the two, as it does in Google Docs), and every block's line height is set in px by docs_layout.js from the
+   font's own metrics. Inline elements get line-height 0 so a run in
+   another font cannot make its line taller than that rule says - the
+   layout engine gives a bigger run its own height. */
 #editor {
     flex: 1 1 auto;
     outline: none;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arial, "Noto Sans", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
     font-size: 11pt;
-    line-height: 1.5;
+    line-height: 1.32;
+    color: #000000;
+    tab-size: 36pt;
     word-wrap: break-word;
     overflow-wrap: break-word;
     caret-color: #1a73e8;
 }
-#editor p, #editor div { margin: 0 0 0pt; }
-#editor h1, #editor h2, #editor h3, #editor h4 {
+#editor span, #editor a, #editor b, #editor strong, #editor i, #editor em,
+#editor u, #editor s, #editor strike, #editor font, #editor code,
+#editor sup, #editor sub, #editor mark, #editor small,
+.doc-hf span, .doc-hf a, .doc-hf b, .doc-hf i, .doc-hf u, .doc-hf sup, .doc-hf sub,
+.doc-fn span, .doc-fn a, .doc-fn b, .doc-fn i, .doc-fn u, .doc-fn sup, .doc-fn sub {
+    line-height: 0;
+}
+#editor sup, #editor sub, .doc-hf sup, .doc-hf sub, .doc-fn sup, .doc-fn sub {
+    font-size: 60%;
+    vertical-align: 0.667em;
+}
+#editor sub, .doc-hf sub, .doc-fn sub { vertical-align: -0.233em; }
+#editor p, #editor div { margin: 0; }
+#editor h1, #editor h2, #editor h3, #editor h4, #editor h5, #editor h6 {
     margin: 14pt 0 6pt;
-    line-height: 1.25;
+    /* the page's typeface, not the UI kit's heading font (the export
+       writes headings in the body font) */
+    font-family: inherit;
     font-weight: 600;
     color: #1f2328;
 }
@@ -94,10 +165,17 @@ body.dark #page {
 #editor h2 { font-size: 16pt; }
 #editor h3 { font-size: 13pt; }
 #editor h4 { font-size: 11pt; font-style: italic; }
+#editor h5 { font-size: 11pt; }
+#editor h6 { font-size: 11pt; font-style: italic; }
 #editor .doc-title {
     font-size: 26pt;
     font-weight: 400;
     margin: 0 0 12pt;
+}
+#editor .doc-subtitle {
+    font-size: 15pt;
+    color: #666666;
+    margin: 0 0 16pt;
 }
 #editor a { color: #1a58c2; text-decoration: underline; cursor: text; }
 #editor a:hover { color: #0f3f96; }
@@ -124,8 +202,98 @@ body.dark #page {
     white-space: pre-wrap;
     margin: 8pt 0;
 }
-#editor ul, #editor ol { margin: 4pt 0 8pt; padding-left: 28px; }
-#editor li { margin: 2pt 0; }
+/* Lists: the marker text is computed by docs_layout.js (li[data-marker])
+   and hangs --doc-hang to the left of the item's text, which starts at the
+   list's padding - Word's "indent" and "hanging" */
+#editor ul, #editor ol, .doc-hf ul, .doc-hf ol, .doc-fn ul, .doc-fn ol {
+    margin: 0;
+    padding-left: 36pt;
+    list-style: none;
+}
+#editor li, .doc-hf li, .doc-fn li { position: relative; margin: 0; }
+#editor li::before, .doc-hf li::before, .doc-fn li::before {
+    content: attr(data-marker);
+    position: absolute;
+    left: calc(-1 * var(--doc-hang, 18pt));
+    white-space: pre;
+    text-indent: 0;
+    font-style: normal;
+    text-decoration: none;
+}
+
+/* A footer stands on its distance from the page edge with its last line,
+   not with that line's spacing-after: Google Docs drops it (a page number
+   above an empty paragraph with 30pt after sits where the empty line
+   does), so the band does not reserve it either. */
+.doc-hf-footer > :last-child { margin-bottom: 0 !important; }
+
+/* A paragraph inside a run of paragraphs with the same borders leaves the
+   shared edge to its neighbour, as Word and Google Docs do: one rule under
+   the run, not one under each (DocsLayout.applyBorderGroups) */
+[data-bgroup~="top"] { border-top: none !important; padding-top: 0 !important; }
+[data-bgroup~="bottom"] { border-bottom: none !important; padding-bottom: 0 !important; }
+
+/* Tabs: a real tab character, sized to its tab stop by docs_layout.js */
+span.doc-tab { white-space: pre; }
+/* A leader is drawn under the tab's box, which docs_layout.js gives no
+   height of its own (line-height 0, as every inline in the page has): such
+   a box sits about a third of an em above the baseline, so the marks are
+   placed from there - the dots on the baseline, a hyphen leader at
+   mid-height, an underscore leader (and an underlined tab) just below. */
+span.doc-tab[data-leader] { position: relative; }
+span.doc-tab[data-leader]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+}
+span.doc-tab[data-leader="dot"]::after {
+    top: 0.24em;
+    height: 3px;
+    background-image: radial-gradient(circle, currentColor 0.55px, transparent 0.8px);
+    background-size: 4px 3px;
+    background-repeat: repeat-x;
+}
+span.doc-tab[data-leader="hyphen"]::after { top: 0.08em; border-top: 1px solid currentColor; }
+span.doc-tab[data-leader="underscore"]::after { top: 0.44em; border-top: 1px solid currentColor; }
+
+/* Footnote references in the text */
+#editor sup.doc-fnref { cursor: default; user-select: none; }
+
+/* Layout-only spacers the paginator inserts (never saved) */
+#editor .doc-autobreak {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    pointer-events: none;
+}
+#editor tr.doc-autobreak { display: table-row; }
+#editor td.doc-autobreak-cell {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    line-height: 0;
+}
+/* The two halves of a block split across a page (docs_layout.js): the
+   spacing, rule and first-line indent belong to the paragraph's start and
+   end, not to the page cut, and the continuation of a list item has no
+   marker of its own. */
+#editor .doc-split-head {
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+    border-bottom-style: none !important;
+}
+#editor .doc-split-tail {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top-style: none !important;
+    text-indent: 0 !important;
+}
+#editor li.doc-split-tail::before { content: none !important; }
 
 /* Images */
 #editor img {
@@ -133,21 +301,233 @@ body.dark #page {
     height: auto;
     cursor: default;
 }
+/* a picture with a stated width and height: when max-width takes its
+   width down (a narrow column or table cell), the height follows the
+   aspect-ratio fitPicture gives it rather than squashing it */
+#editor img[style*="aspect-ratio"] { height: auto !important; }
+/* a picture anchored above/below the text (a full-bleed cover, a banner):
+   its own box on its own line, allowed past the text column */
+#editor img.doc-anchor {
+    display: block;
+    max-width: none;
+}
 #editor img.of-selimg {
     outline: 2px solid var(--of-accent);
     outline-offset: 1px;
 }
+/* Table of contents: the frame and "Update table" tab of the table the
+   caret or the mouse is in (docs.js drawTocOverlay; editor chrome, never
+   saved, printed or exported). Dashed while hovered, solid with the caret
+   inside. The paper is white in both themes, so are these colours. */
+.doc-toc-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    /* above the header band (6): a table at the top of a page has its
+       tab in the margin */
+    z-index: 7;
+}
+.doc-toc-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px dashed rgba(33, 133, 208, 0.55);
+    border-radius: 2px;
+    pointer-events: none;
+}
+.doc-toc-frame.active .doc-toc-box {
+    border-style: solid;
+    border-color: var(--of-accent);
+}
+.doc-toc-tab {
+    position: absolute;
+    transform: translateY(-100%);
+}
+.doc-toc-tab { display: flex; }
+.doc-toc-update, .doc-toc-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 22px;
+    padding: 0 8px 0 5px;
+    font: 12px/1 "Segoe UI", Arial, sans-serif;
+    color: #1f2328;
+    background: #eef4fb;
+    border: 1px solid rgba(33, 133, 208, 0.55);
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.doc-toc-more { padding: 0 5px; margin-left: -1px; }
+.doc-toc-frame.active .doc-toc-update, .doc-toc-frame.active .doc-toc-more { border-color: var(--of-accent); }
+.doc-toc-update:hover, .doc-toc-more:hover { background: #dbe9f7; }
+.doc-toc-update i.icon { margin: 0 2px 0 0; height: auto; font-size: 11px; color: var(--of-accent); }
+.doc-toc-more i.icon { margin: 0; height: auto; font-size: 11px; color: #3c4043; }
+
+/* the table of contents options panel (docs.js buildTocPanel): placed
+   like the comments panel, which lends it its head */
+#docTocPanel {
+    position: fixed;
+    top: 92px;
+    right: 4px;
+    bottom: 40px;
+    width: 280px;
+    z-index: 851;
+    display: flex;
+    flex-direction: column;
+    background: var(--of-chrome-bg);
+    border: 1px solid var(--of-border);
+    border-radius: 8px;
+    box-shadow: 0 6px 22px var(--of-shadow);
+    overflow: hidden;
+    color: var(--of-fg);
+    font-size: 13px;
+}
+.doc-toc-panel-body { flex: 1; overflow-y: auto; padding: 4px 10px 12px; }
+.doc-toc-sec { font-weight: 600; margin: 10px 2px 6px; }
+.doc-toc-card {
+    background: var(--of-chrome-bg2);
+    border: 1px solid var(--of-border);
+    border-radius: 8px;
+    padding: 10px;
+}
+.doc-toc-formats { display: flex; gap: 6px; margin-bottom: 8px; }
+.doc-toc-format {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px 4px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--of-fg-soft);
+    background: #ffffff;
+    border: 1px solid var(--of-border);
+    border-radius: 6px;
+    cursor: pointer;
+}
+.doc-toc-format:hover { border-color: var(--of-fg-soft); }
+.doc-toc-format.active { border-color: var(--of-accent); box-shadow: 0 0 0 1px var(--of-accent); color: var(--of-fg); }
+.doc-toc-opt { display: flex; align-items: center; gap: 6px; margin: 6px 0; cursor: pointer; }
+.doc-toc-opt input[type=checkbox], .doc-toc-level input[type=checkbox] { margin: 0; accent-color: var(--of-accent); }
+.doc-toc-leader { justify-content: space-between; cursor: default; }
+.doc-toc-leader label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.doc-toc-leader select { width: 104px; }
+.doc-toc-leader.disabled, .doc-toc-level input:disabled + * { opacity: 0.5; }
+.doc-toc-levhead {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--of-fg-soft);
+    margin-bottom: 4px;
+}
+.doc-toc-level { display: flex; align-items: center; justify-content: space-between; margin: 5px 0; }
+.doc-toc-level label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.doc-toc-level.absent label { color: var(--of-fg-soft); }
+.doc-toc-ind { display: flex; align-items: center; gap: 4px; color: var(--of-fg-soft); }
+.doc-toc-ind input { width: 70px; }
+.doc-toc-ind input:disabled { opacity: 0.5; }
+.doc-toc-note { margin-top: 8px; font-size: 11.5px; color: var(--of-fg-soft); }
+body.dark .doc-toc-format { background: var(--of-chrome-bg); }
+@media print { #docTocPanel { display: none !important; } }
+@media print { .doc-toc-frame { display: none !important; } }
+
+/* Picture Format: the crop dialog and size & properties */
+.doc-crop { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.doc-crop-stage {
+    position: relative;
+    max-width: 100%;
+    background: repeating-conic-gradient(#d9dce0 0% 25%, #f4f5f7 0% 50%) 0 0 / 16px 16px;
+    user-select: none;
+    touch-action: none;
+}
+.doc-crop-img { display: block; pointer-events: none; opacity: 0.35; }
+.doc-crop-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--of-accent);
+    cursor: move;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+    background-repeat: no-repeat;   /* the kept part at full strength (cropPictureDialog) */
+}
+.doc-crop-h {
+    position: absolute;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    background: #fff;
+    border: 2px solid var(--of-accent);
+    border-radius: 2px;
+    box-sizing: border-box;
+}
+.doc-crop-h[data-h="n"]  { left: 50%;  top: 0;    cursor: ns-resize; }
+.doc-crop-h[data-h="s"]  { left: 50%;  top: 100%; cursor: ns-resize; }
+.doc-crop-h[data-h="e"]  { left: 100%; top: 50%;  cursor: ew-resize; }
+.doc-crop-h[data-h="w"]  { left: 0;    top: 50%;  cursor: ew-resize; }
+.doc-crop-h[data-h="ne"] { left: 100%; top: 0;    cursor: nesw-resize; }
+.doc-crop-h[data-h="sw"] { left: 0;    top: 100%; cursor: nesw-resize; }
+.doc-crop-h[data-h="nw"] { left: 0;    top: 0;    cursor: nwse-resize; }
+.doc-crop-h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.doc-crop-fields { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.doc-crop-fields label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.doc-crop-fields input { width: 72px; }
+.doc-picprops { display: flex; flex-direction: column; gap: 10px; min-width: min(340px, 80vw); }
+.doc-picprops label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.doc-picprops-row { display: flex; gap: 10px; }
+.doc-picprops-row label { flex: 1; }
+.doc-picprops label.doc-picprops-check { flex-direction: row; align-items: center; gap: 6px; }
+.doc-picprops textarea { resize: vertical; }
+/* the selected picture's handles (docs.js selectImage), as Google Docs
+   draws them: a layer the size of the picture with eight squares on its
+   edges and a knob on a stem above the top edge to turn it */
 .of-img-handle {
     position: fixed;
-    width: 13px;
-    height: 13px;
-    background: var(--of-accent);
-    border: 2px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-    cursor: nwse-resize;
     z-index: 1200;
+    pointer-events: none;
+}
+.of-img-h, .of-img-rot {
+    position: absolute;
+    box-sizing: border-box;
+    background: var(--of-accent);
+    border: 1px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+    pointer-events: auto;
     touch-action: none;
+}
+.of-img-h { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
+.of-img-h[data-dir="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.of-img-h[data-dir="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.of-img-h[data-dir="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.of-img-h[data-dir="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.of-img-h[data-dir="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.of-img-h[data-dir="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.of-img-h[data-dir="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.of-img-h[data-dir="w"] { left: 0; top: 50%; cursor: ew-resize; }
+.of-img-rot {
+    width: 12px;
+    height: 12px;
+    left: 50%;
+    top: -24px;
+    margin-left: -6px;
+    border-radius: 50%;
+    cursor: grab;
+}
+.of-img-stem {
+    position: absolute;
+    left: 50%;
+    top: -14px;
+    height: 14px;
+    border-left: 1px solid var(--of-accent);
+}
+/* while it turns the squares would point the wrong way */
+.of-img-turning .of-img-h { display: none; }
+.of-img-turning .of-img-rot { cursor: grabbing; }
+@media (pointer: coarse) {
+    .of-img-h { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+    .of-img-rot { width: 18px; height: 18px; margin-left: -9px; top: -30px; }
+    .of-img-stem { top: -14px; }
 }
 
 /* Tables */
@@ -155,54 +535,72 @@ body.dark #page {
     border-collapse: collapse;
     width: 100%;
     margin: 8pt 0;
+    /* columns keep their widths (equal until resized) whatever is typed
+       into them - the way Word and the export lay a table out */
+    table-layout: fixed;
 }
 #editor table.of-table td, #editor table.of-table th {
     border: 1px solid #b9bec7;
     padding: 4px 8px;
     min-width: 2em;
     vertical-align: top;
+    overflow-wrap: break-word;
 }
 #editor table.of-table th { background: #f1f3f4; font-weight: 600; }
+/* an imported table states its own borders, padding and width inline */
+#editor table.of-table[data-docx] { margin-top: 0; margin-bottom: 0; }
+#editor table.of-table[data-docx] td, #editor table.of-table[data-docx] th { min-width: 0; }
+
+/* Footnotes: drawn at the bottom of the page that references them */
+.doc-fn-area {
+    position: absolute;
+    z-index: 6;
+    font-family: Arial, "Noto Sans", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
+    font-size: 10pt;
+    color: #000000;
+}
+.doc-fn-sep {
+    height: 10.8pt;
+    position: relative;
+}
+.doc-fn-sep::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 5.02pt;
+    width: 144pt;
+    border-top: 0.75pt solid #000000;
+}
+.doc-fn { outline: none; }
+.doc-fn p { margin: 0; }
+.doc-fn sup.doc-fnnum { user-select: none; }
+.doc-fn-measure {
+    position: absolute;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
 
 /* Multi-column layout: title/author blocks marked via
    Format > Page layout > Span all columns stretch across every column */
 #editor .col-span-all { column-span: all; }
-
-/* Page guides: dashed lines showing where printed pages break */
-#pageGuides {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: 5;
+/* A run of text between full-width blocks in a multi-column document: the
+   paginator wraps it (layout only, never saved) and gives the part that
+   runs past a page bottom the height that is left, filled column by
+   column; everything else balances. */
+#editor .doc-colsec {
+    column-count: var(--doc-cols, 2);
+    column-gap: var(--doc-colgap, 8mm);
+    column-fill: balance;
 }
-.doc-pageguide {
-    position: absolute;
-    left: 0;
-    right: 0;
-    border-top: 2px dashed #b7c8e4;
-}
-.doc-pageguide::after {
-    content: attr(data-label);
-    position: absolute;
-    right: 2px;
-    top: -9px;
-    font-size: 9px;
-    line-height: 16px;
-    padding: 0 6px;
-    color: #6a86b8;
-    background: #eef3fb;
-    border: 1px solid #b7c8e4;
-    border-radius: 8px;
-    font-family: "Segoe UI", Arial, sans-serif;
-}
+#editor .doc-colsec.doc-colsec-fill { column-fill: auto; }
 
 /* ============ Page breaks (explicit + automatic pagination) ============
-   Real blocks in the flow, stretched by updatePageGuides() to eat the rest
-   of their sheet. The .doc-pb-gap child paints the cut between the two
-   sheets: it reaches PAST the sheet edges (GAP_OVERHANG_PX) so it also
-   erases the sheet's side shadow across the gap - each page keeps its own
-   separate vertical shadow. The .doc-pb-gap-in child draws the two facing
-   sheet edges across the actual sheet width only. */
+   An explicit break is a real block in the flow, stretched by the
+   paginator to eat the rest of its sheet; so is every automatic spacer.
+   Nothing is painted over the gap between two sheets - there is simply no
+   sheet there (#pageSheets). */
 .doc-pagebreak {
     position: relative;
     margin: 0;
@@ -212,62 +610,83 @@ body.dark #page {
     break-after: page;
     page-break-after: always;
 }
-.doc-pb-gap {
-    position: absolute;
-    background: var(--of-bg);
-    pointer-events: none;
-}
-.doc-pb-gap-in {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    /* left/right set inline to the overhang so edges align with the sheet */
-    /* box-shadow: inset 0 4px 6px -4px var(--of-paper-shadow),
-                inset 0 -4px 6px -4px var(--of-paper-shadow); */
-    border-top: 1px solid rgba(60, 64, 67, 0.16);
-    border-bottom: 1px solid rgba(60, 64, 67, 0.16);
-}
 @media print {
     /* the sheet cut is a screen affordance; the printer paginates for real */
     .doc-pagebreak { height: 0 !important; }
-    .doc-pb-gap { display: none; }
+    #pageSheets { display: none; }
     /* automatic spacers are layout-only - the printer re-paginates */
     .doc-autobreak { display: none !important; }
 }
 
-/* ============ Table grid creator (Insert > Table) ============ */
+/* ============ Table grid dropdown (Insert > Table) ============ */
+.doc-tgrid-pop {
+    position: fixed;
+    z-index: 1600;
+    background: var(--of-chrome-bg);
+    border: 1px solid var(--of-border);
+    border-radius: 6px;
+    box-shadow: 0 4px 16px var(--of-shadow);
+    padding: 8px 8px 4px;
+    user-select: none;
+}
 .doc-tgrid-label {
-    text-align: center;
     font-size: 13px;
     font-weight: 600;
     color: var(--of-fg);
-    margin-bottom: 8px;
+    padding: 0 2px 8px;
 }
 .doc-tgrid {
     display: grid;
-    grid-template-columns: repeat(10, 20px);
+    grid-template-columns: repeat(10, 18px);
     gap: 3px;
-    justify-content: center;
-    touch-action: none;
 }
 .doc-tgrid-cell {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     border: 1px solid var(--of-border);
-    border-radius: 3px;
-    background: var(--of-chrome-bg2);
+    border-radius: 2px;
+    background: var(--of-chrome-bg);
     cursor: pointer;
 }
 .doc-tgrid-cell.hot {
     background: var(--of-accent-soft);
     border-color: var(--of-accent);
 }
+.doc-tgrid-sep {
+    height: 1px;
+    background: var(--of-border);
+    margin: 8px -4px 4px;
+}
+.doc-tgrid-more {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--of-fg);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+.doc-tgrid-more:hover { background: var(--of-hover); }
+.doc-tgrid-more i.icon {
+    width: 16px;
+    margin: 0;
+    color: var(--of-fg-soft);
+    font-size: 13px;
+    line-height: 1;
+}
 
 /* Layout boxes: visualize which regions span all columns (orange) and
    which flow inside the columns (blue) - View > Layout boxes */
 #page { position: relative; }
-body.doc-show-boxes #editor > * {
+body.doc-show-boxes #editor > *:not(.doc-colsec):not(.doc-autobreak),
+body.doc-show-boxes #editor > .doc-colsec > * {
     outline: 1px dashed rgba(66, 133, 244, 0.55);
     outline-offset: 1px;
 }
@@ -336,8 +755,8 @@ body.doc-show-boxes #editor > .col-span-all::after {
 /* ============ Find panel ============ */
 .of-find-panel {
     position: fixed;
-    top: 92px;
-    right: 26px;
+    top: 92px;   /* placeFindPanel() moves it to the ribbon's bottom edge */
+    right: 4px;
     z-index: 1000;
     background: var(--of-chrome-bg);
     border: 1px solid var(--of-border);
@@ -365,10 +784,69 @@ body.doc-show-boxes #editor > .col-span-all::after {
 }
 
 /* ============ Toolbar tweaks ============ */
-#toolbar .of-tselect { max-width: 132px; }
-#toolbar select.tb-style { width: 96px; }
-#toolbar select.tb-font { width: 118px; }
-#toolbar select.tb-size { width: 58px; }
+.of-tselect.tb-style { width: 110px; }
+.of-tselect.tb-font { width: 136px; }
+.of-tselect.tb-size { width: 56px; }
+
+/* ---- the styles gallery (Home > Styles): each tile previews its style ---- */
+.doc-styles .of-rb-gtile { gap: 3px; padding: 3px 4px 2px; }
+.doc-gs-prev {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    line-height: 1.15;
+    font-family: Arial, "Noto Sans", sans-serif;
+    font-size: 14px;
+    color: var(--of-fg);
+}
+.doc-gs-title { font-size: 19px; font-weight: 400; }
+.doc-gs-h1 { font-size: 17px; font-weight: 600; color: var(--of-accent); }
+.doc-gs-h2 { font-size: 15px; font-weight: 600; color: var(--of-accent); }
+.doc-gs-h3 { font-size: 14px; font-weight: 600; }
+.doc-gs-h4 { font-size: 13px; font-weight: 600; font-style: italic; }
+.doc-gs-blockquote { font-style: italic; color: var(--of-fg-soft); border-left: 2px solid var(--of-border); padding-left: 4px; }
+.doc-gs-pre { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; }
+.doc-gs-name { font-size: 11px; color: var(--of-fg-soft); white-space: nowrap; }
+.of-rb-gtile.active .doc-gs-name { color: var(--of-accent); }
+
+/* ---- formatting marks (Home > Paragraph, View): a pilcrow at the end of
+   every paragraph. Absolutely positioned at its static place, so it takes
+   no room and cannot move a line or a page break. An empty paragraph's
+   mark would land under its <br>: lift it back onto the line. ---- */
+body.doc-show-marks #editor :is(p, h1, h2, h3, h4, h5, h6, li, pre)::after {
+    content: "\00B6";
+    position: absolute;
+    color: #6f9fd8;
+    font-weight: 400;
+    font-style: normal;
+    text-decoration: none;
+    pointer-events: none;
+}
+body.doc-show-marks #editor :is(p, h1, h2, h3, h4, h5, h6, li, pre):has(> br:last-child)::after {
+    transform: translateY(-100%);
+}
+body.doc-show-marks #editor .doc-tab::before {
+    content: "\2192";
+    position: absolute;
+    color: #6f9fd8;
+    pointer-events: none;
+}
+/* the PDF export reads the page as drawn: no marks in it */
+body.doc-exporting.doc-show-marks #editor :is(p, h1, h2, h3, h4, h5, h6, li, pre)::after,
+body.doc-exporting.doc-show-marks #editor .doc-tab::before { content: none; }
+@media print {
+    body.doc-show-marks #editor :is(p, h1, h2, h3, h4, h5, h6, li, pre)::after,
+    body.doc-show-marks #editor .doc-tab::before { content: none; }
+}
+
+/* format painter armed */
+body.doc-painting #editor { cursor: copy; }
+
+/* Review > Word count */
+.doc-wc { width: 100%; border-collapse: collapse; }
+.doc-wc td { padding: 5px 4px; border-bottom: 1px solid var(--of-border); }
+.doc-wc td:last-child { text-align: right; font-weight: 600; }
 .tb-color-wrap {
     display: inline-flex;
     flex-direction: column;
@@ -492,8 +970,8 @@ body.dark #editor span.doc-cmt { background: rgba(255, 213, 79, 0.22); }
 
 #docCmtPanel {
     position: fixed;
-    top: 92px;
-    right: 12px;
+    top: 92px;   /* placeFindPanel() moves it to the ribbon's bottom edge */
+    right: 4px;
     bottom: 40px;
     width: 270px;
     z-index: 850;
@@ -562,3 +1040,14 @@ body.dark #editor del.doc-del { color: #f28b82; background: rgba(242, 139, 130, 
 @media print {
     #docCmtPanel { display: none !important; }
 }
+
+/* ============ PDF export state ============
+   While docs_pdf.js draws the pages, review marks show as resolved: the
+   suggestions accepted and the comment highlights off - what every other
+   export writes too. (Hiding deletions changes the flow, so the export
+   repaginates after setting this.) */
+body.doc-exporting #editor span.doc-cmt { background: none; border-bottom: 0; }
+body.doc-exporting #editor ins.doc-ins { color: inherit; text-decoration: inherit; background: none; }
+body.doc-exporting #editor del.doc-del { display: none; }
+body.doc-exporting .doc-hf-lead:empty::before { content: none; }
+body.doc-exporting .doc-toc-frame { display: none !important; }

@@ -17,12 +17,12 @@ import (
 
 	"imuslab.com/arozos/mod/agi/static"
 	apt "imuslab.com/arozos/mod/apt"
+	"imuslab.com/arozos/mod/email"
 	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
 	metadata "imuslab.com/arozos/mod/filesystem/metadata"
 	"imuslab.com/arozos/mod/git"
 	"imuslab.com/arozos/mod/info/logger"
-	"imuslab.com/arozos/mod/iot"
 	"imuslab.com/arozos/mod/meetroom"
 	notification "imuslab.com/arozos/mod/notification"
 	"imuslab.com/arozos/mod/share"
@@ -41,7 +41,7 @@ import (
 */
 
 var (
-	AgiVersion string = "3.7" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "3.8" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")
@@ -67,16 +67,19 @@ type AgiSysInfo struct {
 	UserHandler           *user.UserHandler
 	ReservedTables        []string
 	PackageManager        *apt.AptPackageManager
-	ModuleRegisterParser  func(string) error
-	ModuleListProvider    func(username string) string //Returns JSON of accessible modules for a user
-	ExtIconRegisterParser func(ext, iconPath string)   //Called when registerExtensionIcon() fires in an init.agi
+	ModuleRegisterParser  func(sourceFolder string, jsonModuleConfig string) error //sourceFolder is the web app folder the init.agi lives in, e.g. "web/Office"
+	ModuleFolderResolver  func(folder string) []string                             //Returns the names of the modules registered from a source folder
+	ScriptFolderDisabled  func(folder string) bool                                 //Reports whether every module of a source folder is switched off, can be nil
+	ModuleListProvider    func(username string) string                             //Returns JSON of accessible modules for a user
+	ExtIconRegisterParser func(ext, iconPath string)                               //Called when registerExtensionIcon() fires in an init.agi
 	FileSystemRender      *metadata.RenderHandler
-	IotManager            *iot.Manager
 	ShareManager          *share.Manager
 	NightlyManager        *nightly.TaskManager
 	MeetRoomManager       *meetroom.Manager    //MeetRoom rooms for the meetroom lib (nil disables the lib)
 	SharedSpaceManager    *sharedspace.Manager //Shared collaboration spaces for the sharedspace lib (nil disables the lib)
 	GitManager            *git.Manager         //Version control backend for the git lib (nil disables the lib)
+	EmailManager          *email.Manager       //IMAP / SMTP mail client backend for the email lib (nil disables the lib)
+	ClusterProvider       ClusterProvider      //Cluster namespace / events for the cluster lib (nil disables the lib)
 
 	//NotificationSender routes a notification raised by an AGI script into the
 	//ArozOS core notification system (nil disables the notification lib).
@@ -132,7 +135,7 @@ func (g *Gateway) RegisterNightlyOperations() {
 						continue
 					}
 
-					if static.CheckUserAccessToScript(userinfo, scriptFile, "") {
+					if g.userCanRunScript(userinfo, filepath.Join("./web", scriptFile), "./web") {
 						//This user can access the module that provide this script.
 						//Execute this script on his account.
 						logger.PrintAndLog("Agi", "[AGI_Nightly] WIP ("+scriptFile+")", nil)
@@ -149,18 +152,7 @@ func (g *Gateway) RegisterNightlyOperations() {
 func (g *Gateway) InitiateAllWebAppModules() {
 	startupScripts, _ := filepath.Glob(filepath.ToSlash(filepath.Clean(g.Option.StartupRoot)) + "/*/init.agi")
 	for _, script := range startupScripts {
-		scriptContentByte, _ := os.ReadFile(script)
-		scriptContent := string(scriptContentByte)
-		logger.PrintAndLog("Agi", "[AGI] Gateway script loaded ("+script+")", nil)
-		//Create a new vm for this request
-		vm := otto.New()
-
-		//Only allow non user based operations
-		g.injectStandardLibs(vm, script, "./web/")
-		g.injectAppdataLibFunctions(&static.AgiLibInjectionPayload{
-			VM: vm,
-		})
-		_, err := vm.Run(scriptContent)
+		err := g.RunWebAppInitScript(script)
 		if err != nil {
 			logger.PrintAndLog("Agi", "[AGI] Load Failed: "+script+". Skipping.", nil)
 			logger.PrintAndLog("Agi", fmt.Sprint(err), nil)
@@ -169,20 +161,36 @@ func (g *Gateway) InitiateAllWebAppModules() {
 	}
 }
 
-func (g *Gateway) RunScript(script string) error {
+// Run a web app's init.agi (e.g. "web/Office/init.agi") with system scope only.
+// The script path is what ties the modules it registers to their source folder.
+func (g *Gateway) RunWebAppInitScript(script string) error {
+	scriptContentByte, err := os.ReadFile(script)
+	if err != nil {
+		return err
+	}
+	scriptContent := string(scriptContentByte)
+	logger.PrintAndLog("Agi", "[AGI] Gateway script loaded ("+script+")", nil)
 	//Create a new vm for this request
 	vm := otto.New()
 
 	//Only allow non user based operations
-	g.injectStandardLibs(vm, "", "./web/")
+	g.injectStandardLibs(vm, script, "./web/")
+	g.injectAppdataLibFunctions(&static.AgiLibInjectionPayload{
+		VM: vm,
+	})
+	_, err = vm.Run(scriptContent)
+	return err
+}
 
-	_, err := vm.Run(script)
-	if err != nil {
-		logger.PrintAndLog("Agi", fmt.Sprint("[AGI] Script Execution Failed: ", err.Error()), nil)
-		return err
+// userCanRunScript checks that the user may use a module of the script's
+// folder, and that an admin has not switched all of that folder's modules off
+func (g *Gateway) userCanRunScript(thisuser *user.User, scriptFile string, scriptScope string) bool {
+	if g.Option.ScriptFolderDisabled != nil {
+		if folder := static.ScriptSourceFolder(scriptFile, scriptScope); folder != "" && g.Option.ScriptFolderDisabled(folder) {
+			return false
+		}
 	}
-
-	return nil
+	return static.CheckUserAccessToScript(thisuser, scriptFile, scriptScope, g.Option.ModuleFolderResolver)
 }
 
 func (g *Gateway) RaiseError(err error) {
@@ -257,8 +265,8 @@ func (g *Gateway) InterfaceHandler(w http.ResponseWriter, r *http.Request, thisu
 	}
 
 	//Check for user permission on this module
-	moduleName := static.GetScriptRoot(scriptFile, scriptScope)
-	if !thisuser.GetModuleAccessPermission(moduleName) {
+	if !g.userCanRunScript(thisuser, scriptFile, scriptScope) {
+		moduleName := static.GetScriptRoot(scriptFile, scriptScope)
 		w.WriteHeader(http.StatusForbidden)
 		if g.Option.BuildVersion == "development" {
 			w.Write([]byte("403 Forbidden: User do not have permission to access " + moduleName))

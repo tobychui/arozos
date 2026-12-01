@@ -10,20 +10,19 @@ import (
 // the hardware encoders that accept plain system-memory frames.
 func TestNV12ScaleFilter(t *testing.T) {
 	cases := []struct {
-		name   string
-		height string
-		want   string
+		name  string
+		scale string
+		want  string
 	}{
 		{"no resize", "", "format=nv12"},
-		{"resize to 360", "360", "scale=-1:360,format=nv12"},
-		{"resize to 720", "720", "scale=-1:720,format=nv12"},
+		{"resize", "scale=w=640:h=360", "scale=w=640:h=360,format=nv12"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := nv12ScaleFilter(tc.height)
+			got := nv12ScaleFilter(tc.scale)
 			if got != tc.want {
-				t.Errorf("nv12ScaleFilter(%q) = %q, want %q", tc.height, got, tc.want)
+				t.Errorf("nv12ScaleFilter(%q) = %q, want %q", tc.scale, got, tc.want)
 			}
 		})
 	}
@@ -43,9 +42,10 @@ func TestCandidateHWProfiles(t *testing.T) {
 		if profile.ScaleFilter == nil {
 			t.Fatalf("profile %q has nil ScaleFilter", profile.Name)
 		}
-		for _, height := range []string{"", "360", "720", "1080"} {
-			if vf := profile.ScaleFilter(height); vf == "" {
-				t.Errorf("profile %q ScaleFilter(%q) returned empty string", profile.Name, height)
+		for _, resolution := range []TranscodeOutputResolution{TranscodeResolution_original, TranscodeResolution_360p, TranscodeResolution_1080p} {
+			scale, _ := resolutionScaleFilter(resolution)
+			if vf := profile.ScaleFilter(scale); vf == "" {
+				t.Errorf("profile %q ScaleFilter(%q) returned empty string", profile.Name, scale)
 			}
 		}
 		if profile.ProbeSize != "" && !regexp.MustCompile(`^\d+x\d+$`).MatchString(profile.ProbeSize) {
@@ -74,7 +74,7 @@ func TestProbeArgs(t *testing.T) {
 				EncodeArgs:  []string{"-preset", "fast"},
 			},
 			wantSize:    defaultProbeSize,
-			wantOrdered: []string{"-i", "-vf", "format=nv12", "-vcodec", "h264_fake", "-preset", "fast", "-f", "null", "-"},
+			wantOrdered: []string{"-i", "-vf", "scale=w=640:h=480,format=nv12", "-vcodec", "h264_fake", "-preset", "fast", "-f", "null", "-"},
 		},
 		{
 			name: "explicit probe size overrides the default",
@@ -86,7 +86,7 @@ func TestProbeArgs(t *testing.T) {
 				ProbeSize:   "640x480",
 			},
 			wantSize:    "640x480",
-			wantOrdered: []string{"-i", "-vcodec", "h264_videotoolbox", "-realtime", "1"},
+			wantOrdered: []string{"-i", "-vf", "scale=w=1280:h=960,format=nv12", "-vcodec", "h264_videotoolbox", "-realtime", "1"},
 			wantAbsent:  []string{"color=c=black:s=" + defaultProbeSize + ":d=0.1"},
 		},
 		{
@@ -155,5 +155,20 @@ func TestGetHWEncoderProfile_Cached(t *testing.T) {
 	second := getHWEncoderProfile()
 	if first != second {
 		t.Errorf("getHWEncoderProfile() returned different results across calls: %v vs %v", first, second)
+	}
+}
+
+// TestNVENCProfilesForceIDR guards the HLS segment length: without -forced-idr
+// NVENC ignores -force_key_frames for segmenting purposes and cuts ~10s
+// segments at its default GOP. Platforms with no NVENC candidate pass trivially.
+func TestNVENCProfilesForceIDR(t *testing.T) {
+	for _, profile := range candidateHWProfiles() {
+		if profile.Codec != "h264_nvenc" {
+			continue
+		}
+		i := indexOf(profile.EncodeArgs, "-forced-idr")
+		if i == -1 || i+1 >= len(profile.EncodeArgs) || profile.EncodeArgs[i+1] != "1" {
+			t.Errorf("%s EncodeArgs = %v, want -forced-idr 1", profile.Name, profile.EncodeArgs)
+		}
 	}
 }

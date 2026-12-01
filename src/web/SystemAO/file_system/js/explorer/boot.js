@@ -10,7 +10,16 @@
 //Intiiation functions
 $(document).ready(function(){
     $("#contextmenu").css("display", "hidden");
-    
+
+    //The context menu highlight follows the accent colour picked for the desktop
+    try{
+        if (typeof parent.desktopThemeColor == "string" && parent.desktopThemeColor !== ""){
+            document.body.style.setProperty("--ctx-accent", parent.desktopThemeColor);
+        }
+    }catch(ex){
+        //Not hosted by the desktop (or another origin): keep the default accent
+    }
+
     //Function to complete initialization after applocale is ready
     function completeInitialization(){
         //Fill the nav row's [data-fsicon] placeholders with their drawn SVGs.
@@ -29,11 +38,28 @@ $(document).ready(function(){
         //Lets the transfer panel tell a manual scroll from its own
         bindUploadListScroll();
 
+        //Drag handles between the sidebar, file list and properties panes
+        initPaneSplitters();
+
         //Restore the operation toolbar preference (shown unless turned off)
         loadPreference("file_explorer/oprbar", function(value){
             showOprBar = (value !== "false");
             applyOprBarVisibility();
         });
+
+        //Hidden files stay hidden unless the user asked for them
+        loadPreference("file_explorer/showHidden", function(value){
+            showHiddenFiles = (value === "true" || value === true);
+            updateHiddenFilesToggle();
+        });
+
+        //The transfer panel may clear itself once every task is done
+        loadPreference("file_explorer/uploadAutoClose", function(value){
+            uploadAutoClose = (value === "true");
+        });
+
+        //Restore the details view's column order and widths
+        loadDetailsColumns();
 
         //Restore the saved grid tile size
         loadPreference("file_explorer/gridZoom", function(value){
@@ -69,10 +95,19 @@ $(document).ready(function(){
                     toggleDarkTheme();
                 }else{
                     //White theme
-                
+
                 }
             }
         });
+
+        //Live sync: the desktop's start-menu toggle (window.desktopThemeChanged,
+        //broadcast from desktop.html to every floatWindow iframe) or another
+        //standalone tab flipping the theme (via localStorage) both arrive here.
+        if (typeof ao_module_onThemeChanged == "function"){
+            ao_module_onThemeChanged(function(theme){
+                applyTheme(theme);
+            });
+        }
 
         //Initialize properties view
         if (localStorage.getItem("file_explorer/viewProperties") == "true"){
@@ -84,11 +119,16 @@ $(document).ready(function(){
             //Check if the hash is standard open protocol. If yes, translate it
             if (ao_module_loadInputFiles() === null){
                 //Window location hash set. List the desire directory
-                currentPath = window.location.hash.substring(1,window.location.hash.length);
+                try{
+                    currentPath = decodeURIComponent(window.location.hash.substring(1));
+                }catch(e){
+                    //Older links can contain a literal '%' that is not valid
+                    //percent-encoding. Fall back to the hash as it was written.
+                    currentPath = window.location.hash.substring(1);
+                }
                 if (currentPath.substring(currentPath.length -1) != "/"){
                     currentPath = currentPath + "/";
                 }
-                currentPath = decodeURIComponent(currentPath);
                 loadListModeFromDB(function(){
                     listDirectory(currentPath);
                 });

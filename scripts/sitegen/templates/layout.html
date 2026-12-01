@@ -1,0 +1,130 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Lang.HTML}}" data-theme="light" class="accent-{{or .Page.Accent "index"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{trs .Page.Title}}</title>
+<meta name="description" content="{{trs .Page.Description}}">
+<link rel="canonical" href="{{absURL .Page.Slug .Lang}}">
+{{range .Site.Languages}}<link rel="alternate" hreflang="{{.HTML}}" href="{{absURL $.Page.Slug .}}" data-href="{{pageURL $.Page.Slug .}}">
+{{end}}<link rel="alternate" hreflang="x-default" href="{{absURL .Page.Slug (index .Site.Languages 0)}}">
+<script>
+/* Runs before the page paints: theme, "js" class and first-visit language. */
+(function () {
+  var d = document.documentElement, s = null, l = null;
+  d.className += " js";
+  try { s = localStorage.getItem("aroz-theme"); l = localStorage.getItem("aroz-lang"); } catch (e) {}
+  var p = s === "light" || s === "dark" ? s : "auto";
+  d.setAttribute("data-theme-pref", p);
+  d.setAttribute("data-theme", p === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : p);
+  if (l || d.lang !== "en" || /bot|crawl|spider/i.test(navigator.userAgent)) return;
+  var want = "", list = navigator.languages || [navigator.language || ""];
+  for (var i = 0; i < list.length && !want; i++) {
+    var c = (list[i] || "").toLowerCase();
+    if (c.indexOf("zh") === 0) want = /hant|tw|hk|mo/.test(c) ? "zh-Hant" : "zh-Hans";
+    else if (c.indexOf("ja") === 0) want = "ja";
+    else if (c.indexOf("en") === 0) want = "en";
+  }
+  try { localStorage.setItem("aroz-lang", want || "en"); } catch (e) { return; }
+  if (!want || want === "en") return;
+  var alt = document.querySelector('link[rel="alternate"][hreflang="' + want + '"]');
+  if (alt) location.replace(alt.getAttribute("data-href") + location.hash);
+})();
+</script>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ArozOS">
+<meta property="og:title" content="{{trs .Page.Title}}">
+<meta property="og:description" content="{{trs .Page.Description}}">
+<meta property="og:url" content="{{absURL .Page.Slug .Lang}}">
+<meta property="og:image" content="{{.OGImage}}">
+<meta property="og:locale" content="{{.Lang.Locale}}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{.Root}}img/favicon.png">
+<link rel="apple-touch-icon" href="{{.Root}}img/apple-touch-icon.png">
+<link rel="stylesheet" href="{{.Root}}assets/site.css?v={{.Version}}">
+<script src="{{.Root}}assets/site.js?v={{.Version}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">{{ui "skip"}}</a>
+{{template "nav" .}}
+<main id="main">
+{{range .Page.Sections}}{{template "section" .}}
+{{end}}
+{{template "pager" .}}
+</main>
+{{template "footer" .}}
+</body>
+</html>
+{{end}}
+
+{{define "section"}}{{if eq .Type "hero"}}{{template "hero" .}}{{else if eq .Type "feature"}}{{template "feature" .}}{{else if eq .Type "showcase"}}{{template "showcase" .}}{{else if eq .Type "lit"}}{{template "lit" .}}{{else if eq .Type "stats"}}{{template "stats" .}}{{else if eq .Type "cards"}}{{template "cards" .}}{{else if eq .Type "bento"}}{{template "bento" .}}{{else if eq .Type "apps"}}{{template "apps" .}}{{else if eq .Type "specs"}}{{template "specs" .}}{{else if eq .Type "install"}}{{template "install" .}}{{else if eq .Type "steps"}}{{template "steps" .}}{{else if eq .Type "cta"}}{{template "cta" .}}{{else}}{{fail (print "unknown section type " .Type)}}{{end}}{{end}}
+
+{{define "theme-buttons"}}<button type="button" role="menuitemradio" data-theme-set="light" aria-checked="false">{{icon "sun"}}<span>{{ui "themeLight"}}</span></button><button type="button" role="menuitemradio" data-theme-set="dark" aria-checked="false">{{icon "moon"}}<span>{{ui "themeDark"}}</span></button><button type="button" role="menuitemradio" data-theme-set="auto" aria-checked="false">{{icon "auto"}}<span>{{ui "themeAuto"}}</span></button>{{end}}
+
+{{define "lang-links"}}{{range .Site.Languages}}<a role="menuitemradio" href="{{pageURL $.Page.Slug .}}" hreflang="{{.HTML}}" lang="{{.HTML}}" data-lang="{{.HTML}}" aria-checked="{{if eq .Code $.Lang.Code}}true{{else}}false{{end}}">{{.Name}}</a>{{end}}{{end}}
+
+{{define "nav"}}<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="{{href "@index"}}" aria-label="ArozOS">{{icon "logo"}}<span>ArozOS</span></a>
+    <nav class="nav-links" aria-label="{{uis "navLabel"}}">
+      {{range .NavPages}}<a href="{{href (print "@" .Slug)}}"{{if eq .Slug $.Page.Slug}} aria-current="page"{{end}}>{{tr .Nav}}</a>
+      {{end}}
+    </nav>
+    <div class="nav-tools">
+      <div class="pop" data-pop>
+        <button type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-label="{{uis "language"}}" title="{{uis "language"}}">{{icon "globe"}}</button>
+        <div class="pop-menu" role="menu">{{template "lang-links" .}}</div>
+      </div>
+      <div class="pop" data-pop>
+        <button type="button" class="icon-btn theme-btn" aria-haspopup="menu" aria-expanded="false" aria-label="{{uis "theme"}}" title="{{uis "theme"}}"><span class="ti-light">{{icon "sun"}}</span><span class="ti-dark">{{icon "moon"}}</span><span class="ti-auto">{{icon "auto"}}</span></button>
+        <div class="pop-menu" role="menu">{{template "theme-buttons" .}}</div>
+      </div>
+      <a class="btn primary sm nav-dl" href="{{href "@download"}}">{{ui "download"}}</a>
+      <button type="button" class="icon-btn menu-btn" aria-expanded="false" aria-controls="sheet" aria-label="{{uis "menu"}}"><span class="mi-open">{{icon "menu"}}</span><span class="mi-close">{{icon "close"}}</span></button>
+    </div>
+  </div>
+  <div class="sheet" id="sheet">
+    <nav class="sheet-links" aria-label="{{uis "navLabel"}}">
+      <a href="{{href "@index"}}"{{if eq .Page.Slug "index"}} aria-current="page"{{end}}>{{ui "overview"}}</a>
+      {{range .NavPages}}<a href="{{href (print "@" .Slug)}}"{{if eq .Slug $.Page.Slug}} aria-current="page"{{end}}>{{tr .Nav}}</a>
+      {{end}}<a href="{{href "@download"}}"{{if eq .Page.Slug "download"}} aria-current="page"{{end}}>{{ui "download"}}</a>
+    </nav>
+    <div class="sheet-ctl">
+      <p class="ctl-label">{{ui "language"}}</p>
+      <div class="seg lang-seg" role="menu">{{template "lang-links" .}}</div>
+      <p class="ctl-label">{{ui "theme"}}</p>
+      <div class="seg" role="menu">{{template "theme-buttons" .}}</div>
+    </div>
+  </div>
+</header>{{end}}
+
+{{define "pager"}}{{if or .Prev .Next}}<nav class="pager wrap" aria-label="{{uis "morePages"}}">
+  {{with .Prev}}<a class="pg prev rv" href="{{href (print "@" .Slug)}}">{{icon "chevron"}}<span><small>{{ui "previous"}}</small><strong>{{tr .Nav}}</strong></span></a>{{else}}<span></span>{{end}}
+  {{with .Next}}<a class="pg next rv" href="{{href (print "@" .Slug)}}"><span><small>{{ui "next"}}</small><strong>{{tr .Nav}}</strong></span>{{icon "chevron"}}</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "footer"}}<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <a class="brand" href="{{href "@index"}}" aria-label="ArozOS">{{icon "logo"}}<span>ArozOS</span></a>
+        <p>{{ui "footerTagline"}}</p>
+      </div>
+      {{range .Site.Footer}}<div class="foot-col">
+        <h2>{{tr .Title}}</h2>
+        <ul>{{range .Links}}<li><a href="{{href .Href}}"{{if ext .Href}} target="_blank" rel="noopener"{{end}}>{{label .}}</a></li>{{end}}</ul>
+      </div>
+      {{end}}
+    </div>
+    <div class="foot-bottom">
+      <p>{{ui "copyright"}} 2016–<span data-year>{{.Year}}</span> Toby Chui feat. imuslab. {{ui "madeIn"}} {{ui "license"}}</p>
+      <div class="foot-ctl">
+        <div class="seg sm" role="menu" aria-label="{{uis "theme"}}">{{template "theme-buttons" .}}</div>
+        <div class="foot-langs" role="menu" aria-label="{{uis "language"}}">{{template "lang-links" .}}</div>
+      </div>
+    </div>
+  </div>
+</footer>{{end}}

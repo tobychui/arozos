@@ -2,7 +2,9 @@ package agi
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,6 +18,16 @@ import (
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/office"
+	"imuslab.com/arozos/mod/office/doc"
+	"imuslab.com/arozos/mod/office/docx"
+	"imuslab.com/arozos/mod/office/model"
+	"imuslab.com/arozos/mod/office/odf"
+	"imuslab.com/arozos/mod/office/pdf"
+	"imuslab.com/arozos/mod/office/ppt"
+	"imuslab.com/arozos/mod/office/pptx"
+	"imuslab.com/arozos/mod/office/xls"
+	"imuslab.com/arozos/mod/office/xlsx"
+	"imuslab.com/arozos/mod/user"
 )
 
 /*
@@ -26,7 +38,27 @@ import (
 	lifting lives in mod/office; this file only wires it into the AGI VM
 	with per-user permission and virtual-path handling.
 
-	Currently exposed:
+	The suite's own documents ARE .docx / .xlsx / .pptx (mod/office
+	native.go): the OOXML plus the editor's envelope embedded in the package.
+
+	    office.saveDocument(envelopeJson, destVpath)  => write the envelope as the Office
+	                                                     file its extension names; media?file=
+	                                                     links are read server side
+	    office.loadDocument(srcVpath, workdirBase)    => envelope JSON string: the embedded
+	                                                     copy when current, else an import;
+	                                                     media extracted to a per-document
+	                                                     working dir and linked. Also opens
+	                                                     the legacy .doc / .xls / .ppt files
+	                                                     (converted to OOXML first)
+	    office.readPayload(vpath)                     => the text of an uploaded payload file,
+	                                                     gunzipped when it is gzip
+	    office.touchWorkdir(vpath, ...)               => keep an editor window's working
+	                                                     folders under tmp:/.appdata/Office/
+	                                                     from the nightly tmp sweep
+	    office.releaseWorkdir(vpath [, olderThanSec]) => delete such a folder (or only
+	                                                     its entries older than that)
+
+	Format conversions:
 	    office.pptxToPresentation(srcVpath)           => JSON body string (Slides schema)
 	    office.presentationToPptx(jsonStr, destVpath) => true on success; when the deck
 	                                                     has video/audio, their files are
@@ -36,11 +68,10 @@ import (
 	    office.workbookToXlsx(jsonStr, destVpath)     => true on success
 	    office.docxToDocument(srcVpath)               => JSON body string (Docs schema)
 	    office.documentToDocx(jsonStr, destVpath)     => true on success
-	    office.packToFile(envelopeJson, destVpath)    => write native zip container
-	    office.unpackFromFile(srcVpath)               => envelope JSON (assets as data URLs)
-	    office.unpackToWorkdir(srcVpath, workdirBase) => envelope JSON (assets extracted to a
-	                                                     per-document working dir, referenced by
-	                                                     media?file= links - keeps the JSON small)
+	    office.packToFile(envelopeJson, destVpath)    => write a session snapshot container
+	    office.unpackToWorkdir(srcVpath, workdirBase) => envelope JSON of a snapshot (assets
+	                                                     extracted to a per-document working dir,
+	                                                     referenced by media?file= links)
 	    office.odtToDocument(srcVpath)                => JSON body string (Docs schema)
 	    office.documentToOdt(jsonStr, destVpath)      => true on success
 	    office.odsToWorkbook(srcVpath)                => JSON body string (Sheets schema)
@@ -49,9 +80,15 @@ import (
 	    office.presentationToOdp(jsonStr, destVpath)  => true on success
 	    office.documentToPdf(jsonStr, destVpath)      => true on success (real-text PDF)
 	    office.workbookPrintToPdf(printJson, destVpath) => true on success (client print model)
-	    office.presentationToPdf(jsonStr, destVpath)  => true on success (real-text PDF)
 
-	Legacy binary formats (.ppt / .xls / .doc) are not supported.
+	Legacy binary formats (Office 97-2003), import only - mod/office/doc,
+	xls and ppt convert them into OOXML:
+	    office.docToDocument(srcVpath)                => JSON body string (Docs schema)
+	    office.xlsToWorkbook(srcVpath)                => JSON body string (Sheets schema)
+	    office.pptToPresentation(srcVpath)            => JSON body string (Slides schema)
+	    office.convertLegacy(srcVpath, destVpath)     => true on success: writes the .doc /
+	                                                     .xls / .ppt as the .docx / .xlsx /
+	                                                     .pptx destVpath names
 
 	Author: tobychui
 */
@@ -64,10 +101,219 @@ func (g *Gateway) OfficeLibRegister() {
 	}
 }
 
+// officeVpathReader resolves the media?file= links a document carries,
+// through the same read permission the user has everywhere else
+func officeVpathReader(u *user.User) func(string) ([]byte, error) {
+	return func(vp string) ([]byte, error) {
+		if !u.CanRead(vp) {
+			return nil, errors.New("read access denied")
+		}
+		fsh, rp, err := static.VirtualPathToRealPath(vp, u)
+		if err != nil {
+			return nil, err
+		}
+		f, err := fsh.FileSystemAbstraction.ReadStream(rp)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return io.ReadAll(f)
+	}
+}
+
+// officeMaxPayload caps an uploaded (and possibly gzipped) request payload
+const officeMaxPayload = 512 << 20
+
 func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm := payload.VM
 	u := payload.User
 	scriptFsh := payload.ScriptFsh
+	readVpath := officeVpathReader(u)
+	g.injectOfficeWorkdirFunctions(vm, u, scriptFsh)
+
+	// writeOut writes bytes to a checked, already rewritten vpath
+	writeOut := func(destVpath string, data []byte) error {
+		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
+		if err != nil {
+			return err
+		}
+		if err := destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755); err != nil {
+			return err
+		}
+		u.SetOwnerOfFile(destFsh, destVpath)
+		return nil
+	}
+	// readIn reads a checked, already rewritten vpath
+	readIn := func(srcVpath string) ([]byte, error) {
+		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
+		if err != nil {
+			return nil, err
+		}
+		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return io.ReadAll(f)
+	}
+
+	// saveDocument(envelopeJson, destVpath) => true: the suite's own save.
+	// The extension decides the format (.docx / .xlsx / .pptx) and must
+	// match the envelope's app.
+	vm.Set("_office_saveDocument", func(call otto.FunctionCall) otto.Value {
+		envelope, err := call.Argument(0).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		destVpath, err := call.Argument(1).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
+		if !u.CanWrite(destVpath) {
+			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+		}
+		app := office.AppForExt(filepath.Ext(destVpath))
+		if app == "" {
+			panic(vm.MakeCustomError("UnsupportedFormat", "Office documents are saved as .docx, .xlsx or .pptx: "+destVpath))
+		}
+		// a picture whose working copy has gone (the nightly tmp sweep, an
+		// editor left open for days) would be left out of the file without
+		// a word: refuse the save instead, so nothing is lost
+		var expired []string
+		read := func(vp string) ([]byte, error) {
+			b, err := readVpath(vp)
+			if err != nil && isOfficeWorkdir(vp) {
+				expired = append(expired, vp)
+			}
+			return b, err
+		}
+		data, err := office.BuildNativeFile(app, envelope, read)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		if len(expired) > 0 {
+			panic(vm.MakeCustomError("MediaExpired", fmt.Sprintf(
+				"%d picture(s) of this document are no longer on the server (their temporary copy expired) - reopen the document before saving, or they would be lost",
+				len(expired))))
+		}
+		if err := writeOut(destVpath, data); err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		return otto.TrueValue()
+	})
+
+	// loadDocument(srcVpath, workdirBase) => envelope JSON string. Media is
+	// written into <workdirBase>/<doc-hash>/ and linked by media?file=, so
+	// the browser streams pictures instead of receiving them as base64.
+	vm.Set("_office_loadDocument", func(call otto.FunctionCall) otto.Value {
+		srcVpath, err := call.Argument(0).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		workdirBase, err := call.Argument(1).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
+		workdirBase = strings.TrimSuffix(static.RelativeVpathRewrite(scriptFsh, workdirBase, vm, u), "/")
+		if !u.CanRead(srcVpath) {
+			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+		}
+		if !u.CanWrite(workdirBase) {
+			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+workdirBase))
+		}
+		// the app's own format, or its Office 97-2003 one (converted on read)
+		app := office.AppForFile(filepath.Ext(srcVpath))
+		if app == "" {
+			panic(vm.MakeCustomError("UnsupportedFormat", "not a Word, Excel or PowerPoint file: "+srcVpath))
+		}
+		data, err := readIn(srcVpath)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+
+		h := sha1.Sum([]byte(srcVpath))
+		docDirV := workdirBase + "/" + hex.EncodeToString(h[:])[:12]
+		wdFsh, docDirR, err := static.VirtualPathToRealPath(docDirV, u)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		sink := func(name string, content []byte) (string, error) {
+			name = filepath.Base(name)
+			link := "../../media?file=" + url.QueryEscape(docDirV+"/"+name)
+			target := filepath.Join(docDirR, name)
+			// asset names are content hashes, so a file already in the cache
+			// under this name is this picture: reopening a document does not
+			// write its media out again
+			fsa := wdFsh.FileSystemAbstraction
+			if fsa.FileExists(target) && fsa.GetFileSize(target) == int64(len(content)) {
+				return link, nil
+			}
+			if err := fsa.MkdirAll(docDirR, 0755); err != nil {
+				return "", err
+			}
+			if err := fsa.WriteStream(target, bytes.NewReader(content), 0755); err != nil {
+				return "", err
+			}
+			return link, nil
+		}
+		envelope, err := office.ReadNativeFile(app, data, sink)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		reply, _ := vm.ToValue(envelope)
+		return reply
+	})
+
+	// readPayload(vpath) => string: a request payload the front end uploaded
+	// as a file instead of posting it (OfficeApp.agirunLarge), gzipped when
+	// the browser could compress it. The caller deletes the file.
+	vm.Set("_office_readPayload", func(call otto.FunctionCall) otto.Value {
+		vp, err := call.Argument(0).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		vp = static.RelativeVpathRewrite(scriptFsh, vp, vm, u)
+		if !u.CanRead(vp) {
+			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+vp))
+		}
+		data, err := readIn(vp)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.NullValue()
+		}
+		if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
+			zr, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				g.RaiseError(err)
+				return otto.NullValue()
+			}
+			plain, err := io.ReadAll(io.LimitReader(zr, officeMaxPayload+1))
+			zr.Close()
+			if err != nil {
+				g.RaiseError(err)
+				return otto.NullValue()
+			}
+			if len(plain) > officeMaxPayload {
+				g.RaiseError(errors.New("payload is too large"))
+				return otto.NullValue()
+			}
+			data = plain
+		}
+		reply, _ := vm.ToValue(string(data))
+		return reply
+	})
 
 	// pptxToPresentation(srcVpath) => JSON string of the Slides body schema
 	vm.Set("_office_pptxToPresentation", func(call otto.FunctionCall) otto.Value {
@@ -101,12 +347,12 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			return otto.NullValue()
 		}
 
-		pres, err := office.ParsePptx(data)
+		pres, err := pptx.Parse(data)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
 		}
-		jsonBody, err := office.PresentationToJSON(pres)
+		jsonBody, err := model.PresentationToJSON(pres)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
@@ -134,29 +380,14 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
 		}
 
-		pres, err := office.ParsePresentationJSON(jsonStr)
+		pres, err := model.ParsePresentationJSON(jsonStr)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
 		}
-		// resolver reads video/audio media?file= links server-side, so
-		// their bytes never ride the JSON payload
-		readVpath := func(vp string) ([]byte, error) {
-			if !u.CanRead(vp) {
-				return nil, errors.New("read access denied")
-			}
-			fsh, rp, err := static.VirtualPathToRealPath(vp, u)
-			if err != nil {
-				return nil, err
-			}
-			f, err := fsh.FileSystemAbstraction.ReadStream(rp)
-			if err != nil {
-				return nil, err
-			}
-			defer f.Close()
-			return io.ReadAll(f)
-		}
-		data, mediaZip, err := office.BuildPptxMedia(pres, readVpath)
+		// media?file= links (pictures, video, audio) are read here, so their
+		// bytes never ride the JSON payload
+		data, mediaZip, err := pptx.BuildMedia(pres, readVpath)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
@@ -231,12 +462,12 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			return otto.NullValue()
 		}
 
-		wb, err := office.ParseXlsx(data)
+		wb, err := xlsx.Parse(data)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
 		}
-		jsonBody, err := office.WorkbookToJSON(wb)
+		jsonBody, err := model.WorkbookToJSON(wb)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
@@ -264,12 +495,12 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
 		}
 
-		wb, err := office.ParseWorkbookJSON(jsonStr)
+		wb, err := model.ParseWorkbookJSON(jsonStr)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
 		}
-		data, err := office.BuildXlsx(wb)
+		data, err := xlsx.Build(wb)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
@@ -321,12 +552,12 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			return otto.NullValue()
 		}
 
-		doc, err := office.ParseDocx(data)
+		doc, err := docx.Parse(data)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
 		}
-		jsonBody, err := office.DocumentToJSON(doc)
+		jsonBody, err := model.DocumentToJSON(doc)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.NullValue()
@@ -354,12 +585,12 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
 		}
 
-		doc, err := office.ParseDocumentJSON(jsonStr)
+		doc, err := model.ParseDocumentJSON(jsonStr)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
 		}
-		data, err := office.BuildDocx(doc)
+		data, err := docx.BuildMedia(doc, readVpath)
 		if err != nil {
 			g.RaiseError(err)
 			return otto.FalseValue()
@@ -400,23 +631,7 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
 		}
 
-		// resolver for legacy media?file= links inside the document
-		readVpath := func(vp string) ([]byte, error) {
-			if !u.CanRead(vp) {
-				return nil, errors.New("read access denied")
-			}
-			fsh, rp, err := static.VirtualPathToRealPath(vp, u)
-			if err != nil {
-				return nil, err
-			}
-			f, err := fsh.FileSystemAbstraction.ReadStream(rp)
-			if err != nil {
-				return nil, err
-			}
-			defer f.Close()
-			return io.ReadAll(f)
-		}
-
+		// media?file= links inside the document become embedded assets
 		data, err := office.PackEnvelope(envelope, readVpath)
 		if err != nil {
 			g.RaiseError(err)
@@ -436,47 +651,6 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		u.SetOwnerOfFile(destFsh, destVpath)
 
 		reply, _ := vm.ToValue(true)
-		return reply
-	})
-
-	// unpackFromFile(srcVpath) => envelope JSON string (assets re-inlined
-	// as data URLs; legacy plain-JSON documents pass through unchanged)
-	vm.Set("_office_unpackFromFile", func(call otto.FunctionCall) otto.Value {
-		srcVpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-
-		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
-		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
-		}
-
-		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-		data, err := io.ReadAll(f)
-		f.Close()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-
-		envelope, err := office.UnpackEnvelope(data)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-
-		reply, _ := vm.ToValue(envelope)
 		return reply
 	})
 
@@ -628,74 +802,164 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 			return reply
 		})
 	}
-	registerOdfImport("_office_odtToDocument", func(data []byte) (string, error) {
-		doc, err := office.ParseOdt(data)
+	/* ---------- Office 97-2003 imports (mod/office/doc, xls, ppt) ----------
+	   Each converts the legacy file into OOXML and reads that, so the body
+	   is what the matching .docx / .xlsx / .pptx import would give. */
+	registerOdfImport("_office_docToDocument", func(data []byte) (string, error) {
+		d, err := doc.Parse(data)
 		if err != nil {
 			return "", err
 		}
-		return office.DocumentToJSON(doc)
+		return model.DocumentToJSON(d)
 	})
-	registerOdfExport("_office_documentToOdt", func(jsonStr string) ([]byte, error) {
-		doc, err := office.ParseDocumentJSON(jsonStr)
-		if err != nil {
-			return nil, err
-		}
-		return office.BuildOdt(doc)
-	})
-	registerOdfImport("_office_odsToWorkbook", func(data []byte) (string, error) {
-		wb, err := office.ParseOds(data)
+	registerOdfImport("_office_xlsToWorkbook", func(data []byte) (string, error) {
+		wb, err := xls.Parse(data)
 		if err != nil {
 			return "", err
 		}
-		return office.WorkbookToJSON(wb)
+		return model.WorkbookToJSON(wb)
 	})
-	registerOdfExport("_office_workbookToOds", func(jsonStr string) ([]byte, error) {
-		wb, err := office.ParseWorkbookJSON(jsonStr)
-		if err != nil {
-			return nil, err
-		}
-		return office.BuildOds(wb)
-	})
-	registerOdfImport("_office_odpToPresentation", func(data []byte) (string, error) {
-		pres, err := office.ParseOdp(data)
+	registerOdfImport("_office_pptToPresentation", func(data []byte) (string, error) {
+		p, err := ppt.Parse(data)
 		if err != nil {
 			return "", err
 		}
-		return office.PresentationToJSON(pres)
+		return model.PresentationToJSON(p)
 	})
-	registerOdfExport("_office_presentationToOdp", func(jsonStr string) ([]byte, error) {
-		pres, err := office.ParsePresentationJSON(jsonStr)
+	// convertLegacy(srcVpath, destVpath) => true: the legacy file written as
+	// the OOXML file of its kind; destVpath must carry that extension
+	vm.Set("_office_convertLegacy", func(call otto.FunctionCall) otto.Value {
+		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			return nil, err
+			g.RaiseError(err)
+			return otto.FalseValue()
 		}
-		return office.BuildOdp(pres)
+		destVpath, err := call.Argument(1).ToString()
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
+		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
+		if !u.CanRead(srcVpath) {
+			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+		}
+		if !u.CanWrite(destVpath) {
+			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+		}
+		data, err := readIn(srcVpath)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		app, converted, err := office.ConvertLegacy(data)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		if office.AppForExt(filepath.Ext(destVpath)) != app {
+			panic(vm.MakeCustomError("UnsupportedFormat", "this file converts to "+office.ExtForApp(app)+": "+destVpath))
+		}
+		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
+		if err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		if err := destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(converted), 0755); err != nil {
+			g.RaiseError(err)
+			return otto.FalseValue()
+		}
+		u.SetOwnerOfFile(destFsh, destVpath)
+		return otto.TrueValue()
 	})
 
-	/* ---------- PDF export (real text, mod/office/pdf_*.go) ----------
+	registerOdfImport("_office_odtToDocument", func(data []byte) (string, error) {
+		doc, err := odf.ParseOdt(data)
+		if err != nil {
+			return "", err
+		}
+		return model.DocumentToJSON(doc)
+	})
+	registerOdfExport("_office_documentToOdt", func(jsonStr string) ([]byte, error) {
+		// the ODF writers take inline pictures only: read the links here
+		jsonStr, err := office.InlineMediaLinks(jsonStr, readVpath)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := model.ParseDocumentJSON(jsonStr)
+		if err != nil {
+			return nil, err
+		}
+		return odf.BuildOdt(doc)
+	})
+	registerOdfImport("_office_odsToWorkbook", func(data []byte) (string, error) {
+		wb, err := odf.ParseOds(data)
+		if err != nil {
+			return "", err
+		}
+		return model.WorkbookToJSON(wb)
+	})
+	registerOdfExport("_office_workbookToOds", func(jsonStr string) ([]byte, error) {
+		wb, err := model.ParseWorkbookJSON(jsonStr)
+		if err != nil {
+			return nil, err
+		}
+		return odf.BuildOds(wb)
+	})
+	registerOdfImport("_office_odpToPresentation", func(data []byte) (string, error) {
+		pres, err := odf.ParseOdp(data)
+		if err != nil {
+			return "", err
+		}
+		return model.PresentationToJSON(pres)
+	})
+	registerOdfExport("_office_presentationToOdp", func(jsonStr string) ([]byte, error) {
+		jsonStr, err := office.InlineMediaLinks(jsonStr, readVpath)
+		if err != nil {
+			return nil, err
+		}
+		pres, err := model.ParsePresentationJSON(jsonStr)
+		if err != nil {
+			return nil, err
+		}
+		return odf.BuildOdp(pres)
+	})
+
+	/* ---------- PDF export (real text, mod/office/pdf) ----------
 	   Same (jsonStr, destVpath) shape as the ODF exporters. The Sheets
 	   variant takes the client-computed print model (formatted display
 	   strings + styles) instead of the raw workbook, since formula
 	   evaluation lives in the web client. */
 	registerOdfExport("_office_documentToPdf", func(jsonStr string) ([]byte, error) {
-		doc, err := office.ParseDocumentJSON(jsonStr)
+		jsonStr, err := office.InlineMediaLinks(jsonStr, readVpath)
 		if err != nil {
 			return nil, err
 		}
-		return office.BuildDocPdf(doc)
+		doc, err := model.ParseDocumentJSON(jsonStr)
+		if err != nil {
+			return nil, err
+		}
+		return pdf.BuildDoc(doc)
 	})
 	registerOdfExport("_office_workbookPrintToPdf", func(jsonStr string) ([]byte, error) {
-		m, err := office.ParseSheetPrintJSON(jsonStr)
+		m, err := pdf.ParseSheetPrintJSON(jsonStr)
 		if err != nil {
 			return nil, err
 		}
-		return office.BuildSheetPdf(m)
+		return pdf.BuildSheet(m)
 	})
-	registerOdfExport("_office_presentationToPdf", func(jsonStr string) ([]byte, error) {
-		pres, err := office.ParsePresentationJSON(jsonStr)
+
+	/* ---------- write a file the web client produced ----------
+	   Slides builds its PDF in the browser (only the browser knows how the
+	   text actually laid out), so it needs a way to put those bytes on the
+	   file system. Same (payload, destVpath) shape and the same write
+	   permission check as every exporter above. */
+	registerOdfExport("_office_writeBinaryFile", func(b64 string) ([]byte, error) {
+		data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
 		if err != nil {
-			return nil, err
+			return nil, errors.New("payload is not valid base64: " + err.Error())
 		}
-		return office.BuildSlidesPdf(pres)
+		return data, nil
 	})
 
 	vm.Run(`
@@ -707,9 +971,13 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		office.workbookToXlsx = _office_workbookToXlsx;           // Sheets body JSON string -> xlsx file
 		office.docxToDocument = _office_docxToDocument;           // docx file -> Docs body JSON string
 		office.documentToDocx = _office_documentToDocx;           // Docs body JSON string -> docx file
-		office.packToFile = _office_packToFile;                   // envelope JSON -> native zip container file
-		office.unpackFromFile = _office_unpackFromFile;           // container (or legacy JSON) file -> envelope JSON (data URLs)
-		office.unpackToWorkdir = _office_unpackToWorkdir;         // container -> envelope JSON, assets extracted to a workdir
+		office.saveDocument = _office_saveDocument;               // envelope JSON -> .docx / .xlsx / .pptx (the suite's own save)
+		office.loadDocument = _office_loadDocument;               // .docx / .xlsx / .pptx (or .doc / .xls / .ppt) -> envelope JSON, media extracted to a workdir
+		office.readPayload = _office_readPayload;                 // uploaded payload file -> string (gunzipped)
+		office.touchWorkdir = _office_touchWorkdir;               // keep an editor window's tmp:/.appdata/Office folders fresh
+		office.releaseWorkdir = _office_releaseWorkdir;           // delete an editor window's working folder (or its stale entries)
+		office.packToFile = _office_packToFile;                   // envelope JSON -> session snapshot container file
+		office.unpackToWorkdir = _office_unpackToWorkdir;         // session snapshot -> envelope JSON, assets extracted to a workdir
 
 		office.odtToDocument = _office_odtToDocument;             // odt file -> Docs body JSON string
 		office.documentToOdt = _office_documentToOdt;             // Docs body JSON string -> odt file
@@ -718,9 +986,14 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		office.odpToPresentation = _office_odpToPresentation;     // odp file -> Slides body JSON string
 		office.presentationToOdp = _office_presentationToOdp;     // Slides body JSON string -> odp file
 
+		office.docToDocument = _office_docToDocument;             // Word 97-2003 .doc file -> Docs body JSON string
+		office.xlsToWorkbook = _office_xlsToWorkbook;             // Excel 97-2003 .xls file -> Sheets body JSON string
+		office.pptToPresentation = _office_pptToPresentation;     // PowerPoint 97-2003 .ppt file -> Slides body JSON string
+		office.convertLegacy = _office_convertLegacy;             // .doc / .xls / .ppt file -> .docx / .xlsx / .pptx file
+
 		office.documentToPdf = _office_documentToPdf;             // Docs body JSON string -> pdf file (real text)
 		office.workbookPrintToPdf = _office_workbookPrintToPdf;   // Sheets print-model JSON -> pdf file (real text)
-		office.presentationToPdf = _office_presentationToPdf;     // Slides body JSON string -> pdf file (real text)
+		office.writeBinaryFile = _office_writeBinaryFile;         // base64 string -> binary file (client-produced exports)
 	`)
 }
 
@@ -737,5 +1010,11 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	if (requirelib("office")) {
 		var ok = office.presentationToPptx(bodyJsonString, "user:/Desktop/out.pptx");
 		if (ok) { sendResp("OK"); }
+	}
+
+	// The suite's own save / open (envelope in, envelope out)
+	if (requirelib("office")) {
+		office.saveDocument(envelopeJson, "user:/Documents/report.docx");
+		var env = office.loadDocument("user:/Documents/report.docx", "user:/.appdata/Office/cache");
 	}
 */

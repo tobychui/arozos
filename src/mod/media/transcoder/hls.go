@@ -21,6 +21,13 @@ package transcoder
 	transcode proceeds and the player can seek freely within whatever has been
 	produced so far. Seeking past that point is done the same way the MP4 path
 	does it: by starting a new session at a later -ss offset.
+
+	That last part is why a session carries the id of the player that asked for
+	it. The MP4 path kills its ffmpeg as soon as the client drops the response,
+	so a seek never leaves a transcode behind; an HLS session has no such
+	signal, and without one every seek would add another ffmpeg racing through
+	the rest of the film. A new session therefore supersedes the ones the same
+	player left behind (see GetOrCreate).
 */
 
 import (
@@ -56,8 +63,11 @@ const (
 	// serving playlists has to rewrite that URI onto the segment endpoint.
 	HLSInitSegmentName = "init.mp4"
 
-	hlsWorkingDirName  = "hls"
-	hlsIdleTimeout     = 5 * time.Minute
+	hlsWorkingDirName = "hls"
+	// hlsIdleTimeout has to outlast a pause: a paused player stops fetching
+	// segments entirely, and reaping its session under it means the next
+	// segment request 404s and playback dies with an unexplained decode error.
+	hlsIdleTimeout     = 15 * time.Minute
 	hlsMaxSessions     = 8
 	hlsJanitorInterval = 30 * time.Second
 
@@ -71,15 +81,64 @@ const (
 type HLSSession struct {
 	ID        string  // opaque identifier, also the temp directory name
 	Owner     string  // username allowed to fetch this session's segments
+	Client    string  // opaque id of the player that asked for this transcode
+	Source    string  // source file being transcoded
 	Dir       string  // directory holding the playlist and its segments
 	StartTime float64 // -ss offset this session was started at, in seconds
 
 	cmd    *exec.Cmd
+	stderr *tailBuffer   // last few KB of ffmpeg's diagnostics
 	exited chan struct{} // closed once the transcode process has been reaped
 
 	mu         sync.Mutex
 	lastAccess time.Time
 	stopped    bool
+}
+
+// tailBuffer keeps the last hlsStderrTailBytes written to it. ffmpeg reports
+// why a transcode produced nothing on stderr, and that is the only explanation
+// available when a session fails; the whole stream is not worth keeping, but
+// the end of it names the reason.
+type tailBuffer struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+// hlsStderrTailBytes bounds how much of ffmpeg's stderr is retained per
+// session. Enough for the final error plus the surrounding context, small
+// enough that eight idle sessions cost nothing worth measuring.
+const hlsStderrTailBytes = 4096
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.data = append(t.data, p...)
+	if len(t.data) > hlsStderrTailBytes {
+		t.data = t.data[len(t.data)-hlsStderrTailBytes:]
+	}
+	return len(p), nil
+}
+
+// Reset empties the buffer, so it describes the next attempt only.
+func (t *tailBuffer) Reset() {
+	t.mu.Lock()
+	t.data = nil
+	t.mu.Unlock()
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.data)
+}
+
+// StderrTail returns the end of the transcode's diagnostic output, for logging
+// when the session fails to produce anything playable.
+func (s *HLSSession) StderrTail() string {
+	if s.stderr == nil {
+		return ""
+	}
+	return strings.TrimSpace(s.stderr.String())
 }
 
 // touch records activity so the janitor does not reap a session that is still
@@ -141,8 +200,77 @@ func (s *HLSSession) stop() {
 	}
 }
 
+// supervise is the sole owner of cmd.Wait: it reaps the transcode whether it
+// finishes the file or is killed, and closes s.exited once it is over.
+//
+// A transcode that dies before writing its first segment is restarted with the
+// next entry of chain (the first entry is the one already running as cmd), so
+// a hardware pipeline that cannot handle this source - see transcodeChain -
+// falls back instead of failing the session. s.exited only closes once no
+// attempt is left, which keeps WaitForPlaylist waiting through the retries.
+func (s *HLSSession) supervise(cmd *exec.Cmd, chain []*hwEncoderProfile, build func(*hwEncoderProfile) ([]string, error)) {
+	defer close(s.exited)
+	current := chain[0]
+	rest := chain[1:]
+	for {
+		waitErr := cmd.Wait()
+		// A clean exit with no segment (a start offset past the end of the
+		// file) is not something another encoder would do better.
+		if waitErr == nil || playlistHasSegment(s.PlaylistPath()) {
+			return
+		}
+		s.mu.Lock()
+		if s.stopped {
+			s.mu.Unlock()
+			return
+		}
+		next, hw, ok := s.restart(&rest, current, waitErr, build)
+		s.mu.Unlock()
+		if !ok {
+			return
+		}
+		cmd, current = next, hw
+	}
+}
+
+// restart starts the next workable entry of *rest in a clean session
+// directory, consuming entries as it goes, and returns the process and the
+// entry it runs. Must be called with s.mu held, so stop cannot miss the new
+// process.
+func (s *HLSSession) restart(rest *[]*hwEncoderProfile, failed *hwEncoderProfile, failure error, build func(*hwEncoderProfile) ([]string, error)) (*exec.Cmd, *hwEncoderProfile, bool) {
+	for len(*rest) > 0 {
+		hw := (*rest)[0]
+		*rest = (*rest)[1:]
+		logger.PrintAndLog("Transcoder", "HLS transcode with "+profileName(failed)+" failed before its first segment, trying "+
+			profileName(hw)+": "+s.StderrTail(), failure)
+
+		// Drop whatever the failed attempt left behind (a playlist header,
+		// an init segment for a stream that never came).
+		os.RemoveAll(s.Dir)
+		if err := os.MkdirAll(s.Dir, 0755); err != nil {
+			return nil, nil, false
+		}
+		s.stderr.Reset()
+
+		args, err := build(hw)
+		if err != nil {
+			failed, failure = hw, err
+			continue
+		}
+		cmd := exec.Command("ffmpeg", args...)
+		cmd.Stderr = s.stderr
+		if err := cmd.Start(); err != nil {
+			failed, failure = hw, err
+			continue
+		}
+		s.cmd = cmd
+		return cmd, hw, true
+	}
+	return nil, nil, false
+}
+
 // validHLSSegmentName reports whether name matches the segment naming this
-// package generates ("seg00000.ts"), rejecting anything containing a path
+// package generates ("seg00000.m4s", plus the fixed init segment name), rejecting anything containing a path
 // separator, "..", or unexpected characters.
 func validHLSSegmentName(name string) bool {
 	// The fMP4 initialisation segment is fetched through the same endpoint as
@@ -187,7 +315,7 @@ func hlsSessionKey(owner string, inputFile string, resolution TranscodeOutputRes
 // segments be fetched from an HTTP endpoint rather than sitting next to the
 // playlist on disk.
 func buildHLSArgs(inputFile string, dir string, resolution TranscodeOutputResolution, startTime float64, segmentBaseURL string, hw *hwEncoderProfile) ([]string, error) {
-	height, err := resolutionHeight(resolution)
+	scale, err := resolutionScaleFilter(resolution)
 	if err != nil {
 		return nil, err
 	}
@@ -197,15 +325,15 @@ func buildHLSArgs(inputFile string, dir string, resolution TranscodeOutputResolu
 	var videoCodecArgs []string
 	if hw != nil {
 		args = append(args, hw.PreInput...)
-		vf = hw.ScaleFilter(height)
+		vf = hw.ScaleFilter(scale)
 		videoCodecArgs = append([]string{"-vcodec", hw.Codec}, hw.EncodeArgs...)
+		videoCodecArgs = append(videoCodecArgs, rateControlArgs(resolution, true)...)
 	} else {
-		if height != "" {
-			vf = "scale=-1:" + height
-		}
+		vf = scale
 		// See TranscodeAndStream: without this a 10-bit source yields a High 10
 		// stream that most browsers cannot decode.
 		videoCodecArgs = []string{"-vcodec", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p"}
+		videoCodecArgs = append(videoCodecArgs, rateControlArgs(resolution, false)...)
 	}
 
 	if startTime > 0.001 {
@@ -213,11 +341,15 @@ func buildHLSArgs(inputFile string, dir string, resolution TranscodeOutputResolu
 		// zero, which is what the growing playlist expects.
 		args = append(args, "-ss", fmt.Sprintf("%.3f", startTime))
 	}
+	if hw != nil {
+		args = append(args, hw.DecodeArgs...)
+	}
 	args = append(args, "-i", inputFile)
 
 	// Take the first video and, if present, the first audio track. Without this
 	// a file carrying extra streams (subtitles, attachments, second audio) can
-	// fail to mux into MPEG-TS.
+	// fail to mux into the fMP4 segments, or put a track the player does not
+	// expect into them.
 	args = append(args, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn")
 
 	if vf != "" {
@@ -246,26 +378,22 @@ func buildHLSArgs(inputFile string, dir string, resolution TranscodeOutputResolu
 		"-hls_segment_type", "fmp4",
 		"-hls_fmp4_init_filename", HLSInitSegmentName,
 		"-hls_base_url", segmentBaseURL,
-		"-hls_segment_filename", filepath.Join(dir, hlsSegmentPattern),
-		filepath.Join(dir, hlsPlaylistName),
+		"-hls_segment_filename", hlsOutputPath(dir, hlsSegmentPattern),
+		hlsOutputPath(dir, hlsPlaylistName),
 	)
 	return args, nil
 }
 
-// resolutionHeight maps a requested output resolution to an ffmpeg scale
-// height, returning an error for anything unrecognised.
-func resolutionHeight(resolution TranscodeOutputResolution) (string, error) {
-	switch resolution {
-	case "360p":
-		return "360", nil
-	case "720p":
-		return "720", nil
-	case "1080p":
-		return "1080", nil
-	case "":
-		return "", nil
-	}
-	return "", errors.New("invalid resolution parameter")
+// hlsOutputPath builds an output path for the HLS muxer with forward slashes.
+//
+// ffmpeg places the fMP4 init segment next to the playlist by cutting the
+// playlist path at its last '/', and only '/'. Given a native Windows path
+// (backslashes) it finds no directory, so init.mp4 lands in ffmpeg's working
+// directory instead of the session's, every session overwrites the same file,
+// and the player's first request - the init segment - 404s. ffmpeg on Windows
+// accepts forward slashes, and on every other OS this changes nothing.
+func hlsOutputPath(dir string, name string) string {
+	return filepath.ToSlash(filepath.Join(dir, name))
 }
 
 // HLSManager owns every live HLS session and the temp directory they live in.
@@ -367,7 +495,13 @@ func (m *HLSManager) Session(id string) *HLSSession {
 
 // GetOrCreate returns the session for this exact transcode, starting one if it
 // is not already running.
-func (m *HLSManager) GetOrCreate(owner string, inputFile string, resolution TranscodeOutputResolution, startTime float64) (*HLSSession, error) {
+//
+// client identifies the player asking, so that a seek - which arrives as a
+// request for the same file at a different offset - retires the transcode it
+// replaces instead of leaving it running. Pass an empty string when there is no
+// such id; the previous transcode of the same file for the same user is then
+// treated as the one being replaced.
+func (m *HLSManager) GetOrCreate(owner string, client string, inputFile string, resolution TranscodeOutputResolution, startTime float64) (*HLSSession, error) {
 	key := hlsSessionKey(owner, inputFile, resolution, startTime)
 
 	m.mu.Lock()
@@ -388,34 +522,39 @@ func (m *HLSManager) GetOrCreate(owner string, inputFile string, resolution Tran
 	session := &HLSSession{
 		ID:         key,
 		Owner:      owner,
+		Client:     client,
+		Source:     inputFile,
 		Dir:        filepath.Join(m.root, key),
 		StartTime:  startTime,
+		stderr:     &tailBuffer{},
 		lastAccess: time.Now(),
 	}
 	if err := os.MkdirAll(session.Dir, 0755); err != nil {
 		return nil, err
 	}
 
-	args, err := buildHLSArgs(inputFile, session.Dir, resolution, startTime,
-		m.segmentBaseURL(key), getHWEncoderProfile())
+	segmentBaseURL := m.segmentBaseURL(key)
+	build := func(hw *hwEncoderProfile) ([]string, error) {
+		return buildHLSArgs(inputFile, session.Dir, resolution, startTime, segmentBaseURL, hw)
+	}
+	chain := transcodeChain()
+	args, err := build(chain[0])
 	if err != nil {
 		os.RemoveAll(session.Dir)
 		return nil, err
 	}
 
 	cmd := exec.Command("ffmpeg", args...)
+	//Kept rather than discarded: when a transcode produces no playable segment,
+	//ffmpeg's own message is the only thing that says why.
+	cmd.Stderr = session.stderr
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(session.Dir)
 		return nil, err
 	}
 	session.cmd = cmd
 	session.exited = make(chan struct{})
-	//Sole owner of cmd.Wait: reaps the process whether it finishes the file or
-	//is killed, and signals both facts through the same channel.
-	go func(exited chan struct{}) {
-		cmd.Wait()
-		close(exited)
-	}(session.exited)
+	go session.supervise(cmd, chain, build)
 
 	m.mu.Lock()
 	// Another request may have created the same session while ffmpeg was
@@ -427,8 +566,47 @@ func (m *HLSManager) GetOrCreate(owner string, inputFile string, resolution Tran
 		return existing, nil
 	}
 	m.sessions[key] = session
+	superseded := m.collectSuperseded(key, session)
 	m.mu.Unlock()
+
+	for _, old := range superseded {
+		old.stop()
+		logger.PrintAndLog("Transcoder", "Retired superseded HLS session "+old.ID, nil)
+	}
 	return session, nil
+}
+
+// collectSuperseded removes and returns the sessions the newly created one
+// replaces: the same player's earlier transcodes, or - when the player did not
+// identify itself - the same user's earlier transcodes of the same file.
+//
+// Must be called with m.mu held; the returned sessions are stopped by the
+// caller once the lock is released, since stopping waits on a process.
+func (m *HLSManager) collectSuperseded(newKey string, session *HLSSession) []*HLSSession {
+	var superseded []*HLSSession
+	for key, candidate := range m.sessions {
+		if key == newKey {
+			continue
+		}
+		if candidate.Owner != session.Owner {
+			continue
+		}
+		if session.Client != "" {
+			//A player only ever plays one thing at a time, so anything else it
+			//started - another offset, or the previous episode - is finished with.
+			if candidate.Client != session.Client {
+				continue
+			}
+		} else if candidate.Client != "" || candidate.Source != session.Source {
+			//Without an id the most that can be assumed is that the same user
+			//re-opened the same file. Never retire a session that does belong to
+			//an identified player.
+			continue
+		}
+		superseded = append(superseded, candidate)
+		delete(m.sessions, key)
+	}
+	return superseded
 }
 
 // evictToCapacity stops the least recently used sessions until there is room

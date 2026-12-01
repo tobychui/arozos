@@ -74,7 +74,10 @@ function openthis(object,evt=null, isDoubleClick=false){
                 2: Shortcut target 
                 3: Shortcut icon image
             */
-            if (shortcutInfo[0] == "module"){
+            if (shortcutInfo[0] == "module" && shortcutInfo[2] == "Trash Bin"){
+                //A shortcut of the old Trash Bin app: the trash is a view of this window now
+                listDirectory("%trashbin%");
+            }else if (shortcutInfo[0] == "module"){
                 //This is a module
                 if (ao_module_virtualDesktop){
                     //Open Module with VDI API
@@ -97,6 +100,17 @@ function openthis(object,evt=null, isDoubleClick=false){
                     title: shortcutInfo[1],
                     parent: shortcutInfo[2]
                 })
+            }else if (shortcutInfo[0] == "app"){
+                //A container app, opened the way its administrator configured
+                if (ao_module_virtualDesktop && typeof parent.openContainerAppShortcut == "function"){
+                    parent.openContainerAppShortcut({
+                        ShortcutName: shortcutInfo[1],
+                        ShortcutPath: shortcutInfo[2],
+                        ShortcutImage: shortcutInfo[3]
+                    });
+                }else{
+                    window.open("../../app/" + encodeURIComponent(shortcutInfo[2]) + "/");
+                }
             }
         });
         
@@ -115,7 +129,7 @@ function openthis(object,evt=null, isDoubleClick=false){
     3: Shortcut icon image
 */
 function getShortcutInfo(filepath, callback){
-    $.get("../../media?file=" + filepath, function(data){
+    $.get("../../media?file=" + encodeURIComponent(filepath), function(data){
         //This return the shortcut information. Split it and see what shortcut is this
         data = data.split("\r\n").join("\n");
         var shortcutInfo = data.trim().split("\n");
@@ -129,16 +143,19 @@ function openFileLocation(){
     $(".selected.fileObject").each(function(){
         var thisFilepath = $(this).attr('filepath');
         var thisFilename = $(this).attr('filename');
-        openPathInNewWindow(encodeURIComponent(JSON.stringify([{
+        openPathInNewWindow(JSON.stringify([{
             filename: thisFilename,
             filepath: thisFilepath
-        }])))
+        }]))
     });
     
 }
 
 //Open the filepaths in the given paramters
 function openPathWithDefaultOpener(filepaths){
+    function isSafari() {
+        return this.window.navigator.userAgent.match(/iP(ad|od|hone)/i)
+    }
     console.log("Opening: ", filepaths);
     for (var i =0; i < filepaths.length; i++){
         let filepath = JSON.parse(JSON.stringify(filepaths[i]));
@@ -164,14 +181,22 @@ function openPathWithDefaultOpener(filepaths){
                     if (ao_module_virtualDesktop){
                         parent.newFloatWindow({
                             url: url + "#" + openParamter,
-                            width: 320,
-                            height: 510,
+                            width: 380,
+                            height: 560,
                             appicon: icon,
                             title: title
                         });
                     }else{
                         url = "defaultOpener.html";
-                        window.open(url + "#" + openParamter);
+                        let openURL = url + "#" + openParamter;
+                        if (isSafari()) {
+                            const a = document.createElement('a')
+                            a.setAttribute('href', openURL)
+                            a.setAttribute('target', '_blank')
+                            setTimeout(() => a.click())
+                        }else{
+                            window.open(openURL);
+                        }
                     }
                 }else{
                     //Assigned. Launch with given paramter
@@ -217,7 +242,15 @@ function openPathWithDefaultOpener(filepaths){
                             title: title
                         });
                     }else{
-                        window.open("../../" + url + "#" + openParamter);
+                        let openURL = "../../" + url + "#" + openParamter;
+                        if (isSafari()) {
+                            const a = document.createElement('a')
+                            a.setAttribute('href', openURL)
+                            a.setAttribute('target', '_blank')
+                            setTimeout(() => a.click())
+                        }else{
+                            window.open(openURL);
+                        }
                     }
                     
                 }
@@ -230,7 +263,7 @@ function openSelectedFolderInNewWindow(){
     $(".fileObject.selected").each(function(){
         if ($(this).attr("type") == "folder"){
             console.log($(this).attr('filepath'));
-            openPathInNewWindow([$(this).attr('filepath')]);
+            openPathInNewWindow($(this).attr('filepath'));
         }
     })
 }
@@ -238,8 +271,7 @@ function openSelectedFolderInNewWindow(){
 function openSelectedVroot(){
     $("#storageroot").find(".dir.item").each(function(){
         if ($(this).hasClass("active")){
-            var thisRootPath = $(this).attr('filepath');
-            openPathInNewWindow([$(this).attr('filepath')]);
+            openPathInNewWindow($(this).attr('filepath'));
         }
     });
 }
@@ -255,9 +287,12 @@ function openFolderInNewWindow(paths){
 }
 
 function openPathInNewWindow(path){
-    console.log("Opening in new File Maanger: ", window.location.pathname + "#" + path);
+    //Callers pass the raw path (or a raw JSON open-protocol string). Encode it
+    //exactly once here; the new window decodes the hash once on boot.
+    var targetHash = encodeURIComponent(path);
+    console.log("Opening in new File Maanger: ", window.location.pathname + "#" + targetHash);
     ao_module_newfw({
-        url: window.location.pathname + "#" + path,
+        url: window.location.pathname + "#" + targetHash,
         appicon: "SystemAO/file_system/img/small_icon.png",
         title: "File Manager",
         width: 1080,

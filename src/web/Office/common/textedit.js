@@ -21,13 +21,11 @@
                                          // when there is no text selection
             tableOps: [                  // OPTIONAL: table tool section shown
                 { icon: "angle up",      // under a divider while the host is
-                  title: "Insert row",   // inside a table
-                  fn: function(btnEl){…},
-                  active: function(){…} }// optional toggle state
+                  title: "Insert row",   // inside a table (a Slides table;
+                  fn: function(btnEl){…},// Docs keeps its table commands on
+                  active: function(){…} }// the context menu)
             ]
         });
-        OfficeTextEditBar.setTableOps(ops)  // swap/clear the table section
-                                            // while the bar stays open
         OfficeTextEditBar.reposition();  // after the anchor moved/resized
         OfficeTextEditBar.hide();
         OfficeTextEditBar.contains(node) // host focusout checks: focus moved
@@ -35,10 +33,17 @@
 */
 
 var OfficeTextEditBar = (function () {
-    var FONTS = [
+    /* The font menu. OfficeFonts (common/fonts.js) owns the list, because
+       the families the suite ships with itself have to be on it: they are
+       the ones a PDF export can embed. It is optional only so that this bar
+       still works in a page that did not load it. */
+    var FONTS = (typeof OfficeFonts !== "undefined") ? OfficeFonts.MENU : [
         "Arial", "Georgia", "Times New Roman", "Courier New", "Verdana",
         "Segoe UI", "Tahoma", "Trebuchet MS", "Impact", "Comic Sans MS"
     ];
+    function fontStack(name) {
+        return (typeof OfficeFonts !== "undefined") ? OfficeFonts.stack(name) : name;
+    }
     // ladder the enlarge / shrink buttons step through
     var SIZE_STEPS = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36,
         40, 44, 48, 54, 60, 66, 72, 80, 88, 96, 120, 144];
@@ -163,6 +168,48 @@ var OfficeTextEditBar = (function () {
         saveSelection();
     }
 
+    /* ---------- font family ----------
+       execCommand("fontName") writes <font face="...">, which names one
+       family and nothing else - so a character that family has no glyph for
+       goes to whatever the machine happens to have, and the export cannot
+       embed that. Tag the new nodes with a sentinel face, then rewrite them
+       to carry the full stack (the chosen family plus the shipped
+       fallbacks), which is what every other font-family in a document
+       carries too. */
+    var FONT_MARK = "__oftefont__";
+    /* a host editor may have styleWithCSS on, which turns <font face/size>
+       into spans the sentinel lookups below would never find */
+    function execPlainTag(cmd, val) {
+        var wasCSS = false;
+        try { wasCSS = document.queryCommandState("styleWithCSS"); } catch (e) { }
+        try { document.execCommand("styleWithCSS", false, false); } catch (e) { }
+        try { document.execCommand(cmd, false, val); } catch (e) { }
+        if (wasCSS) {
+            try { document.execCommand("styleWithCSS", false, true); } catch (e) { }
+        }
+    }
+    function applyFontFamily(name) {
+        restoreSelection();
+        execPlainTag("fontName", FONT_MARK);
+        var stack = fontStack(name);
+        var tagged = anchorEl.querySelectorAll("font[face], [style*='font-family']");
+        for (var i = 0; i < tagged.length; i++) {
+            var el = tagged[i];
+            if (el.getAttribute("face") !== FONT_MARK &&
+                (el.style.fontFamily || "").indexOf(FONT_MARK) < 0) continue;
+            el.removeAttribute("face");
+            el.style.fontFamily = stack;
+            // runs inside that name their own font (imported text) would win
+            var inner = el.querySelectorAll("font[face], [style*='font-family']");
+            for (var j = 0; j < inner.length; j++) {
+                inner[j].removeAttribute("face");
+                inner[j].style.removeProperty("font-family");
+                if (!inner[j].getAttribute("style")) inner[j].removeAttribute("style");
+            }
+        }
+        saveSelection();
+    }
+
     /* ---------- font size: execCommand only knows 1-7, so apply the
        classic trick - set size 7 then rewrite the font tags to px ---------- */
     function applyFontSizePx(px) {
@@ -172,14 +219,17 @@ var OfficeTextEditBar = (function () {
             return;
         }
         restoreSelection();
-        try {
-            document.execCommand("fontSize", false, "7");
-            var fonts = anchorEl.querySelectorAll('font[size="7"]');
-            for (var i = 0; i < fonts.length; i++) {
-                fonts[i].removeAttribute("size");
-                fonts[i].style.fontSize = px + "px";
+        execPlainTag("fontSize", "7");
+        var fonts = anchorEl.querySelectorAll('font[size="7"]');
+        for (var i = 0; i < fonts.length; i++) {
+            fonts[i].removeAttribute("size");
+            fonts[i].style.fontSize = px + "px";
+            var inner = fonts[i].querySelectorAll("[style*='font-size']");
+            for (var j = 0; j < inner.length; j++) {
+                inner[j].style.removeProperty("font-size");
+                if (!inner[j].getAttribute("style")) inner[j].removeAttribute("style");
             }
-        } catch (e) { }
+        }
         saveSelection();
     }
 
@@ -192,10 +242,11 @@ var OfficeTextEditBar = (function () {
 
         var $font = $('<select class="of-te-font" title="Font family"></select>');
         FONTS.forEach(function (f) {
-            $font.append($('<option></option>').attr("value", f).text(f).css("font-family", f));
+            $font.append($('<option></option>').attr("value", f).text(f).css("font-family", fontStack(f)));
         });
+        if (typeof OfficeFonts !== "undefined" && OfficeFonts.fillPicker) OfficeFonts.fillPicker($font[0], fontStack);
         $font.on("mousedown", saveSelection);
-        $font.on("change", function () { exec("fontName", $font.val()); });
+        $font.on("change", function () { applyFontFamily($font.val()); });
         $row1.append($font);
 
         var $size = $('<input type="number" class="of-te-size" min="6" max="200" step="1" title="Font size (px)">');
@@ -410,20 +461,15 @@ var OfficeTextEditBar = (function () {
     }
     function isVisible() { return !!$bar; }
 
-    // swap or clear the table section while the bar stays open (the Docs
-    // selection bar is reused across selection changes)
-    function setTableOps(ops) {
-        if (!renderTableOpsFn) return;
-        renderTableOpsFn(ops || null);
-        reposition();
-    }
-
     return {
         show: show,
         hide: hide,
         reposition: reposition,
         contains: contains,
         isVisible: isVisible,
-        setTableOps: setTableOps
+        // for a host's own font controls (the Slides ribbon) while editing
+        hasTextSelection: hasTextSelection,
+        applyFontFamily: applyFontFamily,
+        applyFontSizePx: applyFontSizePx
     };
 })();

@@ -54,9 +54,8 @@ body.whiteTheme {
 
     --popup_bg: white;
     --popup_border: rgb(226, 226, 226);
-    --popup_header_bg: #171719;
-    --popup_header_txt: white;
-    --popup_header_bottom: #34b7eb;
+    --popup_header_bg: #ffffff;
+    --popup_header_txt: #1f2328;
     --popup_btn_border: #dedede;
     --popup_btn_hover: rgba(238, 238, 238, 0.932);
     --popup_btn_primary_bg: #51aded;
@@ -67,10 +66,7 @@ body.whiteTheme {
     --popup_btn_negative_bg_hover: #f57676;
 
     --modulelist_bg: white;
-
-    --contextmenu_background: #ffffff;
-    --contextmenu_hover: #f9f9f9;
-    --contextmenu_textcolor: rgb(78, 78, 78);
+    --modulelist_hover: rgba(35, 35, 35, 0.06);
 
     /* Transfer panel bars. The pale legacy greens/reds washed out against the
        new card surface, so these are the saturated status colours. */
@@ -78,12 +74,13 @@ body.whiteTheme {
     --upload_progresstext: rgb(255, 255, 255);
     --upload_progress_succ: #1e8e3e;
     --upload_progress_failed: #d93025;
+    --fs-danger-soft: #fce8e6;
 
     --open_with_selected: #51aded;
     --open_with_selected_text: white;
     --open_with_item_hover_background:rgba(35,35,35,0.14); 
 
-    --popup_wrapper_background: rgba(27,27,27,0.5);
+    --popup_wrapper_background: rgba(15, 20, 30, 0.18);
     --code_bg: #f7f7f9;
     --code_txt: #bd4147;
 
@@ -149,9 +146,8 @@ body.darkTheme{
 
     --popup_bg: #1c2129;
     --popup_border: #272c34;
-    --popup_header_bg: #12161b;
+    --popup_header_bg: #1c2129;
     --popup_header_txt: #e6e9ee;
-    --popup_header_bottom: #4a9eff;
     --popup_btn_border: #323945;
     --popup_btn_hover: #2a3039;
     --popup_btn_primary_bg: #4a9eff;
@@ -164,20 +160,17 @@ body.darkTheme{
     --modulelist_bg: transparent;
     --modulelist_hover: rgba(122, 138, 160, 0.18);
 
-    --contextmenu_background: #1c2129;
-    --contextmenu_hover: #2a3039;
-    --contextmenu_textcolor: #e6e9ee;
-
     --upload_progressbar: var(--fs-accent);
     --upload_progresstext: #0d1014;
     --upload_progress_succ: #3ecf6d;
     --upload_progress_failed: #e5484d;
+    --fs-danger-soft: #3a2224;
 
     --open_with_selected: #1e3450;
     --open_with_selected_text: #e6e9ee;
     --open_with_item_hover_background: rgba(122, 138, 160, 0.16);
 
-    --popup_wrapper_background: rgba(8, 10, 13, 0.62);
+    --popup_wrapper_background: rgba(0, 0, 0, 0.38);
     --code_bg: #12161b;
     --code_txt: #ff8f93;
 
@@ -494,8 +487,8 @@ body.darkTheme .ui.icon.button{
 
 .addressText{
     padding:5px;
-    border-radius: 0.4em;
-    border: 1px solid var(--address_text_border);
+    border-radius: 0.5em;
+    /* border: 1px solid var(--address_text_border); */
     flex-grow: 1;
     background-color: var(--address_text_background);
 }
@@ -605,8 +598,14 @@ body.darkTheme .ui.icon.button{
     border-right:2px solid var(--dir_border);
     background-color:var(--dir_bg);
     color:var(--dir_txt);
+    /*
+        Starting size only. splitter.js rewrites width and min-width together as
+        the handle is dragged - min-width is what stops flexbox from shrinking
+        the pane, so it has to follow width down rather than pin it.
+    */
     width: 250px;
     min-width: 250px;
+    flex: 0 0 auto;
     scrollbar-width: thin;
 }
 
@@ -641,16 +640,6 @@ body.darkTheme .ui.icon.button{
     color: var(--text_color_secondary);
 }
 
-.mobilePathDisplayWrapper{
-    width:100%;
-    margin-bottom:5px;
-    
-}
-
-#mobilePathDisplay .divider{
-    color: var(--text_color_secondary) !important;
-}
-
 .pathDisplay{
     cursor: text;
     overflow:hidden;
@@ -668,11 +657,57 @@ body.darkTheme .ui.icon.button{
 /*
     Folder Viewer (Main viewer)
 */
+/*
+    Pane splitters
+
+    A 7px grab strip that straddles the border between two panes. The negative
+    side margins pull its own width back out of the flex line, so adding the
+    handle does not shift the layout by a pixel - it sits on top of the border
+    that was already there.
+
+    Hidden on the touch layout: splitter.js does not bind them there, and a
+    7px target is not a sensible touch affordance anyway.
+*/
+.fmSplitter{
+    flex: 0 0 auto;
+    align-self: stretch;
+    width: 7px;
+    margin-left: -3px;
+    margin-right: -4px;
+    position: relative;
+    z-index: 6;
+    cursor: col-resize;
+    background-color: transparent;
+    transition: background-color 0.12s ease;
+}
+
+.fmSplitter:hover,
+.fmSplitter.dragging{
+    background-color: var(--fs-accent);
+    opacity: 0.55;
+}
+
+/*
+    While a handle is being dragged the pointer regularly ends up over the panes
+    either side of it. Without this the cursor flickers back to the default and
+    stray text gets selected on the way past.
+*/
+body.fmResizing{
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+}
+body.fmResizing *{
+    cursor: col-resize !important;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
 #folderView{
     flex-grow:1;
     padding-left:2em;
     padding-right:2em;
-    padding-top:2em;
+    padding-top:1.4em;
     overflow-y:auto;
     background-color: var(--folder_view_background);
     scrollbar-width: thin;
@@ -694,6 +729,20 @@ body.darkTheme .ui.icon.button{
     overflow-wrap: break-word !important;
     user-select: none;
     border: 1px solid var(--divider);
+}
+
+/*
+    Hidden entries, shown only when the user turns them on. Dimmed so they stay
+    distinguishable from ordinary content at a glance; they lift to full
+    strength on hover and while selected so they are still readable to work
+    with.
+*/
+.fileObject[data-hidden="true"]{
+    opacity: 0.45;
+}
+.fileObject[data-hidden="true"]:hover,
+.fileObject[data-hidden="true"].selected{
+    opacity: 1;
 }
 
 .fileviewList .fileObject.item:hover,.fileviewList .fileObject.card:hover{
@@ -882,14 +931,52 @@ body.darkTheme .ui.icon.button{
 */
 
 #propertiesView{
+    /* Starting size only - see the note on #directorySidebar */
     width: 300px;
     min-width: 300px;
+    flex: 0 0 auto;
     padding: 1em;
     overflow-y: auto;
     scrollbar-width: thin;
     color: var(--text_color);
     border-left: 1px solid var(--divider);
     background-color: var(--folder_view_background);
+}
+
+/*
+    Permission grid in the properties panel. Compact enough to sit inside the
+    properties table cell without stretching the panel.
+*/
+#propertiesView .fmPermTable{
+    border-collapse: collapse;
+    width: auto;
+    font-size: 12px;
+    line-height: 1.3;
+}
+#propertiesView .fmPermTable th{
+    padding: 1px 7px 3px 7px;
+    font-weight: 400;
+    color: var(--fs-text-dim) !important;
+    text-align: center;
+    white-space: nowrap;
+}
+#propertiesView .fmPermTable td{
+    padding: 1px 7px;
+    text-align: center;
+}
+#propertiesView .fmPermTable td.fmPermWho{
+    padding-left: 0px;
+    padding-right: 10px;
+    text-align: left;
+    color: var(--fs-text-dim) !important;
+    white-space: nowrap;
+}
+/* Granted reads as present, denied as a quiet dash rather than a red cross */
+#propertiesView .fmPermTable td.fmPermOn{
+    color: var(--upload_progress_succ) !important;
+}
+#propertiesView .fmPermTable td.fmPermOff{
+    color: var(--fs-text-faint) !important;
 }
 
 #propertiesView td, #propertiesView span, #propertiesView div{
@@ -906,79 +993,132 @@ body.darkTheme .ui.icon.button{
 */
 
 /*
-    Styled to match the .fsMenu component in shared/fs-components.css so the
-    right click menu, the "..." menu and the sort menu all read as the same
-    control: rounded card, inset rows that round on hover, and icons a step
-    dimmer than the label text.
+    The right click menu is the desktop's own (script/desktop/contextmenu.css):
+    same card, the same text-only rows and the same accent coloured highlight
+    under the pointer. The File Manager runs in its own frame, where the
+    desktop's --dt-* tokens do not exist, so they are repeated here as --ctx-*
+    with the same values; keep the two in step. boot.js replaces --ctx-accent
+    with the accent colour the user picked for the desktop.
 */
+body{
+    --ctx-surface: rgba(250, 250, 252, 1);
+    --ctx-border: rgba(0, 0, 0, 0.08);
+    --ctx-divider: rgba(0, 0, 0, 0.14);
+    --ctx-text: #1d1d1f;
+    --ctx-text-muted: #6e6e73;
+    --ctx-accent: #2f7cf6;
+    --ctx-danger: #e5484d;
+    --ctx-shadow: 0 10px 32px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+body.darkTheme{
+    --ctx-surface: rgba(40, 40, 44, 1);
+    --ctx-border: rgba(255, 255, 255, 0.10);
+    --ctx-divider: rgba(255, 255, 255, 0.16);
+    --ctx-text: #f2f2f4;
+    --ctx-text-muted: #a1a1a6;
+    --ctx-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+
 .contextmenu{
     position: fixed;
     display: none;
-    width: 200px;
-    padding: 6px;
-    background-color: var(--contextmenu_background);
-    border: 1px solid var(--divider);
-    border-radius: 10px;
-    -webkit-box-shadow: 0px 8px 28px var(--fs-shadow);
-    -moz-box-shadow: 0px 8px 28px var(--fs-shadow);
-    box-shadow: 0px 8px 28px var(--fs-shadow);
+    min-width: 210px;
+    max-width: 340px;
+    padding: 5px;
+    background-color: var(--ctx-surface);
+    border: 1px solid var(--ctx-border);
+    border-radius: 12px;
+    box-shadow: var(--ctx-shadow);
     z-index: 999;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    color: var(--ctx-text);
+    font-size: 13px;
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-align: left;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .contextmenu.visible{
     display: block;
+    animation: fmCtxMenuIn .12s ease-out;
 }
 
+@keyframes fmCtxMenuIn {
+    from { opacity: 0; transform: translateY(-3px) scale(.985); }
+    to { opacity: 1; transform: none; }
+}
+
+/*
+    The colours need !important: ao.css paints every <div>, <span> and <i>
+    under body.darkTheme with a blanket rule whose :not() chain scores higher
+    than any selector that could reasonably be written here.
+*/
 .contextmenu .item{
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 10px;
+    min-height: 28px;
+    padding: 4px 10px;
     border-radius: 6px;
-    cursor: pointer;
-    font-size: 13.5px;
     white-space: nowrap;
-    color: var(--contextmenu_textcolor);
+    color: var(--ctx-text) !important;
+}
+
+/* The label takes the row's colour and fills it, so a trailing hotkey sits at the edge */
+.contextmenu .item > span:not(.description){
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit !important;
 }
 
 .contextmenu .item:hover{
-    background-color: var(--contextmenu_hover);
+    background-color: var(--ctx-accent);
+    color: #ffffff !important;
+}
+
+.contextmenu .item.danger:hover{
+    background-color: var(--ctx-danger);
 }
 
 /*
-    The rows carry semantic-ui font icons. Their default em based width and
-    right margin fight the flex gap, so pin them to a fixed box instead.
-
-    The colour needs !important: ao.css styles every <i> and <span> under a
-    themed body with a blanket rule whose :not() chain scores higher than any
-    reasonable selector here, so it would otherwise repaint the icons to the
-    same colour as the label and flatten the two-tone look.
+    Like the desktop menu, rows are text only. Some rows still carry a
+    semantic-ui icon in the markup; it is not drawn.
 */
 .contextmenu .item > i.icon{
-    width: 16px;
-    min-width: 16px;
-    height: auto;
-    margin: 0px;
-    font-size: 14px;
-    text-align: center;
-    color: var(--fs-icon) !important;
-    opacity: 1;
+    display: none;
 }
 
-/* Keyboard hint, pushed to the trailing edge */
-.contextmenu .description{
-    margin-left: auto;
-    padding-left: 18px;
-    color: var(--fs-text-faint) !important;
+/* Hotkey hint, pushed to the trailing edge */
+.contextmenu .item .description{
+    margin-left: 18px;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ctx-text-muted) !important;
+}
+
+.contextmenu .item:hover .description{
+    color: #ffffff !important;
 }
 
 .contextmenu .divider{
     width: auto;
     height: 1px;
-    margin: 5px 4px;
-    background-color: var(--fs-line-soft);
+    margin: 4px 8px;
+    background-color: var(--ctx-divider);
     border-bottom: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .contextmenu.visible{
+        animation: none;
+    }
 }
 
 /*
@@ -1079,67 +1219,198 @@ body.darkTheme .ui.icon.button{
     height: 15px;
     display: block;
 }
+/*
+    File operation dialogs
+
+    The embedded dialogs (overwrite, delete, rename, new file/folder, share,
+    open with). Drawn as a rounded card docked to the right edge rather than a
+    full bleed panel with a dark title bar.
+
+    The progress dialog that runs in a floatWindow over a websocket is a
+    separate page and is deliberately not restyled here.
+*/
 .popup{
-    position:fixed;
-    top:0;
-    z-index:200;
-    right:0;
-    bottom:30px;
-    padding-bottom:24px;
-    border: 0px solid transparent !important;
-    width: 30em;
-    height: 100%;
-    max-width: 100%;
+    position: fixed;
+    /*
+        Anchored to the bottom right and only as tall as its content: top is
+        deliberately auto, because pinning both top and bottom is what used to
+        stretch a three line confirmation over the full window height. The cap
+        keeps a long file list inside the viewport, and .popupcontent scrolls
+        once that cap is reached.
+    */
+    top: auto;
+    right: 10px;
+    bottom: 10px;
+    /* Above the transfer panel (500), below the toast and context menu (999) */
+    z-index: 601;
+    width: 23em;
+    max-width: calc(100% - 20px);
+    max-height: calc(100% - 20px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border: 1px solid var(--popup_border);
-    background-color:var(--popup_bg);
+    border-radius: 12px;
+    background-color: var(--popup_bg);
+    box-shadow: 0px 8px 28px var(--fs-shadow);
 }
 
 .popup.wide{
-    width: 60em;
+    width: 44em;
 }
 
+/*
+    Share dialog: centred and fixed size, since the settings page inside it has
+    tabs whose height should not jump. Centred with inset + auto margins instead
+    of a transform, which the Semantic UI show/hide transitions overwrite.
+*/
+.popup.shareDialog{
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: auto;
+    width: 760px;
+    height: 640px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
+    border-radius: 14px;
+}
+
+.popup.shareDialog .shareFrame{
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+}
+
+/*
+    The header carries the card's own surface now. It used to be a dark bar with
+    an accent underline, which read as a separate title bar sitting on top of
+    the panel rather than part of one card.
+*/
 .popupheader{
-    width:100%;
-    padding:3px;
-    padding-left:12px;
-    border-bottom:2px solid var(--popup_header_bottom);
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: auto;
+    padding: 12px 10px 12px 16px;
+    border-bottom: 1px solid var(--divider);
     background-color: var(--popup_header_bg);
     color: var(--popup_header_txt);
-    height:29px;
+    font-size: 14px;
+}
+
+/*
+    The title is a bare text node between the icon and the closer, so it cannot
+    be targeted directly - pushing the closer instead is what right aligns it.
+*/
+.popupheader > span{
+    flex: 1 1 auto;
+    min-width: 0px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.popupheader > i.icon{
+    flex: 0 0 auto;
+    width: 16px;
+    margin: 0px;
+    font-size: 15px;
+    text-align: center;
+    opacity: 0.85;
 }
 
 .popupcontent{
-    height: calc(100% - 29px);
-    overflow:auto;
+    /*
+        Grows to its content and only shrinks when the card hits its cap.
+        min-height:0 is what lets it actually scroll then - a flex item's
+        default min-height:auto refuses to shrink below its content.
+    */
+    flex: 0 1 auto;
+    min-height: 0;
+    height: auto;
+    padding: 14px 16px 16px 16px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    color: var(--normal_object_txt);
+}
+
+.popupcontent p,
+.popupcontent small{
+    color: var(--fs-text-dim) !important;
+    line-height: 1.5;
 }
 
 .popupcloser{
-    position:absolute;
-    top:5px;
-    right:0px;
-    font-size: 120%;
-    cursor:pointer;
+    position: static;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    font-size: 100%;
+    cursor: pointer;
+    opacity: 0.75;
+}
+.popupcloser:hover{
+    background-color: var(--popup_btn_hover);
+    opacity: 1;
+}
+.popupcloser i.icon{
+    margin: 0px;
 }
 
+/* ---------- Option rows ---------- */
 .popupbuttons{
-    cursor:pointer;
-    padding:5px;
-    padding-left:12px;
-    margin-bottom:4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    padding: 10px 13px;
+    margin-bottom: 7px;
     border: 1px solid var(--popup_btn_border);
-    border-radius: 4px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    line-height: 1.35;
+    color: var(--normal_object_txt);
+}
+
+.popupbuttons > i.icon{
+    flex: 0 0 auto;
+    width: 16px;
+    height: auto;
+    margin: 0px;
+    font-size: 14px;
+    text-align: center;
+    opacity: 0.75;
 }
 
 .popupbuttons.primary{
-    background-color:var(--popup_btn_primary_bg);
+    background-color: var(--popup_btn_primary_bg);
     border: 1px solid transparent;
-    color:var(--popup_btn_primary_txt);
+    color: var(--popup_btn_primary_txt) !important;
+}
+.popupbuttons.primary > i.icon{
+    color: var(--popup_btn_primary_txt) !important;
+    opacity: 1;
 }
 
 .popupbuttons.negative{
-    background-color:var(--popup_btn_negative_bg);
+    background-color: var(--popup_btn_negative_bg);
     border: 1px solid transparent;
-    color:var(--popup_btn_negative_txt);
+    color: var(--popup_btn_negative_txt) !important;
+}
+.popupbuttons.negative > i.icon{
+    color: var(--popup_btn_negative_txt) !important;
+    opacity: 1;
 }
 
 .popupbuttons.disabled{
@@ -1190,34 +1461,85 @@ body.darkTheme .ui.icon.button{
     left:0px;
     width:100%;
     height:100%;
-    z-index:199;
+    /* Directly under .popup, so the scrim covers the transfer panel too */
+    z-index:600;
     background-color: var(--popup_wrapper_background);
     display:none;
 }
-@supports (backdrop-filter: none) {
-    .popupWrapper {
-        backdrop-filter: blur(5px);
-    }
-}
+/*
+    The scrim is much lighter than it used to be, and no longer blurs: the
+    mockup shows the file list plainly behind the card. Some dimming is kept
+    rather than none, because the wrapper still swallows clicks - an invisible
+    overlay that silently eats them would be worse than a faint one that
+    explains itself.
+*/
 
+/*
+    The Open With picker. Laid out like the standalone opener dialog
+    (SystemAO/file_system/defaultOpener.html): the WebApps that registered the
+    selected file's extension are listed first and everything else stays folded
+    behind the toggle row, so a long module list no longer buries the two apps
+    that can actually open the file.
+
+    The box grows with its content up to a cap rather than always standing 50vh
+    tall - a two app suggestion list used to leave most of the card empty.
+*/
 #openWithModuleList{
-    height:50vh;
+    max-height:42vh;
     overflow-y:auto;
+    overflow-x:hidden;
+    scrollbar-width: thin;
+    padding: 4px;
     background-color: var(--modulelist_bg);
     border: 1px solid var(--divider);
-    border-radius: 0;
+    border-radius: 8px;
 }
 
 #openWithModuleList .ui.avatar.image, #openWithModuleList .ui.avatar.image img, #openWithModuleList .ui.avatar.image svg, #openWithModuleList .ui.avatar.images .image, #openWithModuleList .ui.avatar.images img, #openWithModuleList .ui.avatar.images svg{
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    margin: 0px;
     border-radius: 0;
+    object-fit: contain;
+}
+
+.openWithSectionLabel{
+    padding: 6px 8px 4px 8px;
+    color: var(--fs-text-dim);
+    font-size: 12.5px;
 }
 
 #openWithModuleList .item{
-    padding:8px;
-    padding-left:22px;
-    border-radius: 2px;
+    padding: 8px 10px;
+    border-radius: 6px;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+#openWithModuleList .item .content{
+    flex: 1 1 auto;
+    min-width: 0px;
+}
+
+#openWithModuleList .item .header{
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Hidden until the row is picked, so the list does not look pre-ticked */
+#openWithModuleList .item .tick{
+    flex: 0 0 auto;
+    width: 20px;
+    text-align: center;
+    color: inherit;
+    visibility: hidden;
+}
+
+#openWithModuleList .item.selected .tick{
+    visibility: visible;
 }
 
 #openWithModuleList .item:hover{
@@ -1231,6 +1553,38 @@ body.darkTheme .ui.icon.button{
 
 #openWithModuleList .item.selectable:hover{
     background-color:var(--open_with_item_hover_background);
+}
+
+/* The one row that unfolds the WebApps which did not register this file type */
+.openWithToggleRow{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    margin-top: 4px;
+    border-top: 1px solid var(--divider);
+    border-radius: 6px;
+    color: var(--fs-text-dim);
+    cursor: pointer;
+    user-select: none;
+}
+
+.openWithToggleRow:hover{
+    background-color: var(--open_with_item_hover_background);
+}
+
+.openWithToggleRow i.icon{
+    flex: 0 0 auto;
+    width: 20px;
+    margin: 0px;
+    text-align: center;
+}
+
+.openWithEmptyNote{
+    padding: 14px 10px;
+    text-align: center;
+    color: var(--fs-text-dim);
+    font-size: 13px;
 }
 
 /*
@@ -1261,10 +1615,15 @@ body.darkTheme .ui.icon.button{
     The floating upload / zip task card at the bottom right. Markup shell lives
     in file_explorer.html, rows are drawn by js/explorer/uploadui.js.
 */
+/*
+    Floats above the status bar rather than over it, so the tray buttons (the
+    upload list toggle included) stay clickable. --fm-statusbar-h is measured
+    by applyUploadPanelVisibility(); the fallback is the bar's usual height.
+*/
 #uploadTab{
     position: fixed;
-    right: 16px;
-    bottom: 16px;
+    right: 8px;
+    bottom: calc(var(--fm-statusbar-h, 39px) + 10px);
     width: 360px;
     max-width: calc(100% - 32px);
     background-color: var(--upload_bg);
@@ -1366,6 +1725,15 @@ body.darkTheme .ui.icon.button{
 }
 
 /*
+    A row with no byte counter has an empty size cell, and the flex gap after it
+    would indent whatever comes next - which is what the download link on a
+    finished download would otherwise be, sitting a notch right of the task name
+*/
+#uploadTab .uploadTaskSize:empty{
+    display: none;
+}
+
+/*
     Byte counters update several times a second, so every glyph has to keep its
     x position or the text is unreadable. Two things are needed: tabular figures
     so "1" occupies the same advance as "8", and a fixed cell per part so a
@@ -1410,15 +1778,103 @@ body.darkTheme .ui.icon.button{
     text-align: center;
 }
 
+/* The summary's overall percentage: its own right aligned cell, like the numbers */
+#uploadTab .uploadPct{
+    display: inline-block;
+    min-width: 4ch;
+    margin-left: 8px;
+    text-align: right;
+}
+
+/*
+    Always the right hand end of the status line, whatever is to its left: a
+    byte counter, the download link of a finished download, or nothing at all.
+    An auto margin rather than the row's space-between, which only reaches the
+    edge when there happen to be two items on the line.
+*/
 #uploadTab .uploadTaskStatus{
     flex: 0 0 auto;
+    margin-left: auto;
     white-space: nowrap;
 }
 
-#uploadTab .uploadTaskAction{
+/*
+    The action column holds up to two controls: cancel, which only appears once
+    the transfer is paused, and the main pause/resume/retry button. Cancel is
+    deliberately hidden while uploading - the pause button is the one to reach
+    for, and putting a destructive control next to it invites misclicks.
+*/
+#uploadTab .uploadTaskActions{
     grid-column: 2;
     grid-row: 1 / span 2;
-    align-self: center;
+    /*
+        Bottom rather than centre: the column spans the name and the status
+        line, and centring it hung the buttons between the two with a gap under
+        them. Ending the column lines their base up with the status text.
+    */
+    align-self: end;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+#uploadTab .uploadTaskCancel{
+    display: none;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--fs-text-faint);
+}
+#uploadTab .uploadTask.paused .uploadTaskCancel{
+    /*
+        Shown by state class alone, so nothing has to rewrite this button on a
+        progress tick - which is what used to swallow clicks on its neighbour.
+    */
+    display: flex;
+}
+#uploadTab .uploadTaskCancel:hover{
+    background-color: var(--fs-fill-hover);
+    color: var(--upload_progress_failed);
+}
+#uploadTab .uploadTaskCancel svg{
+    width: 22px;
+    height: 22px;
+    display: block;
+    pointer-events: none;
+}
+
+/*
+    The "Download again" link on a finished download.
+
+    A completed download row shows this instead of the tick: the browser may
+    have blocked the download that started on its own, and a tick would then be
+    the only thing on screen while nothing had actually been saved.
+
+    It lives in the status line rather than the button column, so it reads as
+    one row with the label opposite it - the link at the left of the line, and
+    "Completed" pinned to its right hand end.
+*/
+#uploadTab .uploadTaskDoneLink{
+    display: none;
+    white-space: nowrap;
+    color: var(--upload_progressbar);
+    cursor: pointer;
+}
+#uploadTab .uploadTask.withDoneLink .uploadTaskDoneLink{
+    display: inline-block;
+}
+#uploadTab .uploadTaskDoneLink:hover{
+    text-decoration: underline;
+}
+/* No control on a finished row - see renderUploadTask() */
+#uploadTab .uploadTask.done .uploadTaskAction{
+    display: none;
+}
+
+#uploadTab .uploadTaskAction{
     width: 30px;
     height: 30px;
     display: flex;
@@ -1432,19 +1888,44 @@ body.darkTheme .ui.icon.button{
     width: 26px;
     height: 26px;
     display: block;
+    /*
+        The glyph must not be the event target. It is swapped out whenever the
+        task changes state, and a press that spans the swap would leave mousedown
+        and mouseup on two different elements - which produces no click at all.
+        Letting the pointer fall through to the button itself makes the whole
+        30px control clickable regardless of what the icon does underneath.
+    */
+    pointer-events: none;
 }
-#uploadTab .uploadTask.done .uploadTaskAction{
-    color: var(--upload_progress_succ);
-    cursor: default;
-}
+/* A failed row uses the "Retry" text link in the status line instead of the button */
 #uploadTab .uploadTask.failed .uploadTaskAction{
-    color: var(--upload_progress_failed);
+    display: none;
+}
+#uploadTab .uploadTaskRetry{
+    display: none;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    color: var(--upload_progressbar);
+    cursor: pointer;
+}
+#uploadTab .uploadTask.failed .uploadTaskRetry{
+    display: inline-block;
+    margin-left: -2px;
+}
+#uploadTab .uploadTask.failed .uploadTaskRetry::before{
+    content: "";
+    display: inline-block;
+    width: 1px;
+    height: 12px;
+    margin-right: 10px;
+    vertical-align: -2px;
+    background-color: var(--fs-line);
+}
+#uploadTab .uploadTaskRetry:hover{
+    text-decoration: underline;
 }
 #uploadTab .uploadTaskAction:hover{
     background-color: var(--fs-fill-hover);
-}
-#uploadTab .uploadTask.done .uploadTaskAction:hover{
-    background-color: transparent;
 }
 
 /* ---------- Progress bar ---------- */
@@ -1507,6 +1988,12 @@ body.darkTheme .ui.icon.button{
     display: block;
 }
 
+/* The filled part of the ring, sized by setUploadSummaryRing() */
+#uploadTab .uploadSummaryIcon .taskProgressArc{
+    color: var(--upload_progressbar);
+    transition: stroke-dasharray 0.25s linear;
+}
+
 #uploadTab .uploadSummaryText{
     flex: 1 1 auto;
     min-width: 0px;
@@ -1556,14 +2043,63 @@ body.darkTheme .ui.icon.button{
     background-color: var(--fs-accent-soft);
 }
 
+/*
+    Minimized card (#uploadTab.compact, see toggleUploadMinimize)
+
+    The same panel shrunk in place to its summary row: ring, running total and
+    the maximize / close buttons, which only exist on this view because the
+    header that normally carries the controls is hidden.
+*/
+#uploadTab .uploadCompactBtn{
+    display: none;
+}
+
+/*
+    Shrink to fit rather than a fixed width: the total's label differs in
+    length between locales, and it must never be cut off mid number.
+*/
+#uploadTab.compact{
+    width: auto;
+    min-width: 240px;
+}
+#uploadTab.compact .uploadHeader,
+#uploadTab.compact .uploadList,
+#uploadTab.compact .uploadActions{
+    display: none;
+}
+#uploadTab.compact .uploadSummary{
+    gap: 8px;
+    padding: 8px 8px 8px 14px;
+    margin-top: 0px;
+    border-top: none;
+    background-color: var(--uploadtab_bg);
+}
+#uploadTab.compact .uploadSummaryIcon svg{
+    width: 22px;
+    height: 22px;
+}
+/* Not allowed to shrink: the card grows with the text instead of clipping it */
+#uploadTab.compact .uploadSummaryText{
+    flex: 0 0 auto;
+    overflow: visible;
+    font-size: 13px;
+    color: var(--uploadtab_txt);
+}
+#uploadTab.compact .uploadCompactBtn{
+    display: flex;
+}
+
 
 @media screen and (max-width: 500px) {
     #uploadTab{
         right: 12px;
         left: 12px;
-        bottom: 12px;
+        bottom: calc(var(--fm-statusbar-h, 37px) + 8px);
         width: auto;
         max-width: none;
+    }
+    #uploadTab.compact{
+        min-width: 0px;
     }
     .uploadList{
         max-height: 40vh;
@@ -1707,6 +2243,31 @@ i.blue{
         max-width: 148px;
     }
     
+    /*
+        Dialogs centre in the viewport instead of hugging a corner.
+
+        Centred with inset:0 + margin:auto rather than a translate(-50%,-50%),
+        because these are shown with semantic's transition("slide left in") -
+        its keyframes set transform themselves, so a centring transform would be
+        dropped for the length of the animation and the card would visibly jump
+        into place at the end. Auto margins are untouched by the animation.
+
+        The auto margins need a definite height to resolve against, which is
+        what height:fit-content provides - plain auto height would stretch to
+        fill the insets instead.
+    */
+    .popup{
+        right: 0;
+        bottom: 2em;
+        left: 0;
+        margin: auto;
+        width: calc(100% - 28px);
+        max-width: 420px;
+        height: -webkit-fit-content;
+        height: fit-content;
+        max-height: calc(100% - 40px);
+    }
+
     /* Properties view, disable function in small display size*/
     #propertiesView{
         display:none !important;
@@ -1716,12 +2277,9 @@ i.blue{
         display:none !important;
     }
 
-    /* popups */
-    .popup{
-        top: 5em;
-        bottom: 5em;
-        width:100%;
-        height: auto;
+    /* ...and with no pane to resize, neither does its handle */
+    #fmPropsSplitter{
+        display:none !important;
     }
 
 }
@@ -1771,6 +2329,7 @@ i.blue{
     min-width: 0;
     cursor: text;
     padding-left: 4px;
+    padding-right: 0px;
 }
 
 .fmPathHome {
@@ -1795,10 +2354,22 @@ i.blue{
     font-size: 14px;
     margin: 0 !important;
     color: var(--fs-text);
+    /*
+        A row centred on the bar rather than a line of inline boxes on one
+        baseline: an icon chip (the root, or a drive view's icon and name)
+        and CJK text have different baselines, which left the root and the
+        folder names a few pixels apart vertically.
+    */
+    display: flex;
+    align-items: center;
+}
+.fmPathbar .pathDisplay > .section,
+.fmPathbar .pathDisplay > .divider {
+    flex-shrink: 0;
 }
 
 .fmPathbar .pathDisplay .section {
-    padding: 3px 7px;
+    padding: 2px 7px;
     border-radius: 6px;
     cursor: pointer;
 }
@@ -1963,6 +2534,8 @@ i.blue{
     margin: 0 !important;
 }
 #directorySidebar .fsSideItem:hover { background: var(--fs-fill); }
+/* The Quick Access row a context menu is open on */
+#directorySidebar .fsSideItem.fmSideContext:not(.active) { background: var(--fs-fill); }
 #directorySidebar .fsSideItem.active {
     background: var(--fs-accent-soft);
     color: var(--fs-accent-strong);
@@ -1976,6 +2549,17 @@ i.blue{
 #directorySidebar .fsSideItem .fsSideLabel {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/*
+    Separates the mounted storage devices above from the special views below
+    them - the trash bin and anything that joins it later. Without it the two
+    kinds run together and the bin reads as another drive.
+*/
+#directorySidebar .fsSideDivider {
+    height: 1px;
+    background: var(--fs-line);
+    margin: 7px 8px;
 }
 
 #selectInfo {
@@ -2025,6 +2609,11 @@ i.blue{
 }
 
 /* ---------- Details view: the mockup's columned list ---------- */
+#folderView.fmDetailsView {
+    padding-top: 0px;
+    border-top: 10px solid var(--folder_view_background);
+}
+
 #fmListHeader {
     position: sticky;
     top: 0;
@@ -2167,6 +2756,685 @@ i.blue{
 }
 .fmGroup { display: block; }
 
+/* ======================================================================
+   Trash bin view
+
+   Rendered into #folderList by js/explorer/trash.js when the path is the
+   %trashbin% sentinel. It replaces the file listing entirely, so it owns the
+   full width of the file area rather than sitting alongside file objects.
+   ====================================================================== */
+.fmTrashLoading{
+    padding: 28px 4px;
+    color: var(--fs-text-dim);
+}
+
+.fmTrashHeader{
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 4px 4px 20px 4px;
+}
+
+.fmTrashIcon{
+    flex: 0 0 auto;
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--fs-fill);
+    color: var(--fs-text-dim);
+}
+.fmTrashIcon svg{
+    width: 28px;
+    height: 28px;
+    display: block;
+}
+
+.fmTrashHeadText{
+    flex: 1 1 auto;
+    min-width: 0px;
+}
+.fmTrashTitle{
+    font-size: 20px;
+    color: var(--fs-text);
+    margin-bottom: 3px;
+}
+.fmTrashDesc{
+    font-size: 12.5px;
+    color: var(--fs-text-dim);
+    line-height: 1.5;
+}
+
+/* Usage readout. Its numbers are placeholders until retention lands. */
+.fmTrashUsage{
+    flex: 0 0 auto;
+    width: 190px;
+}
+.fmTrashUsageLabel{
+    font-size: 12px;
+    color: var(--fs-text-dim);
+}
+.fmTrashUsageValue{
+    font-size: 19px;
+    color: var(--fs-accent);
+    margin: 2px 0px 6px 0px;
+}
+.fmTrashUsageBar{
+    height: 6px;
+    border-radius: 999px;
+    background: var(--fs-line);
+    overflow: hidden;
+}
+.fmTrashUsageFill{
+    height: 100%;
+    border-radius: 999px;
+    background: var(--fs-accent);
+}
+.fmTrashUsageTotal{
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--fs-text-dim);
+}
+
+.fmTrashEmptyBtn{
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 13.5px;
+    white-space: nowrap;
+    background: var(--upload_progress_failed);
+    color: #ffffff;
+}
+.fmTrashEmptyBtn:hover{
+    opacity: 0.9;
+}
+.fmTrashBtnIcon svg{
+    width: 16px;
+    height: 16px;
+    display: block;
+}
+
+.fmTrashMoreBtn{
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--fs-icon);
+}
+.fmTrashMoreBtn:hover{ background: var(--fs-fill); }
+.fmTrashMoreBtn svg{ width: 100%; height: 100%; display: block; }
+
+.fmTrashBulkMenu{
+    position: absolute;
+    top: 44px;
+    right: 0px;
+    min-width: 220px;
+}
+
+/* ---------- Listing ---------- */
+.fmTrashTable{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.fmTrashTable th{
+    padding: 10px 10px;
+    text-align: left;
+    font-weight: 400;
+    color: var(--fs-text-dim) !important;
+    border-top: 1px solid var(--fs-line);
+    border-bottom: 1px solid var(--fs-line);
+    white-space: nowrap;
+}
+.fmTrashTable td{
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--fs-line-soft);
+    color: var(--fs-text) !important;
+    vertical-align: middle;
+}
+.fmTrashRow:hover{ background: var(--fs-row-hover); }
+.fmTrashRow.selected{ background: var(--fs-selected); }
+
+.fmTrashDim{ color: var(--fs-text-dim) !important; white-space: nowrap; }
+
+/*
+    The flex row lives on a span inside the cell, never on the <td> itself.
+    display:flex on a table cell drops it out of the table formatting context,
+    which collapses the column and leaves its bottom border out of line with
+    every other cell in the row.
+*/
+.fmTrashName{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0px;
+}
+.fmTrashNameText{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- Sortable headers ---------- */
+.fmTrashSortable{ cursor: pointer; }
+.fmTrashSortable:hover{ background: var(--fs-fill); }
+.fmTrashTable th.sorted{ color: var(--fs-text) !important; }
+.fmTrashSortMark{
+    display: inline-block;
+    width: 12px;
+    margin-left: 3px;
+    font-size: 11px;
+}
+
+/* ---------- Details dialog ---------- */
+.fmTrashDetailTable{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 14px;
+}
+.fmTrashDetailTable td{
+    padding: 7px 0px;
+    border-bottom: 1px solid var(--fs-line-soft);
+    word-break: break-all;
+    color: var(--normal_object_txt) !important;
+}
+.fmTrashDetailKey{
+    width: 38%;
+    color: var(--fs-text-dim) !important;
+    white-space: nowrap;
+}
+
+/* ---------- Special view root chip in the address bar ---------- */
+.fmSpecialRoot{
+    display: inline-flex !important;
+    align-items: center;
+    gap: 7px;
+}
+.fmSpecialRootIcon{
+    width: 16px;
+    height: 16px;
+    color: var(--fs-icon);
+}
+.fmSpecialRootIcon svg{ width: 100%; height: 100%; display: block; }
+
+/*
+    Full page notes that stand in for a listing: a path that does not exist
+    (listing.js renderPathNotFound), an empty Shared with me drive and a
+    shared folder whose owner hid its content (shared.js).
+*/
+.fmPathError{
+    max-width: 440px;
+    margin: 56px auto 24px auto;
+    padding: 0 16px;
+    text-align: center;
+    color: var(--fs-text-dim);
+}
+.fmPathErrorIcon{
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 16px auto;
+    color: var(--fs-text-faint);
+}
+.fmPathErrorIcon svg{ width: 100%; height: 100%; display: block; }
+.fmPathErrorTitle{
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--fs-text);
+}
+.fmPathErrorDesc{
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.55;
+}
+.fmPathErrorPath{
+    margin-top: 14px;
+}
+.fmPathErrorPath code{
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--fs-fill);
+    color: var(--fs-text);
+    font-size: 12.5px;
+    word-break: break-all;
+}
+.fmPathErrorActions{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+}
+.fmPathErrorBtn{
+    padding: 8px 16px;
+    border: 1px solid var(--fs-line);
+    border-radius: 8px;
+    background: var(--fs-surface);
+    color: var(--fs-text);
+    font-size: 13px;
+    cursor: pointer;
+}
+.fmPathErrorBtn:hover{ background: var(--fs-fill-hover); }
+.fmPathErrorBtn.primary{
+    border-color: var(--fs-accent);
+    background: var(--fs-accent);
+    color: var(--fs-primary-fg);
+}
+.fmPathErrorBtn.primary:hover{ background: var(--fs-primary-hover); }
+
+.fmTrashRowIcon{
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    color: var(--fs-icon);
+}
+.fmTrashRowIcon svg{ width: 100%; height: 100%; display: block; }
+
+.fmTrashColCheck{ width: 34px; }
+
+/* Drawn rather than an <input>, to match the check styling used elsewhere */
+.fmTrashCheck{
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--fs-line);
+    border-radius: 4px;
+    background: var(--fs-surface);
+    cursor: pointer;
+    position: relative;
+    vertical-align: middle;
+}
+.fmTrashCheck.checked{
+    background: var(--fs-accent);
+    border-color: var(--fs-accent);
+}
+.fmTrashCheck.checked::after{
+    content: "";
+    position: absolute;
+    left: 4.5px;
+    top: 1px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--fs-primary-fg);
+    border-width: 0px 2px 2px 0px;
+    transform: rotate(45deg);
+}
+
+.fmTrashActionCell{ width: 1%; white-space: nowrap; text-align: right; }
+
+.fmTrashRestoreBtn{
+    padding: 6px 14px;
+    border: 1px solid var(--popup_btn_border);
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--fs-text);
+}
+.fmTrashRestoreBtn:hover{ background: var(--fs-fill-hover); }
+
+.fmTrashRowMore{
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--fs-icon);
+}
+.fmTrashRowMore:hover{ background: var(--fs-fill); }
+.fmTrashRowMore svg{ width: 100%; height: 100%; display: block; }
+
+.fmTrashRowMenu{
+    position: fixed;
+    min-width: 210px;
+    z-index: 610;
+}
+
+.fmTrashEmpty{
+    padding: 40px 10px !important;
+    text-align: center;
+    color: var(--fs-text-dim) !important;
+}
+
+/*
+    Sits at the end of the table while the server is still walking the file
+    system, with rows appearing above it as they are found.
+*/
+.fmTrashScanning{
+    padding: 14px 10px !important;
+    color: var(--fs-text-dim) !important;
+}
+
+/*
+    The flex box is an inner element rather than the cell itself: display:flex
+    on a <td> takes it out of the table's formatting context, which drops the
+    colspan and squeezes the row into the width of the first column.
+*/
+.fmTrashScanInner{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.fmTrashSpinner{
+    width: 13px;
+    height: 13px;
+    min-width: 13px;
+    border: 2px solid var(--fs-line);
+    border-top-color: var(--fs-accent);
+    border-radius: 50%;
+    display: inline-block;
+    animation: fmTrashSpin 0.7s linear infinite;
+}
+
+@keyframes fmTrashSpin {
+    to { transform: rotate(360deg); }
+}
+
+/* A spinning ring is exactly what this setting asks to be spared */
+@media (prefers-reduced-motion: reduce) {
+    .fmTrashSpinner{ animation: none; }
+}
+
+.fmTrashFootnote{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 9px;
+    background: var(--fs-fill);
+    font-size: 12.5px;
+    color: var(--fs-text-dim);
+}
+.fmTrashFootIcon{
+    flex: 0 0 auto;
+    width: 17px;
+    height: 17px;
+    color: var(--fs-accent);
+}
+.fmTrashFootIcon svg{ width: 100%; height: 100%; display: block; }
+
+/*
+    The original path is the widest column in the table and the one the layout
+    can most afford to lose. Driven by a class from updateListDensity() rather
+    than a media query, because the file area is bounded by two draggable panes
+    and the viewport width says nothing useful about it.
+*/
+#folderView.fmTrashHideOrigin .fmTrashColOrigin{ display: none !important; }
+
+@media only screen and (max-width: 720px) {
+    /* The usage readout is the first thing to go when space is tight */
+    .fmTrashHeader{ flex-wrap: wrap; }
+    .fmTrashUsage{ display: none; }
+    .fmTrashTable th:nth-child(4), .fmTrashTable td:nth-child(4){ display: none; }
+}
+
+/* ---------- Trash bin: card layout (phones and very narrow panes) ---------- */
+/*
+    Drawn instead of the table below FM_TRASH_CARD_MAX_WIDTH - see
+    useTrashCardLayout() in js/explorer/trash.js. The same rows, restacked:
+    one line per item, with restore and delete moved to a bar along the bottom
+    where they act on the selection.
+*/
+.fmTrashCardHead{
+    background: var(--fs-surface);
+    border: 1px solid var(--fs-line);
+    border-radius: 14px;
+    padding: 16px;
+    margin: 10px 10px 12px 10px;
+}
+.fmTrashCardTop{
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+.fmTrashCardHead .fmTrashIcon{
+    flex: 0 0 auto;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--fs-fill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fs-icon);
+}
+.fmTrashCardHead .fmTrashIcon svg{ width: 24px; height: 24px; display: block; }
+.fmTrashCardHead .fmTrashTitle{
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--fs-text) !important;
+}
+.fmTrashCardHead .fmTrashDesc{
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--fs-text-dim) !important;
+    margin-top: 2px;
+}
+
+.fmTrashCardUsage{ margin-top: 15px; }
+.fmTrashCardUsage .fmTrashUsageLabel{
+    font-size: 12px;
+    color: var(--fs-text-dim) !important;
+}
+.fmTrashUsageRow{
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 2px;
+}
+.fmTrashCardUsage .fmTrashUsageValue{
+    font-size: 21px;
+    font-weight: 600;
+    color: var(--fs-accent) !important;
+}
+.fmTrashCardUsage .fmTrashUsageTotal{
+    font-size: 12px;
+    color: var(--fs-text-dim) !important;
+}
+.fmTrashCardUsage .fmTrashUsageBar{
+    margin-top: 8px;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--fs-fill);
+    overflow: hidden;
+}
+.fmTrashCardUsage .fmTrashUsageFill{
+    height: 100%;
+    border-radius: 3px;
+    background: var(--fs-accent);
+}
+
+.fmTrashCardEmptyBtn{
+    margin-top: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--upload_progress_failed);
+}
+.fmTrashCardEmptyBtn .fmTrashBtnIcon{ width: 16px; height: 16px; }
+.fmTrashCardEmptyBtn .fmTrashBtnIcon svg{ width: 100%; height: 100%; display: block; }
+
+/* Kind filter chips, standing in for the table's sortable headers */
+.fmTrashChips{
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 10px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.fmTrashChips::-webkit-scrollbar{ display: none; }
+.fmTrashChip{
+    flex: 0 0 auto;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--fs-line);
+    background: var(--fs-bg);
+    color: var(--fs-text-dim);
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.fmTrashChip.active{
+    background: var(--fs-accent-soft);
+    border-color: transparent;
+    color: var(--fs-accent-strong);
+    font-weight: 500;
+}
+.fmTrashChipSpacer{ flex: 1 1 auto; }
+.fmTrashChipMore{
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    cursor: pointer;
+    color: var(--fs-icon);
+}
+.fmTrashChipMore svg{ width: 100%; height: 100%; display: block; }
+.fmTrashChips .fmTrashBulkMenu{ right: 10px; top: 38px; }
+
+/* The rows themselves */
+.fmTrashCards{ padding: 0px; }
+.fmTrashCardRow{
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--fs-line-soft);
+}
+.fmTrashCardRow .fmTrashCheck{ flex: 0 0 auto; }
+.fmTrashCardIcon{
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.fmTrashCardIcon svg,
+.fmTrashCardIcon img{ width: 100%; height: 100%; display: block; object-fit: contain; }
+.fmTrashCardText{
+    flex: 1 1 auto;
+    min-width: 0;      /* lets the name ellipsis instead of stretching the row */
+}
+.fmTrashCardName{
+    font-size: 13.5px;
+    color: var(--fs-text) !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fmTrashCardMeta{
+    font-size: 11.5px;
+    color: var(--fs-text-dim) !important;
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fmTrashCardDays{
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--fs-text-dim) !important;
+    white-space: nowrap;
+}
+.fmTrashCardRow .fmTrashRowMore{
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+}
+.fmTrashCards .fmTrashEmpty{ padding: 40px 10px !important; }
+.fmTrashCards .fmTrashScanRow{ padding: 14px 4px; }
+
+/*
+    Action bar. In normal flow rather than fixed: the file area is the thing
+    that scrolls, and a fixed bar would sit over the desktop chrome outside it.
+*/
+.fmTrashActionBar{
+    /*
+        Sticky to the foot of the file area: the list can run well past one
+        screen, and the two buttons are the whole point of selecting anything,
+        so they follow the scroll instead of sitting at the very bottom.
+    */
+    position: sticky;
+    bottom: 8px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 10px 14px 10px;
+    padding: 11px 12px;
+    border: 1px solid var(--fs-line);
+    border-radius: 12px;
+    background: var(--fs-surface);
+}
+.fmTrashBarCount{
+    flex: 1 1 auto;
+    font-size: 12px;
+    color: var(--fs-text-dim) !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fmTrashBarBtn{
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 1px solid var(--fs-line);
+    border-radius: 9px;
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.fmTrashBarBtn.danger{
+    border-color: transparent;
+    background: var(--fs-danger-soft);
+    color: var(--upload_progress_failed);
+    font-weight: 500;
+}
+.fmTrashBarBtn .fmTrashBtnIcon{ width: 14px; height: 14px; }
+.fmTrashBarBtn .fmTrashBtnIcon svg{ width: 100%; height: 100%; display: block; }
+/* Nothing selected yet: the buttons are still there, just visibly inert */
+.fmTrashActionBar:not(.hasSelection) .fmTrashBarBtn{ opacity: 0.5; }
+
 /* ---------- Status bar ---------- */
 #fmStatusBar {
     display: flex;
@@ -2188,6 +3456,14 @@ i.blue{
     gap: 6px;
 }
 .fmZoomIcon {
+    /*
+        inline-block, because width and height do not apply to a non-replaced
+        inline element. As a bare <span> this box silently loses its size the
+        moment anything stops #fmZoom being a flex container, and the SVG inside
+        then renders at its 300px intrinsic size.
+    */
+    display: inline-block;
+    flex-shrink: 0;
     width: 14px;
     height: 14px;
     color: var(--fs-text-faint);
@@ -2397,7 +3673,7 @@ i.blue{
 
 /* Greyed section label above the options */
 .fsMenuHeader {
-    padding: 4px 9px 6px 9px;
+    padding: 3px 6px 4px 6px;
     font-size: 12px;
     color: var(--fs-text-faint);
     cursor: default;
@@ -2466,6 +3742,145 @@ i.blue{
    rather than greyed - the menu is long enough already. */
 .fsMenuItem.fmOprUnusable { display: none !important; }
 
+/*
+    An operation the current special view does not support. Dimmed rather than
+    removed from the toolbar: the bar keeps its shape as the user moves in and
+    out of the trash bin, and a button that has visibly gone grey explains
+    itself better than one that has vanished.
+*/
+.fileOprBar .fmOprBlocked,
+.fileOprBar .fmOprBlocked:hover {
+    opacity: 0.35;
+    pointer-events: none;
+    cursor: default;
+    background: none;
+}
+
 
 /* Menu entries that only make sense on a touch device */
 .fmMobileOnly { display: none; }
+
+/* ---------- Drop target indicator ----------
+   dragdrop.js marks the folder a drop would land in: the folder row under
+   the cursor, or the whole file area for the current folder. */
+#folderView.fmDropTarget {
+    box-shadow: inset 0 0 0 2px var(--fs-accent);
+    background-color: color-mix(in srgb, var(--fs-accent) 5%, transparent);
+}
+.fileviewList .fileObject.item.fmDropTarget,
+.fileviewList .fileObject.card.fmDropTarget,
+.fsSideItem.fmDropTarget {
+    background: var(--fs-accent-soft) !important;
+    box-shadow: inset 0 0 0 2px var(--fs-accent);
+}
+/* Shadows on a <tr> are unreliable, so the row outline is drawn per cell */
+.detailstable tr.fileObject.details.fmDropTarget td {
+    background: var(--fs-accent-soft) !important;
+    box-shadow: inset 0 2px 0 var(--fs-accent), inset 0 -2px 0 var(--fs-accent);
+}
+.detailstable tr.fileObject.details.fmDropTarget td:first-child {
+    box-shadow: inset 0 2px 0 var(--fs-accent), inset 0 -2px 0 var(--fs-accent), inset 2px 0 0 var(--fs-accent);
+}
+.detailstable tr.fileObject.details.fmDropTarget td:last-child {
+    box-shadow: inset 0 2px 0 var(--fs-accent), inset 0 -2px 0 var(--fs-accent), inset -2px 0 0 var(--fs-accent);
+}
+
+#fmDropHint {
+    position: fixed;
+    z-index: 998;
+    transform: translate(-50%, -100%) translateY(6px);
+    padding: 5px 14px;
+    border-radius: 999px;
+    background-color: var(--fs-accent);
+    color: var(--fs-primary-fg);
+    box-shadow: 0px 4px 14px rgba(0, 0, 0, 0.25);
+    font-size: 12.5px;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s linear 0.12s;
+}
+#fmDropHint.visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, -100%);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+}
+/* A drop that would be refused reads as the toast does, not as a target */
+#fmDropHint.invalid {
+    background-color: var(--fs-toast-bg);
+    color: var(--fs-toast-fg);
+}
+/* The id wins over ao.css's blanket themed span colour */
+#fmDropHint .fmDropHintText { color: inherit; }
+
+/* ---------- Details view: column drag and resize (columns.js) ---------- */
+#fmListHeader th.fmSortable {
+    position: relative;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#fmListHeader .fmHeaderLabel {
+    color: inherit;
+    pointer-events: none;
+}
+/* Grip on each header cell's right edge, with a hairline that shows on hover */
+#fmListHeader .fmColResize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 7px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 1;
+}
+/* The last column ends at the table edge: nothing to trade width with */
+#fmListHeader th:last-child .fmColResize { display: none; }
+#fmListHeader .fmColResize::after {
+    content: "";
+    position: absolute;
+    top: 25%;
+    right: 3px;
+    width: 1px;
+    height: 50%;
+    background: var(--fs-line);
+}
+#fmListHeader th.fmSortable:hover .fmColResize::after,
+#fmListHeader .fmColResize:hover::after {
+    background: var(--fs-text-faint);
+}
+#fmListHeader th.fmColDragging {
+    opacity: 0.35;
+}
+body.fmColResizing,
+body.fmColResizing * { cursor: col-resize !important; user-select: none !important; }
+body.fmColMoving,
+body.fmColMoving * { cursor: grabbing !important; user-select: none !important; }
+
+#fmColGhost {
+    position: fixed;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    border-radius: 4px;
+    background: var(--fs-surface);
+    color: var(--fs-text);
+    box-shadow: 0px 4px 14px var(--fs-shadow);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    opacity: 0.92;
+    pointer-events: none;
+}
+#fmColDropMarker {
+    position: fixed;
+    z-index: 1001;
+    width: 2px;
+    background: var(--fs-accent);
+    pointer-events: none;
+}

@@ -7,6 +7,8 @@
     <meta name="theme-color" content="#000000">
     <script src="../script/jquery.min.js"></script>
     <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="script/i18n.js"></script>
     <!-- HLS via Media Source, so browsers without native HLS (Firefox,
          Chrome) can play the transcoded playlist without hls.js -->
     <script src="../script/hlsmse.js"></script>
@@ -81,6 +83,12 @@
         }
         .ctrl-btn:hover { opacity: 0.7; }
         .ctrl-btn img { width: 24px; height: 24px; display: block; }
+        .ctrl-cc-icon {
+            width: 24px; height: 24px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+            border: 1.5px solid #fff; border-radius: 4px; line-height: 1;
+        }
 
         #volume-wrap { display: flex; align-items: center; gap: 8px; }
         #volume-slider {
@@ -121,11 +129,14 @@
                so they paint above the (unpositioned) video but below every later
                positioned sibling — scrub preview, controls, menus and modals all stay
                on top of the text instead of being covered by it. */
-
-            /* libass spaces lines by the font's own ascent+descent with no extra
-               leading; 1.2 would push stacked dual-language lines apart and break
-               the MarginV offsets releases use to sit them one above the other. */
-            line-height: 1.05;
+            /* ...but that only holds if the cues stay *inside* this box. The renderer
+               gives each cue an inline z-index so simultaneous lines stack in event
+               order (see ass.js boxCss), and a positioned element with z-index:auto is
+               not a stacking context — so those cues would otherwise be promoted into
+               the player's stacking context and outrank the controls, which are
+               themselves z-index:auto. Isolating creates the stacking context that keeps
+               cue ordering internal, without giving this layer a z-index of its own. */
+            isolation: isolate;
         }
         #ass-overlay.active { display: block; }
 
@@ -137,7 +148,10 @@
             margin-bottom: 12px;
             transform: translateX(-50%);
             pointer-events: none;
-            z-index: 8;
+            /* Above the centre play/pause flash, so scrubbing right after a click
+               does not put the thumbnail behind it. (ASS cues no longer need
+               outranking here — #ass-overlay isolates them.) */
+            z-index: 20;
             flex-direction: column;
             align-items: center;
             gap: 6px;
@@ -199,6 +213,36 @@
             animation: seekSpin 0.8s linear infinite;
         }
         @keyframes seekSpin { to { transform: rotate(360deg); } }
+
+        /* "Click to play" hint, shown when a requested start has not happened —
+           most often because the browser blocked autoplay. It sits just below
+           the buffering box, and clicking it is the user gesture the browser is
+           waiting for. Same stacking rule as the spinner: no z-index, it stays
+           right after it in the DOM. */
+        #play-hint {
+            display: none;
+            position: absolute; left: 50%; top: calc(50% + 64px);
+            transform: translateX(-50%);
+            align-items: center; gap: 8px;
+            max-width: calc(100% - 32px);
+            padding: 8px 16px 8px 10px;
+            border: 1px solid rgba(255,255,255,0.25);
+            border-radius: 999px;
+            background: rgba(0,0,0,0.72);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            color: #fff; font-size: 13px;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            cursor: pointer;
+            animation: playHintIn 0.25s ease-out;
+        }
+        #play-hint.active { display: flex; }
+        #play-hint:hover { background: rgba(0,0,0,0.88); border-color: rgba(255,255,255,0.5); }
+        #play-hint img { width: 18px; height: 18px; flex-shrink: 0; }
+        @keyframes playHintIn {
+            from { opacity: 0; transform: translate(-50%, 6px); }
+            to   { opacity: 1; transform: translate(-50%, 0); }
+        }
 
         /* ── Subtitle display ──────────────────────────────────────────────── */
         #subtitle-display {
@@ -296,7 +340,13 @@
             border-radius: calc(var(--radius) * 1.5); padding: 4px 0; min-width: 200px;
             box-shadow: 0 4px 24px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.08);
             z-index: 32;
+            overflow-y: auto;
+            max-height: 320px;
         }
+        #ctx-subtitle-sub::-webkit-scrollbar { width: 8px; }
+        #ctx-subtitle-sub::-webkit-scrollbar-track { background: transparent; }
+        #ctx-subtitle-sub::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
+        #ctx-subtitle-sub::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
 
         /* ── Subtitle settings modal ───────────────────────────────────────── */
         #subtitle-settings-modal {
@@ -424,8 +474,37 @@
             color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             user-select: none;
+            overflow-y: auto;
+            max-height: 320px;
         }
         #settings-popup.active { display: block; }
+        #settings-popup::-webkit-scrollbar,
+        #subtitle-popup::-webkit-scrollbar { width: 8px; }
+        #settings-popup::-webkit-scrollbar-track,
+        #subtitle-popup::-webkit-scrollbar-track { background: transparent; }
+        #settings-popup::-webkit-scrollbar-thumb,
+        #subtitle-popup::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
+        #settings-popup::-webkit-scrollbar-thumb:hover,
+        #subtitle-popup::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+
+        /* ── Subtitle popup (dedicated CC button) ────────────────────────────── */
+        #subtitle-popup {
+            display: none;
+            position: absolute;
+            right: 14px; bottom: 62px;
+            z-index: 35;
+            background: rgba(28,28,30,0.97);
+            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border-radius: calc(var(--radius) * 1.5);
+            padding: 4px 0; min-width: 220px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.08);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            overflow-y: auto;
+            max-height: 320px;
+        }
+        #subtitle-popup.active { display: block; }
         .set-section { padding: 6px 14px 8px; }
         .set-section + .set-section { border-top: 1px solid rgba(255,255,255,0.08); }
         .set-head {
@@ -457,6 +536,8 @@
         }
         .speed-btn:hover  { color: var(--text); }
         .speed-btn.active { background: var(--accent); color: #fff; font-weight: 600; }
+        .quality-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+        .set-head-note { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
 
         .set-link {
             display: flex; align-items: center; gap: 9px;
@@ -491,9 +572,13 @@
     <div id="seek-spinner">
         <div class="seek-spinner-box">
             <div class="spinner"></div>
-            <span>Buffering…</span>
+            <span locale="player/buffering">Buffering…</span>
         </div>
     </div>
+    <button type="button" id="play-hint">
+        <img src="img/icons/play_white.svg" alt="">
+        <span locale="player/clickToPlay">Video not starting? Click here to play</span>
+    </button>
 
     <!-- Styled ASS/SSA subtitles are drawn here, sized to the video's
          displayed rectangle. The plain #subtitle-display below is used
@@ -508,54 +593,54 @@
 
     <!-- Resume popup -->
     <div id="resume-popup">
-        <div id="resume-popup-title">Resume playback?</div>
+        <div id="resume-popup-title" locale="resume/title">Resume playback?</div>
         <div id="resume-popup-sub"></div>
         <div id="resume-popup-btns">
-            <button class="resume-btn" id="resume-btn-continue">Resume</button>
-            <button class="resume-btn" id="resume-btn-restart">Start over</button>
+            <button class="resume-btn" id="resume-btn-continue" locale="resume/resume">Resume</button>
+            <button class="resume-btn" id="resume-btn-restart" locale="resume/restart">Start over</button>
         </div>
     </div>
 
     <!-- Context menu -->
     <div id="player-ctx">
-        <div class="ctx-item" id="ctx-play"><img class="ctx-icon" src="img/icons/play_white.svg" alt="">Play</div>
-        <div class="ctx-item" id="ctx-pause"><img class="ctx-icon" src="img/icons/pause_white.svg" alt="">Pause</div>
+        <div class="ctx-item" id="ctx-play"><img class="ctx-icon" src="img/icons/play_white.svg" alt=""><span locale="common/play">Play</span></div>
+        <div class="ctx-item" id="ctx-pause"><img class="ctx-icon" src="img/icons/pause_white.svg" alt=""><span locale="common/pause">Pause</span></div>
         <div class="ctx-divider"></div>
-        <div class="ctx-item" id="ctx-repeat"><img class="ctx-icon" src="img/icons/repeat_white.svg" alt="">Repeat: Off</div>
+        <div class="ctx-item" id="ctx-repeat"><img class="ctx-icon" src="img/icons/repeat_white.svg" alt=""><span locale="ctx/repeatOff">Repeat: Off</span></div>
         <div class="ctx-divider"></div>
         <div class="ctx-item ctx-has-sub" id="ctx-subtitle-parent">
-            <span>Subtitles</span>
+            <span locale="sub/subtitles">Subtitles</span>
             <i class="ctx-sub-arrow">›</i>
             <div id="ctx-subtitle-sub">
-                <div class="ctx-item ctx-active" id="ctx-sub-disable"><i class="ctx-icon">✓</i>Disable</div>
+                <div class="ctx-item ctx-active" id="ctx-sub-disable"><i class="ctx-icon">✓</i><span locale="sub/disable">Disable</span></div>
                 <div class="ctx-divider"></div>
-                <div class="ctx-item" id="ctx-sub-load"><i class="ctx-icon">+</i>Load SRT file…</div>
+                <div class="ctx-item" id="ctx-sub-load"><i class="ctx-icon">+</i><span locale="sub/load">Load SRT file…</span></div>
             </div>
         </div>
         <div class="ctx-divider"></div>
-        <div class="ctx-item" id="ctx-subtitle-settings"><img class="ctx-icon" src="img/icons/settings_white.svg" alt="">Subtitle Settings</div>
-        <div class="ctx-item" id="ctx-props">Video Properties</div>
+        <div class="ctx-item" id="ctx-subtitle-settings"><img class="ctx-icon" src="img/icons/settings_white.svg" alt=""><span locale="sub/settings">Subtitle Settings</span></div>
+        <div class="ctx-item" id="ctx-props" locale="props/title">Video Properties</div>
     </div>
 
     <!-- Subtitle settings modal -->
     <div id="subtitle-settings-modal">
-        <h3>Subtitle Settings<button id="sset-close" title="Close"><img src="img/icons/close_white.svg" alt=""></button></h3>
+        <h3><span locale="sub/settings">Subtitle Settings</span><button id="sset-close" title="Close"><img src="img/icons/close_white.svg" alt=""></button></h3>
         <div class="sset-row">
-            <span class="sset-label">Position</span>
+            <span class="sset-label" locale="sset/position">Position</span>
             <div class="sset-seg">
-                <button class="sset-seg-btn active" data-val="bottom">Bottom</button>
-                <button class="sset-seg-btn"        data-val="top">Top</button>
+                <button class="sset-seg-btn active" data-val="bottom" locale="sset/bottom">Bottom</button>
+                <button class="sset-seg-btn"        data-val="top" locale="sset/top">Top</button>
             </div>
         </div>
         <div class="sset-row">
-            <span class="sset-label">Size</span>
+            <span class="sset-label" locale="sset/size">Size</span>
             <input type="range" id="sset-size" min="14" max="52" step="1" value="22">
             <span id="sset-size-val">22px</span>
         </div>
         <div class="sset-row">
-            <span class="sset-label">Font</span>
+            <span class="sset-label" locale="sset/font">Font</span>
             <select id="sset-font">
-                <option value="system-ui, sans-serif">System Default</option>
+                <option value="system-ui, sans-serif" locale="sset/systemFont">System Default</option>
                 <option value="Arial, sans-serif">Arial</option>
                 <option value="'Helvetica Neue', Helvetica, sans-serif">Helvetica</option>
                 <option value="Georgia, serif">Georgia</option>
@@ -567,7 +652,7 @@
             </select>
         </div>
         <div class="sset-row">
-            <span class="sset-label">Color</span>
+            <span class="sset-label" locale="sset/color">Color</span>
             <div class="sset-colors">
                 <button class="sset-color active" data-color="#ffffff" style="background:#ffffff" title="White"></button>
                 <button class="sset-color"        data-color="#ffff00" style="background:#ffff00" title="Yellow"></button>
@@ -577,15 +662,15 @@
                 <input  type="color" id="sset-color-custom" value="#ffffff" title="Custom color">
             </div>
         </div>
-        <div id="sset-preview">Sample subtitle text</div>
+        <div id="sset-preview" locale="sset/preview">Sample subtitle text</div>
     </div>
 
     <!-- Video info / stats modal -->
     <div id="video-info-modal">
-        <h3><span id="video-info-title">Video Properties</span><button id="video-info-close" title="Close" onclick="closeVideoInfo()"><img src="img/icons/close_white.svg" alt=""></button></h3>
+        <h3><span id="video-info-title" locale="props/title">Video Properties</span><button id="video-info-close" title="Close" onclick="closeVideoInfo()"><img src="img/icons/close_white.svg" alt=""></button></h3>
         <div id="video-info-tabs">
-            <div class="info-tab active" onclick="showInfoTab('props')">Properties</div>
-            <div class="info-tab"        onclick="showInfoTab('stats')">Stats</div>
+            <div class="info-tab active" onclick="showInfoTab('props')" locale="props/tab">Properties</div>
+            <div class="info-tab"        onclick="showInfoTab('stats')" locale="props/statsTab">Stats</div>
         </div>
         <div id="video-info-body"></div>
     </div>
@@ -593,14 +678,14 @@
     <!-- Playback settings popup -->
     <div id="settings-popup">
         <div class="set-section">
-            <div class="set-head"><img src="img/icons/repeat_white.svg" alt="">Repeat</div>
+            <div class="set-head"><img src="img/icons/repeat_white.svg" alt=""><span locale="set/repeat">Repeat</span></div>
             <div class="set-seg" id="set-repeat-seg">
-                <button class="set-seg-btn active" data-repeat="off">Off</button>
-                <button class="set-seg-btn"        data-repeat="one">Repeat one</button>
+                <button class="set-seg-btn active" data-repeat="off" locale="set/off">Off</button>
+                <button class="set-seg-btn"        data-repeat="one" locale="set/repeatOne">Repeat one</button>
             </div>
         </div>
         <div class="set-section">
-            <div class="set-head"><img src="img/icons/play_white.svg" alt="">Playback speed</div>
+            <div class="set-head"><img src="img/icons/play_white.svg" alt=""><span locale="set/speed">Playback speed</span></div>
             <div class="speed-grid" id="set-speed-grid">
                 <button class="speed-btn" data-speed="0.5">0.5&times;</button>
                 <button class="speed-btn active" data-speed="1">1&times;</button>
@@ -610,30 +695,46 @@
             </div>
         </div>
         <div class="set-section">
-            <div class="set-head"><img src="img/icons/volume_white.svg" alt="">Volume bar</div>
+            <div class="set-head"><img src="img/icons/volume_white.svg" alt=""><span locale="set/volumeBar">Volume bar</span></div>
             <div class="set-seg" id="set-volbar-seg">
-                <button class="set-seg-btn active" data-volbar="auto">Auto</button>
-                <button class="set-seg-btn"        data-volbar="always">Always show</button>
+                <button class="set-seg-btn active" data-volbar="auto" locale="set/auto">Auto</button>
+                <button class="set-seg-btn"        data-volbar="always" locale="set/alwaysShow">Always show</button>
             </div>
         </div>
         <div class="set-section">
-            <div class="set-head"><img src="img/icons/movie_white.svg" alt="">Streaming mode</div>
+            <div class="set-head"><img src="img/icons/movie_white.svg" alt=""><span locale="set/streamMode">Streaming mode</span></div>
             <div class="set-seg" id="set-stream-seg">
-                <button class="set-seg-btn active" data-stream="auto">Auto</button>
+                <button class="set-seg-btn active" data-stream="auto" locale="set/auto">Auto</button>
                 <button class="set-seg-btn"        data-stream="mp4">MP4</button>
                 <button class="set-seg-btn"        data-stream="hls">HLS</button>
             </div>
         </div>
+        <div class="set-section">
+            <div class="set-head"><img src="img/icons/quality_white.svg" alt=""><span locale="set/quality">Quality</span><span class="set-head-note" id="set-quality-note"></span></div>
+            <div class="quality-grid" id="set-quality-grid">
+                <button class="speed-btn" data-quality="auto" locale="set/auto">Auto</button>
+                <button class="speed-btn active" data-quality="original" locale="set/original">Original</button>
+                <button class="speed-btn" data-quality="1080p">1080p</button>
+                <button class="speed-btn" data-quality="720p">720p</button>
+                <button class="speed-btn" data-quality="480p">480p</button>
+                <button class="speed-btn" data-quality="360p">360p</button>
+            </div>
+        </div>
         <div class="set-section" style="padding-left:0;padding-right:0;padding-bottom:2px;">
-            <div class="set-link" id="set-load-subtitle">
-                <img src="img/icons/movie_white.svg" alt="">Load SRT subtitle…
-            </div>
-            <div class="set-link" id="set-subtitle-settings">
-                <img src="img/icons/settings_white.svg" alt="">Subtitle settings
-            </div>
             <div class="set-link" id="set-video-props">
-                <img src="img/icons/menu_white.svg" alt="">Video properties
+                <img src="img/icons/menu_white.svg" alt=""><span locale="props/link">Video properties</span>
             </div>
+        </div>
+    </div>
+
+    <!-- Subtitle popup (dedicated CC button) -->
+    <div id="subtitle-popup">
+        <div class="ctx-item ctx-active" id="sub-pop-disable"><i class="ctx-icon">✓</i><span locale="sub/disable">Disable</span></div>
+        <div class="ctx-divider"></div>
+        <div class="ctx-item" id="sub-pop-load"><i class="ctx-icon">+</i><span locale="sub/load">Load SRT file…</span></div>
+        <div class="ctx-divider"></div>
+        <div class="set-link" id="sub-pop-settings">
+            <img src="img/icons/settings_white.svg" alt=""><span locale="sub/settingsLink">Subtitle settings</span>
         </div>
     </div>
 
@@ -659,6 +760,9 @@
             </div>
             <span id="time-display">0:00 / 0:00</span>
             <span id="spacer"></span>
+            <button class="ctrl-btn" id="ctrl-subtitle" title="Subtitles">
+                <span class="ctrl-cc-icon">CC</span>
+            </button>
             <button class="ctrl-btn" id="ctrl-settings" title="Playback settings">
                 <img src="img/icons/settings_white.svg" alt="">
             </button>
@@ -750,6 +854,7 @@ function showToast(msg) {
 // unhandled it only shows up as an unhandled rejection in the console, so the
 // player just sits there with no explanation. Surface it instead.
 function playVideo(v) {
+    armPlayHint(v);
     var p = v.play();
     if (p && typeof p.catch === 'function') {
         p.catch(function (err) {
@@ -758,15 +863,55 @@ function playVideo(v) {
                 // play() — routine during seek-by-reload, not a failure.
                 return;
             }
+            if (err && err.name === 'NotAllowedError') {
+                // Autoplay blocked: the browser waits for a click, so offer one
+                showPlayHint();
+                return;
+            }
             if (err && err.name === 'NotSupportedError') {
-                showToast('This browser cannot play this transcoded format. Try Chrome or Firefox.');
+                showToast(T('play/unsupported', 'This browser cannot play this transcoded format. Try Chrome or Firefox.'));
             } else {
-                showToast('Playback failed: ' + ((err && err.message) || 'unknown error'));
+                showToast(T('play/failed', 'Playback failed: {reason}',
+                    { reason: (err && err.message) || T('play/unknownError', 'unknown error') }));
             }
         });
     }
     return p;
 }
+
+// ── "Click to play" hint ──────────────────────────────────────────────────────
+// A browser that blocks autoplay refuses play() and waits for a click; without
+// a cue the player just sits there looking as if it were still buffering. The
+// hint is that cue. It appears at once when play() is refused, or when a start
+// requested six seconds ago still has not happened, and clicking it is the
+// user gesture the browser needs. The delay is written out in armPlayHint
+// rather than kept in a variable: playVideo can run before this part of the
+// script has, and would then see the variable still undefined.
+var playHintTimer = null;
+
+function armPlayHint(v) {
+    clearTimeout(playHintTimer);
+    playHintTimer = setTimeout(function () {
+        playHintTimer = null;
+        // paused: play() was refused; readyState below HAVE_FUTURE_DATA: it
+        // was accepted but nothing has played yet
+        if (v.paused || v.readyState < 3) { showPlayHint(); }
+    }, 6000);
+}
+
+function showPlayHint() { $('#play-hint').addClass('active'); }
+
+function hidePlayHint() {
+    clearTimeout(playHintTimer);
+    playHintTimer = null;
+    $('#play-hint').removeClass('active');
+}
+
+$('#play-hint').on('click', function (e) {
+    e.stopPropagation();
+    hidePlayHint();
+    playVideo(document.getElementById('main-video'));
+});
 
 // ── File loading ──────────────────────────────────────────────────────────────
 var files = ao_module_loadInputFiles();
@@ -776,13 +921,19 @@ if (files && files.length > 0) {
         filepath: files[0].filepath,
         ext:      files[0].filename.split('.').pop().toLowerCase()
     };
-    ao_module_setWindowTitle('Movie – ' + currentFile.name);
+}
+
+// Start the file ArozOS handed us, once the page can show text
+function startOpenedFile() {
+    if (!currentFile) { return; }
+    ao_module_setWindowTitle(T('app/title', 'Movie') + ' – ' + currentFile.name);
 
     vid.autoplay = true;
 
     // The extension only says the container might be playable; the codec inside
     // decides. An .mp4 holding HEVC or 10-bit H.264 has to be transcoded.
     resolveDirectPlay(currentFile.filepath, currentFile.ext, function (directPlay) {
+        renderStreamQuality();   // the probe now knows which steps this file allows
         beginFileStream(directPlay);
     });
 }
@@ -803,12 +954,12 @@ function beginFileStream(directPlay) {
         vid.load();
         // Last resort: a browser without the platform decoder the probe assumed
         onDirectPlaybackFailure(vid, function () {
-            showToast('This browser cannot decode that file — switching to a transcode');
+            showToast(T('play/decodeFallback', 'This browser cannot decode that file — switching to a transcode'));
             beginFileStream(false);
         });
     } else if (!attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, 0),
                                       function (reason) { showToast(reason); })) {
-        showToast('This browser cannot play the transcoded stream. Switch streaming mode to MP4 in settings.');
+        showToast(T('play/noTranscodeStream', 'This browser cannot play the transcoded stream. Switch streaming mode to MP4 in settings.'));
         return;
     }
 
@@ -985,10 +1136,17 @@ function hideSeekFreeze() {
 // no re-transcode, no black frame. Only a seek past that window (or an MP4
 // stream, which has no seekable history at all) has to restart the transcode at
 // the new offset.
+// Restarting the transcode this close to the end of the file would leave ffmpeg
+// with nothing to encode, and the request comes back with no playable stream at
+// all — so a scrub to the very end lands just short of it instead.
+var TRANSCODE_SEEK_TAIL = 5;
+
 function transcodeSeekTo(seconds) {
     if (!currentFile) { return; }
     var pos = Math.max(0, seconds);
-    if (transcodeDuration > 0) { pos = Math.min(transcodeDuration, pos); }
+    if (transcodeDuration > 0) {
+        pos = Math.min(Math.max(0, transcodeDuration - TRANSCODE_SEEK_TAIL), pos);
+    }
 
     if (usingHLS() && seekWithinTranscodedWindow(vid, pos)) {
         setSubtitleSeekFloor(pos);
@@ -1000,16 +1158,21 @@ function transcodeSeekTo(seconds) {
     showSeekFreeze();
     setSubtitleSeekFloor(pos);
     transcodeSeekOffset = pos;
-    if (!attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, pos))) {
+    // The freeze frame stays up until the new stream is bound: attaching a
+    // playlist waits on the server to start the transcode, so playback resumes
+    // from the onReady callback rather than immediately.
+    if (!attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, pos),
+            function (reason) { hideSeekFreeze(); showToast(reason); },
+            function () { playVideo(vid); })) {
         hideSeekFreeze();
-        showToast('This browser cannot play the HLS stream. Switch streaming mode to MP4 in settings.');
-        return;
+        showToast(T('play/noHlsSwitch', 'This browser cannot play the HLS stream. Switch streaming mode to MP4 in settings.'));
     }
-    playVideo(vid);
 }
 
 // Whether `pos` (absolute time) falls inside what the current stream has
-// already produced and can therefore be reached without reloading.
+// already produced and can therefore be reached without reloading. seekable
+// spans every segment the playlist lists, for native HLS and for the Media
+// Source player alike (it publishes the playlist's length as the duration).
 function seekWithinTranscodedWindow(videoEl, pos) {
     var relative = pos - transcodeSeekOffset;
     if (relative < 0) { return false; }
@@ -1018,6 +1181,35 @@ function seekWithinTranscodedWindow(videoEl, pos) {
     // Stay a segment clear of the live edge; seeking right onto it stalls until
     // the next segment lands.
     return relative <= available - 4;
+}
+
+// ─── HLS stream recovery ──────────────────────────────────────────────────────
+// An HLS transcode lives on the server, and it can disappear from under the
+// player: reaped after a long pause, retired when the same player asked for a
+// different offset, or lost with a restart. The next segment then 404s and the
+// element reports a decode error, which leaves a black frame and no way back.
+// Re-open the stream where it stopped instead. The Media Source player reports
+// the same failures as STREAM_LOST_EVENT rather than an element error.
+//
+// Returns whether a recovery was started, so a caller holding a reason for the
+// failure can show it once recovery has given up.
+var streamRecoveryAttempts = 0;
+var STREAM_RECOVERY_LIMIT  = 3;   // consecutive tries before giving up
+
+function recoverTranscodeStream() {
+    if (!isTranscodedVideo || !usingHLS() || !currentFile) { return false; }
+    // A file that genuinely cannot be transcoded fails every time; retrying it
+    // forever would replace one dead player with a flickering one.
+    if (streamRecoveryAttempts >= STREAM_RECOVERY_LIMIT) { return false; }
+    streamRecoveryAttempts++;
+
+    var resumeAt = effectivePlaybackTime();
+    showSeekFreeze();
+    transcodeSeekOffset = resumeAt;
+    attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, resumeAt),
+        function (reason) { hideSeekFreeze(); showToast(reason); },
+        function () { playVideo(vid); });
+    return true;
 }
 
 // Current playback position in whole-file terms (transcode streams restart at 0)
@@ -1276,9 +1468,27 @@ function initVideoControls() {
     // Any seek — native or transcode reload — re-bases the subtitle floor
     $(vid).on('seeking', function () { setSubtitleSeekFloor(effectivePlaybackTime()); });
 
-    $(vid).on('playing', hideSeekFreeze);
+    $(vid).on('playing', function () {
+        hideSeekFreeze();
+        hidePlayHint();
+        streamRecoveryAttempts = 0;   // the stream is healthy again
+    });
+    // A pause the user asked for is not a start that failed. Only the pending
+    // check is dropped: a hint already shown for a blocked autoplay stays up.
+    $(vid).on('pause', function () { clearTimeout(playHintTimer); playHintTimer = null; });
     $(vid).on('loadeddata', function () { if (vid.paused) { hideSeekFreeze(); } });
-    $(vid).on('error', hideSeekFreeze);
+    $(vid).on('error', function () {
+        hideSeekFreeze();
+        hidePlayHint();
+        recoverTranscodeStream();
+    });
+    $(vid).on(STREAM_LOST_EVENT, function (e) {
+        hideSeekFreeze();
+        if (recoverTranscodeStream()) { return; }
+        var detail = (e.originalEvent && e.originalEvent.detail) || {};
+        showToast(detail.reason ? streamLostReason(detail.reason)
+            : T('play/hlsStopped', 'The HLS stream stopped and could not be reopened.'));
+    });
 
     // Auto-hide controls on mouse movement
     $('#player-wrap').on('mousemove touchstart', showControls);
@@ -1305,8 +1515,8 @@ function showControls() {
     $('#video-controls').removeClass('hidden');
     clearTimeout(controlsTimer);
     controlsTimer = setTimeout(function () {
-        // Keep the bar up while the settings popup is open — it is anchored to it
-        if (!vid.paused && !$('#settings-popup').hasClass('active')) {
+        // Keep the bar up while a popup is open — both are anchored to it
+        if (!vid.paused && !$('#settings-popup').hasClass('active') && !$('#subtitle-popup').hasClass('active')) {
             $('#video-controls').addClass('hidden');
         }
     }, 3000);
@@ -1344,9 +1554,8 @@ function clearWatchPosition() {
 function showResumePopup(savedPos, duration) {
     vid.pause();
     pendingResumePos = savedPos;
-    $('#resume-popup-sub').text(
-        'Last position: ' + formatTime(savedPos) + ' of ' + formatTime(duration)
-    );
+    $('#resume-popup-sub').text(T('resume/position', 'Last position: {pos} of {duration}',
+        { pos: formatTime(savedPos), duration: formatTime(duration) }));
     $('#resume-popup').addClass('active');
     showControls();
 
@@ -1379,9 +1588,10 @@ function initContextMenu() {
             .toggleClass('ctx-active', repeatSingle)
             .html('<img class="ctx-icon" src="img/icons/'
                 + (repeatSingle ? 'repeat_one_white.svg' : 'repeat_white.svg')
-                + '" alt="">Repeat: ' + (repeatSingle ? 'On' : 'Off'));
+                + '" alt=""><span>' + escapeHtml(repeatLabel(repeatSingle)) + '</span>');
         $('#ctx-subtitle-sub').hide();
         closeSettingsPopup();
+        closeSubtitlePopup();
 
         var rect = this.getBoundingClientRect();
         var x = e.clientX - rect.left;
@@ -1453,27 +1663,131 @@ function applyStreamMode(mode, reloadCurrent) {
     warnIfStreamModeUnplayable();
     if (!isTranscodedVideo || !currentFile) { return; }
 
+    // Opening the file directly at the current position rather than at zero
+    // avoids starting a transcode from the beginning only to abandon it.
     var resumeAt = effectivePlaybackTime();
-    transcodeSeekOffset = 0;
-    if (!attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, 0))) {
-        showToast('This browser cannot play the HLS stream.');
-        return;
+    var startAt  = resumeAt > 1 ? resumeAt : 0;
+    var resume   = !vid.paused;
+    transcodeSeekOffset = startAt;
+    if (!attachTranscodeStream(vid, transcodeStreamURL(currentFile.filepath, startAt),
+            function (reason) { showToast(reason); },
+            function () { settlePlayState(resume); })) {
+        showToast(T('play/noHls', 'This browser cannot play the HLS stream.'));
     }
-    playVideo(vid);
-    if (resumeAt > 1) { transcodeSeekTo(resumeAt); }
 }
 
 function playerVideoElement() { return vid; }
+
+// Show the quality steps the current file allows, with the one it plays at
+// highlighted. That is the viewer's choice unless the file is smaller than it;
+// under Auto the header says which step Auto is on.
+function renderStreamQuality() {
+    var info   = currentFile ? cachedMediaInfo(currentFile.filepath) : null;
+    var chosen = getStreamQuality();
+    var active = (chosen === 'auto' || !currentFile) ? chosen : effectiveStreamQuality(currentFile.filepath);
+    $('#set-quality-grid .speed-btn').each(function () {
+        var id = String($(this).data('quality'));
+        $(this).toggle(streamQualityAvailable(id, info))
+               .toggleClass('active', id === active);
+    });
+    var note = (chosen === 'auto' && currentFile) ? streamQualityStep(effectiveStreamQuality(currentFile.filepath)) : null;
+    $('#set-quality-note').text(note ? qualityLabel(note) : '');
+}
+
+// Apply a quality step. Changing it mid-playback re-opens the file at the new
+// step, resuming where the viewer was.
+function applyStreamQuality(quality, reloadCurrent) {
+    var previous = currentFile ? effectiveStreamQuality(currentFile.filepath) : getStreamQuality();
+    // Auto starts from whatever is playing now rather than reloading straight away
+    if (quality === 'auto' && currentFile) { setAutoQualityStep(currentFile.filepath, previous); }
+    setStreamQuality(quality);
+    renderStreamQuality();
+
+    if (!reloadCurrent || !currentFile || previous === effectiveStreamQuality(currentFile.filepath)) { return; }
+    reopenCurrentStream(!vid.paused);
+}
+
+// Finish re-opening a stream in the state the viewer left it. The pause()
+// matters even on a paused element: it stops the newly set source from
+// starting by itself, which the element's autoplay would otherwise do.
+function settlePlayState(resume) {
+    if (resume) { playVideo(vid); } else { vid.pause(); }
+}
+
+// Re-open the file at the current position after a quality change, playing
+// again only when `resume` says it was playing. Unlike a streaming-mode change
+// this can cross between direct playback and a transcode: dropping below the
+// source size always transcodes, and returning to Original plays the file
+// as-is again when the browser can.
+function reopenCurrentStream(resume) {
+    var file     = currentFile;
+    var resumeAt = effectivePlaybackTime();
+    var startAt  = resumeAt > 1 ? resumeAt : 0;
+    // A direct stream knows its own length; a transcode is told it separately
+    var knownDuration = isTranscodedVideo ? transcodeDuration : vid.duration;
+
+    showSeekFreeze();
+    setSubtitleSeekFloor(startAt);
+    resolveDirectPlay(file.filepath, file.ext, function (directPlay) {
+        if (currentFile !== file) { return; }
+        clearDirectPlaybackWatch(vid);
+        detachTranscodeStream(vid);
+        $(vid).off('loadedmetadata.quality');   // from a switch made just before
+        isTranscodedVideo = !directPlay;
+
+        if (directPlay) {
+            transcodeSeekOffset = 0;
+            vid.src = MEDIA_API + '?file=' + encodeURIComponent(file.filepath);
+            $(vid).one('loadedmetadata.quality', function () { vid.currentTime = startAt; });
+            onDirectPlaybackFailure(vid, function () {
+                showToast(T('play/decodeFallback', 'This browser cannot decode that file — switching to a transcode'));
+                beginFileStream(false);
+            });
+            settlePlayState(resume);
+            return;
+        }
+
+        transcodeSeekOffset = startAt;
+        if (knownDuration > 0 && isFinite(knownDuration)) {
+            transcodeDuration = knownDuration;
+        } else {
+            fetch(ao_root + 'media/duration/?file=' + encodeURIComponent(file.filepath))
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.duration > 0 && currentFile === file) { transcodeDuration = data.duration; }
+                }).catch(function () {});
+        }
+        if (!attachTranscodeStream(vid, transcodeStreamURL(file.filepath, startAt),
+                function (reason) { hideSeekFreeze(); showToast(reason); },
+                function () { settlePlayState(resume); })) {
+            hideSeekFreeze();
+            showToast(T('play/noTranscodeStream', 'This browser cannot play the transcoded stream. Switch streaming mode to MP4 in settings.'));
+        }
+    });
+}
 
 // Surface the two streaming modes that cannot work on a given browser. Anything
 // that is simply working says nothing at all.
 function warnIfStreamModeUnplayable() {
     var mode = getStreamMode();
     if (mode === 'mp4' && isWebKitClient()) {
-        showToast('This browser cannot play the MP4 stream. Use Auto or HLS.');
+        showToast(T('play/noMp4', 'This browser cannot play the MP4 stream. Use Auto or HLS.'));
     } else if (mode === 'hls' && !hlsPlaybackSupported(playerVideoElement())) {
-        showToast('This browser has no HLS support (needs Media Source Extensions).');
+        showToast(T('play/noMse', 'This browser has no HLS support (needs Media Source Extensions).'));
     }
+}
+
+// Cap a bottom-anchored popup's height so it never runs past the top edge of
+// the player (it only ever opens upward) — the popup's own scrollbar takes
+// over for whatever doesn't fit.
+function clampBottomPopupHeight($popup) {
+    var container = document.getElementById('player-wrap');
+    if (!container) { return; }
+    var margin        = 10;
+    var containerRect = container.getBoundingClientRect();
+    var popupRect     = $popup[0].getBoundingClientRect();
+    var available     = popupRect.bottom - containerRect.top - margin;
+    $popup.css('max-height', Math.max(120, available) + 'px');
 }
 
 function openSettingsPopup() {
@@ -1481,8 +1795,11 @@ function openSettingsPopup() {
     setPlaybackSpeed(playbackSpeed);
     setAlwaysShowVolumeBar(alwaysShowVolumeBar);
     applyStreamMode(getStreamMode(), false);
+    renderStreamQuality();
     $('#player-ctx').hide();
+    closeSubtitlePopup();
     $('#settings-popup').addClass('active');
+    clampBottomPopupHeight($('#settings-popup'));
     showControls();
 }
 
@@ -1491,6 +1808,46 @@ function closeSettingsPopup() { $('#settings-popup').removeClass('active'); }
 function toggleSettingsPopup() {
     if ($('#settings-popup').hasClass('active')) { closeSettingsPopup(); }
     else { openSettingsPopup(); }
+}
+
+// ── Subtitle popup (dedicated CC button) ────────────────────────────────────
+function openSubtitlePopup() {
+    updateSubtitleSubmenu();
+    $('#player-ctx').hide();
+    closeSettingsPopup();
+    $('#subtitle-popup').addClass('active');
+    clampBottomPopupHeight($('#subtitle-popup'));
+    showControls();
+}
+
+function closeSubtitlePopup() { $('#subtitle-popup').removeClass('active'); }
+
+function toggleSubtitlePopup() {
+    if ($('#subtitle-popup').hasClass('active')) { closeSubtitlePopup(); }
+    else { openSubtitlePopup(); }
+}
+
+function initSubtitlePopup() {
+    $('#ctrl-subtitle').on('click', function (e) {
+        e.stopPropagation();
+        toggleSubtitlePopup();
+    });
+
+    $(document).on('mousedown.subpop', function (e) {
+        if (!$(e.target).closest('#subtitle-popup, #ctrl-subtitle').length) {
+            closeSubtitlePopup();
+        }
+    });
+
+    $('#sub-pop-disable').on('click', function () {
+        activeSubtitleIndex = -1;
+        stopAssTrack();
+        $('#subtitle-display').hide();
+        updateSubtitleSubmenu();
+        closeSubtitlePopup();
+    });
+    $('#sub-pop-load').on('click',     function () { closeSubtitlePopup(); pickSubtitleFile(); });
+    $('#sub-pop-settings').on('click', function () { closeSubtitlePopup(); openSubtitleSettings(); });
 }
 
 function initSettingsPopup() {
@@ -1520,16 +1877,25 @@ function initSettingsPopup() {
     $('#set-stream-seg').on('click', '.set-seg-btn', function () {
         applyStreamMode(String($(this).data('stream')), true);
     });
+    $('#set-quality-grid').on('click', '.speed-btn', function () {
+        applyStreamQuality(String($(this).data('quality')), true);
+    });
 
-    $('#set-load-subtitle').on('click',    function () { closeSettingsPopup(); pickSubtitleFile(); });
-    $('#set-subtitle-settings').on('click', function () { closeSettingsPopup(); openSubtitleSettings(); });
-    $('#set-video-props').on('click',       function () { closeSettingsPopup(); openVideoInfo('props'); });
+    $('#set-video-props').on('click', function () { closeSettingsPopup(); openVideoInfo('props'); });
 
     // Apply persisted values to the video element
     setRepeatSingle(repeatSingle);
     setPlaybackSpeed(playbackSpeed);
     setAlwaysShowVolumeBar(alwaysShowVolumeBar);
     applyStreamMode(getStreamMode(), false);
+    renderStreamQuality();
+
+    // Auto quality only ever moves while playing, so it always resumes
+    new AutoQualityController(vid, {
+        filepath: function () { return currentFile ? currentFile.filepath : null; },
+        isTranscoded: function () { return isTranscodedVideo; },
+        onSwitch: function () { renderStreamQuality(); reopenCurrentStream(true); }
+    });
 
     // A transcode seek replaces the media source, which resets playbackRate —
     // reapply the chosen speed every time new media is loaded.
@@ -1541,7 +1907,7 @@ function openVideoInfo(tab) {
     currentInfoTab = tab || 'props';
     $('#video-info-modal').show();
     $('.info-tab').removeClass('active').eq(currentInfoTab === 'props' ? 0 : 1).addClass('active');
-    $('#video-info-title').text(currentInfoTab === 'props' ? 'Video Properties' : 'Streaming Stats');
+    $('#video-info-title').text(currentInfoTab === 'props' ? T('props/title', 'Video Properties') : T('props/stats', 'Streaming Stats'));
     renderInfoContent();
     if (infoRefreshTimer) { clearInterval(infoRefreshTimer); infoRefreshTimer = null; }
     if (currentInfoTab === 'stats') {
@@ -1557,7 +1923,7 @@ function closeVideoInfo() {
 function showInfoTab(tab) {
     currentInfoTab = tab;
     $('.info-tab').removeClass('active').eq(tab === 'props' ? 0 : 1).addClass('active');
-    $('#video-info-title').text(tab === 'props' ? 'Video Properties' : 'Streaming Stats');
+    $('#video-info-title').text(tab === 'props' ? T('props/title', 'Video Properties') : T('props/stats', 'Streaming Stats'));
     if (infoRefreshTimer) { clearInterval(infoRefreshTimer); infoRefreshTimer = null; }
     if (tab === 'stats') { infoRefreshTimer = setInterval(renderInfoContent, 1000); }
     renderInfoContent();
@@ -1571,21 +1937,28 @@ function infoRow(label, value) {
 function renderInfoContent() {
     var html = '';
     if (currentInfoTab === 'props') {
-        html += infoRow('Title',          currentFile ? currentFile.name : '–');
-        html += infoRow('Resolution',     (vid.videoWidth && vid.videoHeight)
+        html += infoRow(T('prop/title', 'Title'), currentFile ? currentFile.name : '–');
+        html += infoRow(T('prop/resolution', 'Resolution'), (vid.videoWidth && vid.videoHeight)
             ? vid.videoWidth + ' × ' + vid.videoHeight : '–');
         var infoDuration = isTranscodedVideo ? transcodeDuration : vid.duration;
         var infoPosition = isTranscodedVideo ? (vid.currentTime + transcodeSeekOffset) : vid.currentTime;
-        html += infoRow('Duration',       infoDuration ? formatTime(infoDuration) : '–');
-        html += infoRow('Position',       infoPosition ? formatTime(infoPosition) : '–');
-        html += infoRow('Playback speed', vid.playbackRate + '×');
-        html += infoRow('Volume',         vid.muted ? 'Muted' : Math.round(vid.volume * 100) + '%');
-        if (currentFile) { html += infoRow('File path', currentFile.filepath || '–'); }
+        html += infoRow(T('prop/duration', 'Duration'), infoDuration ? formatTime(infoDuration) : '–');
+        html += infoRow(T('prop/position', 'Position'), infoPosition ? formatTime(infoPosition) : '–');
+        html += infoRow(T('set/speed', 'Playback speed'), vid.playbackRate + '×');
+        html += infoRow(T('prop/volume', 'Volume'), vid.muted ? T('prop/muted', 'Muted') : Math.round(vid.volume * 100) + '%');
+        if (currentFile) { html += infoRow(T('prop/path', 'File path'), currentFile.filepath || '–'); }
     } else {
-        var rsLabels = ['No info', 'Metadata only', 'Have current data', 'Have future data', 'Enough data'];
-        var nsLabels = ['Empty', 'Idle', 'Loading', 'No source'];
-        html += infoRow('Ready state',   rsLabels[vid.readyState]  || vid.readyState);
-        html += infoRow('Network state', nsLabels[vid.networkState] || vid.networkState);
+        var rsLabels = [T('ready/noInfo', 'No info'),
+            T('ready/metadata', 'Metadata only'),
+            T('ready/current', 'Have current data'),
+            T('ready/future', 'Have future data'),
+            T('ready/enough', 'Enough data')];
+        var nsLabels = [T('network/empty', 'Empty'),
+            T('network/idle', 'Idle'),
+            T('network/loading', 'Loading'),
+            T('network/noSource', 'No source')];
+        html += infoRow(T('stats/ready', 'Ready state'), rsLabels[vid.readyState]  || vid.readyState);
+        html += infoRow(T('stats/network', 'Network state'), nsLabels[vid.networkState] || vid.networkState);
         var bufEnd = 0;
         if (vid.buffered && vid.buffered.length > 0) {
             for (var i = 0; i < vid.buffered.length; i++) {
@@ -1594,15 +1967,15 @@ function renderInfoContent() {
                 }
             }
         }
-        html += infoRow('Buffer ahead',   Math.max(0, bufEnd - vid.currentTime).toFixed(1) + 's');
-        html += infoRow('Total buffered', vid.buffered.length > 0
+        html += infoRow(T('stats/bufferAhead', 'Buffer ahead'),   Math.max(0, bufEnd - vid.currentTime).toFixed(1) + 's');
+        html += infoRow(T('stats/totalBuffered', 'Total buffered'), vid.buffered.length > 0
             ? formatTime(vid.buffered.end(vid.buffered.length - 1)) : '–');
         if (vid.getVideoPlaybackQuality) {
             var q = vid.getVideoPlaybackQuality();
-            html += infoRow('Frames decoded',  q.totalVideoFrames   || 0);
-            html += infoRow('Frames dropped',  q.droppedVideoFrames || 0);
+            html += infoRow(T('stats/decoded', 'Frames decoded'), q.totalVideoFrames   || 0);
+            html += infoRow(T('stats/dropped', 'Frames dropped'), q.droppedVideoFrames || 0);
         }
-        html += infoRow('Stalled / ended', vid.ended ? 'Ended' : (vid.readyState < 3 ? 'Yes' : 'No'));
+        html += infoRow(T('stats/stalled', 'Stalled / ended'), vid.ended ? T('stats/ended', 'Ended') : (vid.readyState < 3 ? T('common/yes', 'Yes') : T('common/no', 'No')));
     }
     $('#video-info-body').html(html);
 }
@@ -1728,11 +2101,11 @@ window.movieEmbOnSubtitleFile = function (raw) {
                 loadedSubtitleFiles.push({ path: filePath, name: name, cues: cues });
                 activeSubtitleIndex = loadedSubtitleFiles.length - 1;
             }
-            showToast('Subtitle loaded: ' + name);
+            showToast(T('sub/loaded', 'Subtitle loaded: {name}', { name: name }));
             applyActiveSubtitle();   // a sidecar file replaces any styled track
             updateSubtitleSubmenu();
         },
-        error: function () { showToast('Failed to load subtitle file'); }
+        error: function () { showToast(T('sub/loadFailed', 'Failed to load subtitle file')); }
     });
 };
 
@@ -1841,10 +2214,10 @@ function loadEmbeddedTrackList(filepath) {
 
 function embeddedTrackLabel(track, position) {
     var label = track.title || '';
-    if (!label) { label = 'Track ' + (position + 1); }
+    if (!label) { label = T('sub/track', 'Track {n}', { n: position + 1 }); }
     if (track.language) { label += ' [' + track.language + ']'; }
-    if (track.forced)   { label += ' (forced)'; }
-    if (!track.textual) { label += ' — image based'; }
+    if (track.forced)   { label += ' ' + T('sub/forced', '(forced)'); }
+    if (!track.textual) { label += ' — ' + T('sub/imageBased', 'image based'); }
     return label;
 }
 
@@ -1852,7 +2225,7 @@ function embeddedTrackLabel(track, position) {
 // large file. Results are kept in loadedSubtitleFiles, making reselection free.
 function selectEmbeddedSubtitle(track, position) {
     if (!track.textual) {
-        showToast('That track is image based and cannot be displayed');
+        showToast(T('sub/imageCannot', 'That track is image based and cannot be displayed'));
         return;
     }
 
@@ -1873,7 +2246,7 @@ function selectEmbeddedSubtitle(track, position) {
     var url = SUBTITLE_API + '?file=' + encodeURIComponent(mediaPath) + '&track=' + track.index
             + (styled ? '&format=ass' : '');
 
-    showToast('Extracting subtitle track…');
+    showToast(T('sub/extracting', 'Extracting subtitle track…'));
     $.ajax({
         url: url,
         dataType: 'text',
@@ -1883,7 +2256,7 @@ function selectEmbeddedSubtitle(track, position) {
             if (styled) {
                 var parsed = ASS.parse(content);
                 if (!parsed.events.length) {
-                    showToast('That track contained no readable text');
+                    showToast(T('sub/noText', 'That track contained no readable text'));
                     return;
                 }
                 loadedSubtitleFiles.push({
@@ -1895,13 +2268,13 @@ function selectEmbeddedSubtitle(track, position) {
                 activeSubtitleIndex = loadedSubtitleFiles.length - 1;
                 applyActiveSubtitle();
                 updateSubtitleSubmenu();
-                showToast('Subtitle loaded · ' + parsed.events.length + ' styled lines');
+                showToast(T('sub/loadedStyled', 'Subtitle loaded · {n} styled lines', { n: parsed.events.length }));
                 return;
             }
 
             var cues = parseSrt(content);
             if (cues.length === 0) {
-                showToast('That track contained no readable text');
+                showToast(T('sub/noText', 'That track contained no readable text'));
                 return;
             }
             loadedSubtitleFiles.push({
@@ -1912,9 +2285,9 @@ function selectEmbeddedSubtitle(track, position) {
             activeSubtitleIndex = loadedSubtitleFiles.length - 1;
             applyActiveSubtitle();
             updateSubtitleSubmenu();
-            showToast('Subtitle loaded · ' + cues.length + ' lines');
+            showToast(T('sub/loadedLines', 'Subtitle loaded · {n} lines', { n: cues.length }));
         },
-        error: function () { showToast('Could not extract that subtitle track'); }
+        error: function () { showToast(T('sub/extractFailed', 'Could not extract that subtitle track')); }
     });
 }
 
@@ -2044,11 +2417,12 @@ function refreshEmbeddedFontOptions() {
     $select.find('optgroup.embedded-fonts').remove();
 
     if (embeddedFonts.length > 0) {
-        var $group = $('<optgroup label="Embedded in this video" class="embedded-fonts"></optgroup>');
+        var $group = $('<optgroup class="embedded-fonts"></optgroup>')
+            .attr('label', T('sub/embeddedGroup', 'Embedded in this video'));
         embeddedFonts.forEach(function (font) {
             $group.append($('<option></option>')
                 .attr('value', embeddedFontFamily(font))
-                .text(font.filename || ('Font ' + (font.index + 1))));
+                .text(font.filename || T('sub/fontN', 'Font {n}', { n: font.index + 1 })));
         });
         $select.append($group);
     }
@@ -2081,20 +2455,25 @@ function ensureEmbeddedFontLoaded(family) {
         embeddedFontFaces.push(loaded);
         applySubtitleSettings();
         syncSettingsPreview();
+        // The renderer sizes every run off the face's own ascent/descent, so a
+        // face arriving late invalidates the measurements taken against the
+        // fallback it was standing in for.
+        if (typeof ASS !== 'undefined' && ASS.invalidateFontMetrics) { ASS.invalidateFontMetrics(); }
         if (assRenderer) { assRenderer.clear(); }   // redraw with the real face
     }).catch(function () {
         embeddedFontsLoaded[family] = false;
     });
 }
 
-function updateSubtitleSubmenu() {
-    $('#ctx-subtitle-sub .ctx-sub-dynamic').remove();
+// Builds the track list (Disable / embedded tracks / loaded sidecar files) into
+// one menu, given its "Disable" and "Load" anchor items — shared by the
+// right-click context submenu and the dedicated CC button popup so both stay
+// in sync from a single call to updateSubtitleSubmenu().
+function populateSubtitleTrackList($disable, $load, onSelect) {
+    $disable.siblings('.ctx-sub-dynamic').remove();
     var disabled = (activeSubtitleIndex < 0);
-    $('#ctx-sub-disable')
-        .toggleClass('ctx-active', disabled)
+    $disable.toggleClass('ctx-active', disabled)
         .find('.ctx-icon').text(disabled ? '✓' : '');
-
-    var $load = $('#ctx-sub-load');
 
     // Tracks muxed into the video, listed whether or not they are loaded yet
     if (embeddedSubtitles.length > 0) {
@@ -2112,7 +2491,7 @@ function updateSubtitleSubmenu() {
                 + '</div>')
             .on('click', function () {
                 selectEmbeddedSubtitle(track, position);
-                $('#player-ctx').hide();
+                onSelect();
             })
             .insertBefore($load);
         });
@@ -2135,11 +2514,21 @@ function updateSubtitleSubmenu() {
                 activeSubtitleIndex = parseInt($(this).data('sub-idx'), 10);
                 applyActiveSubtitle();
                 updateSubtitleSubmenu();
-                $('#player-ctx').hide();
+                onSelect();
             })
             .insertBefore($load);
         });
     }
+}
+
+function updateSubtitleSubmenu() {
+    populateSubtitleTrackList($('#ctx-sub-disable'), $('#ctx-sub-load'), function () {
+        $('#player-ctx').hide();
+    });
+    populateSubtitleTrackList($('#sub-pop-disable'), $('#sub-pop-load'), function () {
+        closeSubtitlePopup();
+    });
+    if ($('#subtitle-popup').hasClass('active')) { clampBottomPopupHeight($('#subtitle-popup')); }
 }
 
 function initSubtitleMenu() {
@@ -2162,6 +2551,21 @@ function initSubtitleMenu() {
         } else {
             $sub.css({ left: '100%', right: 'auto' });
         }
+
+        // Clamp vertically so the submenu never runs past the player edge —
+        // flip to open upward when there's more room above than below, and
+        // cap its height to whichever side it opens on (scrollbar handles the rest).
+        var margin        = 10;
+        var containerRect = document.getElementById('player-wrap').getBoundingClientRect();
+        var parentRect    = this.getBoundingClientRect();
+        var spaceBelow    = containerRect.bottom - parentRect.top - margin;
+        var spaceAbove    = parentRect.bottom - containerRect.top - margin;
+        if (spaceBelow < 160 && spaceAbove > spaceBelow) {
+            $sub.css({ top: 'auto', bottom: 0, maxHeight: Math.max(120, spaceAbove) + 'px' });
+        } else {
+            $sub.css({ top: 0, bottom: 'auto', maxHeight: Math.max(120, spaceBelow) + 'px' });
+        }
+
         $sub.show();
     });
     $parent.on('mouseleave', scheduleSubHide);
@@ -2247,7 +2651,7 @@ function initKeyboard() {
             case 'R':
                 e.preventDefault();
                 setRepeatSingle(!repeatSingle);
-                showToast('Repeat: ' + (repeatSingle ? 'On' : 'Off')); break;
+                showToast(repeatLabel(repeatSingle)); break;
 
             case 's':
             case 'S':
@@ -2257,6 +2661,7 @@ function initKeyboard() {
                 e.preventDefault();
                 $('#player-ctx').hide();
                 closeSettingsPopup();
+                closeSubtitlePopup();
                 closeVideoInfo();
                 closeSubtitleSettings(); break;
 
@@ -2268,9 +2673,11 @@ function initKeyboard() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 function initMain(){
+    startOpenedFile();
     initVideoControls();
     initContextMenu();
     initSettingsPopup();
+    initSubtitlePopup();
     initScrubPreview();
     initAssRenderer();
     resetSubtitleSeekFloor();   // a freshly opened file starts unsuppressed
@@ -2283,7 +2690,12 @@ function initMain(){
     initKeyboard();
 }
 
-$(document).ready(function () {
+// The window is titled after the file, not by the language file
+window.applocaleKeepWindowTitle = true;
+
+$(document).ready(function () { loadAppLocale(startPage); });
+
+function startPage() {
       //Check if there are another instant running. If yes, replace that another instance URL
     if (ao_module_virtualDesktop){
         //If in ao_module mode, try to make this windows the only instance
@@ -2293,7 +2705,7 @@ $(document).ready(function () {
     }else{
         initMain();
     }
-});
+}
 </script>
 </body>
 </html>

@@ -7,6 +7,9 @@
                     interactive object links, a laser pointer (L key),
                     slide counter, presenter timer and a presenter view
                     popup (current + next slide + speaker notes).
+                    Skipped slides (slide.hidden, "Skip slide") are walked
+                    past; only a click link to one still opens it, the way
+                    PowerPoint keeps hidden slides as backup slides.
     SlidesExport  - PNG export (PDF export is server-side, see slides.js).
 */
 
@@ -23,6 +26,15 @@ var SlidesPresent = (function () {
 
     function slideCount() { return SlidesApp.slideCount(); }
     function slideAt(i) { return SlidesApp.getBody().slides[i]; }
+
+    // the first slide from i on, walking by dir (+1 / -1), that the show
+    // does not skip; -1 when there is none that way
+    function shownFrom(i, dir) {
+        for (var n = slideCount(); i >= 0 && i < n; i += dir) {
+            if (!slideAt(i).hidden) return i;
+        }
+        return -1;
+    }
 
     // objects with an entrance animation, in stacking order
     function animQueue(slide) {
@@ -44,7 +56,8 @@ var SlidesPresent = (function () {
     function layout() {
         if (!active || !stageEl) return;
         var vw = window.innerWidth, vh = window.innerHeight;
-        var sc = Math.min(vw / 960, vh / 540);
+        var sz = SlidesApp.slideSize();
+        var sc = Math.min(vw / sz[0], vh / sz[1]);
         stageEl.style.transform = "translate(-50%, -50%) scale(" + sc + ")";
         // transitions animate the transform, so they need the scale too
         stageEl.style.setProperty("--slp-sc", sc);
@@ -96,14 +109,16 @@ var SlidesPresent = (function () {
 
     function next() {
         if (revealNext()) return;
-        if (idx >= slideCount() - 1) { stop(); return; }
-        idx++;
+        var n = shownFrom(idx + 1, 1);
+        if (n < 0) { stop(); return; }
+        idx = n;
         revealed = 0;
         renderCurrent(true);
     }
     function prev() {
-        if (idx <= 0) return;
-        idx--;
+        var p = shownFrom(idx - 1, -1);
+        if (p < 0) return;
+        idx = p;
         // going back shows the previous slide fully revealed
         revealed = animQueue(slideAt(idx)).length;
         renderCurrent(false);
@@ -172,9 +187,13 @@ var SlidesPresent = (function () {
             case "ArrowLeft": case "ArrowUp": case "PageUp": case "Backspace":
                 e.preventDefault(); e.stopPropagation(); prev(); break;
             case "Home":
-                e.preventDefault(); e.stopPropagation(); goTo(0); break;
+                e.preventDefault(); e.stopPropagation();
+                if (shownFrom(0, 1) >= 0) goTo(shownFrom(0, 1));
+                break;
             case "End":
-                e.preventDefault(); e.stopPropagation(); goTo(slideCount() - 1); break;
+                e.preventDefault(); e.stopPropagation();
+                if (shownFrom(slideCount() - 1, -1) >= 0) goTo(shownFrom(slideCount() - 1, -1));
+                break;
             case "l": case "L":
                 e.preventDefault(); e.stopPropagation(); setLaser(!laserOn); break;
             case "Escape":
@@ -221,6 +240,7 @@ var SlidesPresent = (function () {
             return;
         }
         var doc = pw.document;
+        var sz = SlidesApp.slideSize();
         // base href so relative media links (media?file=...) keep working
         var cssLinks = '<base href="' + document.baseURI + '">';
         var sheets = document.querySelectorAll('link[rel="stylesheet"]');
@@ -233,10 +253,10 @@ var SlidesPresent = (function () {
             "body{background:#16181c;color:#e8eaed;font-family:'Segoe UI',Arial,sans-serif;margin:0;padding:14px;overflow:hidden;}" +
             ".pv-row{display:flex;gap:14px;}" +
             ".pv-cur,.pv-next{position:relative;overflow:hidden;background:#000;border-radius:6px;}" +
-            ".pv-cur{width:576px;height:324px;}" +
-            ".pv-next{width:288px;height:162px;opacity:.85;}" +
+            ".pv-cur{width:" + (sz[0] * 0.6) + "px;height:" + (sz[1] * 0.6) + "px;}" +
+            ".pv-next{width:" + (sz[0] * 0.3) + "px;height:" + (sz[1] * 0.3) + "px;opacity:.85;}" +
             ".pv-cap{font-size:12px;color:#9aa0a6;margin:6px 0 4px;}" +
-            ".pv-stage{width:960px;height:540px;position:absolute;left:0;top:0;transform-origin:0 0;}" +
+            ".pv-stage{width:" + sz[0] + "px;height:" + sz[1] + "px;position:absolute;left:0;top:0;transform-origin:0 0;}" +
             ".pv-cur .pv-stage{transform:scale(.6);}" +
             ".pv-next .pv-stage{transform:scale(.3);}" +
             ".pv-notes{margin-top:12px;font-size:16px;line-height:1.5;white-space:pre-wrap;" +
@@ -272,8 +292,9 @@ var SlidesPresent = (function () {
             curStage.innerHTML = stageEl.innerHTML;
             curStage.style.background = stageEl.style.background;
             curStage.style.color = stageEl.style.color;
-            if (idx + 1 < body.slides.length) {
-                SlidesApp.renderSlideContent(nextStage, body.slides[idx + 1]);
+            var nx = shownFrom(idx + 1, 1);
+            if (nx >= 0) {
+                SlidesApp.renderSlideContent(nextStage, body.slides[nx]);
             } else {
                 nextStage.innerHTML = "";
                 nextStage.style.background = "#111";
@@ -283,11 +304,21 @@ var SlidesPresent = (function () {
         } catch (e) { /* popup navigated away or closed */ }
     }
 
+    /* opts.presenter opens the presenter view too; opts.showSkipped plays
+       the slide asked for even when it is skipped (the Transitions and
+       Animations tabs' Preview), where otherwise the show starts at the
+       next slide it does not skip. */
     function start(fromIndex, opts) {
         if (active) return;
         if (!slideCount()) return;
+        var from = Math.max(0, Math.min(fromIndex || 0, slideCount() - 1));
+        if (!(opts && opts.showSkipped)) from = shownFrom(from, 1);
+        if (from < 0) {
+            OfficeApp.toast(fromIndex ? "Every slide from here on is skipped" : "Every slide is skipped", "info");
+            return;
+        }
         active = true;
-        idx = Math.max(0, Math.min(fromIndex || 0, slideCount() - 1));
+        idx = from;
         revealed = 0;
         laserOn = false;
         ignoreFsExit = false;
@@ -381,14 +412,17 @@ var SlidesPresent = (function () {
 /* ================= export ================= */
 var SlidesExport = (function () {
 
-    /* Render one slide into an offscreen 960x540 element and rasterize it. */
+    /* Render one slide into an offscreen element of the deck's size and
+       rasterize it. */
     function rasterizeSlide(slide, scale) {
         return new Promise(function (resolve, reject) {
+            var sz = SlidesApp.slideSize();
+            var box = "width:" + sz[0] + "px;height:" + sz[1] + "px;";
             var holder = document.createElement("div");
-            holder.style.cssText = "position:fixed;left:-10000px;top:0;width:960px;height:540px;overflow:hidden;";
+            holder.style.cssText = "position:fixed;left:-10000px;top:0;" + box + "overflow:hidden;";
             var stage = document.createElement("div");
             stage.className = "sl-slidebase";
-            stage.style.cssText = "width:960px;height:540px;position:relative;overflow:hidden;";
+            stage.style.cssText = box + "position:relative;overflow:hidden;";
             holder.appendChild(stage);
             document.body.appendChild(holder);
             SlidesApp.renderSlideContent(stage, slide);
@@ -423,7 +457,7 @@ var SlidesExport = (function () {
     }
 
     function docName() {
-        var n = OfficeApp.getFileName() || "presentation.ppta";
+        var n = OfficeApp.getFileName() || "presentation.pptx";
         return OfficeApp.stripExt(n);
     }
 

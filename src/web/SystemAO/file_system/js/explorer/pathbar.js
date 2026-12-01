@@ -10,12 +10,36 @@
 // ============================== PATH SHORTCUT RESOLUTION ====================
 var pathShortcuts = {
     "%appdata%": "user:/.appdata/",
+    /*
+        Not a real path. listDirectory() recognises this sentinel and renders
+        the trash view instead of listing it - see js/explorer/trash.js.
+    */
+    "%trashbin%": "%trashbin%",
+    /*
+        Drive views (%share% -> share:/) add themselves when they register,
+        see registerSpecialView() in js/explorer/specialview.js.
+    */
 };
 
+/*
+    Resolve a shortcut, with or without a trailing slash - listDirectory pads
+    one onto everything, and a desktop shortcut or the window hash hands that
+    padded form back. A shortcut to a directory ("%share%" -> "share:/") also
+    resolves the paths below it, so "%share%/Photos" works when typed.
+*/
 function resolvePathShortcut(path){
-    var lower = path.trim().toLowerCase();
-    if (pathShortcuts[lower] !== undefined){
-        return pathShortcuts[lower];
+    var trimmed = String(path).trim();
+    var lower = trimmed.toLowerCase();
+    var keys = Object.keys(pathShortcuts);
+    for (var i = 0; i < keys.length; i++){
+        var key = keys[i];
+        var target = pathShortcuts[key];
+        if (lower == key || lower == key + "/"){
+            return target;
+        }
+        if (lower.indexOf(key + "/") == 0 && target.endsWith("/")){
+            return target + trimmed.substring(key.length + 1);
+        }
     }
     return path;
 }
@@ -85,13 +109,9 @@ function showEditCurrentPathInput(e){
     pathInputMode = true;
     $("#pathInputField").find("input").val(currentPath);
     $("#editPathBtn").hide();
-    if (isMobile){
-        $("#mobilePathDisplay").hide();
-        $(".mobilePathDisplayWrapper").append($("#pathInputField"));
-    }else{
-        //Desktop
-        $("#pathDisplayField").hide();
-    }
+    //Same element on both layouts - the mobile branch used to hide an id that
+    //no longer exists, which left the breadcrumb sitting beside the input
+    $("#pathDisplayField").hide();
     $("#pathInputField").show();
     $("#pathInputField").find("input").focus();
     
@@ -116,12 +136,8 @@ function openEnteredPath(object){
 function hideManualOpenPathInput(){
     $("#pathInputField").hide();
     pathInputMode = false;
-    if (isMobile){
-        $("#mobilePathDisplay").show();
-    }else{
-        $("#pathDisplayField").show();
-    }
-    
+    $("#pathDisplayField").show();
+
     //Restore the edit btn
     $("#editPathBtn").show();
 }
@@ -147,6 +163,23 @@ function openHomeDir(){
 }
 
 function updatePathDisplay(path){
+    /*
+        A special view has no directory tree to walk. Its sentinel (%trashbin%)
+        exists so the address bar can navigate to it, but showing that raw
+        keyword back once the view has loaded is noise - the registered icon and
+        localised name are what the user should read.
+    */
+    let specialView = getSpecialView(path);
+    if (specialView != null){
+        $(".pathDisplay").html("");
+        $(".pathDisplay").append('<div class="section fmSpecialRoot"><span class="fmSpecialRootIcon">' +
+            (FSIcons[specialView.icon] || "") + '</span><span>' +
+            applocale.getString(specialView.labelKey, specialView.labelFallback) + '</span></div>');
+        //The input keeps the sentinel, since that is what you would type
+        $("#pathInputField").find("input").val(path);
+        return;
+    }
+
     var pathInfo = path.split("/");
     var vdID = pathInfo[0];
     //As path always end with /, pop the empty pathinfo from array
@@ -154,7 +187,15 @@ function updatePathDisplay(path){
     var l = pathInfo.length;
     //Append the starting vdir
     $(".pathDisplay").html("");
-    $(".pathDisplay").append(`<div class="section selectable" onclick="event.stopImmediatePropagation(); rootDir();"><i class="folder icon"></i> ${vdID}</div>`);
+    let driveView = getDriveView(path);
+    if (driveView != null){
+        //A drive view's root ("share:") goes by the view's own icon and name
+        $(".pathDisplay").append('<div class="section selectable fmSpecialRoot" onclick="event.stopImmediatePropagation(); rootDir();">' +
+            '<span class="fmSpecialRootIcon">' + (FSIcons[driveView.icon] || "") + '</span><span>' +
+            applocale.getString(driveView.labelKey, driveView.labelFallback) + '</span></div>');
+    }else{
+        $(".pathDisplay").append(`<div class="section selectable" onclick="event.stopImmediatePropagation(); rootDir();"><i class="folder icon"></i> ${FileThumb.escapeHTML(vdID)}</div>`);
+    }
     $(".pathDisplay").append(`<div class="divider">/</div>`);
     let domPathChunks = [];
     let thisPath = vdID + "/";
@@ -165,14 +206,17 @@ function updatePathDisplay(path){
         if (i < pathInfo.length - 1){
             pathHighlight = pathInfo[i + 1];
         }
-        domPathChunks.push(`<div class="section selectable" onclick="event.stopImmediatePropagation(); listDirectoryAndHighlight('${thisPath}', '${pathHighlight}');">${shortenLongFoldername(thisname, 20)}</div>`);
+        domPathChunks.push(`<div class="section selectable" onclick="event.stopImmediatePropagation(); listDirectoryAndHighlight(decodeURIComponent('${encodeInlineValue(thisPath)}'), decodeURIComponent('${encodeInlineValue(pathHighlight)}'));">${FileThumb.escapeHTML(shortenLongFoldername(thisname, 20))}</div>`);
     }
 
     let fullpath = domPathChunks.join(`<div class="divider">/</div>`);
+    /*
+        One breadcrumb element serves both layouts. There used to be a separate
+        #mobilePathDisplay; appending to it after it was removed silently did
+        nothing, so on a phone every segment below the root vanished while the
+        root chip - appended by class above - still showed.
+    */
     let targetDisplayDOM = $("#pathDisplayField");
-    if (isMobile){
-        targetDisplayDOM = $("#mobilePathDisplay");
-    }
     $(targetDisplayDOM).append(`<div id="pre-render" class="measure">${fullpath}</div>`);
     let pathWidth = $("#pre-render").width();
     let pathFieldWidth = $(targetDisplayDOM).width();

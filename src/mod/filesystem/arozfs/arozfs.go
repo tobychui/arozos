@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/url"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,6 +43,16 @@ type ShortcutData struct {
 	Name string //The name of the shortcut
 	Path string //The path of shortcut
 	Icon string //The icon of shortcut
+
+	//Optional launch options, stored as key=value lines after the first four.
+	//Only honoured for url shortcuts; module shortcuts take them from init.agi
+	WindowTitle  string //Custom floatWindow title, empty = shortcut name
+	OpenIn       string //"float" (default) or "tab"
+	WindowWidth  int    //Initial floatWindow width, 0 = default
+	WindowHeight int    //Initial floatWindow height, 0 = default
+
+	//Unknown key=value lines, kept so a rewrite does not drop them
+	Extra map[string]string `json:"-"`
 }
 
 var (
@@ -69,6 +81,7 @@ var (
 	//Operation errors
 	ErrOperationNotSupported = errors.New("FS_OPR_NOT_SUPPORTED")
 	ErrNullOperation         = errors.New("FS_NULL_OPR")
+	ErrPathEscapesRoot       = errors.New("FS_PATH_ESCAPES_ROOT")
 )
 
 // Generate a File Manager redirection error message
@@ -76,9 +89,12 @@ func NewRedirectionError(targetVpath string) error {
 	return errors.New("Redirect:" + targetVpath)
 }
 
-// Check if a file system is network drive
+// Check if a file system is network drive, or more precisely, not a folder on
+// a local disk: "share" (files other users shared, see abstractions/sharefs)
+// lives on whatever drives those files are on, and has no path of its own on
+// this host for disk tools, Samba or the cluster to use.
 func IsNetworkDrive(fstype string) bool {
-	if fstype == "webdav" || fstype == "ftp" || fstype == "smb" || fstype == "sftp" || fstype == "s3" {
+	if fstype == "webdav" || fstype == "ftp" || fstype == "smb" || fstype == "sftp" || fstype == "s3" || fstype == "cluster" || fstype == "share" {
 		return true
 	}
 
@@ -87,31 +103,82 @@ func IsNetworkDrive(fstype string) bool {
 
 // Get a list of supported file system types for mounting via arozos
 func GetSupportedFileSystemTypes() []string {
-	return []string{"ext4", "ext2", "ext3", "fat", "vfat", "ntfs", "webdav", "ftp", "smb", "sftp", "s3"}
+	return []string{"ext4", "ext2", "ext3", "fat", "vfat", "ntfs", "webdav", "ftp", "smb", "sftp", "s3", "cluster"}
 }
 
 /*
 	Standard file system abstraction translate function
 */
 
-// Generic virtual path to real path translator
-func GenericVirtualPathToRealPathTranslator(uuid string, hierarchy string, subpath string, username string) (string, error) {
-	subpath = ToSlash(filepath.Clean(strings.TrimSpace(subpath)))
-	subpath = strings.TrimPrefix(subpath, "./")
+/*
+SubpathEscapesRoot reports whether the subpath of a virtual path (the part
+after "vdID:") climbs above the root of its storage with ".." elements, as
+"../bob/notes.txt" or "/Desktop/../../bob" do.
 
-	if subpath == "." || subpath == "" {
-		subpath = "/"
+Elements made only of dots and spaces other than "." and ".." (".. ", "...")
+are refused as well: Windows strips trailing dots and spaces from a path
+element, so it may read them as the parent folder. utils.ValidateFilename
+refuses the same names, so no file created through ArozOS carries one.
+*/
+func SubpathEscapesRoot(subpath string) bool {
+	depth := 0
+	for _, element := range strings.Split(ToSlash(subpath), "/") {
+		switch element {
+		case "", ".":
+			continue
+		case "..":
+			depth--
+			if depth < 0 {
+				return true
+			}
+		default:
+			if strings.TrimRight(element, " .") == "" {
+				return true
+			}
+			depth++
+		}
 	}
+	return false
+}
 
-	if strings.HasPrefix(subpath, uuid+":") {
-		//This is full virtual path. Trim the uuid and correct the subpath
-		subpath = strings.TrimPrefix(subpath, uuid+":")
+/*
+CleanSubpath normalises the subpath of a virtual path into a slash separated
+path rooted at "/", so joining it onto a storage or home folder can never
+leave that folder. A subpath that tries to climb above its root returns
+ErrPathEscapesRoot instead of being clamped to it.
+*/
+func CleanSubpath(subpath string) (string, error) {
+	subpath = ToSlash(strings.TrimSpace(subpath))
+	if SubpathEscapesRoot(subpath) {
+		return "", ErrPathEscapesRoot
+	}
+	return path.Clean("/" + subpath), nil
+}
+
+/*
+Generic virtual path to real path translator
+
+The "uuid:" prefix of a full virtual path is cut off before anything is
+cleaned. Cleaning the whole path first read "user:.." as one ordinary element,
+so "user:../bob/notes.txt" kept its ".." and resolved into bob's home.
+*/
+func GenericVirtualPathToRealPathTranslator(uuid string, hierarchy string, subpath string, username string) (string, error) {
+	subpath = strings.TrimPrefix(ToSlash(strings.TrimSpace(subpath)), "./")
+	subpath = strings.TrimPrefix(subpath, uuid+":")
+	subpath, err := CleanSubpath(subpath)
+	if err != nil {
+		return "", err
 	}
 
 	if hierarchy == "user" {
-		return ToSlash(filepath.Clean(filepath.Join("users", username, subpath))), nil
+		//The username is a path element of its own; one that is not a plain
+		//name would move the home folder somewhere else
+		if username == "" || username == "." || username == ".." || strings.ContainsAny(username, "/\\") {
+			return "", ErrVpathResolveFailed
+		}
+		return path.Join("users", username, subpath), nil
 	} else if hierarchy == "public" {
-		return ToSlash(filepath.Clean(subpath)), nil
+		return subpath, nil
 	}
 	return "", errors.New("unsupported filesystem hierarchy")
 }
@@ -165,6 +232,17 @@ func ToSlash(filename string) string {
 	return strings.ReplaceAll(filename, "\\", "/")
 }
 
+// Clean is the virtual path counterpart of filepath.Clean.
+//
+// A virtual path is always slash separated and starts with a "vdID:" prefix,
+// which filepath.Clean cannot be trusted with: on Windows it reads "user:" as
+// a volume name and guards the result with a "./" prefix, so the same path
+// normalises differently there than on Linux. Going through path.Clean keeps
+// the result identical on every platform.
+func Clean(filename string) string {
+	return path.Clean(ToSlash(filename))
+}
+
 func Base(filename string) string {
 	filename = ToSlash(filename)
 	if filename == "" {
@@ -183,4 +261,29 @@ func Base(filename string) string {
 	} else {
 		return c[len(c)-1]
 	}
+}
+
+// ResolvePathWithinRoot decodes a relative path, normalizes separators, and
+// ensures the final path remains under rootPath.
+func ResolvePathWithinRoot(rootPath string, relativePath string) (string, error) {
+	decodedRelPath, err := url.PathUnescape(relativePath)
+	if err != nil {
+		return "", err
+	}
+
+	cleanRoot := filepath.Clean(rootPath)
+	normalizedRelPath := strings.ReplaceAll(decodedRelPath, "\\", "/")
+	targetPath := filepath.Join(cleanRoot, filepath.FromSlash(normalizedRelPath))
+
+	relToRoot, err := filepath.Rel(cleanRoot, targetPath)
+	if err != nil {
+		return "", err
+	}
+
+	cleanRelToRoot := filepath.ToSlash(relToRoot)
+	if cleanRelToRoot == ".." || strings.HasPrefix(cleanRelToRoot, "../") {
+		return "", ErrPathEscapesRoot
+	}
+
+	return targetPath, nil
 }

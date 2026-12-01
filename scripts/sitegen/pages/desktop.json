@@ -1,0 +1,205 @@
+{
+  "nav": { "en": "Desktop", "zh-tw": "桌面", "zh-cn": "桌面", "ja": "デスクトップ" },
+  "title": { "en": "Desktop — ArozOS", "zh-tw": "桌面 — ArozOS", "zh-cn": "桌面 — ArozOS", "ja": "デスクトップ — ArozOS" },
+  "description": {
+    "en": "A full desktop in your browser: floating windows, a dock, a searchable launcher, quick settings and a file manager, on every device.",
+    "zh-tw": "瀏覽器裡的完整桌面：浮動視窗、Dock、可搜尋的啟動器、快速設定與檔案管理員，在每部裝置上都一樣。",
+    "zh-cn": "浏览器里的完整桌面：浮动窗口、Dock、可搜索的启动器、快速设置与文件管理器，在每台设备上都一样。",
+    "ja": "ブラウザの中の本格的なデスクトップ。フローティングウインドウ、Dock、検索できるランチャー、クイック設定、ファイルマネージャーを、どのデバイスでも。"
+  },
+  "accent": "desktop",
+  "feature": true,
+  "sections": [
+    {
+      "type": "hero",
+      "eyebrow": { "en": "Desktop", "zh-tw": "桌面", "zh-cn": "桌面", "ja": "デスクトップ" },
+      "title": {
+        "en": "The desktop that<br><span class=\"grad\">follows you.</span>",
+        "zh-tw": "隨你而行的<br><span class=\"grad\">桌面。</span>",
+        "zh-cn": "随你而行的<br><span class=\"grad\">桌面。</span>",
+        "ja": "どこへでも、<br><span class=\"grad\">いつものデスクトップ。</span>"
+      },
+      "text": {
+        "en": "Open a browser and you’re home. Every device gets the same desktop, the same files and the same apps, served from your own machine.",
+        "zh-tw": "打開瀏覽器，就回到你的桌面。每部裝置都看到同樣的桌面、同樣的檔案和同樣的應用程式，全部來自你自己的機器。",
+        "zh-cn": "打开浏览器，就回到你的桌面。每台设备都看到同样的桌面、同样的文件和同样的应用，全部来自你自己的机器。",
+        "ja": "ブラウザを開けば、そこはいつものデスクトップ。どのデバイスでも同じデスクトップ、同じファイル、同じアプリを、自分のマシンから。"
+      },
+      "image": "shots/desktop"
+    },
+    {
+      "type": "feature",
+      "eyebrow": { "en": "Launcher", "zh-tw": "啟動器", "zh-cn": "启动器", "ja": "ランチャー" },
+      "title": { "en": "Find anything. Fast.", "zh-tw": "想找什麼，立刻找到。", "zh-cn": "想找什么，立刻找到。", "ja": "探しものは、すぐに。" },
+      "text": {
+        "en": "Type to search every app, or browse by category: Media, Office, Network, Engineering, Development and more.",
+        "zh-tw": "輸入文字即可搜尋所有應用程式，或依類別瀏覽：影音、辦公、網路、工程、開發等。",
+        "zh-cn": "输入文字即可搜索所有应用，或按类别浏览：影音、办公、网络、工程、开发等。",
+        "ja": "入力してすべてのアプリを検索。メディア、オフィス、ネットワーク、エンジニアリング、開発などのカテゴリからも探せます。"
+      },
+      "image": "shots/launcher"
+    },
+    {
+      "type": "feature",
+      "eyebrow": { "en": "Quick settings", "zh-tw": "快速設定", "zh-cn": "快速设置", "ja": "クイック設定" },
+      "title": {
+        "en": "Everything about your server.<br>One click away.",
+        "zh-tw": "伺服器的一切，<br>一按便知。",
+        "zh-cn": "服务器的一切，<br>一点便知。",
+        "ja": "サーバーのすべてを、<br>ワンクリックで。"
+      },
+      "text": {
+        "en": "Health, network address and device ID up top. Dark mode, full screen and settings below. Volume, brightness and disk space at a glance.",
+        "zh-tw": "最上方是健康狀態、網路位址與裝置識別碼；下方是深色模式、全螢幕與系統設定；音量、亮度和硬碟空間也一覽無遺。",
+        "zh-cn": "最上方是健康状态、网络地址与设备标识码；下方是深色模式、全屏与系统设置；音量、亮度和硬盘空间也一览无余。",
+        "ja": "上には稼働状態、ネットワークアドレス、デバイス ID。その下にダークモード、全画面、設定。音量、明るさ、ディスク容量もひと目でわかります。"
+      },
+      "image": "shots/quick-settings"
+    },
+    {
+      "type": "feature",
+      "tone": "alt",
+      "apps": ["files"],
+      "eyebrow": { "en": "File Manager", "zh-tw": "檔案管理員", "zh-cn": "文件管理器", "ja": "ファイルマネージャー" },
+      "title": {
+        "en": "A file manager you’ll actually enjoy.",
+        "zh-tw": "真正好用的檔案管理員。",
+        "zh-cn": "真正好用的文件管理器。",
+        "ja": "使っていて心地よいファイルマネージャー。"
+      },
+      "text": {
+        "en": "Drag files in to upload them. Preview photos as thumbnails, zip and unzip in place, and get anything back from the trash for 30 days.",
+        "zh-tw": "把檔案拖進來就能上傳。以縮圖預覽相片、直接壓縮與解壓縮，刪除的檔案 30 天內都能從垃圾桶救回。",
+        "zh-cn": "把文件拖进来就能上传。以缩略图预览照片、直接压缩与解压，删除的文件 30 天内都能从回收站找回。",
+        "ja": "ファイルをドラッグするだけでアップロード。写真はサムネイルで表示、その場で圧縮・展開、ゴミ箱からは 30 日間いつでも復元できます。"
+      },
+      "bullets": [
+        { "en": "Quick access to Desktop, Documents, Music, Photos and Videos", "zh-tw": "快速存取桌面、文件、音樂、相片與影片", "zh-cn": "快速访问桌面、文档、音乐、照片与视频", "ja": "デスクトップ、書類、ミュージック、写真、ビデオにすばやくアクセス" },
+        { "en": "Grid, list and detail views with adjustable icon size", "zh-tw": "格狀、清單與詳細檢視，圖示大小可自由調整", "zh-cn": "网格、列表与详细视图，图标大小可自由调整", "ja": "グリッド、リスト、詳細表示。アイコンサイズも調整可能" },
+        { "en": "Copy and move with live progress, pause and cancel", "zh-tw": "複製與搬移時顯示即時進度，可暫停或取消", "zh-cn": "复制与移动时显示实时进度，可暂停或取消", "ja": "コピーや移動は進捗をリアルタイム表示。一時停止もキャンセルも" },
+        { "en": "Right-click any file to share it by link", "zh-tw": "按右鍵即可透過連結分享任何檔案", "zh-cn": "右键即可通过链接分享任何文件", "ja": "右クリックで、どのファイルもリンクで共有" }
+      ],
+      "image": "shots/file-manager"
+    },
+    {
+      "type": "feature",
+      "eyebrow": { "en": "Multitasking", "zh-tw": "多工處理", "zh-cn": "多任务处理", "ja": "マルチタスク" },
+      "title": {
+        "en": "Real windows. Real multitasking.",
+        "zh-tw": "真正的視窗，真正的多工。",
+        "zh-cn": "真正的窗口，真正的多任务。",
+        "ja": "本物のウインドウで、本物のマルチタスク。"
+      },
+      "text": {
+        "en": "Apps open in floating windows you can move, resize, maximise or tuck into the dock. Open a file and it lands in the right app automatically.",
+        "zh-tw": "應用程式在浮動視窗中開啟，可自由移動、縮放、最大化，或收進 Dock。開啟檔案時，會自動交給合適的應用程式。",
+        "zh-cn": "应用在浮动窗口中打开，可自由移动、缩放、最大化，或收进 Dock。打开文件时，会自动交给合适的应用。",
+        "ja": "アプリはフローティングウインドウで開き、移動、サイズ変更、最大化、Dock への格納も自在。ファイルを開けば、適したアプリが自動で起動します。"
+      },
+      "image": "shots/windows"
+    },
+    {
+      "type": "feature",
+      "eyebrow": { "en": "Mobile", "zh-tw": "行動版", "zh-cn": "移动版", "ja": "モバイル" },
+      "title": {
+        "en": "Made for touch, too.",
+        "zh-tw": "也為觸控而設計。",
+        "zh-cn": "也为触控而设计。",
+        "ja": "タッチ操作にも。"
+      },
+      "text": {
+        "en": "On a phone, ArozOS switches to a mobile desktop with layered windows. Add it to the home screen and it behaves like an installed app on Android and iOS.",
+        "zh-tw": "在手機上，ArozOS 會切換成多層視窗的行動桌面。加入主畫面後，在 Android 與 iOS 上用起來就像已安裝的應用程式。",
+        "zh-cn": "在手机上，ArozOS 会切换成多层窗口的移动桌面。添加到主屏幕后，在 Android 与 iOS 上用起来就像已安装的应用。",
+        "ja": "スマートフォンでは、レイヤー型ウインドウのモバイルデスクトップに切り替わります。ホーム画面に追加すれば、Android でも iOS でもインストールしたアプリのように使えます。"
+      },
+      "phones": ["shots/mobile-home", "shots/mobile-apps", "shots/mobile-files"]
+    },
+    {
+      "type": "bento",
+      "tone": "alt",
+      "title": {
+        "en": "Thoughtful, down to the details.",
+        "zh-tw": "連細節都經過深思熟慮。",
+        "zh-cn": "连细节都经过深思熟虑。",
+        "ja": "細部まで、ていねいに。"
+      },
+      "items": [
+        {
+          "icon": "palette",
+          "title": { "en": "Light and dark", "zh-tw": "淺色與深色", "zh-cn": "浅色与深色", "ja": "ライトとダーク" },
+          "text": {
+            "en": "Switch by hand or follow your system. Wallpapers and themes make it yours.",
+            "zh-tw": "手動切換或跟隨系統設定，再用桌布與佈景主題打造專屬風格。",
+            "zh-cn": "手动切换或跟随系统设置，再用壁纸与主题打造专属风格。",
+            "ja": "手動で切り替えるか、システムに合わせて。壁紙とテーマで自分好みに。"
+          }
+        },
+        {
+          "icon": "link",
+          "title": { "en": "Shortcuts for anything", "zh-tw": "任何東西都能建立捷徑", "zh-cn": "任何东西都能创建快捷方式", "ja": "何でもショートカットに" },
+          "text": {
+            "en": "Put files, folders, apps, websites and container apps right on the desktop.",
+            "zh-tw": "檔案、資料夾、應用程式、網站與容器應用程式，都能直接放到桌面上。",
+            "zh-cn": "文件、文件夹、应用、网站与容器应用，都能直接放到桌面上。",
+            "ja": "ファイル、フォルダ、アプリ、Web サイト、コンテナアプリをデスクトップに直接配置。"
+          }
+        },
+        {
+          "icon": "users",
+          "title": { "en": "Switch accounts", "zh-tw": "切換帳號", "zh-cn": "切换账号", "ja": "アカウント切り替え" },
+          "text": {
+            "en": "Keep several accounts signed in on one browser and hop between them.",
+            "zh-tw": "在同一個瀏覽器中保持多個帳號登入，隨時切換。",
+            "zh-cn": "在同一个浏览器中保持多个账号登录，随时切换。",
+            "ja": "1 つのブラウザで複数のアカウントにログインしたまま、すばやく切り替え。"
+          }
+        },
+        {
+          "apps": ["drive"],
+          "title": { "en": "Prefer a cloud drive?", "zh-tw": "偏好雲端硬碟介面？", "zh-cn": "偏好云盘界面？", "ja": "クラウドドライブ派なら" },
+          "text": {
+            "en": "Choose Drive instead of the desktop for a simple, file-first workspace.",
+            "zh-tw": "可改用 Drive 介面，作為以檔案為主的簡潔工作區。",
+            "zh-cn": "可改用 Drive 界面，作为以文件为主的简洁工作区。",
+            "ja": "デスクトップの代わりに Drive を選べば、ファイル中心のシンプルな作業環境に。"
+          },
+          "link": "@storage#drive"
+        },
+        {
+          "icon": "translate",
+          "title": { "en": "Your language, your font", "zh-tw": "你的語言、你的字型", "zh-cn": "你的语言、你的字体", "ja": "言語もフォントも自由に" },
+          "text": {
+            "en": "Pick the interface language, and a system font for each language you read.",
+            "zh-tw": "選擇介面語言，並為每種語言設定系統字型。",
+            "zh-cn": "选择界面语言，并为每种语言设置系统字体。",
+            "ja": "表示言語を選び、言語ごとにシステムフォントを設定できます。"
+          }
+        },
+        {
+          "icon": "window",
+          "title": { "en": "Open with the right app", "zh-tw": "用對的應用程式開啟", "zh-cn": "用对的应用打开", "ja": "ぴったりのアプリで開く" },
+          "text": {
+            "en": "Set a default app for each file type, or choose one from Open with.",
+            "zh-tw": "為每種檔案類型設定預設應用程式，或從「開啟方式」中挑選。",
+            "zh-cn": "为每种文件类型设置默认应用，或从“打开方式”中挑选。",
+            "ja": "ファイルの種類ごとに既定のアプリを設定、または「このアプリで開く」から選べます。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "cta",
+      "title": {
+        "en": "Try the desktop on your own server.",
+        "zh-tw": "在你自己的伺服器上體驗桌面。",
+        "zh-cn": "在你自己的服务器上体验桌面。",
+        "ja": "自分のサーバーで、このデスクトップを。"
+      },
+      "buttons": [
+        { "ui": "download", "href": "@download" },
+        { "ui": "github", "href": "https://github.com/tobychui/arozos", "style": "secondary", "icon": "github" }
+      ]
+    }
+  ]
+}

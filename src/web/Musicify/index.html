@@ -17,9 +17,10 @@
     <title>Musicify</title>
     <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
     <link rel="stylesheet" href="../script/semantic/semantic.min.css">
-    <script src="../script/alpine.min.js" defer></script>
     <script src="../script/jquery.min.js"></script>
     <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="i18n.js"></script>
     <script src="musicify.js"></script>
     <style>
         /* ── Reset & Variables ─────────────────────────────────────────── */
@@ -56,6 +57,8 @@
         }
 
         /* ── App Layout ────────────────────────────────────────────────── */
+        /* Nothing shows until Alpine has started (see the end of the page) */
+        [x-cloak] { visibility: hidden; }
         #app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 
         .app-body {
@@ -183,9 +186,15 @@
         #app.mobile-landscape .sidebar-overlay { display: block; }
 
         /* ── Main Content ────────────────────────────────────────────────── */
+        /* Positioning box for the Now Playing overlay: it does not scroll, so
+           the overlay never depends on the content's scroll position */
+        .main-wrap {
+            flex: 1; min-width: 0; min-height: 0; position: relative;
+            display: flex; flex-direction: column;
+        }
         .main-content {
             flex: 1; overflow-y: auto; background: var(--bg);
-            min-width: 0; display: flex; flex-direction: column;
+            min-width: 0; min-height: 0; display: flex; flex-direction: column;
         }
         .main-content::-webkit-scrollbar { width: 6px; }
         .main-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
@@ -544,6 +553,9 @@
         .player-extras {
             display: flex; align-items: center; gap: 4px;
             width: 220px; justify-content: flex-end; flex-shrink: 0;
+            /* Keeps the group at the right edge when Now Playing hides the
+               centre controls (no effect while they fill the middle) */
+            margin-left: auto;
         }
         .sleep-indicator {
             font-size: 11px; color: var(--accent); background: var(--accent-glow);
@@ -566,12 +578,6 @@
                 display: flex !important; align-items: center; gap: 4px;
             }
             .content-body { padding: 14px 12px 12px}
-            .now-playing-overlay {
-                height: calc(100vh - var(--player-h) - 52px) !important;  /* compensate for mobile bar */
-            }
-            .np-content { padding: 12px 16px 18px; gap: 10px; }
-            .np-art-wrap { width: min(68vw, 300px, 38vh); }
-            .np-title { font-size: 18px; }
         }
         .mobile-player-controls { display: none; }
         .mobile-seek-row { display: none; width: 100%; align-items: center; gap: 6px; padding: 2px 0 8px; }
@@ -636,6 +642,7 @@
         .btn-primary:hover { background: var(--accent2); }
         .btn-secondary { background: var(--bg3); color: var(--text2); border: 1px solid var(--border); }
         .btn-secondary:hover { background: var(--hover); color: var(--text); }
+        .btn-secondary.fav-active { color: var(--accent); border-color: var(--accent); }
         .btn-danger    { background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.25); }
         .btn-danger:hover { background: rgba(239,68,68,.25); }
 
@@ -681,30 +688,46 @@
         /* ── Drag‑style progress bar update (JS-driven CSS var) ─────────── */
         input[type=range] { cursor: pointer; }
 
-        /* ── Overlay base (shared by the Now Playing overlay) ────────────── */
-        .main-content { position: relative; }
-
         /* ── Now Playing full-screen overlay ─────────────────────────────── */
+        /* The centre of the overlay follows the Drive music player: a dark
+           stage under the blurred cover art, thin stroked icons, a white play
+           disc, a 4 px seek bar and a spectrum under the title. */
         .now-playing-overlay {
+            --np-stage:    #171c26;
+            --np-text:     #e8ecf3;
+            --np-text2:    #9aa4b5;
+            --np-text3:    #6d7789;
+            --np-line:     rgba(255,255,255,.08);
+            --np-hover:    rgba(255,255,255,.12);
+            --np-accent:   #5b93ff;
             position: absolute; inset: 0;
-            z-index: 85; overflow: hidden;
-            background: var(--bg);
-            height: calc(100vh - var(--player-h));
+            /* clip, not just hidden: the blurred backdrop reaches past the
+               edges and a hidden box can still be scrolled by focus changes */
+            z-index: 85; overflow: hidden; overflow: clip;
+            background: var(--np-stage);
+            color: var(--np-text);
         }
         .now-playing-overlay .np-bg {
-            position: absolute; inset: 0; z-index: 0;
+            position: absolute; inset: -60px; z-index: 0;
             background-size: cover; background-position: center;
-            filter: blur(48px) brightness(.45) saturate(1.3);
-            transform: scale(1.35); opacity: .6; pointer-events: none;
+            filter: blur(70px) saturate(1.4);
+            transform: scale(1.1); opacity: .38; pointer-events: none;
         }
-        .now-playing-overlay::before {
-            content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-            background: linear-gradient(180deg, rgba(17,17,20,.45) 0%, rgba(17,17,20,.82) 100%);
+        /* No cover art: the blue tones move to the matching light purples and
+           the backdrop becomes a soft purple glow instead of the blurred art */
+        .now-playing-overlay.np-noart {
+            --np-stage:  #1d1728;
+            --np-accent: #b18cff;
+        }
+        .now-playing-overlay.np-noart .np-bg {
+            background-image:
+                radial-gradient(55% 45% at 28% 30%, #a855f7 0%, transparent 70%),
+                radial-gradient(50% 45% at 76% 74%, #6d28d9 0%, transparent 70%);
         }
         .np-content {
             position: relative; z-index: 2;
             height: calc(100% ); display: flex; flex-direction: column; align-items: center;
-            padding: 14px 22px 42px; gap: 14px; overflow-y: auto;
+            padding: 14px 22px 42px; gap: 22px; overflow-y: auto;
         }
         .np-slide-left  { animation: npSlideL .28s ease; }
         .np-slide-right { animation: npSlideR .28s ease; }
@@ -714,12 +737,16 @@
             width: 100%; display: flex; align-items: center; justify-content: space-between;
             flex-shrink: 0;
         }
-        .np-header-title { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text2); }
+        .np-header-title { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--np-text2); }
+        .np-header .ctrl-btn { color: var(--np-text2); }
+        .np-header .ctrl-btn:hover { color: #fff; background: var(--np-hover); }
+        .np-header .ctrl-btn.active,
+        .np-header .ctrl-btn.active:hover { color: var(--np-accent); }
         .np-art-wrap {
             position: relative; margin-top: auto;
-            width: min(74vw, 360px, 40vh); max-width: 100%; aspect-ratio: 1 / 1;
-            border-radius: 14px; overflow: hidden;
-            background: var(--bg3); box-shadow: 0 14px 50px rgba(0,0,0,.55);
+            max-width: 100%; aspect-ratio: 1 / 1;
+            border-radius: 20px; overflow: hidden;
+            background: #222936; box-shadow: 0 24px 60px rgba(0,0,0,.55);
             flex-shrink: 0;
         }
         .np-art { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -729,25 +756,119 @@
             background: rgba(0,0,0,.5); backdrop-filter: blur(2px); color: #fff;
         }
         .np-art-loading i.icon { margin: 0; font-size: 34px; }
+        .np-meta { width: min(560px, 92%); text-align: center; flex-shrink: 0; }
         .np-title {
-            width: 100%; text-align: center; font-size: 20px; font-weight: 700; color: var(--text);
-            line-height: 1.3; max-height: 2.6em; overflow: hidden; flex-shrink: 0;
+            font-size: 24px; font-weight: 700; letter-spacing: -.3px; line-height: 1.3; color: var(--np-text);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .np-artist { width: 100%; text-align: center; font-size: 14px; color: var(--text2); margin-top: -8px; flex-shrink: 0; }
-        .np-seek { width: 100%; max-width: 460px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-        .np-seek .seek-bar-wrap { flex: 1; }
+        /* Marquee for a title wider than the column (.scrolling is set from JS) */
+        .np-mq-copy { display: none; }
+        .np-title.scrolling {
+            text-overflow: clip; text-align: left;
+            -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+        }
+        .np-title.scrolling .np-mq {
+            display: inline-block; padding-left: 16px;
+            animation: npMarquee var(--np-mq-dur, 12s) linear infinite;
+        }
+        .np-title.scrolling .np-mq-text { padding-right: 56px; }
+        .np-title.scrolling .np-mq-copy { display: inline; }
+        /* Rest at the start of every pass, then slide one copy's width (text +
+           gap, measured in JS) left, where the second copy sits exactly where
+           the first one started */
+        @keyframes npMarquee { 0%, 15% { transform: translateX(0); } 100% { transform: translateX(var(--np-mq-shift, -50%)); } }
+        .np-artist {
+            margin-top: 6px; font-size: 14px; color: var(--np-text2);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .np-vis { width: min(560px, 92%); height: 64px; display: block; flex-shrink: 0; }
+        .np-seek { width: min(560px, 92%); flex-shrink: 0; }
+        .np-times {
+            display: flex; justify-content: space-between; margin-top: 2px;
+            font-size: 12px; color: var(--np-text2); font-variant-numeric: tabular-nums;
+        }
+        /* Seek bar: a 4 px track that thickens on hover, knob only while pointing */
+        .np-range {
+            --np-track: 4px;
+            -webkit-appearance: none; appearance: none;
+            display: block; width: 100%; height: 20px; margin: 0;
+            background: transparent; outline: none; cursor: pointer; touch-action: none;
+        }
+        .np-range:hover, .np-range:active { --np-track: 6px; }
+        .np-range::-webkit-slider-runnable-track {
+            height: var(--np-track); border-radius: 3px;
+            background: linear-gradient(to right, var(--np-accent) 0%, var(--np-accent) var(--progress, 0%), rgba(255,255,255,.22) var(--progress, 0%), rgba(255,255,255,.22) 100%);
+        }
+        .np-range::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 14px; height: 14px; border: 0; border-radius: 50%;
+            margin-top: calc((var(--np-track) - 14px) / 2);
+            background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+            transform: scale(0); transition: transform .12s;
+        }
+        .np-range:hover::-webkit-slider-thumb, .np-range:active::-webkit-slider-thumb { transform: scale(1); }
+        .np-range::-moz-range-track { height: var(--np-track); border-radius: 3px; background: rgba(255,255,255,.22); }
+        .np-range::-moz-range-progress { height: var(--np-track); border-radius: 3px; background: var(--np-accent); }
+        .np-range::-moz-range-thumb {
+            width: 14px; height: 14px; border: 0; border-radius: 50%;
+            background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+            transform: scale(0); transition: transform .12s;
+        }
+        .np-range:hover::-moz-range-thumb, .np-range:active::-moz-range-thumb { transform: scale(1); }
         .np-controls {
-            width: 100%; max-width: 460px; display: flex; align-items: center; justify-content: center;
-            gap: 18px; margin-bottom: auto; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            gap: 14px; margin-bottom: auto; flex-shrink: 0;
         }
-        .np-controls .ctrl-btn { width: 46px; height: 46px; }
-        .np-controls .ctrl-btn i.icon { font-size: 18px; }
-        .np-controls .np-play { width: 60px; height: 60px; }
-        .np-controls .np-play i.icon { font-size: 24px; }
-        .np-hint { font-size: 11px; color: var(--text3); text-align: center; flex-shrink: 0; }
+        .np-btn {
+            width: 44px; height: 44px; border-radius: 22px; border: 0; padding: 0;
+            background: none; color: var(--np-text2); cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+            flex: none; position: relative;
+            transition: color .12s, background .12s, transform .12s;
+        }
+        .np-btn:hover { color: #fff; background: var(--np-hover); }
+        .np-btn.on { color: var(--np-accent); }
+        .np-btn svg { width: 22px; height: 22px; display: block; }
+        .np-btn.np-play {
+            width: 66px; height: 66px; border-radius: 33px;
+            background: #fff; color: #111620; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+        }
+        .np-btn.np-play:hover { background: #fff; color: #111620; transform: scale(1.04); }
+        .np-btn.np-play svg { width: 28px; height: 28px; }
+        .np-hint { font-size: 11px; color: var(--np-text3); text-align: center; flex-shrink: 0; }
         /* Docked song-info section at the bottom of the overlay */
         .np-info { width: 100%; max-width: 460px; flex-shrink: 0; padding-bottom: 8px; }
-        .np-info .track-info-divider { margin: 6px 0 16px; }
+        .np-info .track-info-divider { margin: 6px 0 16px; background: var(--np-line); }
+        .np-info .track-info-meta { background: rgba(255,255,255,.05); border-color: var(--np-line); }
+        .np-info .track-meta-row { border-bottom-color: var(--np-line); }
+        .np-info .track-meta-label { color: var(--np-text3); }
+        .np-info .track-meta-value { color: var(--np-text); }
+        .np-info .track-meta-path { color: var(--np-text2); }
+        .np-info .track-action-btn { background: rgba(255,255,255,.05); border-color: var(--np-line); color: var(--np-text); }
+        .np-info .track-action-btn:hover { background: var(--np-hover); border-color: rgba(255,255,255,.16); color: #fff; }
+        .np-info .track-action-btn i,
+        .np-info .track-action-btn:hover i { color: var(--np-accent); }
+        /* The cover shrinks with the window height so the header, spectrum and
+           transport controls stay on one page. These follow the base rules
+           above so they win the cascade. */
+        .np-art-wrap { width: min(300px, 38vh, max(160px, calc(100vh - 560px))); }
+        @media (max-height: 760px) {
+            .np-content { gap: 12px; }
+            .np-art-wrap { width: min(300px, max(150px, calc(100vh - 476px))); }
+            .np-vis { height: 40px; }
+        }
+        @media (max-width: 768px) {
+            .np-content { padding: 12px 16px 18px; gap: 16px; }
+            .np-art-wrap { width: min(72vw, 300px, max(150px, calc(100vh - 528px))); }
+            .np-title { font-size: 20px; }
+            .np-vis { height: 48px; }
+            .np-controls { gap: 8px; }
+        }
+        @media (max-width: 768px) and (max-height: 760px) {
+            .np-content { gap: 12px; }
+            .np-art-wrap { width: min(72vw, 300px, max(140px, calc(100vh - 496px))); }
+            .np-vis { height: 40px; }
+        }
         /* When Now Playing is open, hide the duplicated transport/seek controls elsewhere */
         .np-open .player-controls,
         .np-open .mobile-seek-row,
@@ -757,6 +878,7 @@
            the overlay's now-redundant (and now-hidden-anyway) copies. */
         #app.mobile-landscape.np-open .player-controls { display: flex !important; }
         #app.mobile-landscape .np-seek,
+        #app.mobile-landscape .np-vis,
         #app.mobile-landscape .np-controls,
         #app.mobile-landscape .np-hint { display: none; }
         /* Give the now-visible controls room on narrower landscape phones by
@@ -882,6 +1004,62 @@
         .toggle-switch input:checked + .toggle-slider { background: var(--accent); border-color: var(--accent); }
         .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); background: #fff; }
 
+        /* ── Equalizer View ──────────────────────────────────────────────── */
+        .nav-item svg.nav-svg { width: 16px; height: 16px; flex-shrink: 0; }
+        .eq-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+        .eq-preset {
+            padding: 5px 12px; border-radius: 14px; cursor: pointer;
+            border: 1px solid var(--border); background: var(--bg3);
+            color: var(--text2); font-size: 12px; font-weight: 600;
+            font-family: inherit; transition: border-color .15s, background .15s, color .15s;
+        }
+        .eq-preset:hover { border-color: var(--accent); color: var(--text); }
+        .eq-preset.selected { border-color: var(--accent); background: var(--active-bg); color: var(--accent); }
+        .eq-preset.custom { cursor: default; }
+        .eq-curve {
+            display: block; width: 100%; height: 90px; margin-bottom: 14px;
+            background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
+        }
+        .eq-curve .eq-grid { stroke: var(--border); stroke-width: 1; }
+        .eq-curve .eq-zero { stroke: var(--text3); stroke-width: 1; stroke-dasharray: 3 3; }
+        .eq-curve .eq-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+        .eq-curve .eq-fill { fill: var(--accent-glow); stroke: none; }
+        .eq-board { display: flex; align-items: stretch; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
+        .eq-board.off { opacity: .5; }
+        .eq-band {
+            flex: 1; min-width: 38px; display: flex; flex-direction: column;
+            align-items: center; gap: 8px;
+        }
+        .eq-band.preamp { border-right: 1px solid var(--border); padding-right: 8px; margin-right: 6px; }
+        .eq-db   { font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; min-height: 14px; }
+        .eq-freq { font-size: 11px; color: var(--text3); font-weight: 600; }
+        .eq-slider {
+            -webkit-appearance: none; appearance: none;
+            writing-mode: vertical-lr; direction: rtl;
+            width: 4px; height: 150px; margin: 0; padding: 0;
+            border-radius: 2px; outline: none; cursor: pointer;
+            background: linear-gradient(to top, var(--border) 0%, var(--border) var(--lo, 50%), var(--accent) var(--lo, 50%), var(--accent) var(--hi, 50%), var(--border) var(--hi, 50%), var(--border) 100%);
+        }
+        .eq-slider::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 14px; height: 14px;
+            border-radius: 50%; background: var(--accent); cursor: pointer;
+            transition: transform .1s;
+        }
+        .eq-slider::-moz-range-thumb {
+            width: 14px; height: 14px; border: none;
+            border-radius: 50%; background: var(--accent); cursor: pointer;
+        }
+        .eq-slider:hover::-webkit-slider-thumb { transform: scale(1.2); }
+        .eq-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
+        .eq-reset {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 14px; border-radius: 7px; cursor: pointer;
+            border: 1px solid var(--border); background: var(--bg3);
+            color: var(--text2); font-size: 12.5px; font-family: inherit;
+        }
+        .eq-reset:hover { border-color: var(--accent); color: var(--text); }
+        .eq-reset i.icon { margin: 0; }
+
         /* ── Full-buffer loading overlay on album art ────────────────────── */
         .player-cover-loading {
             position: absolute; inset: 0;
@@ -897,7 +1075,7 @@
     </script>
 </head>
 <body>
-<div id="app" x-data="musicifyApp()" x-init="init()" :class="{ 'np-open': showNowPlaying, 'mobile-landscape': isMobileLandscape, 'queue-open': showQueue }">
+<div id="app" x-cloak x-data="musicifyApp()" :class="{ 'np-open': showNowPlaying, 'mobile-landscape': isMobileLandscape, 'queue-open': showQueue }">
 
     <!-- Hidden audio element -->
     <audio id="musicPlayer" preload="metadata"></audio>
@@ -943,21 +1121,35 @@
             </div>
 
             <div class="sidebar-nav">
-                <div class="sidebar-section-label">Library</div>
+                <div class="sidebar-section-label" locale="nav/library">Library</div>
                 <a class="nav-item" :class="{active: view==='home'}"    x-on:click="navigateTo('home')">
-                    <i class="ui home icon"></i> Home
+                    <i class="ui home icon"></i> <span locale="nav/home">Home</span>
                 </a>
                 <a class="nav-item" :class="{active: view==='folders'}" x-on:click="navigateTo('folders')">
-                    <i class="ui folder open icon"></i> Folders
+                    <i class="ui folder open icon"></i> <span locale="nav/folders">Folders</span>
                 </a>
                 <a class="nav-item" :class="{active: view==='artists'}" x-on:click="navigateTo('artists')">
-                    <i class="ui user icon"></i> Artists
+                    <i class="ui user icon"></i> <span locale="nav/artists">Artists</span>
                 </a>
                 <a class="nav-item" :class="{active: view==='recent'}"  x-on:click="navigateTo('recent')">
-                    <i class="ui history icon"></i> Recently Added
+                    <i class="ui history icon"></i> <span locale="nav/recent">Recently Added</span>
                 </a>
 
-                <div class="sidebar-section-label" style="margin-top:8px;">Playlists</div>
+                <template x-if="favoriteFolders.length > 0">
+                    <div>
+                        <div class="sidebar-section-label" style="margin-top:8px;" x-text="T('nav/favorites', 'Favorites')">Favorites</div>
+                        <template x-for="fav in favoriteFolders" :key="fav.path">
+                            <div class="playlist-item" :class="{active: view==='folders' && folderPath===fav.path}"
+                                 x-on:click="openFavoriteFolder(fav)" :title="fav.path">
+                                <i class="ui heart icon" style="flex-shrink:0;"></i>
+                                <span class="pl-name" x-text="fav.name"></span>
+                                <span class="pl-del" x-on:click.stop="removeFavoriteFolder(fav.path, $event)">&#10005;</span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <div class="sidebar-section-label" style="margin-top:8px;" locale="nav/playlists">Playlists</div>
 
                 <template x-for="pl in playlists" :key="pl.name">
                     <div class="playlist-item" :class="{active: currentPlaylistName===pl.name && view==='playlist'}"
@@ -970,55 +1162,67 @@
 
                 <div class="new-playlist-btn" x-on:click="showNewPlaylistModal = true">
                     <i class="ui plus circle icon"></i>
-                    <span>New Playlist</span>
+                    <span locale="nav/newPlaylist">New Playlist</span>
                 </div>
 
-                <div class="sidebar-section-label" style="margin-top:8px;">App</div>
+                <div class="sidebar-section-label" style="margin-top:8px;" locale="nav/app">App</div>
+                <a class="nav-item" :class="{active: view==='equalizer'}" x-show="eqSupported" x-on:click="navigateTo('equalizer')">
+                    <svg class="nav-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d="M3 2v12M8 2v12M13 2v12"/>
+                        <rect x="1.2" y="8.2" width="3.6" height="2.6" rx="1" fill="currentColor"/>
+                        <rect x="6.2" y="3.7" width="3.6" height="2.6" rx="1" fill="currentColor"/>
+                        <rect x="11.2" y="10.2" width="3.6" height="2.6" rx="1" fill="currentColor"/>
+                    </svg>
+                    <span locale="nav/equalizer">Equalizer</span>
+                </a>
                 <a class="nav-item" :class="{active: view==='settings'}" x-on:click="navigateTo('settings')">
-                    <i class="ui sliders horizontal icon"></i> Settings
+                    <i class="ui sliders horizontal icon"></i> <span locale="nav/settings">Settings</span>
                 </a>
             </div>
         </nav>
 
         <!-- ═══ MAIN CONTENT ═══════════════════════════════════════════════ -->
+        <!-- The Now Playing overlay sits beside the scrolling area, not in it,
+             so it always covers exactly the visible main area -->
+        <div class="main-wrap">
         <main class="main-content" id="mainContent">
 
             <!-- Loading overlay -->
             <div x-show="loading" class="loading-overlay">
                 <div class="loading-spinner"></div>
-                <span x-text="loadingMsg || 'Loading…'" style="color:var(--text2);font-size:13px;"></span>
+                <span x-text="loadingMsg || T('common/loading', 'Loading…')" style="color:var(--text2);font-size:13px;"></span>
             </div>
 
             <!-- ── HOME ─────────────────────────────────────────────────── -->
             <div x-show="view === 'home' && !loading">
-                <div class="content-header"><h1>Music & Playlist</h1></div>
+                <div class="content-header"><h1 locale="home/title">Music & Playlist</h1></div>
                 <div class="content-body">
 
                     <!-- Quick access -->
-                    <div class="section-title">Jump back in</div>
+                    <div class="section-title" locale="home/jumpBack">Jump back in</div>
                     <div class="quick-grid">
                         <div class="quick-card" x-on:click="navigateTo('folders')">
                             <span class="quick-card-icon"><img src="img/folder.svg" style="width:22px;height:22px;vertical-align:middle;"></span>
-                            <span class="quick-card-label">Browse Folders</span>
+                            <span class="quick-card-label" locale="home/browseFolders">Browse Folders</span>
                         </div>
                         <div class="quick-card" x-on:click="navigateTo('artists')">
                             <span class="quick-card-icon"><img src="img/artist.svg" style="width:22px;height:22px;vertical-align:middle;"></span>
-                            <span class="quick-card-label">Artists</span>
+                            <span class="quick-card-label" locale="nav/artists">Artists</span>
                         </div>
                         <div class="quick-card" x-on:click="navigateTo('recent')">
                             <span class="quick-card-icon"><img src="img/history.svg" style="width:22px;height:22px;vertical-align:middle;"></span>
-                            <span class="quick-card-label">Recently Added</span>
+                            <span class="quick-card-label" locale="nav/recent">Recently Added</span>
                         </div>
                         <div class="quick-card" x-on:click="showNewPlaylistModal = true">
                             <span class="quick-card-icon"><img src="img/playlist_add.svg" style="width:22px;height:22px;vertical-align:middle;"></span>
-                            <span class="quick-card-label">New Playlist</span>
+                            <span class="quick-card-label" locale="nav/newPlaylist">New Playlist</span>
                         </div>
                     </div>
 
                     <!-- Recently played -->
                     <template x-if="recentlyPlayed.length > 0">
                         <div>
-                            <div class="section-title">Recently Played</div>
+                            <div class="section-title" x-text="T('home/recentlyPlayed', 'Recently Played')">Recently Played</div>
                             <div class="recent-grid">
                                 <template x-for="song in recentlyPlayed" :key="song.filepath">
                                     <div class="recent-card" x-on:click="playSong(song, recentlyPlayed)">
@@ -1038,13 +1242,13 @@
                     <!-- Playlists -->
                     <template x-if="playlists.length > 0">
                         <div>
-                            <div class="section-title">Your Playlists</div>
+                            <div class="section-title" x-text="T('home/yourPlaylists', 'Your Playlists')">Your Playlists</div>
                             <div class="playlist-grid">
                                 <template x-for="pl in playlists" :key="pl.name">
                                     <div class="playlist-card" x-on:click="openPlaylistView(pl.name)">
                                         <div class="playlist-card-icon"><img src="img/headphones.svg" style="width:32px;height:32px;"></div>
                                         <div class="playlist-card-name"  x-text="pl.name"></div>
-                                        <div class="playlist-card-count" x-text="pl.count + ' tracks'"></div>
+                                        <div class="playlist-card-count" x-text="T('common/tracks', '{n} tracks', {n: pl.count})"></div>
                                     </div>
                                 </template>
                             </div>
@@ -1057,22 +1261,22 @@
             <!-- ── SEARCH ────────────────────────────────────────────────── -->
             <div x-show="view === 'search' && !loading">
                 <div class="content-header">
-                    <h2>Search results for "<span x-text="searchQuery"></span>"</h2>
+                    <h2 x-text="T('search/resultsFor', 'Search results for &quot;{q}&quot;', {q: searchQuery})"></h2>
                 </div>
                 <div class="content-body">
                     <template x-if="searchResults.length === 0">
                         <div class="empty-state">
                             <i class="ui search icon"></i>
-                            <h3>No results found</h3>
-                            <p>Try a different search term, or browse folders to load more music.</p>
+                            <h3 x-text="T('search/noResults', 'No results found')">No results found</h3>
+                            <p x-text="T('search/tryAgain', 'Try a different search term, or browse folders to load more music.')">Try a different search term, or browse folders to load more music.</p>
                         </div>
                     </template>
                     <template x-if="searchResults.length > 0">
                         <div>
-                            <p class="search-results-label" x-text="searchResults.length + ' result(s)'"></p>
+                            <p class="search-results-label" x-text="T('search/count', '{n} result(s)', {n: searchResults.length})"></p>
                             <div class="song-list" id="artist-selected-content-body" x-on:scroll="onSelectedArtistListScroll($event)">
                                 <div class="song-list-header">
-                                    <span></span><span></span><span>Title</span><span>Artist</span><span class="song-list-size-col">Size</span><span></span>
+                                    <span></span><span></span><span x-text="T('col/title', 'Title')">Title</span><span x-text="T('col/artist', 'Artist')">Artist</span><span class="song-list-size-col" x-text="T('col/size', 'Size')">Size</span><span></span>
                                 </div>
                                 <template x-for="(song, idx) in searchResults" :key="song.filepath">
                                     <div class="song-row" :class="{active: isCurrentTrack(song)}"
@@ -1100,11 +1304,11 @@
             <div x-show="view === 'folders' && !loading">
                 <div class="content-header">
                     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:28px;">
-                        <h2 style="margin:0;">Folders</h2>
+                        <h2 style="margin:0;" locale="nav/folders">Folders</h2>
                         <!-- Library source picker (only shown when multiple storage roots exist) -->
                         <template x-if="musicLibraries.length > 1">
                             <div style="display:flex;align-items:center;gap:6px;">
-                                <span style="font-size:12px;color:var(--text2);">Library:</span>
+                                <span style="font-size:12px;color:var(--text2);" x-text="T('folders/library', 'Library:')">Library:</span>
                                 <select style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:5px 10px;font-size:12px;outline:none;cursor:pointer;transition:border-color .15s;"
                                         x-on:focus="$event.target.style.borderColor='var(--accent)'"
                                         x-on:blur="$event.target.style.borderColor='var(--border)'"
@@ -1128,18 +1332,30 @@
                 </div>
                 <div class="content-body">
                     <!-- Back button -->
-                    <template x-if="folderStack.length > 0">
-                        <div style="margin-bottom:12px;">
-                            <button class="btn btn-secondary" x-on:click="folderBack()">
-                                <i class="ui arrow left icon"></i> Back
+                    <template x-if="folderStack.length > 0 || (canFavoriteCurrentFolder() && !(folderContents.songs && folderContents.songs.length))">
+                        <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                            <button class="btn btn-secondary" x-show="folderStack.length > 0" x-on:click="folderBack()">
+                                <i class="ui arrow left icon"></i> <span x-text="T('common/back', 'Back')">Back</span>
                             </button>
+                            <template x-if="!(folderContents.songs && folderContents.songs.length)">
+                                <span style="margin-left:auto;">
+                                    <button class="btn btn-secondary" style="padding:6px 14px;font-size:12px;"
+                                    :class="isFolderFavorited(folderPath) ? 'fav-active' : ''"
+                                    x-show="canFavoriteCurrentFolder()"
+                                    :title="isFolderFavorited(folderPath) ? T('folders/unfavoriteTip', 'Remove this folder from Favorites') : T('folders/favoriteTip', 'Pin this folder to the Favorites list')"
+                                    x-on:click="toggleFavoriteFolder()">
+                                    <i class="ui icon" :class="isFolderFavorited(folderPath) ? 'heart' : 'heart outline'"></i>
+                                    <span x-text="isFolderFavorited(folderPath) ? T('folders/favorited', 'Favorited') : T('folders/markFavorite', 'Mark as Favorite')"></span>
+                                </button>
+                                </span>
+                            </template>
                         </div>
                     </template>
 
                     <!-- Subfolders -->
                     <template x-if="folderContents.folders && folderContents.folders.length > 0">
                         <div>
-                            <div class="section-title" style="font-size:13px;margin-bottom:8px;">Folders</div>
+                            <div class="section-title" style="font-size:13px;margin-bottom:8px;" x-text="T('nav/folders', 'Folders')">Folders</div>
                             <div class="folder-grid">
                                 <template x-for="folder in folderContents.folders" :key="folder">
                                     <div class="folder-card" x-on:click="folderNavigate(folder)">
@@ -1156,16 +1372,26 @@
                         <div>
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                                 <div class="section-title" style="font-size:13px;margin-bottom:0;">
-                                    <span x-text="folderContents.songs.length"></span> tracks
+                                    <span x-text="T('common/tracks', '{n} tracks', {n: folderContents.songs.length})"></span>
                                 </div>
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <button class="btn btn-secondary" style="padding:6px 14px;font-size:12px;"
+                                    :class="isFolderFavorited(folderPath) ? 'fav-active' : ''"
+                                    x-show="canFavoriteCurrentFolder()"
+                                    :title="isFolderFavorited(folderPath) ? T('folders/unfavoriteTip', 'Remove this folder from Favorites') : T('folders/favoriteTip', 'Pin this folder to the Favorites list')"
+                                    x-on:click="toggleFavoriteFolder()">
+                                    <i class="ui icon" :class="isFolderFavorited(folderPath) ? 'heart' : 'heart outline'"></i>
+                                    <span x-text="isFolderFavorited(folderPath) ? T('folders/favorited', 'Favorited') : T('folders/markFavorite', 'Mark as Favorite')"></span>
+                                </button>
                                 <button class="btn btn-primary" style="padding:6px 14px;font-size:12px;"
                                     x-on:click="playList(folderContents.songs, 0)">
-                                    <i class="ui play icon"></i> Play all
+                                    <i class="ui play icon"></i> <span x-text="T('common/playAll', 'Play all')">Play all</span>
                                 </button>
+                                </div>
                             </div>
                             <div class="song-list">
                                 <div class="song-list-header">
-                                    <span>#</span><span></span><span>Title</span><span></span><span class="song-list-size-col">Size</span><span></span>
+                                    <span>#</span><span></span><span x-text="T('col/title', 'Title')">Title</span><span></span><span class="song-list-size-col" x-text="T('col/size', 'Size')">Size</span><span></span>
                                 </div>
                                 <template x-for="(song, idx) in folderContents.songs" :key="song.filepath">
                                     <div class="song-row" :class="{active: isCurrentTrack(song)}"
@@ -1190,8 +1416,8 @@
                     <template x-if="(!folderContents.songs || folderContents.songs.length === 0) && (!folderContents.folders || folderContents.folders.length === 0)">
                         <div class="empty-state">
                             <i class="ui folder open icon"></i>
-                            <h3>Empty folder</h3>
-                            <p>No music files found. Add .mp3, .flac, or other audio files to your Music folder.</p>
+                            <h3 x-text="T('folders/empty', 'Empty folder')">Empty folder</h3>
+                            <p x-text="T('folders/emptyDesc', 'No music files found. Add .mp3, .flac, or other audio files to your Music folder.')">No music files found. Add .mp3, .flac, or other audio files to your Music folder.</p>
                         </div>
                     </template>
                 </div>
@@ -1200,14 +1426,14 @@
             <!-- ── ARTISTS ───────────────────────────────────────────────── -->
             <div x-show="view === 'artists' && !loading">
                 <div class="content-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                    <h2 style="margin:0;">Artists</h2>
+                    <h2 style="margin:0;" locale="nav/artists">Artists</h2>
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <span style="font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.16);"
-                              x-show="artistsFromCache && !artistsRefreshing">Cached</span>
+                              x-show="artistsFromCache && !artistsRefreshing" locale="artists/cached">Cached</span>
                         <span style="font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(59,130,246,.2);border:1px solid rgba(59,130,246,.45);"
-                              x-show="artistsRefreshing">Refreshing</span>
+                              x-show="artistsRefreshing" locale="artists/refreshing">Refreshing</span>
                         <span style="font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.35);"
-                              x-show="!artistsFromCache && !artistsRefreshing && artists.length > 0">Live</span>
+                              x-show="!artistsFromCache && !artistsRefreshing && artists.length > 0" locale="artists/live">Live</span>
                         <span style="font-size:12px;color:var(--text2);" x-text="artistsStatusText()"></span>
                         <span style="font-size:12px;color:var(--text2);" x-show="artistsCacheUpdatedAt" x-text="artistsUpdatedTimeText()"></span>
                         <button class="ctrl-btn" title="Refresh artists" x-on:click="_loadArtists({ forceNetwork: true })">
@@ -1218,15 +1444,15 @@
                 <div class="content-body">
                     <template x-if="artists.length === 0 && artistsRefreshing">
                         <div class="empty-state">
-                            <h3>Loading artists</h3>
-                            <p>Fetching your artist list in the background…</p>
+                            <h3 x-text="T('artists/loading', 'Loading artists')">Loading artists</h3>
+                            <p x-text="T('artists/fetching', 'Fetching your artist list in the background…')">Fetching your artist list in the background…</p>
                         </div>
                     </template>
                     <template x-if="artists.length === 0 && !artistsRefreshing">
                         <div class="empty-state">
                             <i class="ui user icon"></i>
-                            <h3>No artists found</h3>
-                            <p>Organise your music into sub-folders under your Music directory to see artists here.</p>
+                            <h3 x-text="T('artists/none', 'No artists found')">No artists found</h3>
+                            <p x-text="T('artists/noneDesc', 'Organise your music into sub-folders under your Music directory to see artists here.')">Organise your music into sub-folders under your Music directory to see artists here.</p>
                         </div>
                     </template>
                    
@@ -1237,7 +1463,7 @@
                                     <div class="artist-avatar" x-text="artist.name.charAt(0)"></div>
                                     <div class="artist-info">
                                         <div class="artist-name"  x-text="artist.name"></div>
-                                        <div class="artist-count" x-text="artist.songCount + ' tracks'"></div>
+                                        <div class="artist-count" x-text="T('common/tracks', '{n} tracks', {n: artist.songCount})"></div>
                                     </div>
                                     <button class="ctrl-btn" style="margin-right:4px;" x-on:click.stop="playList(artist.songs, 0)">
                                         <i class="ui play icon" style="margin:0;"></i>
@@ -1253,25 +1479,25 @@
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap;">
                                 <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                                     <button class="btn btn-secondary" x-on:click="backToArtistList()">
-                                        <i class="ui arrow left icon"></i> Back
+                                        <i class="ui arrow left icon"></i> <span x-text="T('common/back', 'Back')">Back</span>
                                     </button>
                                     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                                         <!-- <div class="artist-avatar" x-text="selectedArtist.name.charAt(0)"></div> -->
                                         <div style="min-width:0;">
                                             <div class="artist-name" x-text="selectedArtist.name"></div>
-                                            <div class="artist-count" x-text="selectedArtist.songCount + ' tracks'"></div>
+                                            <div class="artist-count" x-text="T('common/tracks', '{n} tracks', {n: selectedArtist.songCount})"></div>
                                         </div>
                                     </div>
                                 </div>
                                 <button class="btn btn-primary" style="padding:6px 14px;font-size:12px;"
                                     x-on:click="playList(selectedArtist.songs, 0)">
-                                    <i class="ui play icon"></i> Play all
+                                    <i class="ui play icon"></i> <span x-text="T('common/playAll', 'Play all')">Play all</span>
                                 </button>
                             </div>
 
                             <div class="song-list">
                                 <div class="song-list-header">
-                                    <span>#</span><span></span><span>Title</span><span></span><span class="song-list-size-col">Size</span><span></span>
+                                    <span>#</span><span></span><span x-text="T('col/title', 'Title')">Title</span><span></span><span class="song-list-size-col" x-text="T('col/size', 'Size')">Size</span><span></span>
                                 </div>
                                 <template x-for="(song, idx) in selectedArtist.songs" :key="song.filepath">
                                     <div class="song-row" :class="{active: isCurrentTrack(song)}"
@@ -1297,26 +1523,26 @@
 
             <!-- ── RECENT ────────────────────────────────────────────────── -->
             <div x-show="view === 'recent' && !loading">
-                <div class="content-header"><h2>Recently Added</h2></div>
+                <div class="content-header"><h2 locale="nav/recent">Recently Added</h2></div>
                 <div class="content-body">
                     <template x-if="recentSongs.length === 0">
                         <div class="empty-state">
                             <i class="ui history icon"></i>
-                            <h3>Nothing here yet</h3>
+                            <h3 x-text="T('recent/nothing', 'Nothing here yet')">Nothing here yet</h3>
                         </div>
                     </template>
                     <template x-if="recentSongs.length > 0">
                         <div>
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-                                <span style="color:var(--text2);font-size:13px;" x-text="recentSongs.length + ' tracks'"></span>
+                                <span style="color:var(--text2);font-size:13px;" x-text="T('common/tracks', '{n} tracks', {n: recentSongs.length})"></span>
                                 <button class="btn btn-primary" style="padding:6px 14px;font-size:12px;"
                                     x-on:click="playList(recentSongs, 0)">
-                                    <i class="ui play icon"></i> Play all
+                                    <i class="ui play icon"></i> <span x-text="T('common/playAll', 'Play all')">Play all</span>
                                 </button>
                             </div>
                             <div class="song-list">
                                 <div class="song-list-header">
-                                    <span>#</span><span></span><span>Title</span><span>Artist</span><span class="song-list-size-col">Size</span><span></span>
+                                    <span>#</span><span></span><span x-text="T('col/title', 'Title')">Title</span><span x-text="T('col/artist', 'Artist')">Artist</span><span class="song-list-size-col" x-text="T('col/size', 'Size')">Size</span><span></span>
                                 </div>
                                 <template x-for="(song, idx) in recentSongs" :key="song.filepath">
                                     <div class="song-row" :class="{active: isCurrentTrack(song)}"
@@ -1347,7 +1573,7 @@
                         <div style="width:64px;height:64px;border-radius:10px;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;flex-shrink:0;"><img src="img/headphones.svg" style="width:34px;height:34px;"></div>
                         <div>
                             <h2 x-text="currentPlaylistName"></h2>
-                            <p x-text="currentPlaylistSongs.length + ' tracks'"></p>
+                            <p x-text="T('common/tracks', '{n} tracks', {n: currentPlaylistSongs.length})"></p>
                         </div>
                     </div>
                 </div>
@@ -1355,23 +1581,23 @@
                     <template x-if="currentPlaylistSongs.length === 0">
                         <div class="empty-state">
                             <i class="ui music icon"></i>
-                            <h3>Playlist is empty</h3>
-                            <p>Browse your music and click ⋮ on any track to add it here.</p>
+                            <h3 x-text="T('playlist/empty', 'Playlist is empty')">Playlist is empty</h3>
+                            <p x-text="T('playlist/emptyDesc', 'Browse your music and click ⋮ on any track to add it here.')">Browse your music and click ⋮ on any track to add it here.</p>
                         </div>
                     </template>
                     <template x-if="currentPlaylistSongs.length > 0">
                         <div>
                             <div style="display:flex;gap:10px;margin-bottom:16px;">
                                 <button class="btn btn-primary" x-on:click="playList(currentPlaylistSongs, 0)">
-                                    <i class="ui play icon"></i> Play all
+                                    <i class="ui play icon"></i> <span x-text="T('common/playAll', 'Play all')">Play all</span>
                                 </button>
                                 <button class="btn btn-secondary" x-on:click="shuffle=true;playList(currentPlaylistSongs,0)">
-                                    <i class="ui random icon"></i> Shuffle
+                                    <i class="ui random icon"></i> <span x-text="T('common/shuffle', 'Shuffle')">Shuffle</span>
                                 </button>
                             </div>
                             <div class="song-list">
                                 <div class="song-list-header">
-                                    <span>#</span><span></span><span>Title</span><span>Artist</span><span class="song-list-size-col">Size</span><span></span>
+                                    <span>#</span><span></span><span x-text="T('col/title', 'Title')">Title</span><span x-text="T('col/artist', 'Artist')">Artist</span><span class="song-list-size-col" x-text="T('col/size', 'Size')">Size</span><span></span>
                                 </div>
                                 <template x-for="(song, idx) in currentPlaylistSongs" :key="song.filepath + idx">
                                     <div class="song-row" :class="{active: isCurrentTrack(song)}"
@@ -1385,7 +1611,7 @@
                                         </div>
                                         <span class="song-size"  x-text="song.hsize"></span>
                                         <span class="song-menu" x-on:click.stop="removeFromCurrentPlaylist(idx, $event)"
-                                              title="Remove from playlist">
+                                              :title="T('playlist/removeTip', 'Remove from playlist')">
                                             <i class="ui trash alternate icon" style="margin:0;font-size:13px;padding-bottom: 25px; color:#f87171;"></i>
                                         </span>
                                     </div>
@@ -1396,144 +1622,96 @@
                 </div>
             </div>
 
-            <!-- ── NOW PLAYING OVERLAY ──────────────────────────────────────── -->
-            <div x-show="showNowPlaying" class="now-playing-overlay"
-                 x-on:touchstart="npTouchStart($event)"
-                 x-on:touchend="npTouchEnd($event)">
-                <!-- Blurred album art backdrop -->
-                <div class="np-bg"
-                     :style="currentTrack ? ('background-image:url(\'' + getCoverUrl(currentTrack) + '\')') : ''"></div>
-
-                <div class="np-content" :class="{'np-slide-left': _npSwipeDir==='left', 'np-slide-right': _npSwipeDir==='right'}">
-                    <!-- Header -->
-                    <div class="np-header">
-                        <button class="ctrl-btn" x-on:click="closeNowPlaying()" title="Close">
-                            <i class="ui chevron down icon" style="margin:0;"></i>
-                        </button>
-                        <span class="np-header-title">Now Playing</span>
-                        <button class="ctrl-btn" :class="{active: showTrackInfo}" x-on:click="toggleTrackInfo()" title="Song info">
-                            <i class="ui info circle icon" style="margin:0;"></i>
-                        </button>
-                    </div>
-
-                    <!-- Large cover art -->
-                    <div class="np-art-wrap">
-                        <img class="np-art" x-show="!privacyVisualizerMode"
-                             :src="currentTrack ? getCoverUrl(currentTrack) : 'img/placeholder.png'"
-                             x-on:error="$event.target.src='img/placeholder.png'; $event.target.onerror=null"
-                             alt="Cover">
-                        <canvas id="np-viz-canvas" class="np-art-viz" x-show="privacyVisualizerMode" title="Album art hidden — Privacy Mode"></canvas>
-                        <div class="np-art-loading" x-show="_fullBufferLoading">
-                            <i class="ui spinner loading icon"></i>
-                        </div>
-                    </div>
-
-                    <!-- Title + artist -->
-                    <div class="np-title"  x-text="currentTrack ? currentTrack.name : ''"></div>
-                    <div class="np-artist" x-text="currentTrack ? getArtistLabel(currentTrack) : ''"></div>
-
-                    <!-- Seek bar -->
-                    <div class="np-seek">
-                        <span class="seek-time" x-text="formatTime(currentTime)"></span>
-                        <div class="seek-bar-wrap">
-                            <input type="range" class="seek-bar" min="0" :max="Math.floor(duration) || 100"
-                                :value="Math.floor(currentTime)"
-                                :style="'--progress:' + progressPercent() + '%'"
-                                x-on:mousedown="beginSeek()"
-                                x-on:touchstart.stop="beginSeek()"
-                                x-on:touchmove.stop="currentTime = parseFloat($event.target.value)"
-                                x-on:touchend.stop="endSeek($event.target.value)"
-                                x-on:touchcancel.stop="endSeek($event.target.value)"
-                                x-on:change="endSeek($event.target.value)"
-                                x-on:input="currentTime = parseFloat($event.target.value)">
-                        </div>
-                        <span class="seek-time right" x-text="(_currentTrackTranscoded && !duration) ? '--:--' : formatTime(duration)"></span>
-                    </div>
-
-                    <!-- Transport controls -->
-                    <div class="np-controls">
-                        <button class="ctrl-btn" :class="{active: shuffle}" x-on:click="toggleShuffle()" title="Shuffle">
-                            <i class="ui random icon" style="margin:0;"></i>
-                        </button>
-                        <button class="ctrl-btn" x-on:click="prevTrack()" title="Previous">
-                            <i class="ui step backward icon" style="margin:0;"></i>
-                        </button>
-                        <button class="ctrl-btn play-btn np-play" x-on:click="togglePlay()" :title="isPlaying ? 'Pause' : 'Play'">
-                            <i :class="isPlaying ? 'pause' : 'play'" class="ui icon" style="margin:0;"></i>
-                        </button>
-                        <button class="ctrl-btn" x-on:click="nextTrack()" title="Next">
-                            <i class="ui step forward icon" style="margin:0;"></i>
-                        </button>
-                        <button class="ctrl-btn" :class="{active: repeat !== 'none'}" x-on:click="cycleRepeat()" :title="repeatTitle()">
-                            <i :class="repeatIcon()" class="ui icon" style="margin:0;"></i>
-                            <span x-show="repeat==='one'" style="position:absolute;font-size:9px;font-weight:900;line-height:1;bottom:3px;right:3px;color:var(--accent);">1</span>
-                        </button>
-                    </div>
-
-                    <div class="np-hint">Swipe left / right to change track</div>
-
-                    <!-- Song info (revealed by the info button; scrolls into view) -->
-                    <div class="np-info" x-show="showTrackInfo">
-                        <div class="track-info-divider"></div>
-                        <!-- Metadata table -->
-                        <div class="track-info-meta">
-                            <div class="track-meta-row">
-                                <span class="track-meta-label">Format</span>
-                                <span class="track-meta-value" x-text="trackInfoSong && trackInfoSong.ext ? trackInfoSong.ext.toUpperCase() : '—'"></span>
+            <!-- ── EQUALIZER ─────────────────────────────────────────────────── -->
+            <div x-show="view === 'equalizer' && eqSupported && !loading">
+                <div class="content-header"><h1 locale="nav/equalizer">Equalizer</h1></div>
+                <div class="content-body">
+                    <div class="settings-section">
+                        <div class="settings-toggle-row">
+                            <div>
+                                <div class="settings-toggle-label" locale="eq/enable">Enable Equalizer</div>
+                                <div class="settings-toggle-desc" x-text="eqEnabled ? T('eq/active', 'Active – playback on this device is shaped by the bands below') : T('eq/inactive', 'Inactive – playback is not altered')"></div>
                             </div>
-                            <div class="track-meta-row">
-                                <span class="track-meta-label">Size</span>
-                                <span class="track-meta-value" x-text="trackInfoSong ? trackInfoSong.hsize : '—'"></span>
-                            </div>
-                            <div class="track-meta-row">
-                                <span class="track-meta-label">Path</span>
-                                <span class="track-meta-value track-meta-path" x-text="trackInfoSong ? trackInfoSong.filepath : ''"></span>
-                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" x-model="eqEnabled" x-on:change="saveEq()">
+                                <span class="toggle-slider"></span>
+                            </label>
                         </div>
-                        <!-- Action buttons -->
-                        <div class="track-info-actions">
-                            <button class="track-action-btn" x-on:click="downloadSong(trackInfoSong)">
-                                <i class="ui download icon"></i>
-                                <span>Download to Local Device</span>
-                            </button>
-                            <button class="track-action-btn" x-on:click="searchOnYoutube(trackInfoSong)">
-                                <i class="ui youtube icon"></i>
-                                <span>Search on YouTube</span>
-                            </button>
-                            <button class="track-action-btn" x-on:click="copyTrackTitle(trackInfoSong)">
-                                <i class="ui copy outline icon"></i>
-                                <span>Copy Song Title</span>
-                            </button>
-                            <button class="track-action-btn" x-on:click="openInFileManager(trackInfoSong)">
-                                <i class="ui folder open icon"></i>
-                                <span>Open in File Manager</span>
-                            </button>
-                            <button id="open-in-embedded" class="track-action-btn" x-on:click="openInEmbedded(trackInfoSong)">
-                                <i class="ui compress alternate icon"></i>
-                                <span>Open in Player View</span>
+                    </div>
+
+                    <div class="settings-section">
+                        <div class="settings-section-title" locale="eq/presets">Presets</div>
+                        <div class="settings-section-desc" locale="eq/presetsDesc">Pick a starting point, then fine-tune the bands. Settings are kept on this device only.</div>
+                        <div class="eq-presets">
+                            <template x-for="p in eqPresetList()" :key="p.id">
+                                <button class="eq-preset" :class="{selected: eqPreset === p.id}"
+                                        x-on:click="applyEqPreset(p.id)" x-text="T('eq/preset/' + p.id, p.name)"></button>
+                            </template>
+                            <span class="eq-preset custom selected" x-show="eqPreset === 'custom'" locale="eq/custom">Custom</span>
+                        </div>
+
+                        <svg class="eq-curve" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true">
+                            <line class="eq-grid" x1="0" y1="15" x2="600" y2="15"/>
+                            <line class="eq-grid" x1="0" y1="75" x2="600" y2="75"/>
+                            <line class="eq-zero" x1="0" y1="45" x2="600" y2="45"/>
+                            <path class="eq-fill" :d="eqCurvePath(true)"/>
+                            <path class="eq-line" :d="eqCurvePath(false)" vector-effect="non-scaling-stroke"/>
+                        </svg>
+
+                        <div class="eq-board" :class="{off: !eqEnabled}">
+                            <div class="eq-band preamp">
+                                <span class="eq-db" x-text="formatDb(eqPreamp)"></span>
+                                <input type="range" class="eq-slider" min="-12" max="12" step="0.5"
+                                       :value="eqPreamp" :style="eqSliderStyle(eqPreamp)"
+                                       x-on:input="setEqPreamp($event.target.value)"
+                                       x-on:dblclick="setEqPreamp(0)" title="Pre-amp (double-click to reset)">
+                                <span class="eq-freq" locale="eq/pre">Pre</span>
+                            </div>
+                            <template x-for="(band, i) in eqBands" :key="band.freq">
+                                <div class="eq-band">
+                                    <span class="eq-db" x-text="formatDb(eqGains[i])"></span>
+                                    <input type="range" class="eq-slider" min="-12" max="12" step="0.5"
+                                           :value="eqGains[i]" :style="eqSliderStyle(eqGains[i])"
+                                           x-on:input="setEqGain(i, $event.target.value)"
+                                           x-on:dblclick="setEqGain(i, 0)" :title="T('eq/bandTip', '{band} Hz (double-click to reset)', {band: band.label})">
+                                    <span class="eq-freq" x-text="band.label"></span>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="eq-actions">
+                            <button class="eq-reset" x-on:click="applyEqPreset('flat')">
+                                <i class="ui undo icon"></i> <span locale="eq/reset">Reset to Flat</span>
                             </button>
                         </div>
+                    </div>
+
+                    <div style="padding:10px 12px;background:var(--bg3);border-radius:7px;border:1px solid var(--border);">
+                        <span style="font-size:12px;color:var(--text3);">
+                            <i class="ui info circle icon" style="color:var(--accent);"></i>
+                            <span locale="eq/note">The equalizer only shapes playback in this browser. It does not apply while casting to Arozcast. Lower the pre-amp when boosting bands to avoid distortion.</span>
+                        </span>
                     </div>
                 </div>
             </div>
 
             <!-- ── SETTINGS ──────────────────────────────────────────────────── -->
             <div x-show="view === 'settings' && !loading">
-                <div class="content-header"><h1>Settings</h1></div>
+                <div class="content-header"><h1 locale="nav/settings">Settings</h1></div>
                 <div class="content-body">
 
                     <!-- Transcode subsection -->
                     <div class="settings-section">
-                        <div class="settings-section-title">Transcode</div>
-                        <div class="settings-section-desc">
+                        <div class="settings-section-title" locale="settings/transcode">Transcode</div>
+                        <div class="settings-section-desc" locale="settings/transcodeDesc">
                             Automatically transcode audio formats not supported by your browser (FLAC, OGG, WMA, Opus, WebM) to MP3 using the server's FFmpeg. Recommended for mobile users.
                         </div>
 
                         <label class="transcode-option" :class="{selected: transcodeMode==='disabled'}">
                             <input type="radio" name="transcodeMode" value="disabled" x-model="transcodeMode" x-on:change="saveTranscodeMode()">
                             <div class="transcode-option-label">
-                                <strong>Disabled</strong>
-                                <span>Use browser's native audio decoder (default on desktop)</span>
+                                <strong locale="settings/disabled">Disabled</strong>
+                                <span locale="settings/disabledDesc">Use browser's native audio decoder (default on desktop)</span>
                             </div>
                         </label>
 
@@ -1541,7 +1719,7 @@
                             <input type="radio" name="transcodeMode" value="16" x-model="transcodeMode" x-on:change="saveTranscodeMode()">
                             <div class="transcode-option-label">
                                 <strong>16 kHz MP3</strong>
-                                <span>Low quality · lowest bandwidth · voice / podcasts</span>
+                                <span locale="settings/q16">Low quality · lowest bandwidth · voice / podcasts</span>
                             </div>
                         </label>
 
@@ -1549,7 +1727,7 @@
                             <input type="radio" name="transcodeMode" value="24" x-model="transcodeMode" x-on:change="saveTranscodeMode()">
                             <div class="transcode-option-label">
                                 <strong>24 kHz MP3</strong>
-                                <span>Medium quality · balanced bandwidth</span>
+                                <span locale="settings/q24">Medium quality · balanced bandwidth</span>
                             </div>
                         </label>
 
@@ -1557,28 +1735,28 @@
                             <input type="radio" name="transcodeMode" value="48" x-model="transcodeMode" x-on:change="saveTranscodeMode()">
                             <div class="transcode-option-label">
                                 <strong>48 kHz MP3</strong>
-                                <span>Best quality · recommended for music · default</span>
+                                <span locale="settings/q48">Best quality · recommended for music · default</span>
                             </div>
                         </label>
 
                         <div style="margin-top:14px;padding:10px 12px;background:var(--bg3);border-radius:7px;border:1px solid var(--border);">
                             <span style="font-size:12px;color:var(--text3);">
                                 <i class="ui info circle icon" style="color:var(--accent);"></i>
-                                Transcoding requires FFmpeg on the server. Seeking on transcoded tracks restarts the stream from the new position.
+                                <span locale="settings/transcodeNote">Transcoding requires FFmpeg on the server. Seeking on transcoded tracks restarts the stream from the new position.</span>
                             </span>
                         </div>
                     </div>
 
                     <!-- Full Buffer Mode subsection -->
                     <div class="settings-section">
-                        <div class="settings-section-title">Full Buffer Mode</div>
-                        <div class="settings-section-desc">
+                        <div class="settings-section-title" locale="settings/fbm">Full Buffer Mode</div>
+                        <div class="settings-section-desc" locale="settings/fbmDesc">
                             Buffer the entire track on the server before playback begins. This prevents iOS from resetting the audio stream mid-track, at the cost of a short wait before the song starts. Enabled automatically on iPhone and iPad.
                         </div>
                         <div class="settings-toggle-row">
                             <div>
-                                <div class="settings-toggle-label">Enable Full Buffer Mode</div>
-                                <div class="settings-toggle-desc" x-text="fullBufferMode ? 'Active – tracks will be fully transcoded before playback' : 'Inactive – using streaming transcode'"></div>
+                                <div class="settings-toggle-label" locale="settings/fbmEnable">Enable Full Buffer Mode</div>
+                                <div class="settings-toggle-desc" x-text="fullBufferMode ? T('settings/fbmActive', 'Active – tracks will be fully transcoded before playback') : T('settings/fbmInactive', 'Inactive – using streaming transcode')"></div>
                             </div>
                             <label class="toggle-switch">
                                 <input type="checkbox" x-model="fullBufferMode" x-on:change="saveFullBufferMode()">
@@ -1588,21 +1766,21 @@
                         <div style="margin-top:12px;padding:10px 12px;background:var(--bg3);border-radius:7px;border:1px solid var(--border);">
                             <span style="font-size:12px;color:var(--text3);">
                                 <i class="ui info circle icon" style="color:var(--accent);"></i>
-                                Only applies when Transcode is enabled. The buffered file is cached for 24 hours so repeated listens are instant.
+                                <span locale="settings/fbmNote">Only applies when Transcode is enabled. The buffered file is cached for 24 hours so repeated listens are instant.</span>
                             </span>
                         </div>
                     </div>
 
                     <!-- Privacy subsection -->
                     <div class="settings-section">
-                        <div class="settings-section-title">Privacy</div>
-                        <div class="settings-section-desc">
+                        <div class="settings-section-title" locale="settings/privacy">Privacy</div>
+                        <div class="settings-section-desc" locale="settings/privacyDesc">
                             Hide album art from onlookers by replacing the cover thumbnail with a live audio visualizer that reacts to the music instead.
                         </div>
                         <div class="settings-toggle-row">
                             <div>
-                                <div class="settings-toggle-label">Audio Visualizer Mode</div>
-                                <div class="settings-toggle-desc" x-text="privacyVisualizerMode ? 'Active – album art is replaced with a visualizer' : 'Inactive – album art is shown as usual'"></div>
+                                <div class="settings-toggle-label" locale="settings/visualizer">Audio Visualizer Mode</div>
+                                <div class="settings-toggle-desc" x-text="privacyVisualizerMode ? T('settings/visActive', 'Active – album art is replaced with a visualizer') : T('settings/visInactive', 'Inactive – album art is shown as usual')"></div>
                             </div>
                             <label class="toggle-switch">
                                 <input type="checkbox" x-model="privacyVisualizerMode" x-on:change="savePrivacyVisualizerMode()">
@@ -1612,21 +1790,39 @@
                         <div x-show="_isIOS()" style="margin-top:12px;padding:10px 12px;background:var(--bg3);border-radius:7px;border:1px solid var(--border);">
                             <span style="font-size:12px;color:var(--text3);">
                                 <i class="ui info circle icon" style="color:var(--accent);"></i>
-                                On iPhone &amp; iPad the bars use a simulated animation rather than true audio analysis. This is intentional: analysing the live audio signal would route playback through Web Audio, which iOS stops when the screen locks. The simulated animation keeps background playback working while still hiding the album art.
+                                <span locale="settings/iosNote">On iPhone &amp; iPad the bars use a simulated animation rather than true audio analysis. This is intentional: analysing the live audio signal would route playback through Web Audio, which iOS stops when the screen locks. The simulated animation keeps background playback working while still hiding the album art.</span>
                             </span>
+                        </div>
+                    </div>
+
+                    <!-- Display subsection -->
+                    <div class="settings-section">
+                        <div class="settings-section-title" locale="settings/display">Display</div>
+                        <div class="settings-section-desc" locale="settings/displayDesc">
+                            How the Now Playing view shows the current track.
+                        </div>
+                        <div class="settings-toggle-row">
+                            <div>
+                                <div class="settings-toggle-label" locale="settings/scrollTitles">Scroll Long Titles</div>
+                                <div class="settings-toggle-desc" x-text="scrollLongTitles ? T('settings/scrollActive', 'Active – a title too long for one line scrolls slowly in a loop') : T('settings/scrollInactive', 'Inactive – long titles are cut off with …')"></div>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" x-model="scrollLongTitles" x-on:change="saveScrollLongTitles()">
+                                <span class="toggle-slider"></span>
+                            </label>
                         </div>
                     </div>
 
                     <!-- Mobile Volume subsection -->
                     <div class="settings-section">
-                        <div class="settings-section-title">Mobile Volume</div>
-                        <div class="settings-section-desc">
+                        <div class="settings-section-title" locale="settings/mobileVolume">Mobile Volume</div>
+                        <div class="settings-section-desc" locale="settings/mobileVolumeDesc">
                             Safari/iOS and most Android browsers expect volume to be controlled with the device's physical buttons rather than an in-app slider. By default, Musicify hides the in-app volume bar and sets playback to full volume on mobile devices so the hardware buttons have full range.
                         </div>
                         <div class="settings-toggle-row">
                             <div>
-                                <div class="settings-toggle-label">Show In-App Volume Slider on Mobile</div>
-                                <div class="settings-toggle-desc" x-text="!_isMobile() ? 'This device is not detected as mobile – this setting has no effect here' : (forceShowVolumeControl ? 'Active – volume slider is shown on this device' : 'Inactive – use your device volume buttons; volume is fixed at max')"></div>
+                                <div class="settings-toggle-label" locale="settings/showSlider">Show In-App Volume Slider on Mobile</div>
+                                <div class="settings-toggle-desc" x-text="!_isMobile() ? T('settings/volNotMobile', 'This device is not detected as mobile – this setting has no effect here') : (forceShowVolumeControl ? T('settings/volActive', 'Active – volume slider is shown on this device') : T('settings/volInactive', 'Inactive – use your device volume buttons; volume is fixed at max'))"></div>
                             </div>
                             <label class="toggle-switch">
                                 <input type="checkbox" x-model="forceShowVolumeControl" x-on:change="saveForceShowVolumeControl()">
@@ -1640,10 +1836,141 @@
 
         </main><!-- /.main-content -->
 
+            <!-- ── NOW PLAYING OVERLAY ──────────────────────────────────────── -->
+            <div x-show="showNowPlaying" class="now-playing-overlay" :class="{'np-noart': npNoArt}"
+                 x-on:touchstart="npTouchStart($event)"
+                 x-on:touchend="npTouchEnd($event)">
+                <!-- Blurred album art backdrop -->
+                <!-- Without cover art it falls back to a purple glow (.np-noart) -->
+                <div class="np-bg"
+                     :style="currentTrack && !npNoArt ? ('background-image:url(\'' + getCoverUrl(currentTrack) + '\')') : ''"></div>
+
+                <div class="np-content" :class="{'np-slide-left': _npSwipeDir==='left', 'np-slide-right': _npSwipeDir==='right'}">
+                    <!-- Header -->
+                    <div class="np-header">
+                        <button class="ctrl-btn" x-on:click="closeNowPlaying()" title="Close">
+                            <i class="ui chevron down icon" style="margin:0;"></i>
+                        </button>
+                        <span class="np-header-title" locale="np/title">Now Playing</span>
+                        <button class="ctrl-btn" :class="{active: showTrackInfo}" x-on:click="toggleTrackInfo()" title="Song info">
+                            <i class="ui info circle icon" style="margin:0;"></i>
+                        </button>
+                    </div>
+
+                    <!-- Large cover art -->
+                    <div class="np-art-wrap">
+                        <img class="np-art" x-show="!privacyVisualizerMode"
+                             :src="currentTrack ? getCoverUrl(currentTrack) : 'img/placeholder.png'"
+                             x-on:error="npNoArt = true; $event.target.src='img/placeholder.png'; $event.target.onerror=null"
+                             x-on:load="npNoArt = $event.target.src.indexOf('img/placeholder.png') !== -1"
+                             alt="Cover">
+                        <canvas id="np-viz-canvas" class="np-art-viz" x-show="privacyVisualizerMode" title="Album art hidden — Privacy Mode"></canvas>
+                        <div class="np-art-loading" x-show="_fullBufferLoading">
+                            <i class="ui spinner loading icon"></i>
+                        </div>
+                    </div>
+
+                    <!-- Title + artist -->
+                    <div class="np-meta">
+                        <!-- A title too long for one line scrolls (two copies loop seamlessly) -->
+                        <div class="np-title" :title="currentTrack ? currentTrack.name : ''"><span class="np-mq"><span class="np-mq-text" x-text="currentTrack ? currentTrack.name : ''"></span><span class="np-mq-text np-mq-copy" aria-hidden="true" x-text="currentTrack ? currentTrack.name : ''"></span></span></div>
+                        <div class="np-artist" x-text="currentTrack ? getArtistLabel(currentTrack) : ''"></div>
+                    </div>
+
+                    <!-- Spectrum (needs Web Audio, so never on iOS / iPadOS or Safari) -->
+                    <canvas id="np-spectrum" class="np-vis" x-show="spectrumSupported"></canvas>
+
+                    <!-- Seek bar -->
+                    <div class="np-seek">
+                        <input type="range" class="np-range" min="0" :max="Math.floor(duration) || 100"
+                            :aria-label="T('np/seek', 'Seek')"
+                            :value="Math.floor(currentTime)"
+                            :style="'--progress:' + progressPercent() + '%'"
+                            x-on:mousedown="beginSeek()"
+                            x-on:touchstart.stop="beginSeek()"
+                            x-on:touchmove.stop="currentTime = parseFloat($event.target.value)"
+                            x-on:touchend.stop="endSeek($event.target.value)"
+                            x-on:touchcancel.stop="endSeek($event.target.value)"
+                            x-on:change="endSeek($event.target.value)"
+                            x-on:input="currentTime = parseFloat($event.target.value)">
+                        <div class="np-times">
+                            <span x-text="formatTime(currentTime)"></span>
+                            <span x-text="(_currentTrackTranscoded && !duration) ? '--:--' : formatTime(duration)"></span>
+                        </div>
+                    </div>
+
+                    <!-- Transport controls -->
+                    <div class="np-controls">
+                        <button class="np-btn" :class="{on: shuffle}" x-on:click="toggleShuffle()" title="Shuffle">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6c1.1 1.7 2.3 2.7 4.3 2.7H21"/><path d="M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4c.8-.9 1.8-1.4 3.2-1.4H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></svg>
+                        </button>
+                        <button class="np-btn" x-on:click="prevTrack()" title="Previous">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM19 5.5v13l-9.5-6.5z"/></svg>
+                        </button>
+                        <button class="np-btn np-play" x-on:click="togglePlay()" :title="isPlaying ? T('common/pause', 'Pause') : T('common/play', 'Play')">
+                            <!-- One SVG with a bound path: two x-show siblings could both stay visible when isPlaying flips false->true quickly at track end -->
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="isPlaying ? 'M9 6v12M15 6v12' : 'M8 5.5v13l10-6.5z'" d="M8 5.5v13l10-6.5z"/></svg>
+                        </button>
+                        <button class="np-btn" x-on:click="nextTrack()" title="Next">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5.5v13l9.5-6.5z"/></svg>
+                        </button>
+                        <button class="np-btn" :class="{on: repeat !== 'none'}" x-on:click="cycleRepeat()" :title="repeatTitle()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h12"/><path d="M16 3l3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H5"/><path d="M8 21l-3-3 3-3"/><text x-show="repeat === 'one'" x="12" y="14.6" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none" font-family="Segoe UI,Arial,sans-serif">1</text></svg>
+                        </button>
+                    </div>
+
+                    <div class="np-hint" locale="np/swipeHint">Swipe left / right to change track</div>
+
+                    <!-- Song info (revealed by the info button; scrolls into view) -->
+                    <div class="np-info" x-show="showTrackInfo">
+                        <div class="track-info-divider"></div>
+                        <!-- Metadata table -->
+                        <div class="track-info-meta">
+                            <div class="track-meta-row">
+                                <span class="track-meta-label" locale="np/format">Format</span>
+                                <span class="track-meta-value" x-text="trackInfoSong && trackInfoSong.ext ? trackInfoSong.ext.toUpperCase() : '—'"></span>
+                            </div>
+                            <div class="track-meta-row">
+                                <span class="track-meta-label" locale="col/size">Size</span>
+                                <span class="track-meta-value" x-text="trackInfoSong ? trackInfoSong.hsize : '—'"></span>
+                            </div>
+                            <div class="track-meta-row">
+                                <span class="track-meta-label" locale="np/path">Path</span>
+                                <span class="track-meta-value track-meta-path" x-text="trackInfoSong ? trackInfoSong.filepath : ''"></span>
+                            </div>
+                        </div>
+                        <!-- Action buttons -->
+                        <div class="track-info-actions">
+                            <button class="track-action-btn" x-on:click="downloadSong(trackInfoSong)">
+                                <i class="ui download icon"></i>
+                                <span locale="np/download">Download to Local Device</span>
+                            </button>
+                            <button class="track-action-btn" x-on:click="searchOnYoutube(trackInfoSong)">
+                                <i class="ui youtube icon"></i>
+                                <span locale="np/youtube">Search on YouTube</span>
+                            </button>
+                            <button class="track-action-btn" x-on:click="copyTrackTitle(trackInfoSong)">
+                                <i class="ui copy outline icon"></i>
+                                <span locale="np/copyTitle">Copy Song Title</span>
+                            </button>
+                            <button class="track-action-btn" x-on:click="openInFileManager(trackInfoSong)">
+                                <i class="ui folder open icon"></i>
+                                <span locale="np/openFm">Open in File Manager</span>
+                            </button>
+                            <button id="open-in-embedded" class="track-action-btn" x-on:click="openInEmbedded(trackInfoSong)">
+                                <i class="ui compress alternate icon"></i>
+                                <span locale="np/openPlayer">Open in Player View</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div><!-- /.main-wrap -->
+
         <!-- ═══ QUEUE PANEL ════════════════════════════════════════════════ -->
         <aside id="queue-panel" class="queue-panel" x-show="showQueue">
             <div class="queue-header">
-                <span>Queue <span style="color:var(--text3);font-size:12px;" x-text="'(' + queue.length + ')'"></span></span>
+                <span><span locale="queue/title">Queue</span> <span style="color:var(--text3);font-size:12px;" x-text="'(' + queue.length + ')'"></span></span>
                 <button class="ctrl-btn" style="width:26px;height:26px;font-size:13px;" x-on:click="showQueue=false">
                     <i class="ui times icon" style="margin:0;"></i>
                 </button>
@@ -1651,7 +1978,7 @@
             <template x-if="queue.length === 0">
                 <div class="empty-state" style="padding:30px 0;">
                     <i class="ui music icon" style="font-size:28px;"></i>
-                    <p>Queue is empty</p>
+                    <p x-text="T('queue/empty', 'Queue is empty')">Queue is empty</p>
                 </div>
             </template>
             <template x-for="(song, idx) in queue" :key="song.filepath + idx">
@@ -1695,7 +2022,7 @@
                 </div>
                 <div class="player-track-artist" x-text="currentTrack ? getArtistLabel(currentTrack) : ''"></div>
             </div>
-            <div x-show="!currentTrack" style="color:var(--text3);font-size:13px;">No track playing</div>
+            <div x-show="!currentTrack" style="color:var(--text3);font-size:13px;" locale="player/none">No track playing</div>
         </div>
 
         <!-- Center: Controls + seek -->
@@ -1710,7 +2037,7 @@
                     <i class="ui step backward icon" style="margin:0;"></i>
                 </button>
                 <!-- Play / Pause -->
-                <button class="ctrl-btn play-btn" x-on:click="togglePlay()" :title="isPlaying ? 'Pause' : 'Play'">
+                <button class="ctrl-btn play-btn" x-on:click="togglePlay()" :title="isPlaying ? T('common/pause', 'Pause') : T('common/play', 'Play')">
                     <i :class="isPlaying ? 'pause' : 'play'" class="ui icon" style="margin:0;"></i>
                 </button>
                 <!-- Next -->
@@ -1755,7 +2082,7 @@
             </button>
 
             <!-- Volume -->
-            <button class="ctrl-btn" x-on:click="toggleMute()" :title="isMuted ? 'Unmute' : 'Mute'">
+            <button class="ctrl-btn" x-on:click="toggleMute()" :title="isMuted ? T('common/unmute', 'Unmute') : T('common/mute', 'Mute')">
                 <i :class="volumeIcon()" class="ui icon" style="margin:0;"></i>
             </button>
             <input type="range" class="volume-bar" min="0" max="100"
@@ -1804,15 +2131,15 @@
     <!-- ═══ MODAL: New Playlist ══════════════════════════════════════════ -->
     <div class="modal-backdrop" x-show="showNewPlaylistModal" x-on:click.self="showNewPlaylistModal=false">
         <div class="modal-box">
-            <div class="modal-title">New Playlist</div>
-            <div class="modal-label">Playlist name</div>
+            <div class="modal-title" locale="nav/newPlaylist">New Playlist</div>
+            <div class="modal-label" locale="modal/playlistName">Playlist name</div>
             <input class="modal-input" type="text" placeholder="e.g. Workout Mix"
                 x-model="newPlaylistName"
                 x-on:keydown.enter="createPlaylist()"
                 autofocus>
             <div class="modal-row">
-                <button class="btn btn-secondary" x-on:click="showNewPlaylistModal=false">Cancel</button>
-                <button class="btn btn-primary"   x-on:click="createPlaylist()">Create</button>
+                <button class="btn btn-secondary" x-on:click="showNewPlaylistModal=false" locale="common/cancel">Cancel</button>
+                <button class="btn btn-primary"   x-on:click="createPlaylist()" locale="common/create">Create</button>
             </div>
         </div>
     </div>
@@ -1820,24 +2147,24 @@
     <!-- ═══ MODAL: Add to Playlist ═══════════════════════════════════════ -->
     <div class="modal-backdrop" x-show="showAddToPlaylistModal && addToPlaylistSong" x-on:click.self="showAddToPlaylistModal=false;addToPlaylistSong=null">
         <div class="modal-box">
-            <div class="modal-title">Add to Playlist</div>
+            <div class="modal-title" locale="modal/addTo">Add to Playlist</div>
             <p style="font-size:12px;color:var(--text2);margin-bottom:12px;" x-text="addToPlaylistSong ? addToPlaylistSong.name : ''"></p>
             <div class="pl-picker-list">
                 <template x-if="playlists.length === 0">
-                    <p style="color:var(--text3);font-size:13px;padding:12px 0;">No playlists yet. Create one first.</p>
+                    <p style="color:var(--text3);font-size:13px;padding:12px 0;" x-text="T('modal/noPlaylists', 'No playlists yet. Create one first.')">No playlists yet. Create one first.</p>
                 </template>
                 <template x-for="pl in playlists" :key="pl.name">
                     <div class="pl-picker-item" x-on:click="addSongToPlaylist(pl.name)">
                         <i class="ui list ul icon"></i>
                         <span x-text="pl.name"></span>
-                        <span style="margin-left:auto;color:var(--text3);font-size:11px;" x-text="pl.count + ' tracks'"></span>
+                        <span style="margin-left:auto;color:var(--text3);font-size:11px;" x-text="T('common/tracks', '{n} tracks', {n: pl.count})"></span>
                     </div>
                 </template>
             </div>
             <div class="modal-row">
-                <button class="btn btn-secondary" x-on:click="showAddToPlaylistModal=false;addToPlaylistSong=null">Cancel</button>
+                <button class="btn btn-secondary" x-on:click="showAddToPlaylistModal=false;addToPlaylistSong=null" locale="common/cancel">Cancel</button>
                 <button class="btn btn-secondary" x-on:click="showNewPlaylistModal=true;showAddToPlaylistModal=false">
-                    <i class="ui plus icon"></i> New playlist
+                    <i class="ui plus icon"></i> <span locale="modal/newPlaylist">New playlist</span>
                 </button>
             </div>
         </div>
@@ -1848,13 +2175,13 @@
         <div class="modal-box">
             <div class="modal-title" style="display:flex;align-items:center;gap:8px;">
                 <img src="img/cast.svg" style="width:20px;height:20px;">
-                Cast to Arozcast
+                <span locale="cast/title">Cast to Arozcast</span>
             </div>
 
             <!-- ─ Not yet connected ─ -->
             <template x-if="!castConnected">
                 <div>
-                    <div class="modal-label">Enter the 4-digit code shown on your Arozcast screen</div>
+                    <div class="modal-label" x-text="T('cast/enterCode', 'Enter the 4-digit code shown on your Arozcast screen')">Enter the 4-digit code shown on your Arozcast screen</div>
                     <input class="cast-code-inp" type="text" inputmode="numeric"
                         maxlength="4" placeholder="_ _ _ _"
                         x-model="castCodeInput"
@@ -1864,10 +2191,10 @@
                         <p style="color:#f87171;font-size:12px;margin-top:8px;" x-text="castError"></p>
                     </template>
                     <div class="modal-row">
-                        <button class="btn btn-secondary" x-on:click="showCastModal=false;castCodeInput='';castError=''">Cancel</button>
+                        <button class="btn btn-secondary" x-on:click="showCastModal=false;castCodeInput='';castError=''" x-text="T('common/cancel', 'Cancel')">Cancel</button>
                         <button class="btn btn-primary" x-on:click="connectToCast()" :disabled="castConnecting">
-                            <span x-show="!castConnecting">Connect</span>
-                            <span x-show="castConnecting">Connecting...</span>
+                            <span x-show="!castConnecting" x-text="T('cast/connect', 'Connect')">Connect</span>
+                            <span x-show="castConnecting" x-text="T('cast/connecting', 'Connecting...')">Connecting...</span>
                         </button>
                     </div>
                 </div>
@@ -1879,16 +2206,17 @@
                     <div class="cast-status-box">
                         <div class="cast-indicator" style="display:inline-flex;margin-bottom:10px;">
                             <span class="cast-dot"></span>
-                            Casting on code&nbsp;<strong x-text="castCode"></strong>
+                            <span><span x-text="T('cast/castingOn', 'Casting on code')">Casting on code</span>&nbsp;<strong x-text="castCode"></strong></span>
                         </div>
-                        <p style="font-size:13px;color:var(--text2);margin-top:6px;">
+                        <p style="font-size:13px;color:var(--text2);margin-top:6px;"
+                           x-text="T('cast/remoteDesc', 'Playback is controlled on the remote Arozcast screen. Volume, seek, and play/pause operate remotely.')">
                             Playback is controlled on the remote Arozcast screen.
                             Volume, seek, and play/pause operate remotely.
                         </p>
                     </div>
                     <div class="modal-row">
-                        <button class="btn btn-secondary" x-on:click="showCastModal=false">Close</button>
-                        <button class="btn btn-danger" x-on:click="disconnectCast()">Disconnect</button>
+                        <button class="btn btn-secondary" x-on:click="showCastModal=false" x-text="T('common/close', 'Close')">Close</button>
+                        <button class="btn btn-danger" x-on:click="disconnectCast()" x-text="T('cast/disconnect', 'Disconnect')">Disconnect</button>
                     </div>
                 </div>
             </template>
@@ -1898,32 +2226,32 @@
     <!-- ═══ MODAL: Sleep Timer ════════════════════════════════════════════ -->
     <div class="modal-backdrop" x-show="showSleepModal" x-on:click.self="showSleepModal=false">
         <div class="modal-box">
-            <div class="modal-title">⏱ Sleep Timer</div>
+            <div class="modal-title"><i class="clock outline icon"></i> <span locale="sleep/title">Sleep Timer</span></div>
             <template x-if="sleepActive">
                 <div style="background:var(--accent-glow);border-radius:8px;padding:12px;margin-bottom:16px;text-align:center;">
                     <div style="font-size:28px;font-weight:800;color:var(--accent);" x-text="sleepCountdown"></div>
-                    <div style="font-size:12px;color:var(--text2);">Music will stop when timer ends</div>
+                    <div style="font-size:12px;color:var(--text2);" x-text="T('sleep/willStop', 'Music will stop when timer ends')">Music will stop when timer ends</div>
                 </div>
             </template>
             <div class="sleep-options">
-                <div class="sleep-opt" :class="{selected: sleepMinutes===15}" x-on:click="sleepMinutes=15">15 min</div>
-                <div class="sleep-opt" :class="{selected: sleepMinutes===30}" x-on:click="sleepMinutes=30">30 min</div>
-                <div class="sleep-opt" :class="{selected: sleepMinutes===45}" x-on:click="sleepMinutes=45">45 min</div>
-                <div class="sleep-opt" :class="{selected: sleepMinutes===60}" x-on:click="sleepMinutes=60">1 hour</div>
-                <div class="sleep-opt" :class="{selected: sleepMinutes===90}" x-on:click="sleepMinutes=90">90 min</div>
-                <div class="sleep-opt" :class="{selected: sleepMinutes===120}" x-on:click="sleepMinutes=120">2 hours</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===15}" x-on:click="sleepMinutes=15" x-text="T('sleep/minutes', '{n} min', {n: 15})">15 min</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===30}" x-on:click="sleepMinutes=30" x-text="T('sleep/minutes', '{n} min', {n: 30})">30 min</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===45}" x-on:click="sleepMinutes=45" x-text="T('sleep/minutes', '{n} min', {n: 45})">45 min</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===60}" x-on:click="sleepMinutes=60" x-text="T('sleep/hour1', '1 hour')">1 hour</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===90}" x-on:click="sleepMinutes=90" x-text="T('sleep/minutes', '{n} min', {n: 90})">90 min</div>
+                <div class="sleep-opt" :class="{selected: sleepMinutes===120}" x-on:click="sleepMinutes=120" x-text="T('sleep/hours2', '2 hours')">2 hours</div>
             </div>
             <div class="sleep-custom">
-                <div class="modal-label" style="margin:0;white-space:nowrap;">Custom (min):</div>
+                <div class="modal-label" style="margin:0;white-space:nowrap;" locale="sleep/custom">Custom (min):</div>
                 <input class="modal-input" type="number" min="1" max="480" x-model="sleepMinutes" style="width:80px;">
             </div>
             <div class="modal-row">
-                <button class="btn btn-secondary" x-on:click="showSleepModal=false">Close</button>
+                <button class="btn btn-secondary" x-on:click="showSleepModal=false" locale="common/close">Close</button>
                 <template x-if="sleepActive">
-                    <button class="btn btn-danger" x-on:click="cancelSleepTimer();showSleepModal=false">Cancel timer</button>
+                    <button class="btn btn-danger" x-on:click="cancelSleepTimer();showSleepModal=false" x-text="T('sleep/cancelTimer', 'Cancel timer')">Cancel timer</button>
                 </template>
                 <button class="btn btn-primary" x-on:click="startSleepTimer()">
-                    <i class="ui clock icon"></i> Start timer
+                    <i class="ui clock icon"></i> <span locale="sleep/start">Start timer</span>
                 </button>
             </div>
         </div>
@@ -1941,6 +2269,14 @@
             regs.forEach(function(r) { r.unregister(); });
         });
     }
+
+    // Alpine starts once the language file is in, so its first render is
+    // already translated
+    loadAppLocale(function () {
+        var alpine = document.createElement('script');
+        alpine.src = '../script/alpine.min.js';
+        document.body.appendChild(alpine);
+    });
 </script>
 </body>
 </html>

@@ -6,10 +6,15 @@
     Office/common/ (framework, chrome CSS, chart renderer, vendored libs
     and the AGI file-saver backend).
 
-    Native file formats (JSON envelope, see Office/common/CONTRACT.md):
-        .doca - Docs   (word processor document)
-        .xlsa - Sheets (spreadsheet workbook)
-        .ppta - Slides (presentation)
+    File formats: each app saves straight into the Office format of its
+    kind, with the editor's own copy embedded in the package so the suite
+    reopens exactly what it saved (mod/office native.go):
+        .docx - Docs   (word processor document)
+        .xlsx - Sheets (spreadsheet workbook)
+        .pptx - Slides (presentation)
+    and opens the OpenDocument and text formats besides, plus the Office
+    97-2003 formats (.doc / .xls / .ppt), which are converted into the
+    app's own format when they are opened (mod/office/doc, xls, ppt).
 */
 
 //Docs - word processor
@@ -24,9 +29,11 @@ registerModule(JSON.stringify({
     LaunchFWDir: "Office/docs/index.html",
     SupportEmb: true,
     LaunchEmb: "Office/docs/index.html",
-    InitFWSize: [1080, 700],
-    InitEmbSize: [1080, 700],
-    SupportedExt: [".doca", ".docx"]
+    // the window opens at the size of the start-up splash and grows to
+    // 1080x700 once the document is ready (common/splash.js, data-size)
+    InitFWSize: [480, 320],
+    InitEmbSize: [480, 320],
+    SupportedExt: [".docx", ".odt", ".doc", ".dot"]
 }));
 
 //Sheets - spreadsheet
@@ -41,9 +48,10 @@ registerModule(JSON.stringify({
     LaunchFWDir: "Office/sheets/index.html",
     SupportEmb: true,
     LaunchEmb: "Office/sheets/index.html",
-    InitFWSize: [1180, 720],
-    InitEmbSize: [1180, 720],
-    SupportedExt: [".xlsa", ".csv", ".tsv", ".xlsx"]
+    // splash-sized, grows to 1180x720 when ready (common/splash.js)
+    InitFWSize: [480, 320],
+    InitEmbSize: [480, 320],
+    SupportedExt: [".xlsx", ".ods", ".csv", ".tsv", ".xls", ".xlt"]
 }));
 
 
@@ -59,13 +67,10 @@ registerModule(JSON.stringify({
     LaunchFWDir: "Office/slides/index.html",
     SupportEmb: true,
     LaunchEmb: "Office/slides/index.html",
-    InitFWSize: [1220, 740],
-    InitEmbSize: [1220, 740],
-    SupportedExt: [".ppta", ".pptx"]
+    // splash-sized, grows to 1220x740 when ready (common/splash.js)
+    InitFWSize: [480, 320],
+    InitEmbSize: [480, 320],
+    SupportedExt: [".pptx", ".odp", ".ppt", ".pot", ".pps"]
 }));
 
-//Register office specific file icons
-registerExtensionIcon(".doca", "img/file_icon_docs.png");
-registerExtensionIcon(".xlsa", "img/file_icon_sheets.png");
-registerExtensionIcon(".ppta", "img/file_icon_slides.png");
 

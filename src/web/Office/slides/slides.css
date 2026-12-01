@@ -28,20 +28,6 @@
     overflow-x: hidden;
     padding: 10px 8px 4px 8px;
 }
-#slRailAdd {
-    flex: 0 0 auto;
-    margin: 6px 8px 8px 8px;
-    padding: 6px 8px;
-    border: 1px dashed var(--of-border);
-    border-radius: 5px;
-    background: transparent;
-    color: var(--of-fg-soft);
-    cursor: pointer;
-    font-size: 12px;
-    font-family: inherit;
-}
-#slRailAdd:hover { background: var(--of-hover); color: var(--of-fg); }
-#slRailAdd i.icon { margin: 0 2px 0 0 !important; font-size: 11px !important; }
 
 .sl-thumb {
     display: flex;
@@ -59,16 +45,29 @@
     color: var(--of-fg-soft);
     padding-top: 2px;
 }
+/* The preview takes whatever width the rail can spare - which is not a
+   number this stylesheet can know, because the scrollbar's width is the
+   platform's business and it eats into it. So the box is fluid and holds
+   the slide's shape, and the scale that fits a 960px slide inside it is
+   measured and set as --sl-thumb-scale (fitThumbs() in slides.js). A
+   hard-coded scale here is how the right edge of every preview came to be
+   clipped by the width of a scrollbar. */
 .sl-thumb-view {
     position: relative;
-    width: 136px;
-    height: 76.5px;
+    flex: 1 1 auto;
+    min-width: 0;
+    aspect-ratio: var(--sl-ar, 960 / 540);
     overflow: hidden;
     border: 2px solid var(--of-border);
     border-radius: 4px;
     background: #fff;
     box-sizing: content-box;
 }
+/* focusing a thumbnail selects it, so the active border is already the
+   focus indicator - the browser's own outline would only double it up */
+.sl-thumb:focus { outline: none; }
+/* keyboard walking scrolls the rail (updateRailActive): leave a gap */
+.sl-thumb { scroll-margin: 12px 0; }
 .sl-thumb.active .sl-thumb-view {
     border-color: var(--of-accent);
     box-shadow: 0 0 0 1px var(--of-accent);
@@ -77,9 +76,9 @@
     position: absolute;
     left: 0;
     top: 0;
-    width: 960px;
-    height: 540px;
-    transform: scale(0.141667);
+    width: var(--sl-w, 960px);
+    height: var(--sl-h, 540px);
+    transform: scale(var(--sl-thumb-scale, 0.141667));
     transform-origin: 0 0;
     pointer-events: none;
 }
@@ -97,6 +96,15 @@
 .sl-thumb.drop-before::before { top: -7px; }
 .sl-thumb.drop-after::after { bottom: -7px; }
 .sl-thumb.dragging { opacity: 0.45; }
+/* a skipped slide ("Skip slide", slide.hidden): the preview fades, the
+   number is struck through and an eye-slash sits under it, here and in
+   the overview - the slide show walks past it (present.js) */
+.sl-thumb.sl-skipped .sl-thumb-mini,
+.sl-ov-card.sl-skipped .sl-ov-mini { opacity: 0.35; }
+.sl-thumb.sl-skipped .sl-thumb-num,
+.sl-ov-card.sl-skipped .sl-ov-num { text-decoration: line-through; }
+.sl-thumb-num .sl-skip-mark { display: block; margin-top: 4px; }
+.sl-thumb-num .sl-skip-mark .of-ic { width: 13px; height: 13px; margin-left: auto; }
 
 /* ---- Center column ---- */
 #slMain {
@@ -120,8 +128,8 @@
 }
 #slCanvas {
     position: relative;
-    width: 960px;
-    height: 540px;
+    width: var(--sl-w, 960px);
+    height: var(--sl-h, 540px);
     transform-origin: 0 0;
     box-shadow: 0 3px 18px var(--of-paper-shadow);
     background: #fff;
@@ -166,10 +174,46 @@
 #slNotes.collapsed #slNotesText { display: none; }
 
 /* ============ Slide surface & objects ============ */
+/* A slide carries a document font of its own rather than inheriting the
+   app's UI font. Two reasons, and they are the same reason: a deck must
+   not change shape depending on which OS the editor happens to run on,
+   and the PDF export can only put text in the PDF *as text* when the
+   font it was laid out in is one a PDF can show. Arial and Liberation
+   Sans are metrically identical to each other and to PDF's Helvetica, so
+   this stack resolves to the same metrics on Windows, macOS and Linux.
+
+   Behind them come the fonts the suite ships (common/fonts/fonts.css),
+   which is what carries everything Arial has no glyph for - CJK above
+   all. The browser picks per character, and because those files travel
+   with the app the exporter can embed the very bytes the screen was
+   drawn with. Without them CJK would fall to whatever the machine has,
+   and a system font cannot be embedded: the text could only reach the
+   PDF as a picture of itself.
+
+   Keep this list in step with OfficeFonts.FALLBACK (common/fonts.js).
+   Text that states its own font (anything imported) overrides this, and
+   goes through OfficeFonts.stack() so it gets the same tail. */
+.sl-slidebase, #slCanvas {
+    font-family: Arial, "Liberation Sans", Helvetica, "Noto Sans",
+        "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
+    /* PowerPoint draws "ti" / "fi" as two letters; a browser would join
+       them wherever the font has the ligature (Carlito does) */
+    font-variant-ligatures: no-common-ligatures;
+}
 .sl-slidebase {
     position: absolute;
     inset: 0;
     overflow: hidden;
+}
+/* a picture or gradient background (slides.js applyBgLayer): under every
+   object, and not a child, so the surface's children stay its objects */
+.sl-slidebase.sl-hasbg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--sl-bgfill);
+    opacity: var(--sl-bgop, 1);
+    pointer-events: none;
 }
 #slSlideLayer { position: absolute; inset: 0; }
 #slOverlay {
@@ -180,13 +224,36 @@
 }
 
 .sl-obj { position: absolute; box-sizing: border-box; }
+/* A line is hit by its stroke only: the box around it lets clicks through,
+   and lineSvg's wide transparent polyline (the svg's first child) is the
+   target - so a click beside a diagonal line reaches what is under it. */
+#slSlideLayer .sl-obj.sl-type-line,
+#slSlideLayer .sl-obj.sl-type-line svg * { pointer-events: none; }
+#slSlideLayer .sl-obj.sl-type-line svg > polyline:first-child { pointer-events: stroke; }
+/* Pressing on an object and dragging moves it, so that is what the cursor
+   says - everywhere on it, text included, until it is being edited (the
+   caret then owns the text; see .sl-editing below). An armed shape or line
+   tool draws over objects, so it keeps its crosshair. */
+#slSlideLayer .sl-obj:not(.sl-editing),
+#slSlideLayer .sl-obj:not(.sl-editing) *,
+#slCanvas.sl-moving,
+#slCanvas.sl-moving * { cursor: move; }
+#slCanvas.sl-drawmode .sl-obj,
+#slCanvas.sl-drawmode .sl-obj * { cursor: crosshair; }
 .sl-obj > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .sl-obj img { display: block; width: 100%; height: 100%; pointer-events: none; }
 
+/* A column flex box so a text object can be anchored to the top, middle or
+   bottom of its frame the way PowerPoint anchors one - and so paragraph
+   margins add up instead of collapsing, which is also what PowerPoint does
+   with its space-before / space-after. */
 .sl-text-in {
     width: 100%;
     min-height: 100%;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
     outline: none;
     word-wrap: break-word;
     overflow-wrap: break-word;
@@ -195,12 +262,93 @@
     padding: 2px 4px;
     cursor: default;
 }
+/* An empty text box (props.html with nothing in it) shows a prompt -
+   "Click to add title" - and a thin grey frame, as Google Slides and
+   PowerPoint do. Only a surface that asks for them shows them: the canvas
+   and the layout picker (.sl-showph.sl-phframe), the rail and the slide
+   sorter (prompt only). Present mode, print and every export render the
+   same objects without either, so an empty box is simply not there. The
+   prompt is laid out with the box's own text style (slides.js) and is
+   never the text itself, which is why editing hides it. */
+.sl-ph {
+    display: none;
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    flex-direction: column;
+    padding: 2px 4px;
+    line-height: 1.3;
+    white-space: pre-wrap;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0.55;
+}
+.sl-ph.sl-ph-title { opacity: 0.85; }
+.sl-showph .sl-obj.sl-empty > .sl-ph { display: flex; }
+.sl-showph .sl-obj.sl-empty.sl-editing > .sl-ph { display: none; }
+/* inset, so it never pokes out past the box, and grey at half strength so
+   it reads on a dark slide as well as a light one */
+.sl-phframe .sl-obj.sl-empty { box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.55); }
+
+/* imported paragraphs carry their own spacing; keep the browser from
+   adding any of its own on top */
+.sl-text-in > div { margin: 0; }
 .sl-text-in ul, .sl-text-in ol {
     margin: 0;
     padding-left: 1.3em;
     white-space: normal;
 }
 .sl-text-in li { text-align: left; }
+
+/* picture frame: the wrapper clips a cropped, rounded or masked image */
+.sl-img-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* ---- image crop tool ----
+   the whole picture is shown ghosted, with the part that will be kept
+   drawn over it at full strength inside the crop rectangle */
+#slCrop { position: absolute; inset: 0; }
+/* the picture being cropped is drawn by the tool, not by the slide */
+.sl-obj.sl-cropping { visibility: hidden; }
+.sl-crop-ghost {
+    position: absolute;
+    overflow: hidden;
+    opacity: 0.32;
+    pointer-events: auto;
+    cursor: move;
+}
+.sl-crop-ghost img { display: block; width: 100%; height: 100%; }
+/* no border here on purpose: it would sit inside the box and shift the
+   kept part of the picture out of line with the ghost behind it. The
+   black grips are what marks the edge, as in Slides/Docs. */
+.sl-crop-rect {
+    position: absolute;
+    overflow: hidden;
+    box-sizing: border-box;
+    pointer-events: auto;
+    cursor: move;
+}
+.sl-crop-rect > img { position: absolute; display: block; }
+.sl-croph {
+    position: absolute;
+    background: #202124;
+    box-sizing: border-box;
+    pointer-events: auto;
+    z-index: 620;
+}
+body.dark .sl-croph { background: #f1f3f4; }
+body.dark .sl-croph[data-ch="nw"], body.dark .sl-croph[data-ch="ne"],
+body.dark .sl-croph[data-ch="sw"], body.dark .sl-croph[data-ch="se"] {
+    border-color: #f1f3f4 !important;
+}
+.sl-croph[data-ch="n"], .sl-croph[data-ch="s"] { cursor: ns-resize; }
+.sl-croph[data-ch="e"], .sl-croph[data-ch="w"] { cursor: ew-resize; }
+.sl-croph[data-ch="nw"], .sl-croph[data-ch="se"] { cursor: nwse-resize; }
+.sl-croph[data-ch="ne"], .sl-croph[data-ch="sw"] { cursor: nesw-resize; }
 .sl-editing, .sl-editing * { user-select: text !important; }
 /* table column / row resize bars (only present in table edit mode) */
 .sl-tbl-rz {
@@ -213,6 +361,16 @@
 .sl-tbl-rz:hover { background: var(--of-accent-soft); }
 .sl-editing .sl-text-in, .sl-editing .sl-shape-text { cursor: text; }
 .sl-obj.sl-editing { outline: 1px dashed var(--of-accent); }
+
+/* both classes, so the paragraphs span the shape (and keep their own
+   alignment) over .sl-shape-text's centring below */
+.sl-shape-text.sl-shape-rich {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: inherit;
+}
+.sl-shape-rich > div { margin: 0; }
 
 .sl-shape-text {
     position: absolute;
@@ -282,8 +440,28 @@ body.dark .sl-h { background: #2b2d31; }
 .sl-h[data-h="e"], .sl-h[data-h="w"] { cursor: ew-resize; }
 .sl-h[data-h="nw"], .sl-h[data-h="se"] { cursor: nwse-resize; }
 .sl-h[data-h="ne"], .sl-h[data-h="sw"] { cursor: nesw-resize; }
-.sl-h[data-h="rot"] { cursor: grab; }
+/* The rotate knob gets a cursor that says rotate. There is no keyword for
+   it, so it is drawn here - a circular arrow with a white halo so it reads
+   on a dark picture as well as on the page, with grab as the fallback for
+   anything that will not take a custom cursor. .sl-rotating keeps it while
+   the drag runs, because the pointer leaves the knob almost immediately. */
+.sl-h[data-h="rot"],
+#slCanvas.sl-rotating,
+#slCanvas.sl-rotating * {
+    cursor: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%3E%3Cg%20fill='none'%20stroke='%23fff'%20stroke-width='4'%20stroke-linejoin='round'%20stroke-linecap='round'%3E%3Cpath%20d='M7.05%2016.95A7%207%200%201%201%2016.95%2016.95'/%3E%3Cpath%20d='M13.98%2019.92L18.93%2018.93L14.97%2014.97Z'/%3E%3C/g%3E%3Cpath%20d='M7.05%2016.95A7%207%200%201%201%2016.95%2016.95'%20fill='none'%20stroke='%23000'%20stroke-width='1.9'%20stroke-linecap='round'/%3E%3Cpath%20d='M13.98%2019.92L18.93%2018.93L14.97%2014.97Z'%20fill='%23000'/%3E%3C/svg%3E") 12 12, grab;
+}
 .sl-h[data-h="p1"], .sl-h[data-h="p2"] { cursor: move; }
+/* the adjustment handle: a callout's tip, a rounded corner - yellow and
+   diamond-shaped, as in PowerPoint and Google Slides */
+.sl-h.sl-h-adj {
+    background: #fbbc04;
+    border-color: #8a6100;
+    border-radius: 1px;
+    transform: rotate(45deg);
+    cursor: pointer;
+    z-index: 611;
+}
+body.dark .sl-h.sl-h-adj { background: #fbbc04; }
 .sl-rot-stem {
     position: absolute;
     background: var(--of-accent);
@@ -309,22 +487,206 @@ body.dark .sl-h { background: #2b2d31; }
     z-index: 620;
 }
 
-/* ============ Toolbar extras ============ */
-#toolbar .of-tinput.sl-num { width: 46px; text-align: center; }
-#toolbar .sl-tlabel {
-    font-size: 11px;
-    color: var(--of-fg-soft);
-    margin: 0 2px 0 6px;
-    user-select: none;
-}
-#toolbar .sl-spacer { flex: 1 1 auto; }
-#toolbar .sl-present-btn {
+/* ============ Ribbon extras ============ */
+.of-tinput.sl-num { width: 52px; text-align: center; }
+.of-tselect.sl-fontsel { width: 136px; }
+/* Slideshow, in the title bar: a split button in the app's colour */
+.sl-present-split { display: inline-flex; align-items: stretch; height: 30px; }
+.sl-present-btn, .sl-present-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
     background: var(--of-accent);
     color: #fff;
-    border-radius: 4px;
-    padding: 0 12px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
 }
-#toolbar .sl-present-btn:hover { filter: brightness(1.08); background: var(--of-accent); color: #fff; }
+.sl-present-btn { padding: 0 12px 0 10px; border-radius: 15px 0 0 15px; }
+.sl-present-more { padding: 0 9px 0 7px; border-radius: 0 15px 15px 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
+.sl-present-btn:hover, .sl-present-more:hover { filter: brightness(1.08); }
+.sl-present-btn i.icon, .sl-present-more i.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    margin: 0 !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+}
+body.of-narrow .sl-present-btn span { display: none; }
+body.of-narrow .sl-present-btn { padding: 0 9px; }
+
+/* Design > Themes: a small slide in the theme's colours */
+.sl-themes .of-rb-gtile { padding: 3px; gap: 2px; }
+.sl-themeprev {
+    position: relative;
+    display: block;
+    width: 100%;
+    flex: 1 1 auto;
+    border-radius: 2px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.sl-themeprev-aa { position: absolute; left: 6px; top: 3px; font-size: 14px; font-weight: 600; line-height: 1.1; }
+.sl-themeprev-bar { position: absolute; left: 6px; bottom: 5px; width: 34%; height: 3px; border-radius: 2px; }
+.sl-themeprev-name { font-size: 10.5px; color: var(--of-fg-soft); white-space: nowrap; line-height: 1.1; }
+.of-rb-gpop .sl-themeprev { height: 44px; }
+.of-rb-gpop.sl-themes .of-rb-gtile { height: 64px; }
+/* Transitions / Animations: the effect pictured */
+.sl-effects .of-rb-gtile { gap: 3px; }
+.sl-effect-ic { width: 22px !important; height: 22px !important; }
+.sl-effect-name { font-size: 11px; white-space: nowrap; }
+
+/* status bar: Normal / Slide overview */
+.of-status-item[data-sid="views"] { margin-left: auto; }
+.sl-viewbtns { display: inline-flex; gap: 2px; }
+.sl-viewbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--of-fg-soft);
+    cursor: pointer;
+}
+.sl-viewbtn:hover { background: var(--of-hover); color: var(--of-fg); }
+.sl-viewbtn.active { background: var(--of-accent-soft); color: var(--of-accent); }
+.sl-viewbtn .of-ic { width: 15px; height: 15px; }
+
+/* the format painter is armed */
+#slCanvas.sl-painting, #slCanvas.sl-painting .sl-obj,
+#slCanvas.sl-painting .sl-obj * { cursor: copy !important; }
+
+/* Find and replace */
+.sl-findrep .ps-check { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--of-fg); }
+.sl-findrep .fr-msg { margin-top: 8px; min-height: 1.3em; }
+
+/* ============ Slide overview (View > Slide overview) ============ */
+#slOverview { display: none; }
+body.sl-overview-on #slRail,
+body.sl-overview-on #slMain,
+body.sl-overview-on #slFormatPanel { display: none !important; }
+body.sl-overview-on #slOverview {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    background: var(--of-bg);
+}
+.sl-ov-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, var(--sl-ov-w, 220px));
+    grid-auto-rows: max-content;
+    gap: 26px 30px;
+    align-content: start;
+    padding: 28px 36px 90px;
+}
+.sl-ov-card {
+    position: relative;
+    width: var(--sl-ov-w, 220px);
+    outline: none;
+    cursor: pointer;
+    user-select: none;
+}
+.sl-ov-view {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--sl-ar, 960 / 540);
+    overflow: hidden;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--of-border), 0 1px 3px var(--of-paper-shadow);
+    transition: box-shadow 0.12s ease;
+}
+.sl-ov-card:hover .sl-ov-view { box-shadow: 0 0 0 1px var(--of-fg-soft), 0 2px 8px var(--of-paper-shadow); }
+.sl-ov-card.active .sl-ov-view { box-shadow: 0 0 0 3px var(--of-accent), 0 2px 8px var(--of-paper-shadow); }
+.sl-ov-card:focus-visible .sl-ov-view { box-shadow: 0 0 0 3px var(--of-accent), 0 0 0 6px var(--of-accent-soft); }
+.sl-ov-mini {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--sl-w, 960px);
+    height: var(--sl-h, 540px);
+    transform: scale(var(--sl-ov-scale, 0.229));
+    transform-origin: 0 0;
+    pointer-events: none;
+}
+.sl-ov-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    color: var(--of-fg-soft);
+    font-size: 12px;
+}
+.sl-ov-card.active .sl-ov-num { color: var(--of-accent); font-weight: 600; }
+.sl-ov-flag { display: inline-flex; opacity: 0.75; }
+.sl-ov-flag .of-ic { width: 13px; height: 13px; }
+.sl-ov-card.dragging { opacity: 0.4; }
+.sl-ov-card.drop-before::before,
+.sl-ov-card.drop-after::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 4px;
+    height: calc(var(--sl-ov-w, 220px) * 0.5625);
+    border-radius: 2px;
+    background: var(--of-accent);
+}
+.sl-ov-card.drop-before::before { left: -17px; }
+.sl-ov-card.drop-after::after { right: -17px; }
+.sl-ov-add {
+    width: var(--sl-ov-w, 220px);
+    aspect-ratio: var(--sl-ar, 960 / 540);
+    border: 2px dashed var(--of-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--of-fg-soft);
+    font-size: 20px;
+    cursor: pointer;
+}
+.sl-ov-add:hover { border-color: var(--of-accent); color: var(--of-accent); }
+.sl-ov-add i.icon { margin: 0; }
+/* the size control floats at the bottom, as in Google Slides */
+.sl-ov-zoom {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 20px;
+    background: var(--of-chrome-bg);
+    box-shadow: 0 2px 10px var(--of-shadow);
+}
+.sl-ov-zoom button {
+    width: 32px;
+    height: 30px;
+    border: none;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-ov-zoom button:hover { background: var(--of-hover); }
+.sl-ov-zoom button i.icon { margin: 0; font-size: 12px; }
+.sl-ov-zoomic { display: inline-flex; padding: 0 4px; color: var(--of-fg-soft); }
+.sl-ov-zoomic .of-ic { width: 16px; height: 16px; }
 
 /* ============ Dialog helpers ============ */
 .sl-grid-table { border-collapse: collapse; }
@@ -387,8 +749,8 @@ body.dark .sl-h { background: #2b2d31; }
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 960px;
-    height: 540px;
+    width: var(--sl-w, 960px);
+    height: var(--sl-h, 540px);
     transform-origin: center center;
     background: #fff;
     overflow: hidden;
@@ -497,6 +859,10 @@ body.dark .sl-h { background: #2b2d31; }
    the underline and recolors, so restore the classic link look on every
    slide surface (editor layer, thumbnails, print pages, present stage,
    presenter popup - they all carry .sl-slidebase). */
+/* a raised or lowered run leaves its line as tall as it was, as in
+   PowerPoint (the reader's spans say the same inline) */
+.sl-slidebase sup, .sl-slidebase sub { line-height: 0; }
+
 .sl-slidebase a[href] {
     color: #1a73e8;
     text-decoration: underline;
@@ -509,8 +875,8 @@ body.dark .sl-h { background: #2b2d31; }
     #slPrintArea { display: block !important; }
     .sl-print-page {
         position: relative;
-        width: 960px;
-        height: 540px;
+        width: var(--sl-w, 960px);
+        height: var(--sl-h, 540px);
         overflow: hidden;
         page-break-after: always;
         break-inside: avoid;
@@ -520,6 +886,377 @@ body.dark .sl-h { background: #2b2d31; }
 /* ============ Small screens ============ */
 @media (max-width: 700px) {
     #slRail { flex: 0 0 120px; width: 120px; }
-    .sl-thumb-view { width: 88px; height: 49.5px; }
-    .sl-thumb-mini { transform: scale(0.091667); }
 }
+/* Phone width: the slide on top and fitted to the width, the slides as a
+   filmstrip underneath it, and the notes folded away until asked for. */
+body.of-narrow #workspace { flex-direction: column; }
+body.of-narrow #slMain { order: 1; flex: 1 1 auto; min-height: 0; }
+body.of-narrow #slRail {
+    order: 2;
+    flex: 0 0 auto;
+    width: auto;
+    height: 86px;
+    border-right: none;
+    border-top: 1px solid var(--of-border);
+}
+body.of-narrow #slThumbs {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 8px 6px;
+}
+body.of-narrow .sl-thumb { flex: 0 0 auto; width: 116px; margin: 0; }
+body.of-narrow .sl-thumb-num { display: none; }
+body.of-narrow #slCanvasWrap { padding: 10px; }
+body.of-narrow #slNotesText { height: 64px; }
+body.of-narrow #slFormatPanel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 60vh;
+    z-index: 900;
+}
+body.of-narrow .sl-ov-grid {
+    gap: 16px 14px;
+    padding: 14px 12px 80px;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+body.of-narrow .sl-ov-card, body.of-narrow .sl-ov-add { width: 100%; }
+
+/* ============ Picture tools (slides_image.js) ============ */
+
+/* the floating picture bar reuses the text bar's chrome so the two feel
+   like one family; only the split crop control differs */
+.sl-imagebar .of-te-btn.active { background: var(--of-accent-soft); color: var(--of-accent); }
+/* crop + caret read as one split button */
+.sl-imagebar-crop { border-radius: 4px 0 0 4px !important; }
+.sl-imagebar-caret { width: 16px !important; border-radius: 0 4px 4px 0 !important; }
+.sl-imagebar-caret i.icon { font-size: 10px !important; }
+
+/* ---- crop shape grid ---- */
+/* ---- New slide layout picker ---- */
+/* Every layout as a preview of itself, at the scale the rail uses. The
+   previews are real slides, rendered by renderSlideContent. */
+.sl-layoutpick {
+    position: fixed;
+    z-index: 1500;
+    display: grid;
+    grid-template-columns: repeat(3, 140px);
+    gap: 4px;
+    padding: 8px;
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+    background: var(--of-chrome-bg);
+    border: 1px solid var(--of-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px var(--of-shadow);
+    user-select: none;
+}
+.sl-layoutpick-cell {
+    display: block;
+    padding: 6px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--of-fg);
+    font-family: inherit;
+    font-size: 11.5px;
+    text-align: center;
+    cursor: pointer;
+}
+.sl-layoutpick-cell:hover { background: var(--of-hover); }
+.sl-layoutpick-view {
+    position: relative;
+    width: 128px;
+    height: calc(var(--sl-h, 540px) * 0.13333);
+    margin: 0 auto;
+    overflow: hidden;
+    border: 1px solid var(--of-border);
+    border-radius: 3px;
+    background: #fff;
+    box-sizing: content-box;
+}
+.sl-layoutpick-cell:hover .sl-layoutpick-view { border-color: var(--of-accent); }
+.sl-layoutpick-mini {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--sl-w, 960px);
+    height: var(--sl-h, 540px);
+    transform: scale(0.13333);
+    transform-origin: 0 0;
+    pointer-events: none;
+}
+.sl-layoutpick-label {
+    margin-top: 5px;
+    color: var(--of-fg-soft);
+    line-height: 1.25;
+}
+/* Outline every box in a preview, or the layout is a few grey smudges and
+   you cannot tell one from the next. The mini is the whole 960px slide
+   scaled to 128, so the outline has to be stated at slide scale: 7px lands
+   at about one. A mid grey rather than a theme colour, because what is
+   behind it is the deck's own background, which may be light or dark. */
+.sl-layoutpick-mini .sl-obj {
+    outline: 7px solid #b7bcc2;
+    outline-offset: -3px;
+}
+
+/* ---- Insert > Shape picker ---- */
+/* Categories down the left, the shapes of the one in hand as icons on the
+   right. Same chrome as the crop-shape grid above it, because they are the
+   same act of choosing an outline. */
+.sl-shapepick {
+    position: fixed;
+    z-index: 1500;
+    display: flex;
+    align-items: stretch;
+    padding: 5px;
+    gap: 5px;
+    background: var(--of-chrome-bg);
+    border: 1px solid var(--of-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px var(--of-shadow);
+    user-select: none;
+}
+.sl-shapepick-cats {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 5px;
+    border-right: 1px solid var(--of-border);
+}
+.sl-shapepick-cat {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 132px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--of-fg);
+    font-family: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+.sl-shapepick-cat i.icon { margin: 0 !important; font-size: 12px !important; opacity: 0.75; }
+.sl-shapepick-cat span { flex: 1 1 auto; }
+.sl-shapepick-cat .sl-shapepick-more { opacity: 0.4; }
+.sl-shapepick-cat:hover { background: var(--of-hover); }
+.sl-shapepick-cat.active { background: var(--of-accent-soft); color: var(--of-accent); }
+.sl-shapepick-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 30px);
+    grid-auto-rows: 30px;
+    gap: 1px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+.sl-shapepick-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-shapepick-cell:hover { background: var(--of-hover); color: var(--of-accent); }
+
+.sl-shapegrid {
+    position: fixed;
+    z-index: 1500;
+    padding: 6px;
+    background: var(--of-chrome-bg);
+    border: 1px solid var(--of-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px var(--of-shadow);
+    user-select: none;
+}
+.sl-shapegrid-none {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 8px;
+    margin-bottom: 4px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--of-fg);
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+.sl-shapegrid-cells {
+    display: grid;
+    grid-template-columns: repeat(6, 32px);
+    gap: 2px;
+    border-top: 1px solid var(--of-border);
+    padding-top: 5px;
+}
+.sl-shapegrid-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-shapegrid-none:hover, .sl-shapegrid-cell:hover { background: var(--of-hover); }
+.sl-shapegrid-none.active, .sl-shapegrid-cell.active {
+    background: var(--of-accent-soft);
+    color: var(--of-accent);
+}
+
+/* ---- format side panel ---- */
+#slFormatPanel {
+    flex: 0 0 268px;
+    width: 268px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--of-chrome-bg);
+    border-left: 1px solid var(--of-border);
+    user-select: none;
+}
+.sl-fp-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--of-fg);
+}
+.sl-fp-title i.icon { margin: 0 !important; color: var(--of-accent); }
+.sl-fp-title span { flex: 1 1 auto; }
+.sl-fp-close {
+    border: none;
+    background: transparent;
+    color: var(--of-fg-soft);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 4px;
+}
+.sl-fp-close:hover { background: var(--of-hover); color: var(--of-fg); }
+.sl-fp-close i.icon { margin: 0 !important; }
+.sl-fp-empty { padding: 10px 14px; color: var(--of-fg-soft); font-size: 12px; }
+
+.sl-fp-section { border-top: 1px solid var(--of-border); }
+.sl-fp-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-fp-head:hover { background: var(--of-hover); }
+.sl-fp-head i.icon { margin: 0 !important; font-size: 11px !important; transition: transform 0.15s ease; }
+.sl-fp-section.closed .sl-fp-head i.icon { transform: rotate(-90deg); }
+.sl-fp-body { padding: 0 14px 12px 14px; }
+.sl-fp-section.closed .sl-fp-body { display: none; }
+
+.sl-fp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sl-fp-field { margin-bottom: 8px; min-width: 0; }
+.sl-fp-field label {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11px;
+    color: var(--of-fg-soft);
+}
+.sl-fp-inputrow { display: flex; align-items: center; gap: 4px; }
+.sl-fp-num {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--of-border);
+    border-radius: 4px;
+    background: var(--of-chrome-bg2);
+    color: var(--of-fg);
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+}
+.sl-fp-num:focus { border-color: var(--of-accent); }
+.sl-fp-unit { flex: 0 0 auto; font-size: 11px; color: var(--of-fg-soft); min-width: 26px; }
+.sl-fp-range { flex: 1 1 auto; min-width: 0; accent-color: var(--of-accent); }
+.sl-fp-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 10px;
+    font-size: 12px;
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-fp-iconbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 28px;
+    border: 1px solid var(--of-border);
+    border-radius: 4px;
+    background: var(--of-chrome-bg2);
+    color: var(--of-fg);
+    cursor: pointer;
+}
+.sl-fp-iconbtn:hover { background: var(--of-hover); }
+.sl-fp-iconbtn.active { background: var(--of-accent-soft); color: var(--of-accent); border-color: var(--of-accent); }
+.sl-fp-iconbtn i.icon { margin: 0 !important; font-size: 12px !important; }
+
+/* re-colour swatches: the picture itself seen through each filter, so the
+   preview is literally the result */
+.sl-fp-swatches { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.sl-fp-swatch {
+    display: block;
+    padding: 0;
+    border: 1px solid var(--of-border);
+    border-radius: 4px;
+    background: var(--of-chrome-bg2);
+    color: var(--of-fg-soft);
+    cursor: pointer;
+    overflow: hidden;
+}
+.sl-fp-swatch img {
+    display: block;
+    width: 100%;
+    height: 42px;
+    object-fit: cover;
+    background: var(--of-chrome-bg2);
+}
+.sl-fp-swatch span {
+    display: block;
+    padding: 2px 3px 3px;
+    font-size: 9px;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sl-fp-swatch:hover { border-color: var(--of-accent); }
+.sl-fp-swatch.active { border-color: var(--of-accent); box-shadow: 0 0 0 1px var(--of-accent); color: var(--of-accent); }
+
+/* ---- line menus (slides_lines.js): the toolbar glyphs and menu samples
+   are SVG drawn in currentColor, so they follow the theme ---- */
+.sl-linebtn .sl-line-ico { display: block; }
+.of-mi-html .sl-line-ico { color: var(--of-fg); }
+.of-mi-html .sl-mi-text { font-size: 12px; color: var(--of-fg-soft); min-width: 32px; }
