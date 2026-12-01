@@ -15,7 +15,7 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 
 ## AGI Version
 
-- Runtime version: `3.7` (`AgiVersion` in `agi.go`)
+- Runtime version: `3.8` (`AgiVersion` in `agi.go`)
 
 ## Quick Start
 
@@ -266,7 +266,6 @@ Registered library IDs:
 - `imagelib`
 - `http`
 - `share`
-- `iot`
 - `appdata`
 - `sysinfo`
 - `ziplib` (includes 7z support via `ziplib.extract7zFile`, `ziplib.list7zFileContents`, etc.)
@@ -278,6 +277,7 @@ Registered library IDs:
 - `office` (ArozOS Office suite: .pptx / .xlsx / .docx converters + native zip container pack/unpack)
 - `notification` (raise notifications to users via the core notification system, with priority - requires the host to wire in a notification sender)
 - `git` (version control for folders in the user's file system: clone / status / stage / commit / branch / diff / fetch / pull / push, with encrypted per-user HTTPS credentials — requires the host to wire in a git manager)
+- `email` (IMAP / SMTP mail client: accounts with password or OAuth sign-in, folders, search, reading sanitised mail, drafts, sending with undo / scheduling, address book, labels, snooze — requires the host to wire in an email manager)
 - `ffmpeg` (only when ffmpeg exists on host)
 
 Special case:
@@ -374,6 +374,25 @@ Returns storage root display name.
 var root = filelib.rootName("user:/Desktop/a.txt");
 ```
 
+### `filelib.readBinaryFile(vpath)`
+Returns the file content as a lowercase hex string (two characters per byte), or
+`null` if the file does not exist. The whole file is loaded into memory, so keep
+it to small files.
+
+```javascript
+var hex = filelib.readBinaryFile("user:/icon.png");
+var firstByte = parseInt(hex.substr(0, 2), 16);
+```
+
+### `filelib.writeBinaryFile(vpath, hexContent)`
+Decodes a hex string (upper or lower case, even length) and writes the bytes to
+the file, replacing it if it exists. Returns `false` if the hex is invalid or the
+write fails.
+
+```javascript
+filelib.writeBinaryFile("user:/magic.bin", "89504e470d0a1a0a");
+```
+
 ## imagelib API
 
 Load:
@@ -414,15 +433,31 @@ var thumb = imagelib.loadThumbString("user:/img.jpg");
 ```
 
 ### `imagelib.hasExif(vpath)`
+Reads JPEG, TIFF based RAW and HEIC / HEIF (iPhone) photos.
+
 ```javascript
 if (imagelib.hasExif("user:/img.jpg")) echo("has exif");
 ```
 
 ### `imagelib.getExif(vpath)`
-Returns JSON string.
+Returns JSON string. JPEG, TIFF based RAW and HEIC / HEIF photos.
 
 ```javascript
 var exif = JSON.parse(imagelib.getExif("user:/img.jpg"));
+```
+
+### `imagelib.renderPreview(src, dest, maxWidth, maxHeight)`
+Draws a photo upright and scaled down to fit `maxWidth` x `maxHeight`, keeping
+its shape (0 leaves a side free; smaller photos are not enlarged). Reads JPEG,
+PNG, WebP, GIF, HEIC / HEIF and RAW (its embedded JPEG) and applies the EXIF
+orientation. `dest` is a `.jpg` or `.png` path (folders are created); pass `""`
+to get a JPEG data URL instead of writing a file. Returns
+`{width, height}` (plus `dataURL` when `dest` is `""`). Pictures over 120 MP
+are refused.
+
+```javascript
+var p = imagelib.renderPreview("user:/Photo/a.heic", "user:/.appdata/photo/previews/a.jpg", 720, 1440);
+var inline = imagelib.renderPreview("user:/Photo/b.jpg", "", 480, 480).dataURL;
 ```
 
 ## http API
@@ -536,7 +571,10 @@ requirelib("share");
 ```
 
 ### `share.shareFile(vpath, timeoutSec)`
-`timeoutSec=0` means no auto-expire.
+`timeoutSec=0` returns the file's existing share link (creating an "anyone with
+the link" share if there is none). `timeoutSec>0` always creates a separate share
+that expires after that many seconds; the expiry survives restarts and the share
+is cleaned up by the nightly maintenance task.
 
 ```javascript
 var uuid = share.shareFile("user:/report.pdf", 3600);
@@ -565,62 +603,6 @@ var sid = share.getFileShareUUID("user:/report.pdf");
 ### `share.checkSharePermission(shareUUID)`
 ```javascript
 var perm = share.checkSharePermission(uuid);
-```
-
-## iot API
-
-Load:
-
-```javascript
-requirelib("iot");
-```
-
-### `iot.ready()`
-```javascript
-if (!iot.ready()) sendResp("iot unavailable");
-```
-
-### `iot.scan()`
-Returns scanned device array.
-
-```javascript
-var devices = iot.scan();
-```
-
-### `iot.list()`
-Returns cached device array.
-
-```javascript
-var devices = iot.list();
-```
-
-### `iot.connect(deviceId, username, password, token)`
-```javascript
-iot.connect("dev-1", "admin", "pass", "");
-```
-
-### `iot.status(deviceId)`
-Returns parsed status object.
-
-```javascript
-var s = iot.status("dev-1");
-```
-
-### `iot.exec(deviceId, endpointName, payloadObject)`
-Returns parsed result object or `false`.
-
-```javascript
-var resp = iot.exec("dev-1", "toggle", { value: true });
-```
-
-### `iot.disconnect(deviceId)`
-```javascript
-iot.disconnect("dev-1");
-```
-
-### `iot.iconTag(deviceId)`
-```javascript
-var tag = iot.iconTag("dev-1");
 ```
 
 ## appdata API (read-only web root access)
@@ -868,7 +850,8 @@ calls costs N lock cycles and N fsyncs, while one transaction costs one of each.
 
 ### `sqlite.open(vpath)` → db
 Opens (or creates) a SQLite database file at the given virtual path.
-Throws a `SQLiteError` on failure.
+Throws a `SQLiteError` on failure. A user who may only read the drive gets a
+read only connection, and cannot create a database there.
 
 ```javascript
 requirelib("sqlite");
@@ -1264,15 +1247,102 @@ directly (all optional):
 
 ## office API
 
-Converters between the ArozOS Office suite webapps (`src/web/Office/`) and
-common office file formats. Backed by `mod/office` (pure Go, no external
-dependencies). Word (.docx) and Excel (.xlsx) helpers will join this library
-as the Docs and Sheets webapps mature.
+The ArozOS Office suite's documents (`src/web/Office/`) and converters
+between its webapps and common office file formats. Backed by `mod/office`
+(pure Go, no external dependencies), one package per format: `docx`, `xlsx`
+and `pptx` (OOXML import and export), `odf` (OpenDocument), `pdf`, and the
+import-only `doc`, `xls` and `ppt` for the Office 97-2003 binary formats.
+
+Docs, Sheets and Slides keep their documents in `.docx` / `.xlsx` / `.pptx`:
+the OOXML every office application reads, with the editor's own envelope
+(`{type:"arozos/office", app, version, meta, body}`) embedded in the package
+so the suite reopens exactly what it saved. `saveDocument` / `loadDocument`
+are that open and save; the other functions convert a bare body.
 
 Load:
 
 ```javascript
 requirelib("office");
+```
+
+### `office.saveDocument(envelopeJson, destVpath)`
+Write an editor envelope as the Office file `destVpath`'s extension names
+(`.docx` for a `document`, `.xlsx` for a `spreadsheet`, `.pptx` for a
+`presentation` - any other pairing throws). The body is rendered to OOXML
+and the envelope is embedded in the package with a fingerprint of every
+OOXML part. `media?file=` links in the body (pictures, video, audio) are
+read server side with the calling user's read permission, once each, and a
+picture that is also an OOXML part is stored once. Returns `true`.
+
+```javascript
+requirelib("office");
+if (office.saveDocument(content, "user:/Documents/report.docx")){
+    sendResp("OK");
+}
+```
+
+### `office.loadDocument(srcVpath, workdirBase)`
+Open a `.docx` / `.xlsx` / `.pptx` as an editor envelope **JSON string**.
+When the file carries a current embedded envelope - the suite wrote it and
+nothing has changed it since - that is returned as saved; otherwise (a file
+from Word, Excel or PowerPoint, or one they have re-saved) the OOXML is
+imported and wrapped in a fresh envelope. The Office 97-2003 files of the
+same kind (`.doc` / `.dot`, `.xls` / `.xlt`, `.ppt` / `.pot` / `.pps`) open
+here too: they are converted to OOXML first and then imported the same way.
+A legacy file is recognised by its content, so one that belongs to another
+app (a workbook named `.doc`) throws instead of opening as the wrong kind.
+Either way the document's media
+is written into `<workdirBase>/<doc-hash>/` and referenced by `media?file=`
+links, so the JSON stays small (the Office webapps use one folder per editor
+window, `tmp:/.appdata/Office/cache/<window>`, deleted when the window closes -
+see `office.releaseWorkdir`). A picture already in that folder is not written
+again.
+
+`office.saveDocument` refuses to save (a `MediaExpired` error) when a picture
+the document links under the Office working folders can no longer be read -
+the nightly tmp sweep removed it - rather than write the file without it.
+
+```javascript
+requirelib("office");
+var envelope = office.loadDocument("user:/Documents/deck.pptx", "tmp:/.appdata/Office/cache/k3x9a2f0");
+sendJSONResp('{"envelope":' + envelope + '}');
+```
+
+### `office.readPayload(vpath)`
+Return the text of a request payload the front end uploaded as a file
+instead of posting it (`OfficeApp.agirunLarge`), gunzipped when it is gzip
+(capped at 512 MB once inflated). The caller deletes the file afterwards.
+
+```javascript
+var body = office.readPayload(dataFile);
+filelib.deleteFile(dataFile);
+```
+
+### `office.touchWorkdir(vpath, ...)`
+Refresh the modification time of each folder, everything in it and every
+folder above it up to the root of its storage, so the nightly tmp sweep (which
+removes whatever has not changed for a day, `-tmp_time`) leaves an open editor
+window's working copies alone. Only folders inside the Office working folders
+are accepted (`tmp:/.appdata/Office/cache|uploads|tmp/...`); anything else
+throws `PermissionDenied`. A folder that does not exist is skipped.
+
+```javascript
+requirelib("office");
+office.touchWorkdir("tmp:/.appdata/Office/cache/k3x9a2f0", "tmp:/.appdata/Office/uploads/k3x9a2f0");
+```
+
+### `office.releaseWorkdir(vpath [, olderThanSeconds])`
+Delete an editor window's working folder with everything in it (the window
+closed). With an age, delete instead only the entries of the folder whose
+newest file is older than that - a sweep of leftovers, which may also be
+given one of the working roots themselves (`tmp:/.appdata/Office/cache`, or
+the `user:/.appdata/Office/cache|uploads|tmp` folders earlier versions used).
+Same folder restriction as `touchWorkdir`.
+
+```javascript
+requirelib("office");
+office.releaseWorkdir("tmp:/.appdata/Office/cache/k3x9a2f0");      // the window closed
+office.releaseWorkdir("tmp:/.appdata/Office/cache", 24 * 60 * 60); // leftovers a day old
 ```
 
 ### `office.pptxToPresentation(srcVpath)`
@@ -1290,9 +1360,10 @@ sendJSONResp('{"body":' + bodyJson + '}');
 
 ### `office.presentationToPptx(bodyJson, destVpath)`
 Build a `.pptx` from a serialized Slides body JSON string and write it to
-`destVpath`. Image objects must be inlined as `data:` URLs and chart
-objects should carry a client-rendered PNG in `props.png` (the Slides
-webapp does both automatically before calling). Video/audio objects are
+`destVpath`. Pictures may be `data:` URLs or `media?file=` links (read with
+the caller's permission); chart objects should carry a PNG in `props.png`.
+Slide transitions and click links (`props.link`) are written as PowerPoint's
+own. Video/audio objects are
 **not embedded**: each renders as a poster picture (the captured frame in
 `props.png`, or a generated placeholder) and the media files themselves
 are packed into a sidecar zip written next to the pptx as
@@ -1312,9 +1383,10 @@ if (r){
 Parse an Excel `.xlsx` file into the Sheets document body schema. Returns
 the body as a **JSON string**, or throws on failure. Handles values,
 formulas (recalculated by the webapp), shared/inline strings, cell styles,
-number formats, column widths / row heights, merged cells and frozen panes.
-Charts, pivot tables and conditional formatting are skipped. Legacy binary
-`.xls` is rejected with a message asking for `.xlsx`.
+number formats, column widths / row heights, merged cells, frozen panes,
+charts, notes, conditional formats (the rule types the editor has), tab
+colours and the filter range. Pivot tables are skipped. A legacy binary
+`.xls` is refused here; read it with `office.xlsToWorkbook`.
 
 ```javascript
 requirelib("office");
@@ -1325,7 +1397,8 @@ sendJSONResp('{"body":' + bodyJson + '}');
 ### `office.workbookToXlsx(bodyJson, destVpath)`
 Build a `.xlsx` from a serialized Sheets body JSON string and write it to
 `destVpath`. Returns `true` on success. Formulas are written natively so
-Excel recalculates them; webapp charts and filters are not exported.
+Excel recalculates them; charts, notes, conditional formats, tab colours
+and the filter range are written as Excel's own.
 
 ```javascript
 requirelib("office");
@@ -1339,9 +1412,10 @@ Parse a Word `.docx` file into the Docs document body schema. Returns the
 body as a **JSON string**, or throws on failure. Handles paragraphs,
 heading/title styles, alignment, inline formatting (bold/italic/underline/
 strikethrough, color, size), hyperlinks, lists, tables, embedded images
-(inlined as `data:` URLs), header/footer text and page geometry. Tracked
-changes, footnotes and text boxes are ignored. Legacy binary `.doc` is
-rejected with a message asking for `.docx`.
+(inlined as `data:` URLs), header/footer text, footnotes, page geometry,
+comments (`body.comments`) and tracked changes (as the editor's suggestion
+marks). Text boxes are ignored. A legacy binary `.doc` is refused here;
+read it with `office.docToDocument`.
 
 ```javascript
 requirelib("office");
@@ -1351,8 +1425,10 @@ sendJSONResp('{"body":' + bodyJson + '}');
 
 ### `office.documentToDocx(bodyJson, destVpath)`
 Build a `.docx` from a serialized Docs body JSON string and write it to
-`destVpath`. Returns `true` on success. Images must be inlined as `data:`
-URLs (the Docs webapp does this automatically before calling).
+`destVpath`. Returns `true` on success. Pictures may be `data:` URLs or
+`media?file=` links (read with the caller's permission); an image's
+`data-export-src` is preferred over its `src`. Comments and suggestion marks
+become Word comments and tracked changes.
 
 ```javascript
 requirelib("office");
@@ -1362,29 +1438,20 @@ if (office.documentToDocx(data, "user:/Desktop/out.docx")){
 ```
 
 ### `office.packToFile(envelopeJson, destVpath)`
-Write an Office suite native file (`.doca` / `.xlsa` / `.ppta`) as a **zip
-container**: `document.json` plus deduplicated binary `assets/`. Media data
-URLs and legacy `media?file=` links inside the envelope become embedded
-assets, so the file stays portable when copied to another machine. Returns
-`true` on success.
-
-### `office.unpackFromFile(srcVpath)`
-Read a native Office suite file and return its envelope **JSON string**
-with embedded assets re-inlined as `data:` URLs. Legacy plain-JSON
-documents pass through unchanged, so old files keep opening (and are
-upgraded to the container format on their next save).
+Write an editor envelope as a session snapshot: a **zip** of `document.json`
+plus deduplicated binary `assets/`. Media data URLs and `media?file=` links
+inside the envelope become assets, so the snapshot holds the document by
+itself. The Office suite writes its "Restore from previous session"
+snapshots with it. Returns `true` on success.
 
 ### `office.unpackToWorkdir(srcVpath, workdirBase)`
-Read a native Office suite container and return its envelope **JSON string**
-with binary assets extracted into `<workdirBase>/<doc-hash>/` and referenced
-by `media?file=` links instead of inline base64 - so the JSON stays small
-even for video-heavy documents (the Office webapps use
-`user:/.appdata/Office/cache` as the working directory). Legacy plain-JSON
-documents pass through unchanged.
+Read a snapshot written by `packToFile` and return its envelope **JSON
+string** with the assets extracted into `<workdirBase>/<doc-hash>/` and
+referenced by `media?file=` links instead of inline base64.
 
 ```javascript
 requirelib("office");
-var envelope = office.unpackToWorkdir("user:/Documents/deck.ppta", "user:/.appdata/Office/cache");
+var envelope = office.unpackToWorkdir("user:/.appdata/Office/session/presentation.osession", "user:/.appdata/Office/cache");
 sendJSONResp('{"envelope":' + envelope + '}');
 ```
 
@@ -1396,8 +1463,9 @@ geometry, header/footer and page breaks).
 
 ### `office.documentToOdt(jsonStr, destVpath)`
 Build an `.odt` from a serialized Docs body JSON and write it to
-`destVpath`. Covers the same subset as the docx exporter. Returns `true`
-on success.
+`destVpath`. Covers the same subset as the docx exporter (review markup
+excepted). Pictures may be `data:` URLs or `media?file=` links. Returns
+`true` on success.
 
 ### `office.odsToWorkbook(srcVpath)`
 Read an OpenDocument Spreadsheet (`.ods`) and return the Sheets body
@@ -1429,6 +1497,68 @@ var bodyJson = office.odsToWorkbook("user:/Documents/report.ods");
 sendJSONResp('{"body":' + bodyJson + '}');
 ```
 
+### Office 97-2003 files (`.doc`, `.xls`, `.ppt`)
+The legacy binary formats are **import only**: `mod/office/doc`, `xls` and
+`ppt` convert a Word, Excel or PowerPoint 97-2003 file (an OLE2 compound
+file) into the matching OOXML package, so a legacy file reads exactly as
+the `.docx` / `.xlsx` / `.pptx` Office would save from it. The suite never
+writes these formats; save the result as the app's own format. Encrypted
+(password protected) files and the pre-97 formats (Word 6/95, PowerPoint
+95) are refused; Excel 5/95 workbooks open with their values and styles.
+
+What carries over:
+
+- **Word**: paragraphs and runs with their direct and style formatting,
+  the style sheet, fonts, lists and numbering, tables (widths, merges,
+  borders, shading), sections and page geometry, headers and footers,
+  footnotes and endnotes, comments, tracked changes, bookmarks, fields
+  (hyperlinks, page numbers, TOC), symbols, inline and floating pictures
+  (WMF / EMF / PNG / JPEG / DIB / TIFF) and the text of text boxes (as
+  paragraphs after the one the box is anchored to). Drawn shapes without
+  a picture, OLE objects (beyond their preview picture) and macros are
+  not converted.
+- **Excel**: every sheet's values, formulas (decompiled from the binary
+  token form, shared and array formulas included), cell styles, number
+  formats, the exact cell and font colours, merges, column widths, row
+  heights, hidden rows and columns, frozen panes, hyperlinks (as
+  `HYPERLINK` formulas), notes, tab colours and defined names. Charts,
+  pictures, conditional formats, data validation and VBA are not
+  converted.
+- **PowerPoint**: slides, masters (background, decoration, colour scheme,
+  text styles), placeholders and text boxes with their paragraph and
+  character formatting and bullets, autoshapes (fills including gradients
+  and pictures, outlines, arrowheads, rotation, flips), freeforms, lines
+  and connectors, groups, cropped pictures, tables (as grouped cells),
+  speaker notes, hyperlinks, slide number fields and slide transitions.
+  Animations, sounds and movies are not converted.
+
+### `office.docToDocument(srcVpath)`
+Read a Word 97-2003 `.doc` (or `.dot`) and return the Docs body schema as
+a **JSON string** - the body a `.docx` of the same document gives.
+
+### `office.xlsToWorkbook(srcVpath)`
+Read an Excel 97-2003 `.xls` (or `.xlt`) and return the Sheets body schema
+as a **JSON string**.
+
+### `office.pptToPresentation(srcVpath)`
+Read a PowerPoint 97-2003 `.ppt` (or `.pot` / `.pps`) and return the
+Slides body schema as a **JSON string**.
+
+### `office.convertLegacy(srcVpath, destVpath)`
+Convert a `.doc` / `.xls` / `.ppt` into a real `.docx` / `.xlsx` / `.pptx`
+file at `destVpath` (no envelope is embedded: the result is a plain Office
+file). The kind is taken from the source's content, and `destVpath` must
+carry the matching extension (throws otherwise). Needs read access to the
+source and write access to the destination. Returns `true` on success.
+
+```javascript
+requirelib("office");
+if (office.convertLegacy("user:/Documents/old report.doc", "user:/Documents/old report.docx")){
+    sendResp("OK");
+}
+var bodyJson = office.xlsToWorkbook("user:/Documents/budget.xls");
+```
+
 ### `office.documentToPdf(jsonStr, destVpath)`
 Build a **PDF with real, selectable text** (not a page raster) from a
 serialized Docs body JSON and write it to `destVpath`. Renders the same
@@ -1437,8 +1567,10 @@ bold/italic/underline/color/size/highlight, clickable links, lists, tables with
 column widths, cell shading and cell content (block text, lists and
 images inside cells), inline data-URL images, explicit page
 breaks, page size/orientation/margins, and header/footer text with
-optional page numbers. Core PDF fonts are Latin-1; characters outside
-that range are transliterated. Returns `true` on success.
+optional page numbers. The headings (`h1`-`h6`, not the Title paragraph)
+become the PDF's outline (bookmarks), nested by level. Core PDF fonts are
+Latin-1; characters outside that range are transliterated in the text
+(outline titles keep them). Returns `true` on success.
 
 ### `office.workbookPrintToPdf(printJson, destVpath)`
 Build a real-text PDF from a Sheets **print model** (not the raw
@@ -1446,20 +1578,26 @@ workbook JSON): `{"sheets":[{"name","colW":[px],"rowH":[px],"rows":
 [[{"t","b","i","u","fc","bg","al"}]]}]}` — formatted display strings
 plus print-relevant styles, computed by the web client (which owns
 formula evaluation). One A4-landscape section per sheet, columns scaled
-down to fit when the sheet is wider than the page. Returns `true` on
-success.
-
-### `office.presentationToPdf(jsonStr, destVpath)`
-Build a real-text PDF from a serialized Slides body JSON: one page per
-slide at the deck's canvas size (960x540 default). Text boxes, shape
-captions and tables are selectable text; images and charts embed from
-their client-inlined data URLs; video/audio objects render their
-captured poster frame (`props.png`) or a generic placeholder. Returns
-`true` on success.
+down to fit when the sheet is wider than the page; each sheet is an entry
+of the PDF's outline (bookmarks). Returns `true` on success.
 
 ```javascript
 requirelib("office");
 var ok = office.documentToPdf(bodyJsonString, "user:/Desktop/report.pdf");
+if (ok) { sendResp("OK"); }
+```
+
+### `office.writeBinaryFile(base64, destVpath)`
+Write a file the web client produced. The payload is the file's bytes,
+base64 encoded; the same write permission check as every exporter above
+applies to `destVpath`. This exists because some exports can only be
+rendered in the browser - the Slides PDF is built there, since only the
+browser knows which font it resolved and where every line wrapped.
+Returns `true` on success.
+
+```javascript
+requirelib("office");
+var ok = office.writeBinaryFile(base64Payload, "user:/Desktop/deck.pdf");
 if (ok) { sendResp("OK"); }
 ```
 
@@ -2460,6 +2598,348 @@ The host a remote URL maps to, i.e. the key credentials are stored under. Both
 
 ---
 
+## email API
+
+Load:
+
+```javascript
+requirelib("email");
+```
+
+A complete IMAP / SMTP mail client, backed by `mod/email`: multiple accounts
+per ArozOS user (Gmail, Outlook / Hotmail / Microsoft 365, Yahoo, iCloud and any
+IMAP server), folders, paging and server-side search, reading with sanitised
+HTML, flags, moving, drafts, sending with undo and scheduling, an address book,
+labels, snoozing and OAuth sign-in. It is the backend of the Mail WebApp and is
+available only when the host wired an email manager into the AGI gateway.
+
+**Return convention**
+
+Every function returns an object. On success it is `{success: true, data: …}`;
+on failure `{success: false, error: "…"}` plus, where it applies:
+
+- `authFailed: true` — the stored password or sign-in was rejected; ask the
+  user to sign in again (`updateAccount` with a new password, or a new OAuth
+  sign-in).
+- `hint` — what the user should do, e.g. "Gmail only accepts an app password".
+- `code` — `notfound` (account, folder or message is gone), `blocked`
+  (administrator policy), `toolarge`, `oauthdisabled`.
+
+**Privacy and security**
+
+- Accounts belong to the calling ArozOS user; other users can never list or
+  use them. Mail data is kept in its own database (`system/mail/mail.db`), out
+  of reach of the generic DB functions.
+- Passwords, OAuth refresh tokens and OAuth client secrets are sealed with
+  AES-256-GCM and are never returned to a script.
+- Non-admin users cannot connect to loopback / LAN addresses or use
+  unencrypted connections unless an administrator allows it (`setAdminConfig`).
+- `get` returns sanitised HTML (no scripts, frames, forms or event handlers;
+  remote images blocked unless allowed). Show it in a sandboxed iframe anyway.
+- Paths (`destDir`, `.eml` files, attachments to send) are ArozOS virtual paths
+  and are permission and quota checked. Saved files never overwrite an
+  existing file: `report.pdf` becomes `report (1).pdf`.
+
+**Identifiers**
+
+A message is addressed by `accountId`, `folder` (full IMAP mailbox name, e.g.
+`"INBOX"` or `"[Gmail]/Sent Mail"`) and `uid`. Attachments are addressed by
+their part id (`"2"`, `"1.3"`, …) as listed in `message.attachments`.
+
+### Accounts and sign-in
+
+#### `email.providers()` → `{success, data: [preset]}`
+
+Known providers: server settings, whether OAuth applies and how to create an
+app password.
+
+#### `email.discover(address)` → `{success, data}`
+
+Suggests server settings for an address (provider presets, MX records,
+Thunderbird ISPDB, the domain's autoconfig, SRV records, then probing).
+
+#### `email.listAccounts()` / `email.getAccount(id)`
+
+Accounts without secrets: `{id, email, displayName, provider, color, imap,
+smtp, auth, signature, replyTo, saveSent, hasSecret, authError}`.
+
+#### `email.testAccount(input)` → `{success, data: {imapOk, smtpOk}}`
+
+Logs in to both servers without storing anything (password accounts only).
+
+#### `email.addAccount(input)` → `{success, data: {account, test}}`
+
+Verifies IMAP (and SMTP unless `skipSmtpCheck`) and stores the account. Input:
+`{email, displayName, provider, imap: {host, port, security, username},
+smtp: {…}, auth: "password" | "oauth2", password, smtpPassword, oauthState,
+signature, replyTo, saveSent: "auto" | "always" | "never"}`. Server settings
+left empty are filled from the provider preset. `security` is `ssl`,
+`starttls` or `none`.
+
+```javascript
+var result = email.addAccount({
+    email: "me@example.com", displayName: "Me", provider: "custom",
+    imap: { host: "mail.example.com", port: 993, security: "ssl" },
+    smtp: { host: "mail.example.com", port: 465, security: "ssl" },
+    auth: "password", password: "app-password"
+});
+if (!result.success && result.authFailed) { /* show result.hint */ }
+```
+
+#### `email.updateAccount(id, input)` / `email.removeAccount(id)` / `email.reorderAccounts(ids)`
+
+An empty password keeps the stored one. Changed connection settings are
+verified before they are saved. Removing an account also forgets its local
+labels, snoozes and queued mail.
+
+#### `email.oauthProviders()` → `{success, data: [{id, name, enabled, flow}]}`
+
+#### `email.oauthStart(provider, address, redirectURI)` → `{success, data}`
+
+Starts a Google or Microsoft sign-in. The result carries `state`, `flow` and
+either `authUrl` (redirect / loopback flows: open it in a window) or
+`userCode` + `verificationUri` (device flow). `redirectURI` is the address of
+`Mail/oauth.html` as the browser sees it.
+
+#### `email.oauthComplete(state, codeOrURL)` / `email.oauthStatus(state)` / `email.oauthCancel(state)`
+
+Finish a redirect / loopback sign-in with the code (or the whole URL the
+provider redirected to), poll a sign-in (`status`: `pending`, `done`, `error`),
+or abandon it. A finished `state` is passed to `addAccount` /
+`updateAccount` as `oauthState`; tokens never reach the script.
+
+### Folders
+
+#### `email.folders(accountId, refresh)` → `{success, data: [folder]}`
+
+`{name, display, parent, delimiter, depth, role, selectable, total, unread}`.
+`role` is `inbox`, `sent`, `drafts`, `trash`, `junk`, `archive`, `all`,
+`flagged`, `important` or empty. Lists are cached for a few minutes unless
+`refresh` is true.
+
+#### `email.createFolder(accountId, parent, name)` / `email.renameFolder(accountId, folder, newName)` / `email.deleteFolder(accountId, folder)`
+
+#### `email.emptyFolder(accountId, folder)` / `email.markAllRead(accountId, folder)`
+
+`emptyFolder` only works on the Trash and Junk folders.
+
+### Messages
+
+#### `email.list(accountId, query)` → `{success, data: {total, page, pageSize, messages}}`
+
+`query`: `{folder, page, pageSize, sort, filter, search, searchIn, previews}`.
+`sort` is `date`, `date_asc`, `from`, `subject` or `size`; `filter` is `all`,
+`unread`, `flagged`, `attachments` or `unanswered`; `searchIn` is `all`,
+`from`, `to`, `subject` or `body`. Each message summary carries `uid`,
+`subject`, `from`, `to`, `date`, `seen`, `flagged`, `hasAttachments`,
+`preview`, `labels`, ….
+
+```javascript
+var page = email.list(accountId, { folder: "INBOX", page: 0, pageSize: 50, previews: true });
+```
+
+#### `email.unified(view, query, accountIds)` → `{success, data}`
+
+One list across accounts (all, or the given ids): `inbox`, `flagged`,
+`unread`, or `role:<role>` (e.g. `role:sent`). A failing account is reported
+in `data.errors` instead of failing the view.
+
+#### `email.get(accountId, folder, uid, options)` → `{success, data: message}`
+
+The message with `html` (sanitised), `text`, `attachments`, `replyTo`,
+`references`, `listUnsubscribe`, `auth` (SPF / DKIM / DMARC verdicts) and
+more. Options: `markSeen`, `allowRemote`.
+
+#### `email.rawSource(accountId, folder, uid)` → `{success, data: {source, truncated, size}}`
+
+#### `email.setFlag(accountId, folder, uids, flag, value)`
+
+`flag` is `seen`, `flagged`, `answered`, `forwarded` or `draft`.
+
+#### `email.move(accountId, folder, uids, destination)` / `email.copy(…)`
+
+#### `email.moveToRole(accountId, folder, uids, role)`
+
+Moves to the account's `archive`, `junk`, `inbox` or `trash` folder, creating
+it when missing. On Gmail, archive moves to All Mail.
+
+#### `email.remove(accountId, folder, uids, permanent)`
+
+Moves to Trash, or deletes for good inside Trash / Junk or when `permanent`.
+
+#### `email.locate(accountId, messageId, hint)` → `{success, data: {folder, uid}}`
+
+Finds a message by its Message-ID after it moved.
+
+#### `email.checkInboxes()` / `email.newSince(accountId, uidNext, limit)`
+
+Cheap STATUS poll of every inbox (`unread`, `total`, `uidNext`), and the new
+unread messages with a UID at or above `uidNext`.
+
+### Files
+
+#### `email.saveMessage(accountId, folder, uid, destDir)` → `{success, data: {path}}`
+
+Saves the message as an `.eml` file.
+
+#### `email.saveAttachment(accountId, folder, uid, partId, destDir)` / `email.saveAllAttachments(accountId, folder, uid, partIds, destDir)`
+
+#### `email.openEml(vpath, allowRemote)` / `email.saveEmlAttachment(vpath, partId, destDir)` / `email.importEml(vpath, accountId, folder)`
+
+Read an `.eml` file like a mailbox message, extract its attachments, or append
+it to a mailbox folder.
+
+#### `email.tempFolder(purpose)` → `{success, data: vpath}`
+
+A private scratch folder under `tmp:/Mail` (`uploads` or `downloads`), pruned
+after a day.
+
+### Composing
+
+#### `email.send(message)` → `{success, data: {queued, outboxId, sendAt, messageId, warning}}`
+
+`message`: `{accountId, fromName, to, cc, bcc, replyTo, subject, html, text,
+plainOnly, priority: "high" | "normal" | "low", readReceipt, inReplyTo,
+references, replyMode: "reply" | "forward", originalFolder, originalUid,
+draftFolder, draftUid, files: [{path, name}], forwarded: [{accountId, folder,
+uid, partId}], undoSeconds, sendAt}`. Images pasted as `data:` URIs become
+inline parts. With `undoSeconds` or a future `sendAt` the message waits in the
+server-side outbox and is delivered even if the browser closes. After delivery
+a copy is filed in Sent (unless the provider does that itself), the original is
+flagged answered / forwarded and the draft is removed. A `forwarded` entry with
+an empty `partId` attaches the whole original message.
+
+```javascript
+email.send({
+    accountId: accountId,
+    to: ["Alice <alice@example.com>"],
+    subject: "Report",
+    html: "<p>Attached.</p>",
+    files: [{ path: "user:/Desktop/report.pdf" }]
+});
+```
+
+#### `email.saveDraft(message)` → `{success, data: {folder, uid, attachments}}`
+
+Stores the message in Drafts, replacing `draftUid`.
+
+#### `email.deleteDraft(accountId, folder, uid)` / `email.outbox()` / `email.outboxCancel(id, toDrafts)` / `email.outboxSendNow(id)`
+
+### Address book, labels and snoozing
+
+#### `email.contacts()` / `email.searchContacts(query, limit)` / `email.saveContact(contact)` / `email.deleteContact(address)` / `email.importContacts(contacts)`
+
+Recipients of sent mail are collected automatically (a user preference).
+
+#### `email.labels()` / `email.saveLabels(labels)` / `email.setLabels(message, labelIds)` / `email.labelMessages(labelId)`
+
+Local, coloured labels (`{id, name, color}`) that work the same on every
+provider. `message` is a message summary as returned by `list`.
+
+#### `email.snooze(message, until)` / `email.unsnooze(message)` / `email.snoozed()`
+
+Hides a message until `until` (unix ms); it then reappears unread.
+
+### Preferences and administration
+
+#### `email.settings()` / `email.saveSettings(settings)` / `email.trustSender(sender)`
+
+The user's Mail preferences, and the list of senders (addresses or domains)
+whose remote images always load.
+
+#### `email.isAdmin()` / `email.adminConfig()` / `email.setAdminConfig(config)`
+
+Administrators configure the Google and Microsoft OAuth applications, whether
+users may reach LAN servers or use unencrypted connections, the attachment
+size limit and the number of accounts per user. Client secrets are write-only.
+
+---
+
+## Cluster Library
+
+`requirelib("cluster")` exposes the ArozOS cluster to scripts. Ordinary file
+access on `cluster:/` needs nothing special: `filelib` and every other
+library see the mounted drive. Hook scripts read the event with `postPara("event")`
+(JSON with `id`, `type`, `node`, `path`, `fileId`, `user`,
+`time`, `data`). Event types: `file.created`, `file.removed`, `file.renamed`,
+`replica.verified`, `replica.stale`, `node.joined`, `node.left`,
+`node.online`, `node.offline`, `app.*` (custom).
+
+### `cluster.inCluster()` → bool
+### `cluster.self()` → object
+This node's membership record (id, name, state, capabilities, health).
+### `cluster.nodes()` → array
+Every member with computed state, platform and load.
+### `cluster.status()` → object
+Cluster info, identity origin, metadata leader, volumes, storage and replication status.
+### `cluster.stat(path)` → object
+Namespace record of a `cluster:/` path with size, checksum and every copy (`locations[].nodeId`, `.state`). Requires read permission on the path.
+### `cluster.list(path)` → array
+Records of a directory's children.
+### `cluster.setReplicas(path, n)` → bool
+Admin only. Desired copies for one file; 0 falls back to the folder policy.
+### `cluster.policy(folder, n)` → bool
+Admin only. Desired copies for a top-level folder such as `/photos`.
+### `cluster.on(types, scriptVpath)` → string
+Register a hook script (run as you) for one or more event types; `types` is a string or array and supports `file.*` wildcards. Returns the hook id.
+### `cluster.off(hookId)` → bool
+### `cluster.hooks()` → array
+### `cluster.emit(type, data)` → bool
+Publish a custom event (`app.` prefix added) with a JSON-serialisable payload under 64 KB to every node.
+
+### `cluster.jobs.submit(spec)` → string
+Queue a job on the cluster. `spec` is `{name, script, args, inputs, features, nodes, timeout}`;
+`script` is the vpath of an `.agi` file that defines `run(job)`. The source is
+captured at submit time and runs as you on whichever node satisfies `features`
+and holds most of `inputs`. `nodes` is an optional list of node ids (from
+`cluster.nodes()`) that limits where the job may run; pass one id to send a
+job to a specific node, for example to run something on every member. A job
+whose nodes are all unavailable stays queued. Returns the job id. Worked
+examples live in `examples/clusters_jobs/`.
+### `cluster.jobs.status(id)` → object
+The job record: `spec` and `state` (status, node, progress, log, output, error).
+### `cluster.jobs.list()` → array
+### `cluster.jobs.cancel(id)` → bool
+### `cluster.jobs.wait(id, timeoutSec)` → object
+Blocks (in Go, not in JavaScript) until the job reaches a terminal state.
+
+### `cluster.jobs.mapreduce(spec)` → string
+Queue a map/reduce job: `{name, script, dataset, partitionMax, features, timeout}`.
+`dataset` is a glob over the cluster namespace (`*` within a folder, `**`
+across folders, `?` one character). The matching files are grouped by the node
+that already holds them, split into partitions of `partitionMax` files
+(default 50) and mapped there; the emitted pairs are then grouped by key and
+handed to one reduce task. The parent job's output is the reducer result.
+
+A map/reduce script defines both halves:
+
+```javascript
+function mapper(files, emit) {   // files = the paths of this partition
+    files.forEach(function(f){ emit(f.split(".").pop(), 1); });
+}
+function reducer(key, values) { return values.length; }
+```
+
+A job script looks like this:
+
+```javascript
+function run(job) {              // job = {id, name, kind, args, inputs, node, owner}
+    job.log("starting on " + job.node);
+    job.progress(0.5);
+    job.abortIfCancelled();
+    requirelib("filelib");
+    return {files: filelib.aglob(job.inputs[0] + "/*").length};
+}
+```
+
+```javascript
+requirelib("cluster");
+if (cluster.inCluster()) {
+    var rec = cluster.stat("cluster:/photos/a.jpg");
+    sendResp(rec.locations.length + " copies on " + cluster.nodes().length + " nodes");
+}
+```
+
 ## Examples
 
 ### Background Scheduler (webapp backend)
@@ -2569,6 +3049,6 @@ This documentation covers all available AGI APIs with practical examples. For mo
 ## Notes and Caveats
 
 - `requirelib("audio")` is registered in code but currently has no callable functions.
-- `filelib` currently does not expose `writeBinaryFile` / `readBinaryFile` on the public `filelib` object.
+- `filelib` currently does not expose `writeBinaryFile` / `readBinaryFile` on the public `filelib` object. `office.writeBinaryFile(base64, destVpath)` covers the write half for anything the web client renders itself.
 - Most APIs return `false` or `null` on failure; many also raise AGI runtime errors.
 - For admin-only APIs (`userExists`, `createUser`, `removeUser`), check `userIsAdmin()` first.

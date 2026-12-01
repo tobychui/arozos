@@ -1,38 +1,25 @@
 ﻿<style>
 /* ══ WebApp Manager ══════════════════════════════════════════════ */
 #webapp-root {
-    --wa-bg:      #ffffff;
-    --wa-card:    #f5f5f7;
-    --wa-border:  #e0e0e0;
-    --wa-text:    #1d1d1f;
-    --wa-dim:     #6e6e73;
-    --wa-muted:   #98989d;
-    --wa-soft:    #f0f0f2;
-    --wa-accent:  #0071e3;
-    --wa-danger:  #ff3b30;
-    --wa-success: #34c759;
+    --wa-bg:      var(--ss-surface);
+    --wa-card:    var(--ss-surface);
+    --wa-border:  var(--ss-border);
+    --wa-text:    var(--ss-text);
+    --wa-dim:     var(--ss-text-2);
+    --wa-muted:   var(--ss-muted);
+    --wa-soft:    var(--ss-hover);
+    --wa-accent:  var(--ss-accent);
+    --wa-danger:  var(--ss-danger);
+    --wa-success: var(--ss-success-solid);
     --wa-shadow:  0 2px 14px rgba(0,0,0,0.08);
 
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-family: var(--ss-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
     color: var(--wa-text);
-    padding: 20px;
+    padding: 0;
 }
 
-#webapp-root.dark {
-    --wa-bg:      #1c1c1e;
-    --wa-card:    #2c2c2e;
-    --wa-border:  #3a3a3c;
-    --wa-text:    #ececec;
-    --wa-dim:     #aeaeb2;
-    --wa-muted:   #636366;
-    --wa-soft:    #343436;
-    --wa-accent:  #2997ff;
-    --wa-danger:  #ff453a;
-    --wa-success: #30d158;
-    --wa-shadow:  0 2px 16px rgba(0,0,0,0.35);
-}
 
 /* ── Status banners ─────────────────────────────────────────── */
 .wa-banner {
@@ -44,8 +31,6 @@
 }
 .wa-banner.ok  { background: rgba(52,199,89,0.12);  border: 1px solid rgba(52,199,89,0.28);  color: #1a6e30; }
 .wa-banner.err { background: rgba(255,59,48,0.10);  border: 1px solid rgba(255,59,48,0.25);  color: #b02020; }
-#webapp-root.dark .wa-banner.ok  { color: #30d158; }
-#webapp-root.dark .wa-banner.err { color: #ff453a; }
 
 /* ── Install card ───────────────────────────────────────────── */
 #wa-install-card {
@@ -223,6 +208,26 @@
 .wa-cell:hover    { background: var(--wa-soft); }
 .wa-cell.selected { background: rgba(0,113,227,0.10); }
 
+/* A WebApp an admin switched off */
+.wa-cell.off .wa-cell-img  { opacity: 0.4; filter: grayscale(1); }
+.wa-cell.off .wa-cell-name { color: var(--wa-muted); }
+.wa-off-badge {
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    transform: translateX(-50%);
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--wa-text);
+    color: var(--wa-bg);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+.wa-status-on  { color: var(--wa-success); font-family: inherit; font-size: 12px; font-weight: 600; }
+.wa-status-off { color: var(--wa-muted);   font-family: inherit; font-size: 12px; font-weight: 600; }
+
 .wa-cell-img-wrap {
     position: relative;
     width: 54px;
@@ -285,6 +290,9 @@
     margin: 22px 0 12px;
 }
 
+/* ── Space reserved for the detail panel ───────────────────── */
+#wa-bottom-spacer { height: 320px; }
+
 /* ── Detail panel (inline in grid) ─────────────────────────── */
 .wa-inline-detail {
     grid-column: 1 / -1;
@@ -334,7 +342,8 @@
 .wa-info-key { color: var(--wa-muted); font-weight: 500; }
 .wa-info-val { color: var(--wa-dim); font-family: 'SF Mono', 'Menlo', 'Consolas', monospace; font-size: 11.5px; word-break: break-all; }
 
-#wa-detail-footer { display: flex; justify-content: flex-end; gap: 8px; }
+#wa-detail-footer { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#wa-detail-footer .wa-footer-gap { flex: 1; }
 
 @media (max-width: 480px) {
     #wa-grid, #wa-sys-grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
@@ -418,6 +427,9 @@
         <span id="wa-sys-count" style="font-size:12px;color:var(--wa-muted)"></span>
     </div>
     <div id="wa-sys-grid"></div>
+
+    <!-- Keeps the page height constant while the detail panel opens and closes -->
+    <div id="wa-bottom-spacer" aria-hidden="true"></div>
 
 </div>
 
@@ -594,7 +606,7 @@
         mods.forEach(function (mod) {
             var idx  = waMods.indexOf(mod);
             var cell = document.createElement('div');
-            cell.className = 'wa-cell';
+            cell.className = mod.Enabled === false ? 'wa-cell off' : 'wa-cell';
             cell.setAttribute('data-idx', idx);
 
             var delClass = mod.Uninstallable ? 'wa-del-dot' : 'wa-del-dot hidden';
@@ -602,6 +614,7 @@
                 '<div class="wa-cell-img-wrap">' +
                     '<img class="wa-cell-img" src="../../' + waEsc(mod.IconPath) + '" ' +
                         'onerror="this.src=\'../../SystemAO/system_setting/img/small_icon.png\'" alt="">' +
+                    (mod.Enabled === false ? '<span class="wa-off-badge">' + waEsc(waLocale.getString('addAndRemove/offBadge', 'Off')) + '</span>' : '') +
                     '<button class="' + delClass + '" ' +
                         'onclick="waDeleteByIdx(event,' + idx + ')" ' +
                         'title="Remove">&times;</button>' +
@@ -672,7 +685,37 @@
 
         var detail = waBuildDetailEl(waMods[idx]);
         waFindLastInRow(cell).insertAdjacentElement('afterend', detail);
-        detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        waFitSpacer();
+
+        //The reserved space keeps the panel on screen for the last rows. Only
+        //scroll when the panel would start below the visible area.
+        var view = document.getElementById('detail');
+        var bottom = view ? view.getBoundingClientRect().bottom : window.innerHeight;
+        if (detail.getBoundingClientRect().top > bottom - 48) {
+            detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
+    /*
+        The page keeps room for one detail panel at its bottom. While a panel
+        is open the spacer gives that room back, so opening, closing or moving
+        the panel never changes the scroll height and the page does not jump.
+    */
+    var waReserve = 320;
+    function waFitSpacer() {
+        var spacer = document.getElementById('wa-bottom-spacer');
+        if (!spacer) return;
+        var detail = document.querySelector('.wa-inline-detail');
+        if (!detail) {
+            spacer.style.height = waReserve + 'px';
+            return;
+        }
+        //The panel is a grid item of its own row, so the row gap counts too
+        var cs = getComputedStyle(detail);
+        var gap = parseFloat(getComputedStyle(detail.parentNode).rowGap) || 0;
+        var used = detail.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) + gap;
+        if (used > waReserve) waReserve = used;
+        spacer.style.height = (waReserve - used) + 'px';
     }
 
     function waBuildDetailEl(mod) {
@@ -688,12 +731,34 @@
             { k: waLocale.getString('addAndRemove/lastUpdateKey',  'Last update'), v: dateLabel },
             { k: waLocale.getString('addAndRemove/sizeKey',        'Size'),        v: waBytes(mod.DiskSpace) }
         ];
-        var infoHTML = rows.map(function (r) {
+        var enabled = mod.Enabled !== false;
+        var infoHTML =
+            '<span class="wa-info-key">' + waEsc(waLocale.getString('addAndRemove/statusKey', 'Status')) + '</span>' +
+            '<span class="' + (enabled ? 'wa-status-on' : 'wa-status-off') + '">' +
+                waEsc(enabled ? waLocale.getString('addAndRemove/statusOn', 'Enabled') : waLocale.getString('addAndRemove/statusOff', 'Disabled')) +
+            '</span>' +
+            rows.map(function (r) {
             return '<span class="wa-info-key">' + waEsc(r.k) + '</span>' +
                    '<span class="wa-info-val">' + waEsc(r.v) + '</span>';
         }).join('');
 
         var delDisabled = mod.Uninstallable ? '' : ' disabled';
+
+        //Switching off: allowed unless the server said why not
+        var toggleBtn = '';
+        if (!enabled) {
+            toggleBtn = '<button class="wa-btn primary" data-name="' + waEsc(mod.Name) + '" onclick="waSetEnabled(this, true)">' +
+                waEsc(waLocale.getString('addAndRemove/enableBtn', 'Enable')) + '</button>';
+        } else if (mod.Disableable) {
+            toggleBtn = '<button class="wa-btn" data-name="' + waEsc(mod.Name) + '" onclick="waSetEnabled(this, false)">' +
+                waEsc(waLocale.getString('addAndRemove/disableBtn', 'Disable')) + '</button>';
+        } else if (mod.DisableReason && mod.Uninstallable) {
+            toggleBtn = '<button class="wa-btn" disabled title="' + waEsc(mod.DisableReason) + '">' +
+                waEsc(waLocale.getString('addAndRemove/disableBtn', 'Disable')) + '</button>';
+        }
+        var openBtn = (enabled && mod.StartDir)
+            ? '<button class="wa-btn" data-dir="' + waEsc(mod.StartDir) + '" onclick="waOpenApp(this)">' + waEsc(waLocale.getString('addAndRemove/openBtn', 'Open')) + '</button>'
+            : '';
 
         var el = document.createElement('div');
         el.className = 'wa-inline-detail';
@@ -710,6 +775,8 @@
             '<div id="wa-detail-desc">' + waEsc(mod.Desc || '') + '</div>' +
             '<div class="wa-info-grid">' + infoHTML + '</div>' +
             '<div id="wa-detail-footer">' +
+                openBtn + toggleBtn +
+                '<span class="wa-footer-gap"></span>' +
                 '<button class="wa-btn" onclick="waCloseDetail()">' + waLocale.getString('addAndRemove/closeBtn', 'Close') + '</button>' +
                 '<button class="wa-btn danger" id="wa-detail-del"' + delDisabled +
                     ' data-name="' + waEsc(mod.Name) + '" onclick="waDeleteCurrent()">' + waLocale.getString('addAndRemove/deleteAppBtn', 'Delete App') + '</button>' +
@@ -721,6 +788,45 @@
         var old = document.querySelector('.wa-inline-detail');
         if (old) old.remove();
         if (waSelCell) { waSelCell.classList.remove('selected'); waSelCell = null; }
+        waFitSpacer();
+    };
+
+    /* ── Enable / disable ───────────────────────────────────── */
+    window.waOpenApp = function (btn) {
+        window.open('../../' + encodeURI(btn.getAttribute('data-dir')), '_blank');
+    };
+
+    window.waSetEnabled = function (btn, enable) {
+        var name = btn.getAttribute('data-name');
+        var apply = function () {
+            btn.disabled = true;
+            $.ajax({
+                url:    '../../system/modules/setEnabled',
+                method: 'POST',
+                data:   { module: name, enabled: enable ? 'true' : 'false' },
+                success: function (data) {
+                    if (data && data.error) {
+                        btn.disabled = false;
+                        waMsg('err', data.error);
+                        return;
+                    }
+                    waMsg('ok', waLocale.getString(enable ? 'addAndRemove/enabledOk' : 'addAndRemove/disabledOk',
+                        enable ? '"{name}" enabled.' : '"{name}" disabled.').replace('{name}', name));
+                    waLoadGrid();
+                    waNotifyDesktop();
+                },
+                error: function () {
+                    btn.disabled = false;
+                    waMsg('err', waLocale.getString('addAndRemove/toggleFail', 'The change could not be saved.'));
+                }
+            });
+        };
+        if (enable) {
+            apply();
+            return;
+        }
+        var msg = waLocale.getString('addAndRemove/confirmDisable', 'Disable "{name}"?\nNobody can open it until you enable it again. Its files are kept.').replace('{name}', name);
+        ssConfirm({ text: msg, confirmLabel: waLocale.getString('addAndRemove/disableBtn', 'Disable') }, apply);
     };
 
     /* ── Delete ─────────────────────────────────────────────── */
@@ -729,8 +835,9 @@
         var mod = waMods[idx];
         if (!mod || !mod.Uninstallable) return;
         var _cmsg = waLocale.getString('addAndRemove/confirmRemove', 'Permanently remove "{name}"?\nThis cannot be undone.').replace('{name}', mod.Name);
-        if (!confirm(_cmsg)) return;
-        waDoDelete(mod.Name);
+        ssConfirm({ text: _cmsg, danger: true }, function () {
+            waDoDelete(mod.Name);
+        });
     };
 
     window.waDeleteCurrent = function () {
@@ -738,9 +845,10 @@
         var name = btn && btn.getAttribute('data-name');
         if (!name) return;
         var _cmsg = waLocale.getString('addAndRemove/confirmRemove', 'Permanently remove "{name}"?\nThis cannot be undone.').replace('{name}', name);
-        if (!confirm(_cmsg)) return;
-        btn.disabled = true;
-        waDoDelete(name);
+        ssConfirm({ text: _cmsg, danger: true }, function () {
+            btn.disabled = true;
+            waDoDelete(name);
+        });
     };
 
     function waDoDelete(name) {

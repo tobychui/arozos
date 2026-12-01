@@ -4,26 +4,77 @@
     {
       "name": "webroot-static",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8123", "--directory", "src/web"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8123",
+        "--directory",
+        "src/web"
+      ],
       "port": 8123
+    },
+    {
+      "name": "webroot-static-py3",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8128",
+        "--directory",
+        "src/web"
+      ],
+      "port": 8128
     },
     {
       "name": "webroot-static-alt",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8126", "--directory", "src/web"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8126",
+        "--directory",
+        "src/web"
+      ],
       "port": 8126
     },
     {
       "name": "framework-static",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8124", "--directory", "src/framework"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8124",
+        "--directory",
+        "src/framework"
+      ],
       "port": 8124
     },
     {
       "name": "desktop-app",
       "runtimeExecutable": "go",
-      "runtimeArgs": ["run", "./apps/desktop", "-noui", "-port", "8765", "-store", "./apps/desktop/.preview-servers.json"],
+      "runtimeArgs": [
+        "run",
+        "./apps/desktop",
+        "-noui",
+        "-port",
+        "8765",
+        "-store",
+        "./apps/desktop/.preview-servers.json"
+      ],
       "port": 8765
+    },
+    {
+      "name": "office-web-static",
+      "runtimeExecutable": "go",
+      "runtimeArgs": [
+        "run",
+        "apps/arozos_office/serve.go",
+        "-dir",
+        "apps/arozos_office/dist",
+        "-port",
+        "8127"
+      ],
+      "port": 8127
     }
   ]
 }

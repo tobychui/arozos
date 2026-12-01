@@ -1,0 +1,284 @@
+/*
+    ArozOS Desktop - Base
+
+    Page, fonts, wallpaper frames, theme colour helpers, the connection lost
+    card and the z-index layering notes.
+
+    Part of desktop.html, see README.md in this folder for the load order.
+*/
+
+/*
+    Design tokens of the desktop chrome (dock, tray, panels, menus), see
+    PROPOSAL.md. Sizes are plain px so script can read them back
+    (getReservedBottom in dock.js).
+
+    --dt-reserved-bottom is the strip kept free for the dock: maximized and
+    docked windows, the icon grid and every bottom panel stop above it. It
+    must equal --dt-dock-height plus --dt-dock-gap on both sides, and the
+    dock height is the icon size plus 14 px. The dock icon sizes of the
+    Start Menu settings (body.dockIcons*, below) keep both rules.
+*/
+body {
+    --dt-dock-icon: 36px; /* "small", the default dock icon size */
+    --dt-dock-pad: 6px;
+    --dt-dock-gap: 6px;
+    --dt-dock-height: 50px;
+    --dt-reserved-bottom: 62px;
+    --dt-radius-l: 18px;
+    --dt-radius-m: 12px;
+    --dt-radius-s: 8px;
+    --dt-blur: saturate(180%) blur(24px);
+    --dt-accent: #2f7cf6;
+
+    --dt-surface: rgba(246, 246, 248, 0.74);
+    --dt-surface-solid: #f6f6f8;
+    --dt-menu-surface: rgba(250, 250, 252, 1);
+    --dt-field: rgba(0, 0, 0, 0.045);
+    --dt-accent-soft: color-mix(in srgb, var(--dt-accent) 20%, transparent);
+    --dt-danger: #e5484d;
+    --dt-border: rgba(0, 0, 0, 0.08);
+    --dt-divider: rgba(0, 0, 0, 0.14);
+    --dt-hover: rgba(0, 0, 0, 0.07);
+    --dt-text: #1d1d1f;
+    --dt-text-muted: #6e6e73;
+    --dt-indicator: rgba(0, 0, 0, 0.55);
+    --dt-tooltip-bg: rgba(28, 28, 30, 0.9);
+    --dt-tooltip-fg: #ffffff;
+    --dt-shadow: 0 10px 32px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08);
+
+    /* script/ssdialog.js dialogs (ssConfirm, ...) take the desktop's colours */
+    --ss-surface: var(--dt-surface-solid);
+    --ss-field: var(--dt-surface-solid);
+    --ss-border-strong: var(--dt-divider);
+    --ss-text: var(--dt-text);
+    --ss-text-2: var(--dt-text-muted);
+    --ss-hover: var(--dt-hover);
+    --ss-accent: var(--dt-accent);
+    --ss-danger-solid: var(--dt-danger);
+}
+
+/* Dock icon size (System Settings > Desktop & Themes > Start Menu; dock.js) */
+body.dockIconsTiny {
+    --dt-dock-icon: 30px;
+    --dt-dock-height: 44px;
+    --dt-reserved-bottom: 56px;
+}
+
+body.dockIconsMedium {
+    --dt-dock-icon: 44px;
+    --dt-dock-height: 58px;
+    --dt-reserved-bottom: 70px;
+}
+
+body.dockIconsLarge {
+    --dt-dock-icon: 52px;
+    --dt-dock-height: 66px;
+    --dt-reserved-bottom: 78px;
+}
+
+body.darkTheme {
+    --dt-surface: rgba(34, 34, 38, 0.68);
+    --dt-surface-solid: #222226;
+    --dt-menu-surface: rgba(40, 40, 44, 1);
+    --dt-field: rgba(255, 255, 255, 0.07);
+    --dt-border: rgba(255, 255, 255, 0.10);
+    --dt-divider: rgba(255, 255, 255, 0.16);
+    --dt-hover: rgba(255, 255, 255, 0.10);
+    --dt-text: #f2f2f4;
+    --dt-text-muted: #a1a1a6;
+    --dt-indicator: rgba(255, 255, 255, 0.70);
+    --dt-tooltip-bg: rgba(240, 240, 242, 0.92);
+    --dt-tooltip-fg: #1d1d1f;
+    --dt-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+
+body {
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+    background-image: url('../../img/desktop/bg/init.jpg');
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    line-height: 1.4385em;
+}
+
+body:not(.darkTheme){
+    color: var(--body_text, #5a5a5a);
+}
+
+body.darkTheme{
+    color: var(--body_text,#f0f0f0);
+}
+
+* {
+    position: relative;
+    font-family: "SF Pro TC","SF Pro Text","SF Pro Icons","PingFang TC","Helvetica Neue","Helvetica","Arial","Microsoft JhengHei",wf_SegoeUI,"Segoe UI",Segoe,"Segoe WP",Tahoma,Verdana,Ubuntu,"Bitstream Vera Sans","DejaVu Sans",Tahoma,微軟正黑體,"LiHei Pro","WenQuanYi Micro Hei","Droid Sans Fallback","AR PL UMing TW",Roboto,"Helvetica Neue","Hiragino Maru Gothic ProN",メイリオ,"ヒラギノ丸ゴ ProN W4",Meiryo,"Droid Sans",sans-serif;
+    box-sizing: border-box;
+    letter-spacing: -.02em;
+}
+
+.ui.button{
+    background-color: #eeeeee;
+}
+
+.ui.progress{
+    background-color: #eeeeee;
+}
+
+.backgroundFrame {
+    height: 100%;
+    min-width: 100%;
+    background-repeat: no-repeat;
+    background-size: cover;
+    border: 0px solid transparent;
+    background-position: center;
+    position: absolute;
+    opacity: 0;
+    top: 0;
+    left: 0;
+    -webkit-transition: opacity 2s ease-in-out;
+    -moz-transition: opacity 2s ease-in-out;
+    -o-transition: opacity 2s ease-in-out;
+    transition: opacity 2s ease-in-out;
+
+}
+
+.background-wrapper {
+    border: 0px solid transparent;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    position: fixed;
+    left: 0px;
+    top: 0px;
+    user-select: none;
+    -moz-user-select: none;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    -ms-user-select: none;
+}
+
+.showBackground {
+    opacity: 1;
+}
+
+/* Connection loss indicator */
+#connectionLost{
+    position: fixed;
+    z-index: 1000;
+    right: 1em;
+    top: 1em;
+    display: none;
+}
+
+#connectionLost .ui.card{
+    box-shadow: none;
+    border: 0px solid transparent;
+    color: white;
+}
+
+/* Theme Color css settings */
+.themeColor {
+    background-color: rgba(14,14,14,0.5);
+    backdrop-filter: blur(4px);
+}
+
+.themeColorSolid{
+    background-color: rgba(14,14,14,0.9);
+    backdrop-filter: blur(4px);
+}
+
+body.darkTheme i{
+    color: var(--text_color);
+}
+
+body.whiteTheme .item:not(.clickable):hover{
+    background-color: #ececec !important;
+}
+
+.disabled{
+    pointer-events: none;
+    opacity: 0.5;
+}
+
+ /* Offline blinking warning css */
+ @-moz-keyframes blink {
+        0% {
+            opacity:1;
+        }
+        50% {
+            opacity:0;
+        }
+        100% {
+            opacity:1;
+        }
+    } 
+
+    @-webkit-keyframes blink {
+        0% {
+            opacity:1;
+        }
+        50% {
+            opacity:0;
+        }
+        100% {
+            opacity:1;
+        }
+    }
+    /* IE */
+    @-ms-keyframes blink {
+        0% {
+            opacity:1;
+        }
+        50% {
+            opacity:0;
+        }
+        100% {
+            opacity:1;
+        }
+    } 
+    /* Opera and prob css3 final iteration */
+    @keyframes blink {
+        0% {
+            opacity:1;
+        }
+        50% {
+            opacity:0;
+        }
+        100% {
+            opacity:1;
+        }
+    } 
+    .blink-image {
+        -moz-animation: blink normal 2s infinite ease-in-out; /* Firefox */
+        -webkit-animation: blink normal 2s infinite ease-in-out; /* Webkit */
+        -ms-animation: blink normal 2s infinite ease-in-out; /* IE */
+        animation: blink normal 2s infinite ease-in-out; /* Opera and prob css3 final iteration */
+    }
+
+
+/*
+        Z-index layering
+        Layer -1 : Background Images
+        Layer 0: Status Bar
+        Layer 0 - 99: Not focused tab
+        Layer 100: Focused tab drag drop layer
+        Layer 101: Focused Tab / File Descriptor Tag
+        Layer 114: Quick Access Panel
+        Layer 115: Background Task Panel
+        ...
+        Layer 400 - 499: Non-focused top most FloatWindows
+        Layer 500: Top Mot FloatWindow drag drop layer
+        Layer 501: Top Most FloatWindow
+        ...
+        Layer 1000: Connection lost indicator
+        ...
+        Layer 1110: Navigation Bar
+        Layer 1112: Stacked Window List
+        Layer 1113: List Menu
+        Layer 1114: Notification Bar background bluring layer
+        Layer 1115: Notification Bar
+        ...
+        Layer 3000: contextmenu
+    */

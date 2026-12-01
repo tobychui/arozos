@@ -15,6 +15,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"imuslab.com/arozos/mod/utils"
 )
 
 type Handler struct {
@@ -228,7 +230,9 @@ func (h *Handler) handleGetHeadPost(w http.ResponseWriter, r *http.Request) (sta
 		return http.StatusInternalServerError, err
 	}
 	w.Header().Set("ETag", etag)
-	// Let ServeContent determine the Content-Type header.
+	// A browser opening a file here shows it on this site: a file that could
+	// be a page (HTML, SVG) is sandboxed. ServeContent sets the type otherwise.
+	utils.SetUserContentHeaders(w, reqPath)
 	http.ServeContent(w, r, reqPath, fi.ModTime(), f)
 	return 0, nil
 }
@@ -295,6 +299,9 @@ func (h *Handler) handlePut(w http.ResponseWriter, r *http.Request) (status int,
 	fi, statErr := f.Stat()
 	closeErr := f.Close()
 	// TODO(rost): Returning 405 Method Not Allowed might not be appropriate.
+	if errors.Is(copyErr, ErrInsufficientStorage) {
+		return StatusInsufficientStorage, copyErr
+	}
 	if copyErr != nil {
 		return http.StatusMethodNotAllowed, copyErr
 	}
@@ -737,6 +744,10 @@ func StatusText(code int) string {
 	}
 	return http.StatusText(code)
 }
+
+// ErrInsufficientStorage is returned (or wrapped) by a File that cannot take
+// more data, so that the client is told with 507 Insufficient Storage.
+var ErrInsufficientStorage = errors.New("webdav: insufficient storage")
 
 var (
 	errDestinationEqualsSource = errors.New("webdav: destination equals source")

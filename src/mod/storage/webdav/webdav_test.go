@@ -12,6 +12,7 @@ import (
 
 	"imuslab.com/arozos/mod/auth"
 	db "imuslab.com/arozos/mod/database"
+	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/permission"
 	"imuslab.com/arozos/mod/share/shareEntry"
 	"imuslab.com/arozos/mod/storage"
@@ -132,15 +133,22 @@ func TestHandleRequest_Disabled(t *testing.T) {
 	}
 }
 
+// The bare endpoint is the virtual root now, so it asks for credentials
+// instead of being rejected.
 func TestHandleRequest_RootPath(t *testing.T) {
-	s := newTestServer()
+	for _, p := range []string{"/webdav", "/webdav/", "/webdav//"} {
+		s := newTestServer()
 
-	req := httptest.NewRequest(http.MethodGet, "/webdav", nil)
-	w := httptest.NewRecorder()
-	s.HandleRequest(w, req)
+		req := httptest.NewRequest("PROPFIND", p, nil)
+		w := httptest.NewRecorder()
+		s.HandleRequest(w, req)
 
-	if w.Code != http.StatusNotFound {
-		t.Errorf("root-only path: expected 404, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s: expected 401, got %d", p, w.Code)
+		}
+		if w.Header().Get("WWW-Authenticate") == "" {
+			t.Errorf("%s: expected WWW-Authenticate header to be set", p)
+		}
 	}
 }
 
@@ -432,19 +440,6 @@ func TestHandleRequest_NoBasicAuth(t *testing.T) {
 	}
 }
 
-func TestHandleRequest_EmptyVroot(t *testing.T) {
-	s := newTestServer()
-
-	// Path like /webdav// has empty segment after stripping
-	req := httptest.NewRequest(http.MethodGet, "/webdav//", nil)
-	w := httptest.NewRecorder()
-	s.HandleRequest(w, req)
-
-	if w.Code != http.StatusNotFound {
-		t.Errorf("expected 404 for empty vroot, got %d", w.Code)
-	}
-}
-
 // --- auto-login access token authentication (X-Access-Token / X-Aroz-User) ---
 
 func TestAutoLoginTokenMatchesUsername(t *testing.T) {
@@ -595,5 +590,75 @@ func TestHandleConnectionList_Empty(t *testing.T) {
 	// Should return empty JSON array
 	if !strings.Contains(body, "[") {
 		t.Errorf("expected JSON array in response, got %q", body)
+	}
+}
+
+func TestGetLockSystem_SharedPerUser(t *testing.T) {
+	s := newTestServer()
+	a := s.getLockSystem("alice")
+	if a != s.getLockSystem("alice") {
+		t.Error("expected the same lock system for the same user")
+	}
+	if a == s.getLockSystem("bob") {
+		t.Error("expected different users to get different lock systems")
+	}
+}
+
+// Finder LOCKs a file, then PUTs its content with the lock token in an If
+// header, each in its own request. The PUT must succeed and write the body.
+func TestLockThenPut_AcrossRequests(t *testing.T) {
+	s := newTestServer()
+	fsh, dir := newLocalTestFsh(t, "user")
+	newHandler := func() http.Handler {
+		return s.getRootFs([]*filesystem.FileSystemHandler{fsh}, "alice", allowAllWrites, nil)
+	}
+
+	lockBody := `<?xml version="1.0" encoding="utf-8"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>finder</D:owner></D:lockinfo>`
+	req := httptest.NewRequest("LOCK", "/webdav/user/1.jpg", strings.NewReader(lockBody))
+	req.Header.Set("User-Agent", "WebDAVFS/3.0.0 (03008000) Darwin/25.6.0")
+	w := httptest.NewRecorder()
+	newHandler().ServeHTTP(w, req)
+	token := w.Header().Get("Lock-Token")
+	if w.Code != http.StatusOK && w.Code != http.StatusCreated || token == "" {
+		t.Fatalf("LOCK: got status %d, token %q", w.Code, token)
+	}
+
+	content := "jpeg bytes"
+	req = httptest.NewRequest(http.MethodPut, "/webdav/user/1.jpg", strings.NewReader(content))
+	req.Header.Set("User-Agent", "WebDAVFS/3.0.0 (03008000) Darwin/25.6.0")
+	req.Header.Set("If", "("+token+")")
+	w = httptest.NewRecorder()
+	newHandler().ServeHTTP(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("PUT with lock token: expected 201, got %d", w.Code)
+	}
+
+	got, err := os.ReadFile(filepath.Join(dir, "1.jpg"))
+	if err != nil {
+		t.Fatalf("read uploaded file: %v", err)
+	}
+	if string(got) != content {
+		t.Errorf("uploaded file content = %q, want %q", got, content)
+	}
+}
+
+// A logged in client opening the bare endpoint gets the virtual root.
+func TestHandleRequest_BasicAuth_ServesVirtualRoot(t *testing.T) {
+	env := newAuthedTestEnv(t)
+	defer env.cleanup()
+
+	for _, p := range []string{"/webdav", "/webdav/"} {
+		req := httptest.NewRequest("PROPFIND", p, nil)
+		req.SetBasicAuth("alice", "alicepw")
+		req.Header.Set("Depth", "1")
+		w := httptest.NewRecorder()
+		env.server.HandleRequest(w, req)
+
+		if w.Code != http.StatusMultiStatus {
+			t.Errorf("PROPFIND %s: expected 207, got %d: %s", p, w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "<D:href>/webdav/</D:href>") {
+			t.Errorf("PROPFIND %s: expected the root listing, got %s", p, w.Body.String())
+		}
 	}
 }

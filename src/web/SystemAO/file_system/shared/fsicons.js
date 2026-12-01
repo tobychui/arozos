@@ -55,6 +55,8 @@
         zip:        S + '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M10.5 6h1M11.5 8.5h1M10.5 11h1M11.5 13.5h1"/></svg>',
         unzip:      S + '<path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><path d="M2 4h20v4H2z"/><path d="M12 12v5M9.5 14.5L12 17l2.5-2.5"/></svg>',
         share:      S + '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
+        //A folder with a person in front of it - the "Shared with me" drive
+        sharedWithMe: S + '<path d="M11 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><circle cx="17.5" cy="14.5" r="2.5"/><path d="M13.5 21a4 4 0 0 1 8 0"/></svg>',
         info:       S + '<circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>',
         selectAll:  S + '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
         clearSel:   S + '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
@@ -78,15 +80,27 @@
 
         /* Transfer panel */
         minus:       S + '<path d="M5 12h14"/></svg>',
+        maximize:    S + '<rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
         chevronDown: S + '<path d="M6 9.5l6 6 6-6"/></svg>',
         chevronUp:   S + '<path d="M6 14.5l6-6 6 6"/></svg>',
         cloudUpload: S + '<path d="M6.5 19a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.7 9.2 3.9 3.9 0 0 1 17.5 19z"/><path d="M12 18v-7M9.2 13.3L12 10.5l2.8 2.8"/></svg>',
+        /*
+            Generic progress ring for the transfer panel summary, which carries
+            server side tasks as well as uploads. The second circle is the arc:
+            uploadui.js sets its stroke-dasharray to fill it, and it is rotated
+            so the fill starts at 12 o'clock. r=9, circumference 56.5.
+        */
+        taskProgress: S + '<circle cx="12" cy="12" r="9" opacity="0.3"/><circle class="taskProgressArc" cx="12" cy="12" r="9" stroke-dasharray="0 56.5" transform="rotate(-90 12 12)"/></svg>',
         pause:       S + '<path d="M9.5 5.5v13M14.5 5.5v13"/></svg>',
         play:        S + '<path d="M8 5.4l10 6.6-10 6.6z"/></svg>',
         pauseCircle: S + '<circle cx="12" cy="12" r="9"/><path d="M10.1 9.2v5.6M13.9 9.2v5.6"/></svg>',
         playCircle:  S + '<circle cx="12" cy="12" r="9"/><path d="M10.2 8.6l5.2 3.4-5.2 3.4z"/></svg>',
         checkCircle: S + '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.7"/></svg>',
-        closeCircle: S + '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>'
+        closeCircle: S + '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>',
+
+        /* Trash bin view */
+        restore:     S + '<path d="M3 12a9 9 0 1 0 3.2-6.9"/><path d="M3 4v5h5"/></svg>',
+        trashBig:    S + '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>'
     };
 
     //Fill every element carrying data-fsicon="<name>" with its glyph

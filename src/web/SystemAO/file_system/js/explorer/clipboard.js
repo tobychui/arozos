@@ -7,6 +7,14 @@
     file_explorer.html - see the <script> block at the end of that file.
 */
 
+/*
+    Where the paste that raised the overwrite dialog was going. The dialog
+    pastes again once a rule is picked, and that second paste has to land in
+    the same folder - a drop on a folder or a Quick Access entry is not the
+    folder being shown.
+*/
+var pendingPasteTarget = "";
+
 function changeOverwriteRule(mode, doPasteAgain=false){
     switch (mode){
         case 0:
@@ -24,12 +32,40 @@ function changeOverwriteRule(mode, doPasteAgain=false){
 
     if (doPasteAgain){
         //Initiate paste without checking and close the overwritemode selector
-        paste(undefined, true);
+        paste(pendingPasteTarget, true);
     }
 }
 
 
+/*
+    Whether there is anything to paste.
+
+    Not the same question as "is this page's clipboard array empty": a copy made
+    in another file manager window is handed over through localStorage, and
+    paste() below prefers that one, so a page that has copied nothing itself can
+    still have something to paste.
+*/
+function clipboardHasContent(){
+    if (typeof clipboard != "undefined" && clipboard.length > 0){
+        return true;
+    }
+    if (typeof useLocalstorage != "undefined" && useLocalstorage){
+        try{
+            let stored = localStorage.getItem("ao/file_system/clipboard");
+            return stored != null && stored != "" && JSON.parse(stored).length > 0;
+        }catch(ex){
+            //Unreadable or malformed - treat it as nothing to paste
+            return false;
+        }
+    }
+    return false;
+}
+
 function copy(){
+    //A shared file whose owner does not allow downloads is not copied anywhere
+    if (driveViewBlocks("copy")){
+        return;
+    }
     cutMode = false;
     clipboard = [];
     if ($(".fileObject.selected").length == 0){
@@ -45,9 +81,13 @@ function copy(){
         localStorage.setItem("ao/file_system/cutmode","false");
     }
     msgbox("copy",clipboard.length + applocale.getString("message/copy/success", " objects copied."))
+    endMultiSelectMode();
 }
 
 function cut(){
+    if (driveViewBlocks("cut")){
+        return;
+    }
     cutMode = true;
     clipboard = [];
     if ($(".fileObject.selected").length == 0){
@@ -62,6 +102,7 @@ function cut(){
         localStorage.setItem("ao/file_system/cutmode","true");
     }
     msgbox("cut",clipboard.length + applocale.getString("message/move/success", " objects ready to be moved."))
+    endMultiSelectMode();
 }
 
 function paste(redirectPasteTarget="", nocheck=false){
@@ -71,6 +112,13 @@ function paste(redirectPasteTarget="", nocheck=false){
     if (redirectPasteTarget != ""){
         //Allow redirection of paste target if necessary
         targetDir = redirectPasteTarget;
+    }
+    if (!nocheck){
+        pendingPasteTarget = targetDir;
+    }
+    //Nothing is pasted into a drive whose files belong to others (share:/)
+    if (getDriveView(targetDir) != null && driveViewBlocks("paste", [])){
+        return;
     }
     if (useLocalstorage){
         //There are localStorage. Always use localStorage if exists.
@@ -88,6 +136,7 @@ function paste(redirectPasteTarget="", nocheck=false){
         msgbox("question",applocale.getString("message/paste/nothing", "There are nothing to paste."))
         return;
     }
+    endMultiSelectMode();
     if (thisOprCutMode == true){
         //Cut and paste
         $.ajax({
@@ -126,28 +175,15 @@ function paste(redirectPasteTarget="", nocheck=false){
                         });
                         
                     }else{
-                        //Pass the request to operation handler
-                        var oprConfig = {
+                        //Pass the request to the system wide file operation dialog.
+                        //It eval()s callbackFunction, so the path goes in as a JS literal.
+                        ao_module_startFileOperation({
                             opr: "move",
                             src: fileList,
                             dest: targetDir,
                             overwriteMode: overwriteMode,
                             callbackWindowID: ao_module_windowID,
-                            callbackFunction: `callRefresh("${targetDir}")`
-                        }
-                        var configHash = encodeURIComponent(JSON.stringify(oprConfig));
-                        var title = "Moving " + fileList.length;
-                        if (fileList.length > 1){
-                            title += " files";
-                        }else{
-                            title += " file";
-                        }
-                        parent.newFloatWindow({
-                            url: "SystemAO/file_system/file_operation.html#" + configHash,
-                            width: 400,
-                            height: 220,
-                            appicon: "SystemAO/file_system/img/selector.png",
-                            title: title
+                            callbackFunction: `callRefresh(${JSON.stringify(targetDir)})`
                         });
                         hideAllPopupWindows();
                     }
@@ -187,28 +223,14 @@ function paste(redirectPasteTarget="", nocheck=false){
                         });
                         
                     }else{
-                        //Pass the request to operation handler
-                            var oprConfig = {
+                        //Pass the request to the system wide file operation dialog
+                        ao_module_startFileOperation({
                             opr: "copy",
                             src: fileList,
                             dest: targetDir,
                             overwriteMode: overwriteMode,
                             callbackWindowID: ao_module_windowID,
-                            callbackFunction: `callRefresh("${targetDir}")`
-                        }
-                        var configHash = encodeURIComponent(JSON.stringify(oprConfig));
-                        var title = "Copying " + fileList.length;
-                        if (fileList.length > 1){
-                            title += " files";
-                        }else{
-                            title += " file";
-                        }
-                        parent.newFloatWindow({
-                            url: "SystemAO/file_system/file_operation.html#" + configHash,
-                            width: 400,
-                            height: 220,
-                            appicon: "SystemAO/file_system/img/selector.png",
-                            title: title
+                            callbackFunction: `callRefresh(${JSON.stringify(targetDir)})`
                         });
                         hideAllPopupWindows();
                     }

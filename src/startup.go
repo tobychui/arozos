@@ -97,6 +97,7 @@ func RunStartup() {
 		panic(err)
 	}
 	sysdb = dbconn
+	StartupFlagsRestore() //Restore saved startup parameters before any service reads them, see startup.flags.go
 
 	//2. Initiate the auth Agent
 	AuthInit() //See auth.go
@@ -109,11 +110,11 @@ func RunStartup() {
 	StorageInit()     //See storage.go
 
 	//5. Startup user and permission sytem
-	UserSystemInit()        //See user.go
-	permissionInit()        //Register permission interface after user
-	RegisterSystemInit()    //See register.go
-	GroupStoragePoolInit()  //Register permission groups's storage pool, require permissionInit()
-	BridgeStoragePoolInit() //Register the bridged storage pool based on mounted storage pools
+	UserSystemInit()       //See user.go
+	permissionInit()       //Register permission interface after user
+	RegisterSystemInit()   //See register.go
+	GroupStoragePoolInit() //Register permission groups's storage pool, require permissionInit()
+	DriveAccessInit()      //Open the drive access lists, require all storage pools to be loaded
 
 	//6. Start Modules and Package Manager
 	ModuleServiceInit() //Module Handler
@@ -123,6 +124,7 @@ func RunStartup() {
 	NightlyTasksInit() //Start Nightly task scheduler
 	FileSystemInit()   //Start FileSystem
 	DesktopInit()      //Start Desktop
+	LocaleInit()       //System locale files (./system/locale) and the system font library
 
 	//StorageDaemonInit() //Start File System handler daemon (for backup and other sync process)
 
@@ -147,6 +149,7 @@ func RunStartup() {
 	AIModelSettingInit()      //AI Model (OpenAI / Anthropic) config, pricing, quota & usage metrics
 	CNNInferenceSettingInit() //CXNNAIO vision-inference server config & connectivity test
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
+	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)
 	NotificationSettingInit() //Notification agents config + per-user preferences + desktop delivery endpoints
 	StartupFlagsInit()        //System BootFlag settibg
@@ -175,9 +178,9 @@ func RunStartup() {
 	//FTPServerInit() //Start FTP Server Endpoints
 	//WebDAVInit()    //Start WebDAV Endpoint
 	ClusterInit() //Start Cluster Services
-	IoTHubInit()  //Inialize ArozOS IoT Hub module
 
 	ModuleInstallerInit() //Start Module Installer
+	SetupWizardInit()     //First run Setup endpoints, after storage, users and file servers
 
 	//Finally
 	moduleHandler.ModuleSortList() //Sort the system module list

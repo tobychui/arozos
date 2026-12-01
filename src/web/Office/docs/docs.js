@@ -31,8 +31,10 @@
         doc-cmt (comment anchor), doc-ins / doc-del (tracked changes),
         doc-pagebreak (explicit page break block; exports as a real
         <w:br w:type="page"/> and is sized on screen by layoutPageBreaks).
-      - Foreign exports (docx/html/md/txt) use resolvedHtml(): suggestions
-        applied as if accepted, comment anchors unwrapped.
+      - The .docx keeps comments and suggestions as Word comments and
+        tracked changes (mod/office docx/review.go). Foreign exports
+        (odt/html/md/txt) use resolvedHtml(): suggestions applied as if
+        accepted, comment anchors unwrapped.
 */
 
 (function () {
@@ -44,10 +46,9 @@
         "Letter": { w: 215.9, h: 279.4 },
         "Legal":  { w: 215.9, h: 355.6 }
     };
-    var FONTS = [
-        "Arial", "Georgia", "Times New Roman", "Courier New",
-        "Verdana", "Segoe UI", "Tahoma", "Trebuchet MS"
-    ];
+    // OfficeFonts (common/fonts.js) owns the list so that the families the
+    // suite ships with itself are on it - see the note there
+    var FONTS = OfficeFonts.MENU;
     var FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
     var LINE_SPACINGS = ["1", "1.15", "1.5", "2"];
     // which pages carry the header / footer text
@@ -60,7 +61,8 @@
         { v: "h3",    label: "Heading 3" },
         { v: "h4",    label: "Heading 4" }
     ];
-    var BLOCK_SEL = "p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div";
+    // (a column section and a page spacer are layout, not blocks of the text)
+    var BLOCK_SEL = "p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div:not(.doc-colsec):not(.doc-autobreak)";
 
     /* Special characters palette - every glyph is generated at runtime from
        code points (never a literal emoji in this source file). */
@@ -109,6 +111,8 @@
     var $fontSel, $sizeSel, $styleSel;
     var findState = { hits: [], cur: -1 };
     var hfClones = [];             // header/footer copies for pages 2..n
+    var hfContent = { header: "", footer: "" };   // header/footer HTML
+    var footnotes = {};            // footnote id -> HTML (body.footnotes)
     var comments = [];             // review comments [{id,text,at,resolved}]
     var suggesting = false;        // track-changes ("suggest edits") mode
 
@@ -117,6 +121,10 @@
             size: "A4",
             orientation: "portrait",
             margins: { top: 20, right: 20, bottom: 20, left: 20 },
+            headerDist: 12.7,  // header distance from the top edge, mm
+            footerDist: 12.7,  // footer distance from the bottom edge, mm
+            lineSpacing: 1.15, // multiple of single spacing for paragraphs
+                               // that do not state their own (data-ls)
             pageNumbers: false,
             hfMode: "all",     // header/footer on: all | except-first | none
             columns: 1,        // 1-3 text columns (2 = IEEE-style)
@@ -138,6 +146,9 @@
                 if (editor.contains(r.commonAncestorContainer)) {
                     savedRange = r.cloneRange();
                     scheduleToolbarState();
+                    scheduleTocOverlay();
+                } else if (tocOverlay && tocOverlay.style.display !== "none") {
+                    scheduleTocOverlay();
                 }
             }
         });
@@ -210,9 +221,22 @@
         for (i = bad.length - 1; i >= 0; i--) {
             if (bad[i].parentNode) bad[i].parentNode.removeChild(bad[i]);
         }
+        // layout-only pieces copied out of a paginated document
+        var layout = root.querySelectorAll(".doc-autobreak");
+        for (i = layout.length - 1; i >= 0; i--) {
+            if (layout[i].parentNode) layout[i].parentNode.removeChild(layout[i]);
+        }
+        DocsLayout.restoreParagraphEnds(root);
+        DocsLayout.restoreBorderGroups(root);
         var all = root.querySelectorAll("*");
         for (i = 0; i < all.length; i++) {
             var el = all[i];
+            el.removeAttribute("data-split");
+            el.removeAttribute("data-split-of");
+            el.removeAttribute("data-pair");
+            // the PNG a save rendered for the writers, not part of the text
+            el.removeAttribute("data-export-src");
+            el.classList.remove("doc-split-head", "doc-split-tail");
             for (var a = el.attributes.length - 1; a >= 0; a--) {
                 var at = el.attributes[a];
                 var n = at.name.toLowerCase();
@@ -230,10 +254,38 @@
     }
 
     /* ================= serialize / deserialize ================= */
+    /* Everything the layout engine computes (px line heights, tab widths,
+       list markers, spacer elements) is derived from the document and made
+       again on load - it is never saved. */
+    function stripLayoutArtifacts(root) {
+        removeAutoBreaks(root);
+        DocsLayout.restoreTablePadding(root);
+        DocsLayout.restorePictureLines(root);
+        DocsLayout.restoreBorderGroups(root);
+        DocsLayout.restoreParagraphEnds(root);
+        var styled = root.querySelectorAll("[style]");
+        for (var i = 0; i < styled.length; i++) {
+            var el = styled[i];
+            el.style.lineHeight = "";
+            if (el.tagName === "IMG") el.style.aspectRatio = "";   // fitPicture's
+            if (el.classList.contains("doc-tab")) {
+                el.style.width = "";
+                el.style.display = "";
+            }
+            if (el.classList.contains("doc-pagebreak")) el.style.height = "";
+            if (!el.getAttribute("style")) el.removeAttribute("style");
+        }
+        var marked = root.querySelectorAll("[data-marker],[data-n],[data-leader]");
+        for (i = 0; i < marked.length; i++) {
+            marked[i].removeAttribute("data-marker");
+            marked[i].removeAttribute("data-n");
+            marked[i].removeAttribute("data-leader");
+        }
+    }
     function cleanedHtml() {
         var clone = editor.cloneNode(true);
-        // strip layout-only automatic page spacers (visual pagination)
-        removeAutoBreaks(clone);
+        // strip layout-only spacers and computed layout values
+        stripLayoutArtifacts(clone);
         // strip find highlight spans
         var hits = clone.querySelectorAll("span.of-find-hit");
         for (var i = 0; i < hits.length; i++) {
@@ -247,11 +299,23 @@
             imgs[i].classList.remove("of-selimg");
             if (!imgs[i].getAttribute("class")) imgs[i].removeAttribute("class");
         }
+        // after every style change above: Firefox would drop it again
+        imgs = clone.querySelectorAll("img[data-crop]");
+        for (i = 0; i < imgs.length; i++) canonicalCrop(imgs[i]);
         clone.normalize();
         return clone.innerHTML;
     }
-    function hfText(el) {
-        return (el.textContent || "").replace(/\n+/g, " ").trim();
+    function hfText(html) {
+        var div = document.createElement("div");
+        div.innerHTML = html || "";
+        var f = div.querySelectorAll(".doc-field");
+        for (var i = 0; i < f.length; i++) f[i].parentNode.removeChild(f[i]);
+        return (div.textContent || "").replace(/\s+/g, " ").trim();
+    }
+    // header/footer HTML worth saving as rich content: anything beyond a
+    // single run of plain text
+    function hfIsRich(html) {
+        return /<(p|div|h\d|img|span|b|i|u|table|ul|ol|br)\b/i.test(html || "");
     }
     function currentBody() {
         return {
@@ -264,24 +328,53 @@
                     bottom: pageConf.margins.bottom, left: pageConf.margins.left
                 },
                 columns: pageConf.columns,
-                colGap: pageConf.colGap
+                colGap: pageConf.colGap,
+                headerDist: pageConf.headerDist,
+                footerDist: pageConf.footerDist
             },
-            header: hfText(headerEl),
-            footer: hfText(footerEl),
+            header: hfText(hfContent.header),
+            footer: hfText(hfContent.footer),
+            headerHtml: hfIsRich(hfContent.header) ? hfContent.header : undefined,
+            footerHtml: hfIsRich(hfContent.footer) ? hfContent.footer : undefined,
+            footnotes: currentFootnotes(),
+            lineSpacing: docLineSpacing(),
             hfMode: pageConf.hfMode,
             pageNumbers: !!pageConf.pageNumbers,
             comments: JSON.parse(JSON.stringify(comments)),
             trackChanges: suggesting
         };
     }
+    // the footnotes the text still references, in reference order
+    function currentFootnotes() {
+        var out = [];
+        var seen = {};
+        var refs = editor.querySelectorAll("sup.doc-fnref");
+        for (var i = 0; i < refs.length; i++) {
+            var id = refs[i].getAttribute("data-fn");
+            if (seen[id]) continue;
+            seen[id] = true;
+            out.push({ id: id, html: footnotes[id] || "" });
+        }
+        return out.length ? out : undefined;
+    }
     function loadBody(b) {
         b = b || {};
+        dirtyFromY = null;
+        lastPages = [];
         closeFind();
         deselectImage();
         editor.innerHTML = sanitizeHtml(b.html || "<p><br></p>", { keepClasses: true }) || "<p><br></p>";
+        upgradeCrops(editor);
+        fitPictures(editor);
         normalizePageBreaks();
-        headerEl.textContent = b.header || "";
-        footerEl.textContent = b.footer || "";
+        hfContent.header = b.headerHtml ? sanitizeHtml(b.headerHtml, { keepClasses: true }) : esc(b.header || "");
+        hfContent.footer = b.footerHtml ? sanitizeHtml(b.footerHtml, { keepClasses: true }) : esc(b.footer || "");
+        headerEl.innerHTML = hfContent.header;
+        footerEl.innerHTML = hfContent.footer;
+        footnotes = {};
+        (Array.isArray(b.footnotes) ? b.footnotes : []).forEach(function (fn) {
+            if (fn && fn.id !== undefined) footnotes[String(fn.id)] = sanitizeHtml(fn.html || "", { keepClasses: true });
+        });
         var p = b.page || {};
         pageConf.size = PAGE_SIZES[p.size] ? p.size : "A4";
         pageConf.orientation = (p.orientation === "landscape") ? "landscape" : "portrait";
@@ -292,11 +385,25 @@
         };
         pageConf.columns = Math.min(3, Math.max(1, Math.round(num(p.columns, 1))));
         pageConf.colGap = Math.min(30, Math.max(2, num(p.colGap, 8)));
+        pageConf.headerDist = Math.min(80, Math.max(0, num(p.headerDist, 12.7)));
+        pageConf.footerDist = Math.min(80, Math.max(0, num(p.footerDist, 12.7)));
+        pageConf.lineSpacing = Math.min(5, Math.max(0.5, num(b.lineSpacing, 1.15)));
         pageConf.pageNumbers = !!b.pageNumbers;
         pageConf.hfMode = (HF_MODES.indexOf(b.hfMode) >= 0) ? b.hfMode : "all";
         comments = Array.isArray(b.comments) ?
             JSON.parse(JSON.stringify(b.comments)) : [];
         suggesting = !!b.trackChanges;
+        // fonts the document names that this machine lacks get a stand-in
+        // with the original's width and line metrics, so lines and pages
+        // break where they did in Word; once it is in, lay out again
+        if (window.OfficeFonts && OfficeFonts.substitute) {
+            OfficeFonts.substitute(OfficeFonts.familiesIn((b.html || "") + (b.headerHtml || "") +
+                (b.footerHtml || "") + JSON.stringify(b.footnotes || []))).then(function (changed) {
+                if (!changed) return;
+                DocsLayout.clearMetrics();
+                scheduleRelayout();
+            });
+        }
         applyPageSetup();
         updateCounts();
         renderCommentsPanel();
@@ -320,6 +427,8 @@
 
     /* after any user edit: dirty flag, counters, undo bookkeeping */
     function afterEdit(immediate) {
+        upgradeCrops(editor);
+        fitPictures(editor);
         OfficeApp.markDirty();
         scheduleCounts();
         scheduleToolbarState();
@@ -328,69 +437,261 @@
     }
 
     /* ================= editing commands ================= */
+    var PICTURE_ALIGN = { justifyLeft: "left", justifyCenter: "center", justifyRight: "right", justifyFull: "justify" };
     function exec(cmd, val) {
         if (inHeaderFooter()) return;   // header/footer are plain text only
+        // a selected picture is aligned as a picture (see alignPicture)
+        if (selectedImg && PICTURE_ALIGN[cmd] && editor.contains(selectedImg)) {
+            alignPicture(selectedImg, PICTURE_ALIGN[cmd]);
+            return;
+        }
         restoreSel();
         try {
             document.execCommand(cmd, false, val === undefined ? null : val);
         } catch (e) { }
         afterEdit(true);
     }
-    function applyFontSize(pt) {
+    /* execCommand("fontName") writes <font face="...">, naming one family and
+       nothing else - a character that family has no glyph for then falls to
+       whatever the machine happens to have. Tag the new nodes, then rewrite
+       them to carry the full stack from OfficeFonts, so the shipped faces
+       are behind every choice the user makes. */
+    var FONT_MARK = "__ofdocfont__";
+    function applyFontFamily(name, noCommit) {
         if (inHeaderFooter()) return;
         restoreSel();
+        var stack = OfficeFonts.stack(name);
+        try {
+            // styleWithCSS is on for the editor, which would make this a
+            // span whose font-family is the marker instead of a <font face>
+            document.execCommand("styleWithCSS", false, false);
+            document.execCommand("fontName", false, FONT_MARK);
+        } catch (e) { }
+        try { document.execCommand("styleWithCSS", false, true); } catch (e) { }
+        var tagged = editor.querySelectorAll("font[face], [style*='font-family']");
+        for (var i = 0; i < tagged.length; i++) {
+            var el = tagged[i];
+            var isMark = el.getAttribute("face") === FONT_MARK ||
+                (el.style.fontFamily || "").indexOf(FONT_MARK) >= 0;
+            if (!isMark) continue;
+            el.removeAttribute("face");
+            el.style.fontFamily = stack;
+            // runs inside that name their own font (imported text) would win
+            var inner = el.querySelectorAll("font[face], [style*='font-family']");
+            for (var j = 0; j < inner.length; j++) {
+                inner[j].removeAttribute("face");
+                inner[j].style.removeProperty("font-family");
+                if (!inner[j].getAttribute("style")) inner[j].removeAttribute("style");
+            }
+        }
+        if (!noCommit) afterEdit(true);
+    }
+    /* wrapSelection puts the selected text in spans of its own and hands
+       them back: execCommand marks it with the one size nothing else uses,
+       in as many pieces as the markup needs, and the marks become spans.
+       The selection is left over the new spans. */
+    function wrapSelection() {
         try {
             document.execCommand("styleWithCSS", false, false);
             document.execCommand("fontSize", false, "7");
         } catch (e) { }
         try { document.execCommand("styleWithCSS", false, true); } catch (e) { }
-        var i;
+        var out = [], i;
         var fonts = editor.querySelectorAll('font[size="7"]');
         for (i = 0; i < fonts.length; i++) {
             var f = fonts[i];
             var span = document.createElement("span");
-            span.style.fontSize = pt + "pt";
             while (f.firstChild) span.appendChild(f.firstChild);
             f.parentNode.replaceChild(span, f);
+            out.push(span);
         }
         var spans = editor.querySelectorAll("span");
         for (i = 0; i < spans.length; i++) {
             if (spans[i].style && spans[i].style.fontSize === "xxx-large") {
-                spans[i].style.fontSize = pt + "pt";
+                spans[i].style.fontSize = "";
+                out.push(spans[i]);
             }
         }
-        afterEdit(true);
+        if (out.length) {
+            var r = document.createRange();
+            r.setStartBefore(out[0]);
+            r.setEndAfter(out[out.length - 1]);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            savedRange = r.cloneRange();
+        }
+        return out;
     }
+    function applyFontSize(pt, noCommit) {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var spans = wrapSelection();
+        spans.forEach(function (span) { span.style.fontSize = pt + "pt"; });
+        // (a preview while the size box is typed in commits nothing; the
+        // lines follow at once either way)
+        relayoutNow(spans.map(function (sp) { return sp.closest(BLOCK_SEL); }));
+        if (!noCommit) afterEdit(true);
+    }
+
+    /* A paragraph style applies to whole paragraphs, except when the
+       selection is part of one paragraph: then it styles just those
+       characters, the way Word's linked styles (Title, Heading 1-4) do. */
     function applyParagraphStyle(v) {
         if (inHeaderFooter()) return;
         restoreSel();
-        try {
-            if (v === "title") {
-                document.execCommand("formatBlock", false, "<h1>");
-                getSelectedBlocks().forEach(function (b) {
-                    if (b.tagName === "H1") b.classList.add("doc-title");
-                });
-            } else {
-                document.execCommand("formatBlock", false, "<" + v + ">");
-                getSelectedBlocks().forEach(function (b) {
-                    b.classList.remove("doc-title");
-                    if (!b.getAttribute("class")) b.removeAttribute("class");
-                });
-            }
-        } catch (e) { }
+        var sel = window.getSelection();
+        var range = sel && sel.rangeCount ? sel.getRangeAt(0) : savedRange;
+        var blocks = getSelectedBlocks();
+        if (range && !range.collapsed) {
+            // a block the selection only touches at its very start is not in it
+            blocks = blocks.filter(function (b) { return /\S/.test(partOf(range, b).toString()); });
+        }
+        var touched = blocks.slice();
+        if (range && !range.collapsed && blocks.length === 1 &&
+                partOf(range, blocks[0]).toString().trim().length < blocks[0].textContent.trim().length) {
+            applyCharStyle(v, blocks[0]);
+        } else if (range) {
+            var start = [range.startContainer, range.startOffset], end = [range.endContainer, range.endOffset];
+            touched = blocks.map(function (b) {
+                var nb = restyleBlock(b, v);
+                if (start[0] === b) start[0] = nb;
+                if (end[0] === b) end[0] = nb;
+                return nb;
+            });
+            // the block's children moved, which resets a live selection
+            try {
+                var r = document.createRange();
+                r.setStart(start[0], start[1]);
+                r.setEnd(end[0], end[1]);
+                sel.removeAllRanges();
+                sel.addRange(r);
+                savedRange = r.cloneRange();
+            } catch (e) { }
+        }
+        relayoutNow(touched);
         afterEdit(true);
+    }
+    // the part of a range that falls inside one block
+    function partOf(range, block) {
+        var r = document.createRange();
+        r.selectNodeContents(block);
+        if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+        return r;
+    }
+    /* restyleBlock gives a paragraph a style. It is the same paragraph
+       afterwards: its spacing (data-ls), alignment, indents and everything
+       else it carries move to the new element (execCommand's formatBlock
+       makes a bare one, which is how a 1.5-spaced paragraph used to come
+       back single-spaced). Returns the block that holds the text now. */
+    function restyleBlock(b, v) {
+        var tag = v === "title" ? "H1" : v.toUpperCase();
+        if (!/^(P|H[1-6])$/.test(b.tagName)) {
+            // a list item, quote or cell keeps its own element
+            var r = document.createRange();
+            r.selectNodeContents(b);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            try { document.execCommand("formatBlock", false, "<" + tag.toLowerCase() + ">"); } catch (e) { }
+            var inner = b.querySelector(tag.toLowerCase());
+            if (inner) {
+                inner.classList.toggle("doc-title", v === "title");
+                if (!inner.getAttribute("class")) inner.removeAttribute("class");
+            }
+            return b;
+        }
+        var nb = b;
+        if (b.tagName !== tag) {
+            // the layout's correction of its margin belongs to the old style
+            DocsLayout.restoreParagraphEnds(b);
+            nb = document.createElement(tag);
+            for (var i = 0; i < b.attributes.length; i++) nb.setAttribute(b.attributes[i].name, b.attributes[i].value);
+            while (b.firstChild) nb.appendChild(b.firstChild);
+            b.parentNode.replaceChild(nb, b);
+        }
+        nb.classList.toggle("doc-title", v === "title");
+        if (!nb.getAttribute("class")) nb.removeAttribute("class");
+        return nb;
+    }
+    /* styleLook reads what a paragraph style looks like from the
+       stylesheet: a hidden paragraph of that style, measured in place */
+    function styleLook(v) {
+        var probe = document.createElement(v === "title" ? "h1" : v);
+        if (v === "title") probe.className = "doc-title";
+        probe.style.cssText = "position:absolute;left:-10000px;top:0;visibility:hidden;margin:0;";
+        probe.textContent = "x";
+        editor.appendChild(probe);
+        var cs = window.getComputedStyle(probe);
+        var look = {
+            size: Math.round(parseFloat(cs.fontSize) * 72 / 96 * 10) / 10 + "pt",
+            weight: cs.fontWeight,
+            style: cs.fontStyle,
+            color: cssColorHex(cs.color)
+        };
+        editor.removeChild(probe);
+        return look;
+    }
+    function cssColorHex(c) {
+        var m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(String(c || ""));
+        if (!m) return c;
+        return "#" + [m[1], m[2], m[3]].map(function (x) {
+            return ("0" + parseInt(x, 10).toString(16)).slice(-2);
+        }).join("");
+    }
+    /* applyCharStyle gives the selected characters a style's look - its
+       size, weight, slant and colour - as their own formatting, marked
+       data-cstyle so the style list can name it again. Inside, the text
+       takes the style's size throughout: an earlier style run or a run's
+       own size would otherwise poke through. Normal text in a normal
+       paragraph is simply the paragraph's own look, so it leaves no span. */
+    function applyCharStyle(v, block) {
+        var look = styleLook(v);
+        var plain = v === "p" && block.tagName === "P" && !block.classList.contains("doc-title");
+        wrapSelection().forEach(function (span) {
+            var olds = span.querySelectorAll("span[data-cstyle]");
+            for (var i = olds.length - 1; i >= 0; i--) unwrapEl(olds[i]);
+            var sized = span.querySelectorAll("[style]");
+            for (i = 0; i < sized.length; i++) {
+                sized[i].style.removeProperty("font-size");
+                if (!sized[i].getAttribute("style")) sized[i].removeAttribute("style");
+            }
+            var outer = span.parentNode && span.parentNode.closest ? span.parentNode.closest("span[data-cstyle]") : null;
+            if (plain && !(outer && block.contains(outer))) {
+                unwrapEl(span);
+                return;
+            }
+            span.setAttribute("data-cstyle", v);
+            span.style.fontSize = look.size;
+            span.style.fontWeight = look.weight;
+            span.style.fontStyle = look.style;
+            span.style.color = look.color;
+        });
+    }
+    function unwrapEl(el) {
+        var p = el.parentNode;
+        if (!p) return;
+        while (el.firstChild) p.insertBefore(el.firstChild, el);
+        p.removeChild(el);
     }
     function setLineSpacing(v) {
         if (inHeaderFooter()) return;
         restoreSel();
         var blocks = getSelectedBlocks();
-        blocks.forEach(function (b) { b.style.lineHeight = v; });
+        blocks.forEach(function (b) {
+            b.setAttribute("data-ls", v);
+            b.removeAttribute("data-lsexact");
+            b.removeAttribute("data-lsmin");
+        });
+        relayoutNow(blocks);
         afterEdit(true);
     }
     function currentLineSpacing() {
         var blocks = getSelectedBlocks();
-        if (blocks.length && blocks[0].style.lineHeight) return blocks[0].style.lineHeight;
-        return "";
+        if (!blocks.length) return "";
+        var v = blocks[0].getAttribute("data-ls");
+        return v ? String(parseFloat(v)) : String(docLineSpacing());
     }
     function toggleChecklist() {
         if (inHeaderFooter()) return;
@@ -423,11 +724,13 @@
             document.execCommand("removeFormat");
             document.execCommand("formatBlock", false, "<p>");
         } catch (e) { }
-        getSelectedBlocks().forEach(function (b) {
+        var cleared = getSelectedBlocks();
+        cleared.forEach(function (b) {
             b.removeAttribute("style");
             b.classList.remove("doc-title");
             if (!b.getAttribute("class")) b.removeAttribute("class");
         });
+        relayoutNow(cleared);
         afterEdit(true);
     }
     function selectAll() {
@@ -440,32 +743,22 @@
         savedRange = r.cloneRange();
     }
 
-    /* ================= toolbar ================= */
+    /* ================= ribbon ================= */
+    /* The ribbon (common/ribbon.js) holds every command the editor has, in
+       the tabs Word puts them in: Home, Insert, Draw, Layout, References,
+       Review and View. File stays a menu (office.js). Buttons keep the
+       editor's selection (mousedown is swallowed), and each command puts
+       the saved range back before it runs (restoreSel). */
+    var STYLE_TILES = PARA_STYLES.concat([
+        { v: "blockquote", label: "Quote" },
+        { v: "pre", label: "Code" }
+    ]);
+    var currentStyle = "p";
     function buildToolbar() {
-        var $t = $("#toolbar");
-        function btn(icon, title, fn, cmdId) {
-            var $b = $('<button type="button" class="of-tbtn"></button>')
-                .attr("title", title)
-                .append('<i class="' + icon + ' icon"></i>');
-            if (cmdId) $b.attr("data-cmd", cmdId);
-            $b.on("mousedown", function (e) { e.preventDefault(); });  // keep editor selection
-            $b.on("click", fn);
-            $t.append($b);
-            return $b;
-        }
-        function sep() { $t.append('<div class="of-tsep"></div>'); }
+        var R = OfficeRibbon;
+        var B = R.button, D = R.dropdown;
 
-        btn("undo", "Undo (Ctrl+Z)", doUndo);
-        btn("redo", "Redo (Ctrl+Y)", doRedo);
-        sep();
-
-        // paragraph style / font family / font size
-        $styleSel = $('<select class="of-tselect tb-style" title="Paragraph style"></select>');
-        PARA_STYLES.forEach(function (s) {
-            $styleSel.append($("<option></option>").attr("value", s.v).text(s.label));
-        });
-        $styleSel.on("change", function () { applyParagraphStyle(this.value); });
-        // hidden file input for Insert > Image > From this device
+        // hidden file input for Insert > Pictures > From this device
         $("#deviceImageInput").on("change", function () {
             var files = this.files;
             for (var i = 0; i < files.length; i++) {
@@ -479,14 +772,21 @@
             }
             this.value = "";
         });
-        $t.append($styleSel);
 
-        $fontSel = $('<select class="of-tselect tb-font" title="Font family"></select>');
-        FONTS.forEach(function (f) {
-            $fontSel.append($("<option></option>").attr("value", f).text(f).css("font-family", f));
+        // paragraph style: the styles gallery on a desktop, this select on
+        // a phone (where galleries are left out)
+        $styleSel = $('<select class="of-tselect tb-style" title="Paragraph style" data-desktop="hide"></select>');
+        STYLE_TILES.forEach(function (s) {
+            $styleSel.append($("<option></option>").attr("value", s.v).text(s.label));
         });
-        $fontSel.on("change", function () { exec("fontName", this.value); });
-        $t.append($fontSel);
+        $styleSel.on("change", function () { applyParagraphStyle(this.value); });
+
+        $fontSel = $('<select class="of-tselect tb-font" title="Font"></select>');
+        FONTS.forEach(function (f) {
+            $fontSel.append($("<option></option>").attr("value", f).text(f).css("font-family", OfficeFonts.stack(f)));
+        });
+        OfficeFonts.fillPicker($fontSel[0]);
+        $fontSel.on("change", function () { applyFontFamily(this.value); });
 
         $sizeSel = $('<select class="of-tselect tb-size" title="Font size (pt)"></select>');
         FONT_SIZES.forEach(function (s) {
@@ -494,91 +794,1318 @@
         });
         $sizeSel.val("11");
         $sizeSel.on("change", function () { applyFontSize(parseInt(this.value, 10)); });
-        $t.append($sizeSel);
-        sep();
 
-        btn("bold", "Bold (Ctrl+B)", function () { exec("bold"); }, "bold");
-        btn("italic", "Italic (Ctrl+I)", function () { exec("italic"); }, "italic");
-        btn("underline", "Underline (Ctrl+U)", function () { exec("underline"); }, "underline");
-        btn("strikethrough", "Strikethrough (Ctrl+Shift+X)", function () { exec("strikeThrough"); }, "strikeThrough");
-
-        // text color + highlight color (shared OfficeColorPicker popup)
-        function colorControl(icon, title, defVal, cpOpts, applyFn) {
-            var $w = $('<button type="button" class="of-tbtn of-te-cbtn"></button>').attr("title", title);
-            $w.append('<i class="' + icon + ' icon"></i><span class="of-te-cbar"></span>');
-            $w.find(".of-te-cbar").css("background", defVal);
-            // selection is tracked globally (trackSelection); just keep it
-            $w.on("mousedown", function (e) { e.preventDefault(); });
-            $w.on("click", function () {
-                OfficeColorPicker.open({
-                    anchor: $w[0],
-                    value: $w.data("cur") || defVal,
-                    allowNone: !!cpOpts.allowNone,
-                    noneLabel: cpOpts.noneLabel,
-                    onPick: function (hex) {
-                        if (inHeaderFooter()) return;
-                        $w.data("cur", hex);
-                        $w.find(".of-te-cbar").css("background", hex || "transparent");
-                        restoreSel();
-                        applyFn(hex);
-                        OfficeApp.markDirty();
-                        afterEdit(true);
-                    }
-                });
+        var cmdBtn = function (icon, title, key, cmd, svg) {
+            return B({
+                icon: svg ? null : icon, svg: svg, title: title, key: key, cmd: cmd,
+                onClick: function () { exec(cmd); }
             });
-            $t.append($w);
-        }
-        colorControl("font", "Text color", "#000000", {}, function (v) {
-            if (!v) return;
-            try { document.execCommand("foreColor", false, v); } catch (e) { }
+        };
+
+        /* ---------- Home ---------- */
+        var home = R.tab("home", "Home");
+        R.clipboardGroup(home, {
+            pasteMenu: function () {
+                return [
+                    { label: "Keep source formatting", icon: "paste", key: "Ctrl+V", action: function () { pasteFromMenu(false); } },
+                    { label: "Keep text only", icon: "file alternate outline", key: "Ctrl+Shift+V", action: function () { pasteFromMenu(true); } }
+                ];
+            },
+            copyMenu: function () {
+                return [
+                    { label: "Copy", icon: "copy", key: "Ctrl+C", action: function () { menuCutCopy(false); } },
+                    { label: "Copy as plain text", icon: "file alternate outline", action: copyPlainText }
+                ];
+            },
+            painter: {
+                id: "docPainter", title: "Format Painter - click, then select the text to format (double-click to keep it on)",
+                active: function () { return !!painter; },
+                start: startPainter
+            }
         });
-        colorControl("paint brush", "Highlight color", "#ffff00",
-            { allowNone: true, noneLabel: "No highlight" }, function (v) {
-                try {
-                    if (!document.execCommand("hiliteColor", false, v || "transparent")) {
-                        document.execCommand("backColor", false, v || "transparent");
-                    }
-                } catch (e) {
-                    try { document.execCommand("backColor", false, v || "transparent"); } catch (e2) { }
-                }
-            });
-        sep();
+        var font = home.group({ id: "font", label: "Font", icon: "font", priority: 9 });
+        font.row([$fontSel, $sizeSel,
+            B({ svg: "growFont", title: "Increase font size", key: "Ctrl+]", onClick: function () { stepFontSize(1); } }),
+            B({ svg: "shrinkFont", title: "Decrease font size", key: "Ctrl+[", onClick: function () { stepFontSize(-1); } }),
+            D({ svg: "changeCase", title: "Change case", mobile: false, menu: caseMenuItems }),
+            B({ svg: "clearFormat", title: "Clear formatting", onClick: clearFormatting })
+        ]);
+        font.row([
+            cmdBtn("bold", "Bold", "Ctrl+B", "bold"),
+            cmdBtn("italic", "Italic", "Ctrl+I", "italic"),
+            cmdBtn("underline", "Underline", "Ctrl+U", "underline"),
+            cmdBtn("strikethrough", "Strikethrough", "Ctrl+Shift+X", "strikeThrough"),
+            cmdBtn(null, "Subscript", "Ctrl+,", "subscript", "subscript"),
+            cmdBtn(null, "Superscript", "Ctrl+.", "superscript", "superscript"),
+            "|",
+            R.colorButton({
+                id: "docHilite", svg: "highlighter", title: "Text highlight color", value: "#ffff00",
+                allowNone: true, noneLabel: "No highlight", onPick: applyHighlight
+            }),
+            R.colorButton({
+                id: "docFontColor", svg: "fontColor", title: "Font color", value: "#d0342c",
+                onPick: applyFontColor
+            })
+        ]);
 
-        btn("align left", "Align left", function () { exec("justifyLeft"); }, "justifyLeft");
-        btn("align center", "Align center", function () { exec("justifyCenter"); }, "justifyCenter");
-        btn("align right", "Align right", function () { exec("justifyRight"); }, "justifyRight");
-        btn("align justify", "Justify", function () { exec("justifyFull"); }, "justifyFull");
+        var para = home.group({ id: "paragraph", label: "Paragraph", icon: "paragraph", priority: 8 });
+        para.row([
+            cmdBtn("list ul", "Bulleted list", "Ctrl+Shift+8", "insertUnorderedList"),
+            cmdBtn("list ol", "Numbered list", "Ctrl+Shift+7", "insertOrderedList"),
+            B({ icon: "check square outline", title: "Checklist", cmd: "checklist", onClick: toggleChecklist }),
+            "|",
+            B({ icon: "outdent", title: "Decrease indent", onClick: function () { exec("outdent"); } }),
+            B({ icon: "indent", title: "Increase indent", key: "Tab", onClick: function () { exec("indent"); } }),
+            "|",
+            B({ svg: "sortAZ", title: "Sort the selected paragraphs A to Z", mobile: false, onClick: sortParagraphs }),
+            B({ svg: "marks", title: "Show formatting marks", mobile: false, active: marksOn, onClick: toggleMarks })
+        ]);
+        para.row([
+            cmdBtn("align left", "Align left", null, "justifyLeft"),
+            cmdBtn("align center", "Center", null, "justifyCenter"),
+            cmdBtn("align right", "Align right", null, "justifyRight"),
+            cmdBtn("align justify", "Justify", null, "justifyFull"),
+            "|",
+            D({ svg: "lineSpacing", title: "Line and paragraph spacing", menu: lineSpacingItems }),
+            R.colorButton({
+                id: "docShading", svg: "fill", title: "Shading", value: "#fff2cc",
+                allowNone: true, noneLabel: "No colour", mobile: false, onPick: applyShading
+            }),
+            D({ svg: "borderBottom", title: "Borders", mobile: false, menu: borderItems })
+        ]);
 
-        var $ls = btn("text height", "Line spacing", function () {
-            var r = $ls[0].getBoundingClientRect();
-            var cur = currentLineSpacing();
-            OfficeApp.showContextMenu(r.left, r.bottom + 4, LINE_SPACINGS.map(function (v) {
-                return {
-                    label: v === "1" ? "Single (1)" : v,
-                    checked: cur === v,
-                    action: function () { setLineSpacing(v); }
-                };
+        home.group({ id: "styles", label: "Styles", icon: "paragraph", priority: 4 })
+            .add(R.gallery({
+                id: "docStyles", cls: "doc-styles", tileW: 80, visible: 6, minVisible: 2,
+                moreTitle: "All styles",
+                items: STYLE_TILES.map(function (s) {
+                    return {
+                        key: s.v, label: s.label,
+                        html: '<span class="doc-gs-prev doc-gs-' + s.v + '">AaBbCc</span>' +
+                            '<span class="doc-gs-name">' + esc(s.label) + "</span>",
+                        active: function () { return currentStyle === s.v; },
+                        onClick: function () { applyParagraphStyle(s.v); }
+                    };
+                })
+            }))
+            .add($styleSel);
+
+        home.group({ id: "editing", label: "Editing", icon: "search", priority: 2 }).stack([
+            B({ icon: "search", label: "Find", showLabel: true, key: "Ctrl+F", onClick: function () { openFind(false); } }),
+            B({ icon: "exchange", label: "Replace", showLabel: true, key: "Ctrl+H", onClick: function () { openFind(true); } }),
+            B({ icon: "i cursor", label: "Select all", showLabel: true, key: "Ctrl+A", onClick: selectAll })
+        ]);
+
+        /* ---------- Insert ---------- */
+        var ins = R.tab("insert", "Insert");
+        ins.group({ id: "pages", label: "Pages", svg: "pageBreak" })
+            .add(R.big({ svg: "pageBreak", label: "Page break", key: "Ctrl+Enter", onClick: insertPageBreak }));
+        ins.group({ id: "tables", label: "Tables", svg: "table" })
+            .add(R.big({ svg: "table", label: "Table", onOpen: openTableGrid, menu: true }));
+        ins.group({ id: "illustrations", label: "Illustrations", svg: "picture" })
+            .add(R.big({ svg: "picture", label: "Pictures", menu: imageMenuItems }))
+            .add(R.big({ svg: "drawing", label: "Drawing", onClick: function () { drawingDialog(); } }));
+        ins.group({ id: "links", label: "Links", svg: "link" })
+            .add(R.big({ svg: "link", label: "Link", key: "Ctrl+K", onClick: linkDialog }))
+            .add(R.big({ svg: "newComment", label: "Comment", key: "Ctrl+Alt+M", onClick: function () { commentDialog(null); } }));
+        ins.group({ id: "hf", label: "Header & Footer", svg: "headerFooter" })
+            .add(R.big({ svg: "headerFooter", label: "Header & footer", menu: hfMenuItems }))
+            .add(R.big({ svg: "pageNumbers", label: "Page numbers", active: function () { return !!pageConf.pageNumbers; }, onClick: togglePageNumbers }));
+        ins.group({ id: "text", label: "Text", icon: "font" }).stack([
+            B({ svg: "hrule", label: "Horizontal line", showLabel: true, onClick: function () { exec("insertHorizontalRule"); } }),
+            B({ icon: "quote left", label: "Quote", showLabel: true, onClick: function () { applyParagraphStyle("blockquote"); } }),
+            B({ icon: "code", label: "Code block", showLabel: true, onClick: function () { applyParagraphStyle("pre"); } })
+        ]);
+        ins.group({ id: "symbols", label: "Symbols", svg: "symbol" })
+            .add(R.big({ svg: "symbol", label: "Symbol", title: "Special characters", onClick: specialCharsDialog }))
+            .add(R.big({ svg: "footnote", label: "Footnote", key: "Ctrl+Alt+F", onClick: insertFootnote }));
+
+        /* ---------- Draw ---------- */
+        var draw = R.tab("draw", "Draw");
+        var pens = draw.group({ id: "pens", label: "Pens", svg: "pen" });
+        OfficeSketch.PENS.forEach(function (p) {
+            pens.add(R.big({
+                iconHtml: OfficeSketch.penIcon(p), label: p.label,
+                title: "Draw with the " + p.label.toLowerCase(),
+                onClick: function () { drawingDialog(p.id); }
             }));
         });
-        btn("outdent", "Decrease indent", function () { exec("outdent"); });
-        btn("indent", "Increase indent (Tab)", function () { exec("indent"); });
-        sep();
+        draw.group({ id: "canvas", label: "Canvas", svg: "drawing" })
+            .add(R.big({ svg: "drawing", label: "Drawing canvas", onClick: function () { drawingDialog(); } }));
 
-        btn("list ul", "Bulleted list (Ctrl+Shift+8)", function () { exec("insertUnorderedList"); }, "insertUnorderedList");
-        btn("list ol", "Numbered list (Ctrl+Shift+7)", function () { exec("insertOrderedList"); }, "insertOrderedList");
-        btn("check square outline", "Checklist", toggleChecklist, "checklist");
-        sep();
+        /* ---------- Layout ---------- */
+        var lay = R.tab("layout", "Layout");
+        lay.group({ id: "setup", label: "Page Setup", svg: "margins", priority: 5 })
+            .add(R.big({ svg: "margins", label: "Margins", menu: marginItems }))
+            .add(R.big({ svg: "orientation", label: "Orientation", menu: orientationItems }))
+            .add(R.big({ svg: "pageSize", label: "Size", menu: sizeItems }))
+            .add(R.big({ svg: "columns", label: "Columns", menu: layoutMenuItems }))
+            .add(R.big({
+                svg: "pageBreak", label: "Breaks", menu: function () {
+                    return [{ label: "Page break", icon: "file outline", key: "Ctrl+Enter", action: insertPageBreak }];
+                }
+            }));
+        lay.group({ id: "hf", label: "Header & Footer", svg: "headerFooter" })
+            .add(R.big({ svg: "headerFooter", label: "Header & footer", menu: hfMenuItems }))
+            .add(R.big({ svg: "pageNumbers", label: "Page numbers", active: function () { return !!pageConf.pageNumbers; }, onClick: togglePageNumbers }));
+        lay.group({ id: "paragraph", label: "Paragraph", svg: "lineSpacing" }).stack([
+            D({ svg: "lineSpacing", label: "Line spacing", showLabel: true, menu: lineSpacingItems }),
+            B({ icon: "indent", label: "Increase indent", showLabel: true, onClick: function () { exec("indent"); } }),
+            B({ icon: "outdent", label: "Decrease indent", showLabel: true, onClick: function () { exec("outdent"); } })
+        ]);
+        lay.group({ id: "dialog", label: "Page setup", svg: "pageSetup" })
+            .add(R.big({ svg: "pageSetup", label: "Page setup", onClick: pageSetupDialog }));
 
-        btn("linkify", "Insert link (Ctrl+K)", linkDialog);
-        btn("image outline", "Insert image", function () {
-            var b = this.getBoundingClientRect ? this.getBoundingClientRect() : { left: 200, bottom: 80 };
-            OfficeApp.showContextMenu(b.left, b.bottom + 4, imageMenuItems());
+        /* ---------- References ---------- */
+        var refs = R.tab("references", "References");
+        refs.group({ id: "toc", label: "Table of Contents", svg: "toc" })
+            .add(R.big({ svg: "toc", label: "Table of contents", title: "Insert a table of contents built from the headings", onClick: insertToc }))
+            .add(R.big({ svg: "tocUpdate", label: "Update table", enabled: hasToc, onClick: updateToc }));
+        refs.group({ id: "footnotes", label: "Footnotes", svg: "footnote" })
+            .add(R.big({ svg: "footnote", label: "Insert footnote", key: "Ctrl+Alt+F", onClick: insertFootnote }));
+
+        /* ---------- Review ---------- */
+        var rev = R.tab("review", "Review");
+        rev.group({ id: "proofing", label: "Proofing", svg: "spelling" })
+            .add(R.big({ svg: "spelling", label: "Spelling", title: "Check spelling as you type", active: function () { return editor.spellcheck; }, onClick: toggleSpellcheck }))
+            .add(R.big({ svg: "wordCount", label: "Word count", onClick: wordCountDialog }));
+        rev.group({ id: "comments", label: "Comments", svg: "comments" })
+            .add(R.big({ svg: "newComment", label: "New comment", key: "Ctrl+Alt+M", onClick: function () { commentDialog(null); } }))
+            .add(R.big({
+                svg: "comments", label: "Show comments", active: commentsPanelVisible,
+                onClick: function () { showCommentsPanel(!commentsPanelVisible()); OfficeRibbon.refresh(); }
+            }));
+        rev.group({ id: "tracking", label: "Tracking", svg: "trackChanges" })
+            .add(R.big({
+                svg: "trackChanges", label: "Suggest edits", title: "Track changes as suggestions",
+                active: function () { return suggesting; },
+                onClick: function () { setSuggesting(!suggesting); OfficeRibbon.refresh(); }
+            }));
+        rev.group({ id: "changes", label: "Changes", svg: "accept" })
+            .add(R.big({
+                svg: "accept", label: "Accept all", enabled: function () { return allSuggestions().length > 0; },
+                onClick: function () { resolveAllSuggestions(true); OfficeRibbon.refresh(); }
+            }))
+            .add(R.big({
+                svg: "reject", label: "Reject all", enabled: function () { return allSuggestions().length > 0; },
+                onClick: function () { resolveAllSuggestions(false); OfficeRibbon.refresh(); }
+            }));
+
+        /* ---------- View ---------- */
+        var view = R.tab("view", "View");
+        view.group({ id: "show", label: "Show", svg: "marks" })
+            .add(R.big({ svg: "marks", label: "Formatting marks", active: marksOn, onClick: toggleMarks }))
+            .add(R.big({
+                svg: "layoutBoxes", label: "Layout boxes",
+                active: function () { return document.body.classList.contains("doc-show-boxes"); },
+                onClick: function () { toggleLayoutBoxes(); OfficeRibbon.refresh(); }
+            }))
+            .add(R.big({
+                svg: "comments", label: "Comments", active: commentsPanelVisible,
+                onClick: function () { showCommentsPanel(!commentsPanelVisible()); OfficeRibbon.refresh(); }
+            }));
+        view.group({ id: "zoom", label: "Zoom", svg: "zoomIn" })
+            .add(R.big({ svg: "zoomOut", label: "Zoom out", key: "Ctrl+-", onClick: function () { OfficeApp.zoomOut(); } }))
+            .add(R.big({ svg: "zoom100", label: "100%", key: "Ctrl+0", onClick: function () { OfficeApp.setZoom(100); } }))
+            .add(R.big({ svg: "zoomIn", label: "Zoom in", key: "Ctrl+=", onClick: function () { OfficeApp.zoomIn(); } }))
+            .add(R.big({ svg: "pageWidth", label: "Page width", onClick: function () { fitPageWidth(false); } }));
+        view.group({ id: "appearance", label: "Appearance", svg: "darkTheme" })
+            .add(R.big({
+                svg: "darkTheme", label: "Dark theme", active: function () { return OfficeApp.isDark(); },
+                onClick: function () { OfficeApp.toggleTheme(); OfficeRibbon.refresh(); }
+            }));
+
+        /* ---------- Picture Format (contextual) ---------- */
+        var pf = R.tab("pictureformat", "Picture Format", {
+            contextual: true,
+            when: function () { return !!selectedImg && editor.contains(selectedImg); }
         });
-        btn("table", "Insert table", insertTableDialog);
-        btn("smile outline", "Special characters", specialCharsDialog);
-        sep();
+        pf.group({ id: "adjust", label: "Adjust", svg: "crop" })
+            .add(R.big({ svg: "crop", label: "Crop", onClick: function () { cropPictureDialog(selectedImg); } }))
+            .add(R.big({ svg: "resetPicture", label: "Reset picture", title: "Remove the crop and border and restore the original size", onClick: function () { resetPicture(selectedImg); } }));
+        pf.group({ id: "border", label: "Picture Border", svg: "outline" })
+            .add(R.colorButton({ id: "docImgBorder", big: true, svg: "outline", label: "Border", title: "Picture border", value: "#000000", allowNone: true, noneLabel: "No border", onPick: applyPictureBorderColor }))
+            .add(R.big({ svg: "lineWeight", label: "Weight", menu: pictureWeightItems }));
+        pf.group({ id: "arrange", label: "Arrange", svg: "arrange" })
+            .add(R.big({ svg: "wrapText", label: "Wrap text", menu: pictureWrapItems }))
+            .add(R.big({ svg: "alignObjects", label: "Align", menu: pictureAlignItems }))
+            .add(R.big({ svg: "rotate", label: "Rotate", menu: pictureRotateItems }));
+        pf.group({ id: "size", label: "Size", svg: "formatPane" })
+            .add(R.big({ svg: "formatPane", label: "Size & properties", onClick: function () { imageSizeDialog(selectedImg); } }));
+    }
 
-        btn("eraser", "Clear formatting", clearFormatting);
+    /* ---------- Home: font ---------- */
+    /* the element the selection's text is set in. A selection that starts
+       between nodes is about the node after it - which is how a size or a
+       style leaves it (wrapSelection selects from before its first new
+       span), so reading the container instead read the size from before
+       the change, and Grow font stepped from the old size again: it
+       worked once */
+    function selectionFontEl() {
+        var n = savedRange ? savedRange.startContainer : null;
+        if (n && n.nodeType === 1 && !savedRange.collapsed && savedRange.startOffset < n.childNodes.length) {
+            n = n.childNodes[savedRange.startOffset];
+        }
+        if (n && n.nodeType === 3) n = n.parentNode;
+        return n && n.nodeType === 1 && editor.contains(n) ? n : null;
+    }
+    function currentFontPt() {
+        var v = parseInt($sizeSel.val(), 10);
+        var n = selectionFontEl();
+        if (n) {
+            var px = parseFloat(window.getComputedStyle(n).fontSize);
+            if (px > 0) v = Math.round(px * 72 / 96);
+        }
+        return v || 11;
+    }
+    // the next size on the list up or down, as Word's grow / shrink do
+    function stepFontSize(dir) {
+        var cur = currentFontPt(), next = cur;
+        var i;
+        if (dir > 0) {
+            next = cur + 10;
+            for (i = 0; i < FONT_SIZES.length; i++) if (FONT_SIZES[i] > cur) { next = FONT_SIZES[i]; break; }
+            next = Math.min(400, next);
+        } else {
+            next = Math.max(1, cur - 1);
+            for (i = FONT_SIZES.length - 1; i >= 0; i--) if (FONT_SIZES[i] < cur) { next = FONT_SIZES[i]; break; }
+        }
+        if (next === cur) return;
+        applyFontSize(next);
+        if ($sizeSel.find('option[value="' + next + '"]').length) $sizeSel.val(String(next));
+    }
+    var CASES = [
+        { key: "sentence", label: "Sentence case." },
+        { key: "lower", label: "lowercase" },
+        { key: "upper", label: "UPPERCASE" },
+        { key: "title", label: "Capitalize Each Word" },
+        { key: "toggle", label: "tOGGLE cASE" }
+    ];
+    function caseMenuItems() {
+        return CASES.map(function (c) {
+            return { label: c.label, action: function () { changeCase(c.key); } };
+        });
+    }
+    /* Change case rewrites the characters of the selected text nodes in
+       place, one for one, so the formatting runs, the selection and the
+       undo snapshot all stay where they were. A character whose other
+       case is longer (German sharp s) is left as it is. */
+    function changeCase(mode) {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        var range = sel.getRangeAt(0);
+        if (!editor.contains(range.commonAncestorContainer)) return;
+        if (range.collapsed) {
+            OfficeApp.setStatus("Select the text to change first", "info", 3000);
+            return;
+        }
+        var rootEl = range.commonAncestorContainer.nodeType === 3 ?
+            range.commonAncestorContainer.parentNode : range.commonAncestorContainer;
+        var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+        var nodes = [];
+        while (walker.nextNode()) {
+            if (range.intersectsNode(walker.currentNode)) nodes.push(walker.currentNode);
+        }
+        var one = function (c, f) {
+            var r = f(c);
+            return r.length === 1 ? r : c;
+        };
+        var up = function (c) { return one(c, function (x) { return x.toUpperCase(); }); };
+        var low = function (c) { return one(c, function (x) { return x.toLowerCase(); }); };
+        var isLetter = function (c) { return c.toUpperCase() !== c.toLowerCase(); };
+        var wordStart = true, sentenceStart = true;
+        nodes.forEach(function (tn) {
+            var t = tn.nodeValue;
+            var a = tn === range.startContainer ? range.startOffset : 0;
+            var b = tn === range.endContainer ? range.endOffset : t.length;
+            var out = "";
+            for (var i = a; i < b; i++) {
+                var c = t.charAt(i), r = c;
+                if (mode === "lower") r = low(c);
+                else if (mode === "upper") r = up(c);
+                else if (mode === "toggle") r = (c === up(c)) ? low(c) : up(c);
+                else if (mode === "title") r = wordStart ? up(c) : low(c);
+                else if (mode === "sentence") r = (sentenceStart && isLetter(c)) ? up(c) : low(c);
+                if (isLetter(c)) { wordStart = false; sentenceStart = false; }
+                else if (/\s/.test(c)) wordStart = true;
+                if (/[.!?]/.test(c)) sentenceStart = true;
+                out += r;
+            }
+            if (out !== t.substring(a, b)) tn.nodeValue = t.substring(0, a) + out + t.substring(b);
+        });
+        try {
+            sel.removeAllRanges();
+            sel.addRange(range);
+            savedRange = range.cloneRange();
+        } catch (e) { }
+        afterEdit(true);
+    }
+    function applyHighlight(v) {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        try {
+            if (!document.execCommand("hiliteColor", false, v || "transparent")) {
+                document.execCommand("backColor", false, v || "transparent");
+            }
+        } catch (e) {
+            try { document.execCommand("backColor", false, v || "transparent"); } catch (e2) { }
+        }
+        afterEdit(true);
+    }
+    function applyFontColor(v) {
+        if (inHeaderFooter() || !v) return;
+        restoreSel();
+        try { document.execCommand("foreColor", false, v); } catch (e) { }
+        afterEdit(true);
+    }
+
+    /* ---------- Home: paragraph ---------- */
+    function lineSpacingItems() {
+        var cur = currentLineSpacing();
+        return LINE_SPACINGS.map(function (v) {
+            return {
+                label: v === "1" ? "Single (1.0)" : v,
+                checked: cur === v,
+                action: function () { setLineSpacing(v); }
+            };
+        });
+    }
+    // paragraph shading: the block's background, which the .docx writer
+    // turns into the paragraph's w:shd
+    function applyShading(v) {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var blocks = getSelectedBlocks();
+        if (!blocks.length) return;
+        blocks.forEach(function (b) {
+            b.style.backgroundColor = v || "";
+            if (!b.getAttribute("style")) b.removeAttribute("style");
+        });
+        afterEdit(true);
+        updatePageGuides();
+    }
+    /* Paragraph borders as Word draws them: a 0.75pt rule a point away from
+       the text (border-* + padding-*, which the .docx writer turns into
+       w:pBdr with that w:space). */
+    var BORDER_RULE = "0.75pt solid #000000";
+    function setBlockBorders(sides) {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var blocks = getSelectedBlocks();
+        if (!blocks.length) return;
+        var all = ["top", "right", "bottom", "left"];
+        blocks.forEach(function (b, i) {
+            all.forEach(function (s) {
+                // a box around several paragraphs: no rules between them
+                var on = sides.indexOf(s) >= 0;
+                if (sides.join() === "top,right,bottom,left" && blocks.length > 1) {
+                    if (s === "top" && i > 0) on = false;
+                    if (s === "bottom" && i < blocks.length - 1) on = false;
+                }
+                b.style["border" + s.charAt(0).toUpperCase() + s.substring(1)] = on ? BORDER_RULE : "";
+                b.style["padding" + s.charAt(0).toUpperCase() + s.substring(1)] = on ? "1pt" : "";
+            });
+            if (!b.getAttribute("style")) b.removeAttribute("style");
+        });
+        afterEdit(true);
+        updatePageGuides();
+    }
+    function borderItems() {
+        return [
+            { label: "Bottom border", html: OfficeIcons.get("borderBottom") + "<span>Bottom border</span>", action: function () { setBlockBorders(["bottom"]); } },
+            { label: "Top border", html: OfficeIcons.get("borderTop") + "<span>Top border</span>", action: function () { setBlockBorders(["top"]); } },
+            { label: "Outside borders", html: OfficeIcons.get("borderOutside") + "<span>Outside borders</span>", action: function () { setBlockBorders(["top", "right", "bottom", "left"]); } },
+            { label: "No border", html: OfficeIcons.get("borderNone") + "<span>No border</span>", action: function () { setBlockBorders([]); } }
+        ];
+    }
+    function sortParagraphs() {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var blocks = getSelectedBlocks().filter(function (b) {
+            return !b.classList.contains("doc-pagebreak") && b.tagName !== "TABLE";
+        });
+        if (blocks.length < 2) {
+            OfficeApp.setStatus("Select two or more paragraphs to sort", "info", 3000);
+            return;
+        }
+        var parent = blocks[0].parentNode;
+        if (!blocks.every(function (b) { return b.parentNode === parent; })) {
+            OfficeApp.setStatus("Sort works on paragraphs next to each other", "error", 4000);
+            return;
+        }
+        var anchor = blocks[blocks.length - 1].nextSibling;
+        var sorted = blocks.slice().sort(function (a, b) {
+            return (a.textContent || "").trim().localeCompare((b.textContent || "").trim(), undefined,
+                { numeric: true, sensitivity: "base" });
+        });
+        sorted.forEach(function (b) { parent.insertBefore(b, anchor); });
+        afterEdit(true);
+        updatePageGuides();
+    }
+    function marksOn() { return document.body.classList.contains("doc-show-marks"); }
+    function toggleMarks() {
+        var on = !marksOn();
+        document.body.classList.toggle("doc-show-marks", on);
+        OfficeApp.setSetting("marks", on);
+        OfficeRibbon.refresh();
+    }
+
+    /* ---------- Home: format painter ----------
+       Picks up the look of the text at the caret (font, size, colour,
+       highlight, bold / italic / underline / strike) and lays it on the
+       next selection made in the document. A double-click keeps it on
+       until Escape or another click on the button. */
+    var painter = null;
+    function readCaretFormat() {
+        var n = savedRange ? savedRange.startContainer : null;
+        if (n && n.nodeType === 3) n = n.parentNode;
+        if (!n || n.nodeType !== 1 || !editor.contains(n)) return null;
+        var cs = window.getComputedStyle(n);
+        var deco = "";
+        for (var e = n; e && e !== editor; e = e.parentNode) {
+            if (e.nodeType === 1) deco += " " + (window.getComputedStyle(e).textDecorationLine || "");
+        }
+        var bg = "";
+        for (var h = n; h && h !== editor; h = h.parentNode) {
+            if (h.nodeType !== 1 || /^(P|H[1-6]|LI|DIV|BLOCKQUOTE|PRE|TD|TH)$/.test(h.tagName)) break;
+            var c = window.getComputedStyle(h).backgroundColor;
+            if (c && c !== "transparent" && !/rgba\(0, 0, 0, 0\)/.test(c)) { bg = c; break; }
+        }
+        var fam = String(cs.fontFamily || "").replace(/['"]/g, "").split(",")[0].trim();
+        return {
+            family: fam,
+            pt: Math.round(parseFloat(cs.fontSize) * 72 / 96),
+            bold: (parseInt(cs.fontWeight, 10) || 400) >= 600,
+            italic: cs.fontStyle === "italic",
+            underline: deco.indexOf("underline") >= 0,
+            strike: deco.indexOf("line-through") >= 0,
+            color: cs.color,
+            highlight: bg
+        };
+    }
+    function startPainter(sticky) {
+        if (painter && !sticky) { stopPainter(); return; }
+        var f = readCaretFormat();
+        if (!f) {
+            OfficeApp.setStatus("Put the cursor in the text whose format to copy", "info", 3000);
+            return;
+        }
+        painter = { fmt: f, sticky: !!sticky };
+        document.body.classList.add("doc-painting");
+        OfficeApp.setStatus(sticky ? "Format painter on - select text to format, Esc to stop" :
+            "Select the text to format", "info", 4000);
+        OfficeRibbon.refresh();
+    }
+    function stopPainter() {
+        painter = null;
+        document.body.classList.remove("doc-painting");
+        OfficeRibbon.refresh();
+    }
+    function applyPainter() {
+        if (!painter) return;
+        var sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount || !editor.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+        savedRange = sel.getRangeAt(0).cloneRange();
+        var f = painter.fmt;
+        try {
+            document.execCommand("removeFormat");
+            if (f.bold) document.execCommand("bold");
+            if (f.italic) document.execCommand("italic");
+            if (f.underline) document.execCommand("underline");
+            if (f.strike) document.execCommand("strikeThrough");
+            if (f.color) document.execCommand("foreColor", false, f.color);
+            if (f.highlight) document.execCommand("hiliteColor", false, f.highlight);
+        } catch (e) { }
+        savedRange = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : savedRange;
+        if (f.family && OfficeFonts.isOffered(f.family)) applyFontFamily(f.family, true);
+        if (f.pt) applyFontSize(f.pt, true);
+        afterEdit(true);
+        if (!painter.sticky) stopPainter();
+    }
+
+    /* ---------- Insert / Layout: page ---------- */
+    function togglePageNumbers() {
+        pageConf.pageNumbers = !pageConf.pageNumbers;
+        applyPageSetup();
+        afterEdit(true);
+        OfficeRibbon.refresh();
+    }
+    function hfMenuItems() {
+        return [
+            { label: "Same on all pages", checked: pageConf.hfMode === "all", action: function () { setHfMode("all"); } },
+            { label: "All pages except the first", checked: pageConf.hfMode === "except-first", action: function () { setHfMode("except-first"); } },
+            { label: "None", checked: pageConf.hfMode === "none", action: function () { setHfMode("none"); } }
+        ];
+    }
+    // Word's margin presets, in millimetres
+    var MARGIN_PRESETS = [
+        { label: "Normal", sub: "2.54 cm all round", m: { top: 25.4, right: 25.4, bottom: 25.4, left: 25.4 } },
+        { label: "Narrow", sub: "1.27 cm all round", m: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 } },
+        { label: "Moderate", sub: "2.54 cm top and bottom, 1.91 cm sides", m: { top: 25.4, right: 19.05, bottom: 25.4, left: 19.05 } },
+        { label: "Wide", sub: "2.54 cm top and bottom, 5.08 cm sides", m: { top: 25.4, right: 50.8, bottom: 25.4, left: 50.8 } },
+        { label: "Compact", sub: "2 cm all round", m: { top: 20, right: 20, bottom: 20, left: 20 } }
+    ];
+    function marginItems() {
+        var m = pageConf.margins;
+        var items = MARGIN_PRESETS.map(function (p) {
+            var same = Math.abs(m.top - p.m.top) < 0.1 && Math.abs(m.right - p.m.right) < 0.1 &&
+                Math.abs(m.bottom - p.m.bottom) < 0.1 && Math.abs(m.left - p.m.left) < 0.1;
+            return {
+                label: p.label + "  (" + p.sub + ")", checked: same,
+                action: function () {
+                    pageConf.margins = { top: p.m.top, right: p.m.right, bottom: p.m.bottom, left: p.m.left };
+                    applyPageSetup();
+                    afterEdit(true);
+                }
+            };
+        });
+        items.push({ sep: true });
+        items.push({ label: "Custom margins...", icon: "sliders horizontal", action: pageSetupDialog });
+        return items;
+    }
+    function orientationItems() {
+        return [["portrait", "Portrait"], ["landscape", "Landscape"]].map(function (o) {
+            return {
+                label: o[1], checked: pageConf.orientation === o[0],
+                action: function () { pageConf.orientation = o[0]; applyPageSetup(); afterEdit(true); }
+            };
+        });
+    }
+    function sizeItems() {
+        return Object.keys(PAGE_SIZES).map(function (k) {
+            var d = PAGE_SIZES[k];
+            return {
+                label: k + "  (" + d.w + " x " + d.h + " mm)", checked: pageConf.size === k,
+                action: function () { pageConf.size = k; applyPageSetup(); afterEdit(true); }
+            };
+        });
+    }
+
+    /* ---------- References ---------- */
+    // a footnote: the reference in the text, its note under a rule at the
+    // foot of the page (renderFootnoteAreas), where it is typed
+    function insertFootnote() {
+        if (inHeaderFooter()) return;
+        restoreSel();
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount || !editor.contains(sel.getRangeAt(0).startContainer)) return;
+        var id = "fn" + Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
+        footnotes[id] = "<p><br></p>";
+        // placed with a Range, not insertHTML: Chrome lifts a non-editable
+        // element out of the paragraph it is inserted into
+        var range = sel.getRangeAt(0);
+        range.deleteContents();
+        var ref = document.createElement("sup");
+        ref.className = "doc-fnref";
+        ref.setAttribute("data-fn", id);
+        ref.setAttribute("contenteditable", "false");
+        ref.textContent = "*";
+        range.insertNode(ref);
+        range.setStartAfter(ref);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRange = range.cloneRange();
+        afterEdit(true);
+        // lay the pages out now rather than on the counter's timer, which
+        // would redraw the note areas - and drop the caret - after it is
+        // put in the new note
+        clearTimeout(countTimer);
+        updateCounts();
+        var fn = pageEl.querySelector('.doc-fn-area .doc-fn[data-fn="' + id + '"]');
+        if (!fn) return;
+        fn.focus();
+        try {
+            var r = document.createRange();
+            r.selectNodeContents(fn.querySelector("p") || fn);
+            r.collapse(false);
+            var s = window.getSelection();
+            s.removeAllRanges();
+            s.addRange(r);
+        } catch (err) { }
+        fn.scrollIntoView({ block: "nearest" });
+    }
+    /* A table of contents is ordinary paragraphs: a "Contents" title, then
+       each heading's text, a right tab with a dot leader at the margin, and
+       the page it is on as the layout has it now. That is what Word stores
+       once a TOC field is updated, so the layout, the PDF and the writers
+       treat it as plain text with real tab stops (the DOCX writer wraps it
+       in a TOC field Word can update). The .doc-toc class marks the lines,
+       data-toc-level the heading level of an entry and data-toc-max the
+       deepest heading the table lists (3 when absent; an imported table
+       keeps its own range, Google Docs lists 1-6); a run of them is one
+       table, which the editor frames with an "Update table" tab on top
+       while the caret or the mouse is in it (tocOverlay, not saved).
+       How a table looks is its data-toc-cfg (JSON on every entry, see
+       TOC_DEFAULT), set from the options panel the tab's "..." opens; a
+       table without one (made before, or imported) gets one read from how
+       its lines look (tocCfgOf). */
+    var ZWSP = String.fromCharCode(0x200B);
+    var TOC_STEP_MM = 6.35;   // a quarter inch per level, as Google Docs
+    var TOC_LINK_COLOR = "#1155cc";
+    var TOC_DEFAULT = {
+        pn: true,          // page numbers
+        ld: "dot",         // the leader before them: none | dot | hyphen | underscore
+        lk: false,         // entries drawn as links (blue, underlined)
+        bd: true,          // the top level present in bold
+        lv: [1, 2, 3],     // the heading levels listed
+        ind: null          // indent per heading level 1-6, mm (null = steps)
+    };
+    function tocSelector(levels) {
+        if (typeof levels === "number") {
+            var n = levels;
+            levels = [];
+            for (var i = 1; i <= n; i++) levels.push(i);
+        }
+        return levels.map(function (l) { return l === 1 ? "h1:not(.doc-title)" : "h" + l; }).join(", ") || "h1:not(.doc-title)";
+    }
+    // the heading levels of a list that the document has
+    function tocPresentLevels(levels) {
+        return levels.filter(function (l) {
+            var hs = editor.querySelectorAll(tocSelector([l]));
+            for (var i = 0; i < hs.length; i++) {
+                if (!hs[i].closest(".doc-fn-area, .doc-hf") && headingText(hs[i])) return true;
+            }
+            return false;
+        });
+    }
+    // indents in steps from the top level present: Heading 2 chapters start
+    // at the margin
+    function tocDefaultIndents(levels) {
+        var present = tocPresentLevels(levels);
+        if (!present.length) present = levels.slice();
+        var ind = [];
+        for (var l = 1; l <= 6; l++) {
+            // one step per listed level above it
+            var rank = present.filter(function (p) { return p < l; }).length;
+            ind.push(Math.round(rank * TOC_STEP_MM * 100) / 100);
+        }
+        return ind;
+    }
+    function normalizeTocCfg(c) {
+        var cfg = {};
+        Object.keys(TOC_DEFAULT).forEach(function (k) { cfg[k] = c && c[k] !== undefined ? c[k] : TOC_DEFAULT[k]; });
+        cfg.pn = !!cfg.pn;
+        cfg.lk = !!cfg.lk;
+        cfg.bd = !!cfg.bd;
+        if (["none", "dot", "hyphen", "underscore"].indexOf(cfg.ld) < 0) cfg.ld = "dot";
+        cfg.lv = (Array.isArray(cfg.lv) ? cfg.lv : [1, 2, 3]).map(Number)
+            .filter(function (l, i, a) { return l >= 1 && l <= 6 && a.indexOf(l) === i; })
+            .sort();
+        if (!cfg.lv.length) cfg.lv = [1];
+        if (!Array.isArray(cfg.ind) || cfg.ind.length !== 6) cfg.ind = tocDefaultIndents(cfg.lv);
+        cfg.ind = cfg.ind.map(function (v) {
+            v = parseFloat(v);
+            return isNaN(v) ? 0 : Math.max(0, Math.min(150, v));
+        });
+        return cfg;
+    }
+    /* the look of a table: its own data-toc-cfg, else what its lines show
+       (a table from before the options, one read from a .docx) */
+    function tocCfgOf(lines) {
+        lines = lines || [];
+        for (var i = 0; i < lines.length; i++) {
+            var raw = lines[i].getAttribute("data-toc-cfg");
+            if (!raw) continue;
+            try { return normalizeTocCfg(JSON.parse(raw)); } catch (e) { }
+        }
+        var max = tocMaxOf(lines);
+        var c = { lv: [] };
+        for (var l = 1; l <= max; l++) c.lv.push(l);
+        var entries = lines.filter(function (p) { return parseInt(p.getAttribute("data-toc-level"), 10) > 0; });
+        if (entries.length) {
+            var first = entries[0];
+            var m = /right:[^:;]*:(\w+)/.exec(first.getAttribute("data-tabs") || "");
+            c.pn = !!first.querySelector(".doc-tab");
+            c.ld = m ? m[1] : (c.pn ? "none" : "dot");
+            var a = first.querySelector("a");
+            c.lk = !!a && !/inherit/.test(a.getAttribute("style") || "");
+            var top = 9;
+            entries.forEach(function (p) { top = Math.min(top, parseInt(p.getAttribute("data-toc-level"), 10)); });
+            c.bd = entries.some(function (p) {
+                return parseInt(p.getAttribute("data-toc-level"), 10) === top &&
+                    parseInt(window.getComputedStyle(p).fontWeight, 10) >= 600;
+            });
+        }
+        return normalizeTocCfg(c);
+    }
+    // an id to link to; Word's bookmark names look the same
+    function headingAnchor(h) {
+        if (!h.id) {
+            var id;
+            do {
+                id = "_Toc" + Math.floor(100000000 + Math.random() * 899999999);
+            } while (document.getElementById(id));
+            h.id = id;
+        }
+        return h.id;
+    }
+    // the deepest heading level a table lists
+    function tocMaxOf(lines) {
+        var max = 0;
+        (lines || []).forEach(function (p) {
+            var v = parseInt(p.getAttribute("data-toc-max"), 10);
+            if (v > max) max = v;
+        });
+        return max >= 1 ? Math.min(6, max) : 3;
+    }
+    function hasToc() { return !!editor.querySelector("p.doc-toc"); }
+    // a heading's text, all of it when a page boundary divides it
+    function headingText(h) {
+        var parts = [];
+        var el = h;
+        for (var guard = 0; el && guard < 50; guard++) {
+            var c = el.cloneNode(true);
+            var drop = c.querySelectorAll("sup.doc-fnref, .doc-autobreak");
+            for (var i = 0; i < drop.length; i++) drop[i].parentNode.removeChild(drop[i]);
+            parts.push(c.textContent || "");
+            var tok = el.getAttribute("data-split");
+            el = tok ? editor.querySelector('[data-split-of="' + tok + '"]') : null;
+        }
+        return parts.join("").split(ZWSP).join("").replace(/\s+/g, " ").trim();
+    }
+    function tocEntries(levels) {
+        var heads = editor.querySelectorAll(tocSelector(levels || 3));
+        var out = [];
+        for (var i = 0; i < heads.length; i++) {
+            var h = heads[i];
+            if (h.closest(".doc-fn-area, .doc-hf") || h.classList.contains("doc-split-tail")) continue;
+            var text = headingText(h);
+            if (!text) continue;
+            out.push({
+                el: h,
+                level: parseInt(h.tagName.substring(1), 10),
+                text: text,
+                page: pageIndexAt(offsetTopInPage(h)) + 1
+            });
+        }
+        return out;
+    }
+    function listLevels(levels) {
+        if (!levels.length) return "1";
+        var contiguous = levels[levels.length - 1] - levels[0] === levels.length - 1;
+        return contiguous ? levels[0] + (levels.length > 1 ? "-" + levels[levels.length - 1] : "") : levels.join(", ");
+    }
+    /* the lines of a table: each entry links to its heading (Word's \h; the
+       link is drawn as text unless the table shows links), then a right
+       tab at the margin with the leader and the page number */
+    function tocLinesHtml(entries, cfg) {
+        cfg = cfg || normalizeTocCfg(null);
+        var geo = pageGeometry();
+        var tabPt = Math.round(geo.contentW * 0.75 * 10) / 10;
+        var cfgAttr = ' data-toc-cfg="' + esc(JSON.stringify(cfg)) + '"';
+        var maxLevel = cfg.lv[cfg.lv.length - 1];
+        // what an older reader of the file still understands
+        var maxAttr = maxLevel !== 3 ? ' data-toc-max="' + maxLevel + '"' : "";
+        if (!entries.length) {
+            return '<p class="doc-toc" data-toc-level="0"' + maxAttr + cfgAttr + ' style="margin-bottom:3pt;color:#80868b;">' +
+                esc("No headings found - use Heading " + listLevels(cfg.lv) + " for the lines this table should list") + "</p>";
+        }
+        var top = 9;
+        entries.forEach(function (e) { top = Math.min(top, e.level); });
+        var linkCss = cfg.lk ? "color:" + TOC_LINK_COLOR + ";text-decoration:underline;" : "color:inherit;text-decoration:inherit;";
+        var html = "";
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            var indPt = Math.round(cfg.ind[e.level - 1] * 72 / 25.4 * 100) / 100;
+            var css = "margin-left:" + indPt + "pt;margin-bottom:3pt;" + (cfg.bd && e.level === top ? "font-weight:700;" : "");
+            html += '<p class="doc-toc" data-toc-level="' + e.level + '"' + maxAttr + cfgAttr +
+                (cfg.pn ? ' data-tabs="right:' + tabPt + ":" + cfg.ld + '"' : "") + ' style="' + css + '">' +
+                '<a href="#' + esc(headingAnchor(e.el)) + '" style="' + linkCss + '">' + esc(e.text) + "</a>" +
+                (cfg.pn ? '<span class="doc-tab"></span>' + e.page : "") + "</p>";
+        }
+        return html;
+    }
+    function tocSignature(entries) {
+        return entries.map(function (e) { return e.level + "|" + e.page + "|" + e.text; }).join("\n");
+    }
+    /* the tables in the document: each a run of .doc-toc paragraphs that
+       follow one another (a page spacer between two of them is the layout's) */
+    function tocGroups() {
+        var groups = [];
+        var cur = null, last = null;
+        var lines = editor.querySelectorAll("p.doc-toc");
+        for (var i = 0; i < lines.length; i++) {
+            var p = lines[i];
+            if (p.closest(".doc-hf")) continue;
+            var prev = p.previousElementSibling;
+            while (prev && prev.classList.contains("doc-autobreak")) prev = prev.previousElementSibling;
+            if (!cur || prev !== last) {
+                cur = [];
+                groups.push(cur);
+            }
+            cur.push(p);
+            last = p;
+        }
+        return groups;
+    }
+    function tocGroupOf(node) {
+        var p = node && node.nodeType === 1 ? node : (node ? node.parentNode : null);
+        p = p && p.closest ? p.closest("p.doc-toc") : null;
+        if (!p || !editor.contains(p)) return null;
+        var groups = tocGroups();
+        for (var i = 0; i < groups.length; i++) {
+            if (groups[i].indexOf(p) >= 0) return groups[i];
+        }
+        return null;
+    }
+    function insertToc() {
+        if (inHeaderFooter()) return;
+        if (hasToc()) { updateToc(); return; }
+        var cfg = normalizeTocCfg(null);
+        var entries = tocEntries(cfg.lv);
+        restoreSel();
+        try {
+            document.execCommand("insertHTML", false,
+                '<p class="doc-toc doc-toc-title" style="font-size:16pt;margin-bottom:6pt;">Contents</p>' +
+                tocLinesHtml(entries, cfg) + "<p><br></p>");
+        } catch (e) { return; }
+        afterEdit(true);
+        updatePageGuides();
+        // the table itself moved the headings: number it again
+        updateToc(true);
+        if (!entries.length) OfficeApp.setStatus("Table of contents added - give your headings a Heading 1-3 style, then click Update table", "info", 6000);
+    }
+    function updateTocQuiet() { updateToc(true); }
+    /* updateToc rebuilds every table (or only `only`, one group, then with
+       `cfg` as its new look when given) from the headings. The new lines
+       can push the headings to other pages, so the numbers are taken
+       again until they stop changing. */
+    function updateToc(quiet, only, cfg) {
+        if (!hasToc()) return;
+        var groups = tocGroups();
+        if (only) {
+            var first = only[0];
+            groups = groups.filter(function (g) { return g.indexOf(first) >= 0; });
+        }
+        if (!groups.length) return;
+        // the headings each table lists, from the pages as laid out now
+        var cfgs = groups.map(function (g) { return only && cfg ? normalizeTocCfg(cfg) : tocCfgOf(g); });
+        var keys = cfgs.map(function (c) { return c.lv.join(","); });
+        function entriesByMax() {
+            var out = {};
+            cfgs.forEach(function (c, i) { if (!out[keys[i]]) out[keys[i]] = tocEntries(c.lv); });
+            return out;
+        }
+        var entries = entriesByMax();
+        // then every page split is undone: the lines replaced may be cut in two
+        removeAutoBreaks(editor);
+        groups = tocGroups();
+        if (only) groups = groups.filter(function (g) { return g.indexOf(first) >= 0; });
+        if (!groups.length) return;
+        // where each table goes once its lines are gone: the first old line
+        var anchors = groups.map(function (g, i) {
+            var lines = g.filter(function (p) { return !p.classList.contains("doc-toc-title"); });
+            var title = g.filter(function (p) { return p.classList.contains("doc-toc-title"); })[0] || null;
+            return { lines: lines, after: title, before: lines.length ? lines[0] : null, cfg: cfgs[i], key: keys[i] };
+        });
+        var caretInside = groups.some(function (g) {
+            var sel = window.getSelection();
+            return sel && sel.rangeCount && g.some(function (p) { return p.contains(sel.anchorNode); });
+        });
+        var sig = null;
+        for (var pass = 0; pass < 4; pass++) {
+            if (pass > 0) entries = entriesByMax();
+            var s = Object.keys(entries).sort().map(function (m) { return m + ":" + tocSignature(entries[m]); }).join("\n");
+            if (s === sig) break;
+            sig = s;
+            anchors.forEach(function (a) {
+                var holder = document.createElement("div");
+                holder.innerHTML = tocLinesHtml(entries[a.key], a.cfg);
+                var fresh = Array.prototype.slice.call(holder.children);
+                var ref = a.before || (a.after ? a.after.nextSibling : null);
+                var parent = (a.before || a.after).parentNode;
+                fresh.forEach(function (n) { parent.insertBefore(n, ref); });
+                a.lines.forEach(function (p) { if (p.parentNode) p.parentNode.removeChild(p); });
+                a.lines = fresh;
+                a.before = fresh[0] || null;
+            });
+            dirtyFromY = null;
+            updatePageGuides();
+        }
+        if (caretInside && anchors[0].lines[0]) {
+            // the caret's line is gone: put it at the start of the new table
+            try {
+                var r = document.createRange();
+                r.setStart(anchors[0].lines[0], 0);
+                r.collapse(true);
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(r);
+                savedRange = r.cloneRange();
+            } catch (err) { }
+        }
+        afterEdit(true);
+        scheduleTocOverlay();
+        if (tocPanel && tocPanel.is(":visible")) syncTocPanel();
+        if (quiet !== true) OfficeApp.setStatus("Table of contents updated");
+    }
+    // Ctrl+click on an entry: go to the heading it lists
+    function followTocEntry(p) {
+        if (p.classList.contains("doc-toc-title")) return false;
+        var level = parseInt(p.getAttribute("data-toc-level"), 10);
+        if (level === 0) return false;   // the "no headings" line
+        var hit = null;
+        // an imported entry links to its heading's bookmark
+        var link = p.querySelector('a[href^="#"]');
+        if (link) {
+            try {
+                var target = editor.querySelector("#" + CSS.escape(decodeURIComponent(link.getAttribute("href").substring(1))));
+                if (target && /^H[1-6]$/.test(target.tagName)) hit = target;
+            } catch (err) { }
+        }
+        var c = p.cloneNode(true);
+        var tabs = c.querySelectorAll(".doc-tab");
+        if (tabs.length) {
+            // the text before the tab; the page number follows it
+            var t = tabs[tabs.length - 1];
+            var cut = document.createRange();
+            cut.setStartBefore(t);
+            cut.setEndAfter(c.lastChild);
+            cut.deleteContents();
+        }
+        var want = (c.textContent || "").split(ZWSP).join("").replace(/\s+/g, " ").trim();
+        var heads = editor.querySelectorAll("h1, h2, h3, h4, h5, h6");
+        for (var i = 0; i < heads.length && !hit; i++) {
+            var h = heads[i];
+            if (h.classList.contains("doc-split-tail") || headingText(h) !== want) continue;
+            if (!(level > 0) || parseInt(h.tagName.substring(1), 10) === level) hit = h;
+        }
+        if (!hit) {
+            OfficeApp.setStatus("That heading is not in the document any more - update the table", "info", 4000);
+            return true;
+        }
+        try {
+            var r = document.createRange();
+            r.setStart(hit, 0);
+            r.collapse(true);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            savedRange = r.cloneRange();
+        } catch (err) { }
+        hit.scrollIntoView({ block: "start" });
+        return true;
+    }
+
+    /* The frame and tab of the table the caret or the mouse is in: drawn
+       in #page (layout px, zoomed with it) above the text, one box per
+       page the table covers, the tab above the first. Editor chrome only -
+       the PDF exporter skips .doc-toc-frame and print hides it. */
+    var tocOverlay = null, tocHover = null, tocHoverTimer = null, tocOverlayTimer = null;
+    function scheduleTocOverlay() {
+        if (tocOverlayTimer) return;
+        tocOverlayTimer = setTimeout(function () {
+            tocOverlayTimer = null;
+            drawTocOverlay();
+        }, 0);
+    }
+    function caretTocGroup() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount || !editor.contains(sel.anchorNode)) return null;
+        return tocGroupOf(sel.anchorNode);
+    }
+    function drawTocOverlay() {
+        if (!pageEl) return;
+        var group = caretTocGroup();
+        var active = !!group;
+        if (!group && tocHover && tocHover[0] && tocHover[0].isConnected) group = tocGroupOf(tocHover[0]);
+        if (!group) {
+            if (tocOverlay) tocOverlay.style.display = "none";
+            return;
+        }
+        if (!tocOverlay) {
+            tocOverlay = document.createElement("div");
+            tocOverlay.className = "doc-toc-frame of-noprint";
+            tocOverlay.addEventListener("mouseenter", function () { clearTimeout(tocHoverTimer); });
+            tocOverlay.addEventListener("mouseleave", leaveTocHover);
+            pageEl.appendChild(tocOverlay);
+        }
+        tocOverlay.style.display = "";
+        tocOverlay.classList.toggle("active", active);
+        // one box per page the table is on
+        var boxes = [];
+        group.forEach(function (p) {
+            var top = offsetTopInPage(p);
+            var pg = pageIndexAt(top);
+            var b = boxes.length ? boxes[boxes.length - 1] : null;
+            if (!b || b.page !== pg) boxes.push(b = { page: pg, top: top, bottom: top });
+            b.bottom = Math.max(b.bottom, top + p.offsetHeight);
+        });
+        var left = editor.offsetLeft - 6;
+        var width = editor.offsetWidth + 12;
+        var html = "";
+        boxes.forEach(function (b, i) {
+            html += '<div class="doc-toc-box" style="left:' + left + "px;top:" + (b.top - 4) + "px;width:" + width +
+                "px;height:" + (b.bottom - b.top + 8) + 'px;"></div>';
+            if (i === 0) {
+                html += '<div class="doc-toc-tab" style="left:' + left + "px;top:" + (b.top - 4) + 'px;">' +
+                    '<button type="button" class="doc-toc-update" title="Update the table from the headings (Ctrl+click an entry to go to its heading)">' +
+                    '<i class="sync alternate icon"></i>Update table</button>' +
+                    '<button type="button" class="doc-toc-more" title="Table of contents options">' +
+                    '<i class="ellipsis horizontal icon"></i></button></div>';
+            }
+        });
+        tocOverlay.innerHTML = html;
+        function framedGroup() {
+            return caretTocGroup() || (tocHover && tocHover[0] && tocHover[0].isConnected ? tocGroupOf(tocHover[0]) : null);
+        }
+        // keep the caret where it is: the buttons never take the focus
+        Array.prototype.forEach.call(tocOverlay.querySelectorAll("button"), function (b) {
+            b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+        });
+        tocOverlay.querySelector(".doc-toc-update").addEventListener("click", function (e) {
+            e.preventDefault();
+            updateToc(false, framedGroup() || undefined);
+        });
+        tocOverlay.querySelector(".doc-toc-more").addEventListener("click", function (e) {
+            e.preventDefault();
+            var g = framedGroup();
+            if (g) openTocPanel(g);
+        });
+    }
+
+    /* ---------- Table of contents options ----------
+       A side panel like Google Docs': a format (plain, dotted, links),
+       page numbers and their leader, bold top level, and which heading
+       levels are listed at which indent. Every change restyles the table
+       at once (one undo step each). The panel follows the table by its
+       place among the tables, as its lines are made again on every change. */
+    var tocPanel = null, tocPanelIdx = -1, tocIndentTimer = null;
+    var TOC_FORMATS = [
+        { id: "plain", label: "Plain text", cfg: { pn: true, ld: "none", lk: false } },
+        { id: "dotted", label: "Dotted", cfg: { pn: true, ld: "dot", lk: false } },
+        { id: "links", label: "Links", cfg: { pn: false, lk: true } }
+    ];
+    function tocFormatOf(cfg) {
+        if (cfg.lk && !cfg.pn) return "links";
+        if (!cfg.lk && cfg.pn) return cfg.ld === "none" ? "plain" : "dotted";
+        return "";
+    }
+    // the format cards' pictures: lines of a table in miniature
+    function tocFormatSvg(id) {
+        var lines = [[4, 22], [9, 20], [9, 18], [4, 22]];
+        var s = '<svg viewBox="0 0 48 34" width="56" height="40" aria-hidden="true">';
+        lines.forEach(function (l, i) {
+            var y = 6 + i * 7.5;
+            var col = id === "links" ? TOC_LINK_COLOR : "#3c4043";
+            s += '<rect x="' + l[0] + '" y="' + (y - 1.2) + '" width="' + l[1] + '" height="2.4" rx="1" fill="' + col + '"/>';
+            if (id !== "links") {
+                if (id === "dotted") {
+                    for (var x = l[0] + l[1] + 2; x < 39; x += 2.6) s += '<rect x="' + x + '" y="' + (y + 0.4) + '" width="1.2" height="1.2" fill="#80868b"/>';
+                }
+                s += '<rect x="41" y="' + (y - 1.2) + '" width="3" height="2.4" rx="0.6" fill="#3c4043"/>';
+            }
+        });
+        return s + "</svg>";
+    }
+    function tocPanelGroup() {
+        var groups = tocGroups();
+        return tocPanelIdx >= 0 && tocPanelIdx < groups.length ? groups[tocPanelIdx] : null;
+    }
+    function buildTocPanel() {
+        var h = '<div id="docTocPanel" class="of-noprint">' +
+            '<div class="doc-cmt-head"><i class="list ul icon"></i> Table of contents' +
+            '<button type="button" class="of-te-btn doc-cmt-close" title="Close panel"><i class="close icon"></i></button></div>' +
+            '<div class="doc-toc-panel-body">' +
+            '<div class="doc-toc-sec">Formatting</div><div class="doc-toc-card">' +
+            '<div class="doc-toc-formats">';
+        TOC_FORMATS.forEach(function (f) {
+            h += '<button type="button" class="doc-toc-format" data-fmt="' + f.id + '" title="' + f.label + '">' +
+                tocFormatSvg(f.id) + "<span>" + f.label + "</span></button>";
+        });
+        h += "</div>" +
+            '<label class="doc-toc-opt"><input type="checkbox" data-opt="pn"> Show page numbers</label>' +
+            '<div class="doc-toc-opt doc-toc-leader"><label><input type="checkbox" data-opt="leader"> Show tab leader</label>' +
+            '<select class="of-tselect" data-opt="ld">' +
+            '<option value="dot">. . . . . . . .</option><option value="hyphen">- - - - - - -</option>' +
+            '<option value="underscore">________</option></select></div>' +
+            '<label class="doc-toc-opt"><input type="checkbox" data-opt="lk"> Show as links</label>' +
+            '<label class="doc-toc-opt"><input type="checkbox" data-opt="bd"> Bold top level</label>' +
+            "</div>" +
+            '<div class="doc-toc-sec">Heading levels</div><div class="doc-toc-card">' +
+            '<div class="doc-toc-levhead"><span>Heading</span><span>Indent</span></div>';
+        for (var l = 1; l <= 6; l++) {
+            h += '<div class="doc-toc-level" data-level="' + l + '">' +
+                '<label><input type="checkbox" data-lv="' + l + '"> Heading ' + l + "</label>" +
+                '<span class="doc-toc-ind"><input type="number" class="of-tinput" min="0" max="150" step="0.05" data-ind="' + l + '"> mm</span></div>';
+        }
+        h += '<div class="doc-toc-note">Levels the document has no heading of are greyed.</div></div></div></div>';
+        tocPanel = $(h);
+        tocPanel.find(".doc-cmt-close").on("click", closeTocPanel);
+        tocPanel.on("click", ".doc-toc-format", function () {
+            var f = TOC_FORMATS.filter(function (x) { return x.id === this.getAttribute("data-fmt"); }, this)[0];
+            if (!f) return;
+            var cfg = currentPanelCfg();
+            Object.keys(f.cfg).forEach(function (k) { cfg[k] = f.cfg[k]; });
+            applyTocCfg(cfg);
+        });
+        tocPanel.on("change", "input[type=checkbox], select", function () {
+            var cfg = currentPanelCfg();
+            var opt = this.getAttribute("data-opt");
+            var lv = this.getAttribute("data-lv");
+            if (opt === "pn") cfg.pn = this.checked;
+            else if (opt === "leader") cfg.ld = this.checked ? (tocPanel.find("select[data-opt=ld]").val() || "dot") : "none";
+            else if (opt === "ld") cfg.ld = this.value;
+            else if (opt === "lk") cfg.lk = this.checked;
+            else if (opt === "bd") cfg.bd = this.checked;
+            else if (lv) {
+                var n = parseInt(lv, 10);
+                var set = cfg.lv.filter(function (x) { return x !== n; });
+                if (this.checked) set.push(n);
+                if (!set.length) { this.checked = true; return; }   // a table lists something
+                cfg.lv = set.sort();
+                // indents step again from the new top level
+                cfg.ind = tocDefaultIndents(cfg.lv);
+            }
+            applyTocCfg(cfg);
+        });
+        tocPanel.on("input", "input[data-ind]", function () {
+            var input = this;
+            clearTimeout(tocIndentTimer);
+            tocIndentTimer = setTimeout(function () {
+                var v = parseFloat(input.value);
+                if (isNaN(v)) return;
+                var cfg = currentPanelCfg();
+                cfg.ind[parseInt(input.getAttribute("data-ind"), 10) - 1] = v;
+                applyTocCfg(cfg, true);
+            }, 400);
+        });
+        $("body").append(tocPanel);
+    }
+    function currentPanelCfg() {
+        var g = tocPanelGroup();
+        return JSON.parse(JSON.stringify(tocCfgOf(g || [])));
+    }
+    function applyTocCfg(cfg, keepInputs) {
+        var g = tocPanelGroup();
+        if (!g) { closeTocPanel(); return; }
+        updateToc(true, g, cfg);
+        syncTocPanel(keepInputs);
+    }
+    function openTocPanel(group) {
+        if (!tocPanel) buildTocPanel();
+        tocPanelIdx = -1;
+        tocGroups().forEach(function (g, i) { if (g.indexOf(group[0]) >= 0) tocPanelIdx = i; });
+        var bar = document.getElementById("toolbar");
+        if (bar) tocPanel.css("top", Math.round(bar.getBoundingClientRect().bottom) + 4 + "px");
+        tocPanel.show();
+        syncTocPanel();
+    }
+    function closeTocPanel() {
+        if (tocPanel) tocPanel.hide();
+        tocPanelIdx = -1;
+    }
+    // the panel shows the table's look as it is now
+    function syncTocPanel(keepInputs) {
+        if (!tocPanel) return;
+        var g = tocPanelGroup();
+        if (!g) { closeTocPanel(); return; }
+        var cfg = tocCfgOf(g);
+        var fmt = tocFormatOf(cfg);
+        tocPanel.find(".doc-toc-format").each(function () {
+            this.classList.toggle("active", this.getAttribute("data-fmt") === fmt);
+        });
+        tocPanel.find("input[data-opt=pn]").prop("checked", cfg.pn);
+        tocPanel.find("input[data-opt=leader]").prop("checked", cfg.ld !== "none").prop("disabled", !cfg.pn);
+        tocPanel.find("select[data-opt=ld]").val(cfg.ld === "none" ? "dot" : cfg.ld).prop("disabled", !cfg.pn || cfg.ld === "none");
+        tocPanel.find(".doc-toc-leader").toggleClass("disabled", !cfg.pn);
+        tocPanel.find("input[data-opt=lk]").prop("checked", cfg.lk);
+        tocPanel.find("input[data-opt=bd]").prop("checked", cfg.bd);
+        var present = tocPresentLevels([1, 2, 3, 4, 5, 6]);
+        for (var l = 1; l <= 6; l++) {
+            var on = cfg.lv.indexOf(l) >= 0;
+            var $row = tocPanel.find('.doc-toc-level[data-level="' + l + '"]');
+            $row.toggleClass("absent", present.indexOf(l) < 0);
+            $row.find("input[data-lv]").prop("checked", on);
+            var $ind = $row.find("input[data-ind]").prop("disabled", !on);
+            if (!keepInputs || document.activeElement !== $ind[0]) $ind.val(cfg.ind[l - 1]);
+        }
+    }
+    function leaveTocHover() {
+        clearTimeout(tocHoverTimer);
+        // time to cross from the lines to the tab above them
+        tocHoverTimer = setTimeout(function () {
+            tocHover = null;
+            scheduleTocOverlay();
+        }, 400);
+    }
+    function trackTocHover(e) {
+        var p = e.target && e.target.closest ? e.target.closest("p.doc-toc") : null;
+        if (p && editor.contains(p)) {
+            clearTimeout(tocHoverTimer);
+            if (!tocHover || tocHover.indexOf(p) < 0) {
+                tocHover = tocGroupOf(p);
+                scheduleTocOverlay();
+            }
+        } else if (tocHover && !(e.target.closest && e.target.closest(".doc-toc-frame"))) {
+            leaveTocHover();
+        }
+    }
+
+    /* ---------- Review / View ---------- */
+    function toggleSpellcheck() {
+        editor.spellcheck = !editor.spellcheck;
+        OfficeApp.setSetting("spellcheck", editor.spellcheck);
+        editor.focus();
+        OfficeRibbon.refresh();
+    }
+    function wordCountDialog() {
+        var text = editor.innerText || "";
+        var sel = window.getSelection();
+        var selText = (sel && !sel.isCollapsed && sel.rangeCount && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) ?
+            sel.toString() : "";
+        var count = function (t) {
+            return {
+                words: (t.match(/\S+/g) || []).length,
+                chars: t.replace(/\n/g, "").length,
+                charsNoSp: t.replace(/\s/g, "").length,
+                paras: (t.split(/\n+/).filter(function (x) { return x.trim(); })).length
+            };
+        };
+        var all = count(text);
+        var rows = [
+            ["Pages", String(lastPages.length || 1)],
+            ["Words", all.words],
+            ["Characters (no spaces)", all.charsNoSp],
+            ["Characters (with spaces)", all.chars],
+            ["Paragraphs", all.paras]
+        ];
+        if (selText) {
+            var s = count(selText);
+            rows.push(["Words in the selection", s.words]);
+        }
+        var html = '<table class="doc-wc">' + rows.map(function (r) {
+            return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(String(r[1])) + "</td></tr>";
+        }).join("") + "</table>";
+        OfficeApp.dialog({ title: "Word count", body: html, buttons: [{ label: "Close", primary: true }] });
+    }
+    // fit the page to the window's width; transient = not the person's
+    // chosen zoom (a phone does this by itself)
+    function fitPageWidth(transient) {
+        var avail = workspaceEl.clientWidth - 28;
+        var w = pageEl.offsetWidth;
+        if (!(avail > 0 && w > 0)) return;
+        var z = Math.floor(avail / w * 100);
+        OfficeApp.setZoom(Math.max(25, Math.min(transient ? 100 : 400, z)), { transient: !!transient });
+    }
+
+    /* ---------- Insert / Draw: drawings ---------- */
+    function drawingDialog(penId) {
+        if (inHeaderFooter()) return;
+        OfficeSketch.open({
+            title: "Drawing", pen: penId,
+            onInsert: function (blob, w, h) {
+                OfficeApp.blobToSrc(blob, "drawing.png", function (src) {
+                    // shown at the size it was drawn, never wider than the text
+                    var geo = pageGeometry();
+                    var scale = Math.min(1, geo.contentW / w);
+                    insertImage(src, w * scale, h * scale);
+                }, function (msg) { OfficeApp.toast(msg, "error"); });
+            }
+        });
     }
 
     function scheduleToolbarState() {
@@ -586,13 +2113,20 @@
         stateTimer = setTimeout(updateToolbarState, 90);
     }
     function updateToolbarState() {
-        var states = ["bold", "italic", "underline", "strikeThrough",
+        var states = ["bold", "italic", "underline", "strikeThrough", "subscript", "superscript",
             "justifyLeft", "justifyCenter", "justifyRight", "justifyFull",
             "insertUnorderedList", "insertOrderedList"];
+        // by class rather than under #toolbar: a folded ribbon group shows
+        // its buttons in a popup outside it
+        var picAlign = selectedImg && editor.contains(selectedImg) ? pictureAlign(selectedImg) : null;
         states.forEach(function (c) {
             var on = false;
+            if (picAlign && PICTURE_ALIGN[c]) {
+                $('.of-rb-btn[data-cmd="' + c + '"]').toggleClass("active", PICTURE_ALIGN[c] === picAlign);
+                return;
+            }
             try { on = document.queryCommandState(c); } catch (e) { }
-            $('#toolbar [data-cmd="' + c + '"]').toggleClass("active", !!on);
+            $('.of-rb-btn[data-cmd="' + c + '"]').toggleClass("active", !!on);
         });
         // font family
         var fn = "";
@@ -600,9 +2134,8 @@
         fn = String(fn).replace(/['"]/g, "").split(",")[0].trim();
         if (fn && $fontSel.find('option[value="' + fn + '"]').length) $fontSel.val(fn);
         // font size + paragraph style from the caret position
-        var n = savedRange ? savedRange.startContainer : null;
-        if (n && n.nodeType === 3) n = n.parentNode;
-        if (n && n.nodeType === 1 && editor.contains(n)) {
+        var n = selectionFontEl();
+        if (n) {
             try {
                 var px = parseFloat(window.getComputedStyle(n).fontSize);
                 var pt = String(Math.round(px * 72 / 96));
@@ -613,17 +2146,51 @@
             if (b && editor.contains(b)) {
                 if (b.classList.contains("doc-title")) v = "title";
                 else if (/^H[1-4]$/.test(b.tagName)) v = b.tagName.toLowerCase();
+                // characters given a style of their own (applyCharStyle)
+                var cst = n.closest("span[data-cstyle]");
+                if (cst && b.contains(cst)) v = cst.getAttribute("data-cstyle");
+            }
+            if (b && editor.contains(b)) {
+                if (b.tagName === "BLOCKQUOTE" || b.closest("blockquote")) v = v === "p" ? "blockquote" : v;
+                if (b.tagName === "PRE") v = "pre";
             }
             $styleSel.val(v);
+            currentStyle = v;
             // checklist button state
             var li = n.closest ? n.closest("li") : null;
             var inCheck = !!(li && li.parentElement && li.parentElement.classList.contains("of-checklist"));
-            $('#toolbar [data-cmd="checklist"]').toggleClass("active", inCheck);
-            if (inCheck) $('#toolbar [data-cmd="insertUnorderedList"]').removeClass("active");
+            $('.of-rb-btn[data-cmd="checklist"]').toggleClass("active", inCheck);
+            if (inCheck) $('.of-rb-btn[data-cmd="insertUnorderedList"]').removeClass("active");
         }
+        if (window.OfficeRibbon) OfficeRibbon.refresh();
     }
 
     /* ================= links ================= */
+    // unwrap a link, keeping its text
+    function removeLink(a) {
+        if (!a || !a.parentNode) return;
+        while (a.firstChild) a.parentNode.insertBefore(a.firstChild, a);
+        a.parentNode.removeChild(a);
+        afterEdit(true);
+    }
+    function editLink(a) {
+        var r = document.createRange();
+        r.selectNodeContents(a);
+        savedRange = r;
+        linkDialog();
+    }
+    // a web or mail link opens in a new tab, one to a bookmark goes there
+    function openLink(a) {
+        var href = a.getAttribute("href") || "";
+        if (href.charAt(0) === "#") {
+            var target = null;
+            try { target = editor.querySelector("#" + CSS.escape(decodeURIComponent(href.substring(1)))); } catch (e) { }
+            if (target) target.scrollIntoView({ block: "center" });
+            return;
+        }
+        if (!/^(https?:|mailto:)/i.test(href)) return;
+        try { window.open(a.href, "_blank", "noopener"); } catch (e) { }
+    }
     function linkDialog() {
         if (inHeaderFooter()) return;
         var existing = null;
@@ -648,9 +2215,7 @@
                 label: "Remove link", danger: true,
                 action: function (close) {
                     close();
-                    while (existing.firstChild) existing.parentNode.insertBefore(existing.firstChild, existing);
-                    existing.parentNode.removeChild(existing);
-                    afterEdit(true);
+                    removeLink(existing);
                 }
             });
         }
@@ -684,31 +2249,36 @@
 
     /* ================= images ================= */
     function imageMenuItems() {
-        return [
-            { label: "From ArozOS storage...", icon: "hdd outline", action: insertImageFromStorage },
-            { label: "From this device...", icon: "upload", action: function () { $("#deviceImageInput").trigger("click"); } },
-            { label: "From URL...", icon: "world", action: insertImageFromUrl }
-        ];
+        var items = [];
+        // no ArozOS storage to browse in the standalone web edition
+        if (OfficePlatform.hasBackend()) {
+            items.push({ label: "From ArozOS storage...", icon: "hdd outline", action: insertImageFromStorage });
+        }
+        items.push({ label: "From this device...", icon: "upload", action: function () { $("#deviceImageInput").trigger("click"); } });
+        items.push({ label: "From URL...", icon: "world", action: insertImageFromUrl });
+        return items;
     }
-    function insertImage(src) {
+    function insertImage(src, w, h) {
         if (!src) return;
         restoreSel();
+        // the document states picture sizes in points
+        var size = (w > 0 && h > 0) ?
+            "width:" + Math.round(w * 0.75 * 10) / 10 + "pt;height:" + Math.round(h * 0.75 * 10) / 10 + "pt;" : "";
         try {
             document.execCommand("insertHTML", false,
-                '<img src="' + esc(src) + '" style="max-width:100%;">');
+                '<img src="' + esc(src) + '" style="' + size + 'max-width:100%;">');
         } catch (e) { }
         afterEdit(true);
     }
     function insertImageFromStorage() {
         try {
-            ao_module_openFileSelector(function (files) {
-                if (files && files.length > 0) {
-                    // reference the storage file - packToFile embeds it into
-                    // the container at save time, keeping edits lightweight
-                    insertImage(OfficeApp.mediaUrl(files[0].filepath));
-                }
-            }, "user:/Desktop", "file", false, {
-                filter: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]
+            OfficePlatform.pickOpen({
+                filter: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"],
+                memoryKey: "media"
+            }, function (files) {
+                // reference the storage file - the server reads it into the
+                // saved file, keeping edits and saves lightweight
+                insertImage(OfficeApp.mediaUrl(files[0].filepath));
             });
         } catch (e) {
             OfficeApp.toast("File selector unavailable outside ArozOS", "error");
@@ -719,6 +2289,12 @@
             if (v) insertImage(v.trim());
         });
     }
+    /* The selected picture's handles, as Google Docs draws them: eight
+       squares to size it - a corner keeps its shape (Shift frees it), a
+       side stretches it one way - and a knob above the top edge to turn
+       it. One fixed layer over the picture (imgHandle); the squares sit on
+       its edges by CSS (docs.css .of-img-handle). */
+    var IMG_DIRS = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
     function selectImage(img) {
         deselectImage();
         selectedImg = img;
@@ -735,10 +2311,24 @@
         } catch (e) { }
         imgHandle = document.createElement("div");
         imgHandle.className = "of-img-handle of-noprint";
-        imgHandle.title = "Drag to resize";
+        imgHandle.innerHTML = '<span class="of-img-stem"></span>' +
+            '<span class="of-img-rot" title="Drag to rotate (Shift: 15&deg; steps)"></span>' +
+            IMG_DIRS.map(function (d) {
+                var tip = d.length === 2 ? "Drag to resize (Shift: stretch freely)" : "Drag to stretch";
+                return '<span class="of-img-h" data-dir="' + d + '" title="' + tip + '"></span>';
+            }).join("");
         document.body.appendChild(imgHandle);
         positionImgHandle();
-        imgHandle.addEventListener("pointerdown", startImgResize);
+        imgHandle.addEventListener("pointerdown", function (e) {
+            var h = e.target.closest(".of-img-h, .of-img-rot");
+            if (!h) return;
+            if (h.classList.contains("of-img-rot")) startImgRotate(e);
+            else startImgResize(e, h.getAttribute("data-dir"));
+        });
+        if (window.OfficeTextEditBar && OfficeTextEditBar.isVisible()) OfficeTextEditBar.hide();
+        // the Picture Format tab comes and goes with the selection
+        if (window.OfficeRibbon) OfficeRibbon.refresh();
+        scheduleToolbarState();
     }
     function deselectImage() {
         if (selectedImg) {
@@ -746,72 +2336,756 @@
             if (!selectedImg.getAttribute("class")) selectedImg.removeAttribute("class");
             selectedImg = null;
         }
+        var had = !!imgHandle;
         if (imgHandle) {
             if (imgHandle.parentNode) imgHandle.parentNode.removeChild(imgHandle);
             imgHandle = null;
         }
+        if (had && window.OfficeRibbon) OfficeRibbon.refresh();
     }
     function positionImgHandle() {
         if (!selectedImg || !imgHandle) return;
         var r = selectedImg.getBoundingClientRect();
-        imgHandle.style.left = (r.right - 7) + "px";
-        imgHandle.style.top = (r.bottom - 7) + "px";
+        imgHandle.style.left = r.left + "px";
+        imgHandle.style.top = r.top + "px";
+        imgHandle.style.width = r.width + "px";
+        imgHandle.style.height = r.height + "px";
     }
-    function startImgResize(e) {
-        if (!selectedImg) return;
+    // the picture's frame as laid out (layout px: the content box, after
+    // max-width), which is what its width and height style
+    function pictureFrame(img) {
+        var cs = window.getComputedStyle(img);
+        return { w: parseFloat(cs.width) || img.offsetWidth, h: parseFloat(cs.height) || img.offsetHeight };
+    }
+    function startImgResize(e, dir) {
+        var img = selectedImg;
+        if (!img) return;
         e.preventDefault();
         e.stopPropagation();
-        var startX = e.clientX;
-        var startW = selectedImg.getBoundingClientRect().width;   // visual px
-        var z = (OfficeApp.getZoom() || 100) / 100;
+        var z = pictureZoom();
+        var x0 = e.clientX, y0 = e.clientY;
+        var f = pictureFrame(img), w0 = f.w, h0 = f.h;
+        var sx = dir.indexOf("e") >= 0 ? 1 : dir.indexOf("w") >= 0 ? -1 : 0;
+        var sy = dir.indexOf("s") >= 0 ? 1 : dir.indexOf("n") >= 0 ? -1 : 0;
+        var MIN = 12;
         function move(ev) {
-            var w = Math.max(24, (startW + (ev.clientX - startX)) / z);
-            selectedImg.style.width = Math.round(w) + "px";
-            selectedImg.style.height = "auto";
+            var w = sx ? Math.max(MIN, w0 + sx * (ev.clientX - x0) / z) : w0;
+            var h = sy ? Math.max(MIN, h0 + sy * (ev.clientY - y0) / z) : h0;
+            if (sx && sy && !ev.shiftKey && w0 > 0 && h0 > 0) {
+                // a corner keeps the frame's shape (a cropped or stretched
+                // picture is not the shape of its source): the larger move wins
+                var k = Math.abs(w / w0 - 1) > Math.abs(h / h0 - 1) ? w / w0 : h / h0;
+                k = Math.max(k, MIN / Math.min(w0, h0));
+                w = w0 * k;
+                h = h0 * k;
+            }
+            img.style.width = Math.round(w) + "px";
+            img.style.height = Math.round(h) + "px";
+            fitPicture(img);
             positionImgHandle();
         }
+        var realign = keepPictureAlign(img);
         function up() {
             document.removeEventListener("pointermove", move);
             document.removeEventListener("pointerup", up);
             afterEdit(true);
+            realign();
+            positionImgHandle();
         }
         document.addEventListener("pointermove", move);
         document.addEventListener("pointerup", up);
     }
-    function imageSizeDialog(img) {
-        var curW = Math.round(img.getBoundingClientRect().width / ((OfficeApp.getZoom() || 100) / 100));
-        var $b = $("<div></div>");
-        $b.append("<label>Width (px)</label>");
-        var $w = $('<input type="number" min="16" max="4000" class="img-w">').val(curW);
-        $b.append($w);
-        $b.append('<p style="color:var(--of-fg-soft);font-size:12px;margin:8px 0 0;">Height follows automatically to keep the aspect ratio.</p>');
+    // the knob: the picture turns about its middle as the pointer goes
+    // round it, snapping to the quarter turns (Shift: 15 degree steps)
+    function startImgRotate(e) {
+        var img = selectedImg;
+        if (!img) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var r = img.getBoundingClientRect();
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var a0 = Math.atan2(e.clientY - cy, e.clientX - cx);
+        var deg = 0;
+        imgHandle.classList.add("of-img-turning");
+        function move(ev) {
+            var d = (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI;
+            d = ((d % 360) + 540) % 360 - 180;
+            if (ev.shiftKey) {
+                d = Math.round(d / 15) * 15;
+            } else {
+                var q = Math.round(d / 90) * 90;
+                if (Math.abs(d - q) < 4) d = q;
+            }
+            deg = d;
+            var t = deg ? "rotate(" + deg + "deg)" : "";
+            img.style.transform = t;
+            if (imgHandle) imgHandle.style.transform = t;
+            OfficeApp.setStatus("Rotate " + Math.round(deg) + "\u00b0", "info", 0);
+        }
+        function up() {
+            document.removeEventListener("pointermove", move);
+            document.removeEventListener("pointerup", up);
+            img.style.removeProperty("transform");
+            if (!img.getAttribute("style")) img.removeAttribute("style");
+            if (imgHandle) {
+                imgHandle.style.transform = "";
+                imgHandle.classList.remove("of-img-turning");
+            }
+            OfficeApp.setStatus("");
+            if (Math.round(deg) % 360 !== 0) turnPicture(img, { rotate: deg });
+        }
+        document.addEventListener("pointermove", move);
+        document.addEventListener("pointerup", up);
+    }
+
+    /* ---------- turning and mirroring ----------
+       The editor has no turned pictures - a CSS transform would not move
+       the text round it - so, as the .docx import does (docx/picture.go),
+       a turn or a flip is baked into the bitmap: the picture becomes the
+       turned frame, and lays out, prints and saves as it looks. turnSource
+       keeps the picture it came from for the session, so turning again
+       draws from the first bitmap rather than from a copy of a copy.
+       A state is output = rotate(deg) after mirror (f) of the frame w x h
+       cut from src by crop. */
+    var turnSource = window.WeakMap ? new WeakMap() : null;
+    function turnPicture(img, op) {
+        if (!img) return;
+        var f = pictureFrame(img);
+        var st = turnSource ? turnSource.get(img) : null;
+        if (st && st.out === img.getAttribute("src") &&
+                Math.abs(f.w / st.ow - f.h / st.oh) < 0.01) {
+            // resized evenly since the last turn: same source, scaled frame
+            var k = f.w / st.ow;
+            st = { src: st.src, crop: st.crop, w: st.w * k, h: st.h * k, deg: st.deg, f: st.f };
+        } else {
+            st = { src: img.getAttribute("src"), crop: pictureCrop(img), w: f.w, h: f.h, deg: 0, f: 0 };
+        }
+        if (op.rotate) st.deg += op.rotate;
+        if (op.flip) {
+            st.deg = op.flip === "h" ? -st.deg : 180 - st.deg;
+            st.f ^= 1;
+        }
+        st.deg = ((st.deg % 360) + 360) % 360;
+        var im = new Image();
+        try {
+            var u = new URL(st.src, location.href);
+            if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) im.crossOrigin = "anonymous";
+        } catch (err) { }
+        im.onerror = function () {
+            OfficeApp.setStatus("This picture could not be rotated", "error", 4000);
+        };
+        im.onload = function () {
+            var out = drawTurned(im, st);
+            if (!out) {
+                OfficeApp.setStatus("This picture is on another site and cannot be rotated", "error", 4000);
+                return;
+            }
+            if (!img.isConnected) return;
+            var realign = keepPictureAlign(img);
+            img.setAttribute("src", out.src);
+            setPictureCrop(img, [0, 0, 0, 0]);
+            img.style.width = Math.round(out.w * 100) / 100 + "px";
+            img.style.height = Math.round(out.h * 100) / 100 + "px";
+            fitPicture(img);
+            st.out = out.src;
+            st.ow = out.w;
+            st.oh = out.h;
+            if (turnSource) turnSource.set(img, st);
+            afterEdit(true);
+            realign();
+            positionImgHandle();
+        };
+        im.src = st.src;
+    }
+    // {src, w, h} - the turned bitmap and its frame (layout px), or null
+    // when the canvas may not be read (a picture from another site)
+    function drawTurned(im, st) {
+        var nw = im.naturalWidth || st.w, nh = im.naturalHeight || st.h;
+        var c = st.crop;
+        var sx = nw * c[3] / 100, sy = nh * c[0] / 100;
+        var sw = nw * (100 - c[1] - c[3]) / 100, sh = nh * (100 - c[0] - c[2]) / 100;
+        var rad = st.deg * Math.PI / 180;
+        var cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+        var quarter = Math.abs(st.deg % 90) < 0.01;
+        if (quarter) {
+            // no rounding error in a quarter turn: the frame swaps exactly
+            cos = Math.round(cos);
+            sin = Math.round(sin);
+        }
+        var W = st.w * cos + st.h * sin, H = st.w * sin + st.h * cos;
+        // the source's own detail, up to 4096 a side; a turn that is not a
+        // quarter turn becomes a PNG (its corners are see-through), kept to
+        // twice the frame
+        var k = Math.max(1, sw / st.w, sh / st.h);
+        if (!quarter) k = Math.min(k, 2);
+        k = Math.min(k, 4096 / Math.max(W, H));
+        var cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(W * k));
+        cv.height = Math.max(1, Math.round(H * k));
+        var g = cv.getContext("2d");
+        g.imageSmoothingQuality = "high";
+        g.translate(cv.width / 2, cv.height / 2);
+        g.rotate(rad);
+        if (st.f) g.scale(-1, 1);
+        g.drawImage(im, sx, sy, sw, sh, -st.w * k / 2, -st.h * k / 2, st.w * k, st.h * k);
+        var jpeg = quarter && /^data:image\/jpe?g/i.test(st.src);
+        try {
+            return { src: cv.toDataURL(jpeg ? "image/jpeg" : "image/png", 0.92), w: W, h: H };
+        } catch (err) {
+            return null;   // a tainted canvas
+        }
+    }
+    function pictureRotateItems() {
+        var it = function (label, icon, op) {
+            return { label: label, icon: icon, action: function () { turnPicture(selectedImg, op); } };
+        };
+        return [
+            it("Rotate right 90\u00b0", "redo", { rotate: 90 }),
+            it("Rotate left 90\u00b0", "undo", { rotate: -90 }),
+            it("Flip vertical", "arrows alternate vertical", { flip: "v" }),
+            it("Flip horizontal", "arrows alternate horizontal", { flip: "h" })
+        ];
+    }
+
+    /* ---------- a picture keeps its shape in a narrow column ----------
+       A picture's stated width and height are its size; max-width: 100%
+       takes the width down in a column (or a table cell) narrower than
+       it, and the stated height would then squash it. fitPicture adds the
+       matching aspect-ratio, and docs.css lets the height follow it, so
+       the picture scales whole. For show only: stripLayoutArtifacts takes
+       it out of what is saved. */
+    var PIC_LEN = /^(\d*\.?\d+)(px|pt)$/;
+    function fitPicture(img) {
+        var w = PIC_LEN.exec(img.style.width || ""), h = PIC_LEN.exec(img.style.height || "");
+        var want = 0;
+        if (w && h) {
+            var pw = parseFloat(w[1]) * (w[2] === "pt" ? 4 / 3 : 1);
+            var ph = parseFloat(h[1]) * (h[2] === "pt" ? 4 / 3 : 1);
+            if (pw > 0 && ph > 0) want = Math.round(pw / ph * 10000) / 10000;
+        }
+        // compared as a number: Chrome reads "0.75" back as "0.75 / 1"
+        var m = /^([\d.]+)(?:\s*\/\s*([\d.]+))?$/.exec(img.style.aspectRatio || "");
+        var cur = m ? parseFloat(m[1]) / (m[2] ? parseFloat(m[2]) : 1) : 0;
+        if (Math.abs(cur - want) > 1e-4) img.style.aspectRatio = want ? String(want) : "";
+    }
+    function fitPictures(root) {
+        var list = root.querySelectorAll("img[style]");
+        for (var i = 0; i < list.length; i++) fitPicture(list[i]);
+    }
+    /* settlePictures makes what a narrower column shows of a table's
+       pictures their size, as Google Docs does when a column is narrowed:
+       the files and the PDF then get the picture as it is on the page */
+    function settlePictures(table) {
+        var list = table.querySelectorAll("img");
+        for (var i = 0; i < list.length; i++) {
+            var img = list[i];
+            if (img.classList.contains("doc-anchor")) continue;
+            var w = PIC_LEN.exec(img.style.width || "");
+            if (!w) continue;
+            var stated = parseFloat(w[1]) * (w[2] === "pt" ? 4 / 3 : 1);
+            fitPicture(img);   // measured whole, not squashed
+            var f = pictureFrame(img);
+            if (f.w > 0 && f.h > 0 && f.w < stated - 0.5) {
+                img.style.width = Math.round(f.w * 100) / 100 + "px";
+                img.style.height = Math.round(f.h * 100) / 100 + "px";
+                fitPicture(img);
+            }
+        }
+    }
+    /* ================= picture format =================
+       What the Picture Format tab, the picture context menu and a double
+       click work with. Everything is stored the way the .docx reader and
+       writer already speak it, so it saves and reopens unchanged:
+         size     width / height on the img
+         crop     object-fit:fill + object-view-box:inset(t% r% b% l%)
+                  (DrawingML srcRect)
+         border   border:<w>pt solid <color> (the picture outline)
+         wrap     inline (no class), or img.doc-anchor: display:block (top
+                  and bottom, placed by margin-left) or float:left/right
+                  (square) - see the docx reader's anchor import */
+    function pictureZoom() { return (OfficeApp.getZoom() || 100) / 100; }
+    /* object-view-box is Chromium only: Firefox and Safari drop it from the
+       style, so there the crop lives in data-crop (the same inset() text)
+       and is painted as the picture's background instead - the picture's
+       own content is pushed out of its box. cleanedHtml turns it back into
+       object-view-box, so the saved document is the same in every browser. */
+    var NATIVE_CROP = !!(window.CSS && CSS.supports && CSS.supports("object-view-box", "inset(1%)"));
+    var CROP_PAINT_PROPS = ["object-fit", "object-position", "background-image", "background-repeat",
+        "background-origin", "background-clip", "background-size", "background-position"];
+    var INSET_RE = /inset\(\s*([-\d.]+)%?\s*([-\d.]+)?%?\s*([-\d.]+)?%?\s*([-\d.]+)?%?\s*\)/;
+    function rawViewBox(img) {
+        var m = /object-view-box\s*:\s*(inset\([^)]*\))/i.exec(img.getAttribute("style") || "");
+        return m ? m[1] : "";
+    }
+    function paintCropFallback(img, c) {
+        var w = 100 - c[1] - c[3], h = 100 - c[0] - c[2];
+        var f = function (v) { return Math.round(v * 1000) / 1000 + "%"; };
+        img.style.setProperty("object-fit", "none");
+        img.style.setProperty("object-position", "-100000px -100000px");
+        img.style.setProperty("background-image", 'url("' + String(img.src).replace(/"/g, "%22") + '")');
+        img.style.setProperty("background-repeat", "no-repeat");
+        img.style.setProperty("background-origin", "content-box");
+        img.style.setProperty("background-clip", "content-box");
+        img.style.setProperty("background-size", f(10000 / w) + " " + f(10000 / h));
+        img.style.setProperty("background-position",
+            f(c[1] + c[3] > 0 ? 100 * c[3] / (c[1] + c[3]) : 0) + " " +
+            f(c[0] + c[2] > 0 ? 100 * c[0] / (c[0] + c[2]) : 0));
+    }
+    // pictures loaded or pasted with an object-view-box crop the browser
+    // cannot show get the fallback painting
+    function upgradeCrops(root) {
+        if (NATIVE_CROP || !root) return;
+        var list = root.querySelectorAll('img[style*="object-view-box"]:not([data-crop])');
+        for (var i = 0; i < list.length; i++) {
+            var v = rawViewBox(list[i]);
+            if (!v) continue;
+            list[i].setAttribute("data-crop", v);
+            paintCropFallback(list[i], pictureCrop(list[i]));
+        }
+    }
+    // the saved form of a fallback-painted crop (on a copy of the picture)
+    function canonicalCrop(img) {
+        var v = img.getAttribute("data-crop");
+        if (v === null) return;
+        img.removeAttribute("data-crop");
+        CROP_PAINT_PROPS.forEach(function (p) { img.style.removeProperty(p); });
+        var st = (img.getAttribute("style") || "").replace(/\s*;?\s*$/, "");
+        img.setAttribute("style", (st ? st + "; " : "") + "object-fit: fill; object-view-box: " + v + ";");
+    }
+    function pictureCrop(img) {
+        var m = INSET_RE.exec(img.getAttribute("data-crop") ||
+            img.style.getPropertyValue("object-view-box") || rawViewBox(img));
+        if (!m) return [0, 0, 0, 0];
+        var t = parseFloat(m[1]) || 0;
+        var r = m[2] !== undefined ? parseFloat(m[2]) || 0 : t;
+        var b = m[3] !== undefined ? parseFloat(m[3]) || 0 : t;
+        var l = m[4] !== undefined ? parseFloat(m[4]) || 0 : r;
+        return [t, r, b, l];
+    }
+    function setPictureCrop(img, c) {
+        if (c[0] <= 0 && c[1] <= 0 && c[2] <= 0 && c[3] <= 0) {
+            img.style.removeProperty("object-view-box");
+            img.style.removeProperty("object-fit");
+            if (img.hasAttribute("data-crop")) {
+                img.removeAttribute("data-crop");
+                CROP_PAINT_PROPS.forEach(function (p) { img.style.removeProperty(p); });
+            }
+            return;
+        }
+        var f = function (v) { return Math.round(v * 1000) / 1000 + "%"; };
+        if (!NATIVE_CROP) {
+            img.setAttribute("data-crop", "inset(" + f(c[0]) + " " + f(c[1]) + " " + f(c[2]) + " " + f(c[3]) + ")");
+            paintCropFallback(img, c);
+            return;
+        }
+        img.style.setProperty("object-fit", "fill");
+        img.style.setProperty("object-view-box", "inset(" + f(c[0]) + " " + f(c[1]) + " " + f(c[2]) + " " + f(c[3]) + ")");
+    }
+    // the picture's wrapping: "inline", "top" (top and bottom), "left" or
+    // "right" (text flows round it)
+    function pictureWrap(img) {
+        if (!img.classList.contains("doc-anchor")) return "inline";
+        var fl = img.style.cssFloat || img.style.float;
+        return fl === "left" || fl === "right" ? fl : "top";
+    }
+    // the width the picture lays out in (layout px, unzoomed)
+    function pictureColumnWidth(img) {
+        var host = img.parentElement;
+        while (host && host !== editor && window.getComputedStyle(host).display.indexOf("inline") === 0) {
+            host = host.parentElement;
+        }
+        host = host || editor;
+        var cs = window.getComputedStyle(host);
+        return host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    }
+    function pictureAlign(img) {
+        var wrap = pictureWrap(img);
+        if (wrap === "left" || wrap === "right") return wrap;
+        if (wrap === "top") {
+            // placed by its margin: compare it with the room beside it
+            var mlv = img.style.marginLeft || "";
+            var ml = (parseFloat(mlv) || 0) * (/pt$/.test(mlv) ? 4 / 3 : 1);
+            var free = pictureColumnWidth(img) - img.offsetWidth;
+            if (free <= 3) return "left";
+            if (Math.abs(ml - free / 2) < 3) return "center";
+            return ml >= free - 3 ? "right" : "left";
+        }
+        var blk = pictureBlock(img, false);
+        var ta = blk ? window.getComputedStyle(blk).textAlign : "left";
+        if (ta === "center") return "center";
+        if (ta === "right" || ta === "end") return "right";
+        return "left";
+    }
+    // the paragraph an inline picture sits in (made when create is set and
+    // the picture has none, e.g. one dropped straight into the body)
+    function pictureBlock(img, create) {
+        var n = img.parentElement;
+        while (n && n !== editor) {
+            if (/^(P|DIV|H[1-6]|LI|TD|TH|BLOCKQUOTE|PRE)$/.test(n.tagName)) return n;
+            n = n.parentElement;
+        }
+        if (!create) return null;
+        var p = document.createElement("p");
+        img.parentNode.insertBefore(p, img);
+        p.appendChild(img);
+        return p;
+    }
+    /* Align a picture. An inline one follows its paragraph's alignment; an
+       anchored one is its own box, which text-align cannot move (that was
+       the bug: Center wrote text-align onto the img and nothing happened),
+       so it is placed by its margin - the docx writer's horizontal offset -
+       or by the side it floats to. */
+    function alignPicture(img, how) {
+        if (!img) return;
+        var wrap = pictureWrap(img);
+        if (wrap === "inline") {
+            var blk = pictureBlock(img, true);
+            blk.style.textAlign = how === "justify" ? "left" : how;
+        } else if (wrap === "left" || wrap === "right") {
+            if (how === "center") {
+                setPictureWrap(img, "top");
+                alignPicture(img, "center");
+                return;
+            }
+            setPictureWrap(img, how === "right" ? "right" : "left");
+        } else {
+            var free = Math.max(0, pictureColumnWidth(img) - img.offsetWidth);
+            var x = how === "center" ? free / 2 : how === "right" ? free : 0;
+            if (x > 0) img.style.marginLeft = Math.round(x * 0.75 * 10) / 10 + "pt";
+            else img.style.removeProperty("margin-left");
+        }
+        positionImgHandle();
+        afterEdit(true);
+        OfficeRibbon.refresh();
+    }
+    function setPictureWrap(img, wrap) {
+        var s = img.style;
+        ["float", "display", "margin-left", "margin-right", "margin-top", "max-width"].forEach(function (p) {
+            s.removeProperty(p);
+        });
+        if (wrap === "inline") {
+            img.classList.remove("doc-anchor");
+        } else {
+            img.classList.add("doc-anchor");
+            s.maxWidth = "none";
+            if (wrap === "left" || wrap === "right") {
+                s.cssFloat = wrap;
+                s.marginLeft = "9pt";
+                s.marginRight = "9pt";
+            } else {
+                s.display = "block";
+            }
+        }
+    }
+    function applyPictureWrap(wrap) {
+        var img = selectedImg;
+        if (!img) return;
+        setPictureWrap(img, wrap);
+        positionImgHandle();
+        afterEdit(true);
+        OfficeRibbon.refresh();
+    }
+    function pictureBorder(img) {
+        var w = parseFloat(img.style.borderTopWidth) || 0;
+        if (!w || img.style.borderTopStyle === "none") return null;
+        var unitPt = /pt$/.test(img.style.borderTopWidth) ? 1 : 0.75;
+        return { w: Math.round(w * unitPt * 100) / 100, color: img.style.borderTopColor || "#000000" };
+    }
+    function setPictureBorder(img, w, color) {
+        if (!w || color === null) {
+            img.style.removeProperty("border");
+        } else {
+            img.style.border = w + "pt solid " + (color || "#000000");
+        }
+    }
+    function applyPictureBorderColor(c) {
+        var img = selectedImg;
+        if (!img) return;
+        var cur = pictureBorder(img);
+        setPictureBorder(img, c ? (cur ? cur.w : 1) : 0, c || null);
+        afterEdit(true);
+        positionImgHandle();
+    }
+    function pictureWeightItems() {
+        return [0.75, 1.5, 2.25, 3, 4.5, 6].map(function (w) {
+            return {
+                label: w + " pt", checked: function () { var b = selectedImg && pictureBorder(selectedImg); return !!b && Math.abs(b.w - w) < 0.01; },
+                action: function () {
+                    var img = selectedImg;
+                    if (!img) return;
+                    var cur = pictureBorder(img);
+                    setPictureBorder(img, w, cur ? img.style.borderTopColor : "#000000");
+                    afterEdit(true);
+                    positionImgHandle();
+                }
+            };
+        }).concat([{ sep: true }, {
+            label: "No border", action: function () {
+                if (!selectedImg) return;
+                setPictureBorder(selectedImg, 0);
+                afterEdit(true);
+            }
+        }]);
+    }
+    function pictureWrapItems() {
+        var opt = function (wrap, label, icon) {
+            return {
+                label: label, icon: icon,
+                checked: function () { return !!selectedImg && pictureWrap(selectedImg) === wrap; },
+                action: function () { applyPictureWrap(wrap); }
+            };
+        };
+        return [
+            opt("inline", "In line with text", "align left"),
+            opt("left", "Square, on the left", "indent"),
+            opt("right", "Square, on the right", "outdent"),
+            opt("top", "Top and bottom", "bars")
+        ];
+    }
+    function pictureAlignItems() {
+        var opt = function (how, label, icon) {
+            return {
+                label: label, icon: icon,
+                checked: function () { return !!selectedImg && pictureAlign(selectedImg) === how; },
+                action: function () { alignPicture(selectedImg, how); }
+            };
+        };
+        return [opt("left", "Align left", "align left"), opt("center", "Center", "align center"),
+            opt("right", "Align right", "align right")];
+    }
+    // Reset picture: no crop, no border, its own size (within the column)
+    function resetPicture(img) {
+        if (!img) return;
+        var realign = keepPictureAlign(img);
+        setPictureCrop(img, [0, 0, 0, 0]);
+        setPictureBorder(img, 0);
+        if (img.naturalWidth > 0) {
+            img.style.width = Math.round(img.naturalWidth * 0.75 * 10) / 10 + "pt";
+            img.style.height = Math.round(img.naturalHeight * 0.75 * 10) / 10 + "pt";
+        } else {
+            img.style.removeProperty("width");
+            img.style.removeProperty("height");
+        }
+        positionImgHandle();
+        afterEdit(true);
+        realign();
+    }
+    // an anchored picture is placed by its margin, so one centred or set
+    // right has to be placed again once its width changes
+    function keepPictureAlign(img) {
+        var al = pictureWrap(img) === "top" ? pictureAlign(img) : null;
+        return function () { if (al && al !== "left") alignPicture(img, al); };
+    }
+    function deleteSelectedPicture() {
+        var img = selectedImg;
+        if (!img) return;
+        deselectImage();
+        if (img.parentNode) img.parentNode.removeChild(img);
+        afterEdit(true);
+    }
+
+    /* Crop: the whole picture in a dialog, with the kept part as a box to
+       drag (by its edges, corners or middle) or to type in. The frame on
+       the page shrinks with the crop, as Word's does, so what is left keeps
+       its scale. */
+    function cropPictureDialog(img) {
+        if (!img) return;
+        var start = pictureCrop(img);
+        var crop = start.slice();
+        var $b = $('<div class="doc-crop"></div>');
+        var $stage = $('<div class="doc-crop-stage"></div>');
+        var $pic = $('<img class="doc-crop-img" alt="">').attr("src", img.src);
+        var $box = $('<div class="doc-crop-box"></div>');
+        ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(function (h) {
+            $box.append($('<span class="doc-crop-h"></span>').attr("data-h", h));
+        });
+        $stage.append($pic, $box);
+        var $fields = $('<div class="doc-crop-fields"></div>');
+        var names = ["Top", "Right", "Bottom", "Left"];
+        names.forEach(function (n, i) {
+            $fields.append($("<label></label>").text(n + " %").append(
+                $('<input type="number" min="0" max="95" step="0.5">').attr("data-i", i)));
+        });
+        $b.append($stage, $fields);
+        var W = 0, H = 0;
+        function layout() {
+            var nw = $pic[0].naturalWidth || 400, nh = $pic[0].naturalHeight || 300;
+            var k = Math.min(440 / nw, 320 / nh, 1.5);
+            W = Math.round(nw * k); H = Math.round(nh * k);
+            $stage.css({ width: W + "px", height: H + "px" });
+            $pic.css({ width: W + "px", height: H + "px" });
+            draw();
+        }
+        function draw() {
+            var bl = crop[3] * W / 100, bt = crop[0] * H / 100;
+            // the kept part shows at full strength: the picture as the box's
+            // background, shifted back by where the box sits (and its border)
+            $box.css({
+                left: bl + "px", top: bt + "px",
+                right: (crop[1] * W / 100) + "px", bottom: (crop[2] * H / 100) + "px",
+                backgroundImage: 'url("' + String(img.src).replace(/"/g, "%22") + '")',
+                backgroundSize: W + "px " + H + "px",
+                backgroundPosition: (-bl - 2) + "px " + (-bt - 2) + "px"
+            });
+            $fields.find("input").each(function () {
+                var i = +this.getAttribute("data-i");
+                if (document.activeElement !== this) this.value = Math.round(crop[i] * 10) / 10;
+            });
+        }
+        // keep at least 5% of the picture each way
+        function clampCrop() {
+            for (var i = 0; i < 4; i++) crop[i] = Math.max(0, Math.min(95, crop[i]));
+            if (crop[0] + crop[2] > 95) crop[2] = 95 - crop[0];
+            if (crop[1] + crop[3] > 95) crop[1] = 95 - crop[3];
+        }
+        $fields.on("input", "input", function () {
+            var v = parseFloat(this.value);
+            crop[+this.getAttribute("data-i")] = isNaN(v) ? 0 : v;
+            clampCrop();
+            draw();
+        });
+        $stage.on("pointerdown", function (e) {
+            var h = $(e.target).attr("data-h") || (e.target === $box[0] ? "move" : null);
+            if (!h) return;
+            e.preventDefault();
+            var sx = e.clientX, sy = e.clientY, c0 = crop.slice();
+            OfficeApp.beginDrag(e, {
+                cursor: window.getComputedStyle(e.target).cursor,
+                move: function (ev) {
+                    var dx = (ev.clientX - sx) * 100 / W, dy = (ev.clientY - sy) * 100 / H;
+                    crop = c0.slice();
+                    if (h === "move") {
+                        dx = Math.max(-c0[3], Math.min(c0[1], dx));
+                        dy = Math.max(-c0[0], Math.min(c0[2], dy));
+                        crop[3] = c0[3] + dx; crop[1] = c0[1] - dx;
+                        crop[0] = c0[0] + dy; crop[2] = c0[2] - dy;
+                    } else {
+                        if (h.indexOf("n") >= 0) crop[0] = c0[0] + dy;
+                        if (h.indexOf("s") >= 0) crop[2] = c0[2] - dy;
+                        if (h.indexOf("w") >= 0) crop[3] = c0[3] + dx;
+                        if (h.indexOf("e") >= 0) crop[1] = c0[1] - dx;
+                    }
+                    clampCrop();
+                    draw();
+                }
+            });
+        });
+        if ($pic[0].complete) setTimeout(layout, 0); else $pic.on("load", layout);
         OfficeApp.dialog({
-            title: "Image size",
+            title: "Crop picture",
             body: $b,
             buttons: [
                 { label: "Cancel" },
-                { label: "Reset", action: function (close) {
-                    close();
-                    img.style.width = "";
-                    img.style.height = "";
-                    afterEdit(true);
-                } },
-                { label: "Apply", primary: true, action: function (close, $body) {
-                    var w = parseInt($body.find(".img-w").val(), 10);
-                    close();
-                    if (w && w >= 16) {
-                        img.style.width = w + "px";
-                        img.style.height = "auto";
+                { label: "Reset", action: function () { crop = [0, 0, 0, 0]; draw(); } },
+                {
+                    label: "Crop", primary: true, action: function (close) {
+                        close();
+                        var realign = keepPictureAlign(img);
+                        // the frame keeps the picture's scale: it grows or
+                        // shrinks by the share of the picture now shown
+                        var r = img.getBoundingClientRect(), z = pictureZoom();
+                        var w = r.width / z, hgt = r.height / z;
+                        var oldW = (100 - start[1] - start[3]) / 100, oldH = (100 - start[0] - start[2]) / 100;
+                        var newW = (100 - crop[1] - crop[3]) / 100, newH = (100 - crop[0] - crop[2]) / 100;
+                        if (oldW > 0 && oldH > 0 && w > 0 && hgt > 0) {
+                            img.style.width = Math.round(w * newW / oldW * 0.75 * 10) / 10 + "pt";
+                            img.style.height = Math.round(hgt * newH / oldH * 0.75 * 10) / 10 + "pt";
+                        }
+                        setPictureCrop(img, crop);
+                        positionImgHandle();
                         afterEdit(true);
+                        realign();
                     }
-                } }
+                }
             ]
         });
     }
 
+    /* Size & properties: width / height (aspect kept unless unlocked), the
+       wrapping, and the alt text screen readers and the .docx carry. */
+    function imageSizeDialog(img) {
+        if (!img) return;
+        var r = img.getBoundingClientRect(), z = pictureZoom();
+        var curW = Math.round(r.width / z * 0.75 * 10) / 10, curH = Math.round(r.height / z * 0.75 * 10) / 10;
+        var ratio = curW > 0 ? curH / curW : 0.75;
+        var $b = $('<div class="doc-picprops"></div>');
+        var $w = $('<input type="number" min="6" max="3000" step="0.5" class="img-w">').val(curW);
+        var $h = $('<input type="number" min="6" max="3000" step="0.5" class="img-h">').val(curH);
+        var $lock = $('<input type="checkbox" class="img-lock" checked>');
+        var $row = $('<div class="doc-picprops-row"></div>');
+        $row.append($("<label>Width (pt)</label>").append($w), $("<label>Height (pt)</label>").append($h));
+        $b.append($row);
+        $b.append($('<label class="doc-picprops-check"></label>').append($lock, " Keep the proportions"));
+        var $wrap = $('<select class="img-wrap"></select>');
+        pictureWrapItems().forEach(function (it, i) {
+            $wrap.append($("<option></option>").val(["inline", "left", "right", "top"][i]).text(it.label));
+        });
+        $wrap.val(pictureWrap(img));
+        $b.append($("<label>Text wrapping</label>").append($wrap));
+        var $alt = $('<textarea rows="2" class="img-alt" placeholder="Describe the picture for people who cannot see it"></textarea>')
+            .val(img.getAttribute("alt") || "");
+        $b.append($("<label>Alt text</label>").append($alt));
+        $w.on("input", function () { if ($lock.prop("checked")) $h.val(Math.round(this.value * ratio * 10) / 10); });
+        $h.on("input", function () { if ($lock.prop("checked") && ratio) $w.val(Math.round(this.value / ratio * 10) / 10); });
+        OfficeApp.dialog({
+            title: "Picture size & properties",
+            body: $b,
+            buttons: [
+                { label: "Cancel" },
+                {
+                    label: "Reset size", action: function (close) {
+                        close();
+                        if (img.naturalWidth > 0) {
+                            var c = pictureCrop(img);
+                            img.style.width = Math.round(img.naturalWidth * (100 - c[1] - c[3]) / 100 * 0.75 * 10) / 10 + "pt";
+                            img.style.height = Math.round(img.naturalHeight * (100 - c[0] - c[2]) / 100 * 0.75 * 10) / 10 + "pt";
+                        }
+                        positionImgHandle();
+                        afterEdit(true);
+                    }
+                },
+                {
+                    label: "Apply", primary: true, action: function (close, $body) {
+                        var w = parseFloat($body.find(".img-w").val());
+                        var h = parseFloat($body.find(".img-h").val());
+                        var wrap = $body.find(".img-wrap").val();
+                        var alt = $body.find(".img-alt").val().trim();
+                        close();
+                        var realign = keepPictureAlign(img);
+                        if (w >= 6 && h >= 6) {
+                            img.style.width = w + "pt";
+                            img.style.height = h + "pt";
+                        }
+                        if (alt) img.setAttribute("alt", alt); else img.removeAttribute("alt");
+                        if (wrap !== pictureWrap(img)) setPictureWrap(img, wrap);
+                        else realign();
+                        positionImgHandle();
+                        afterEdit(true);
+                        OfficeRibbon.refresh();
+                    }
+                }
+            ]
+        });
+    }
+    function pictureMenuItems(img) {
+        return [
+            { label: "Crop...", icon: "crop", action: function () { cropPictureDialog(img); } },
+            { label: "Size & properties...", icon: "expand", action: function () { imageSizeDialog(img); } },
+            { label: "Text wrapping", icon: "align left", sub: pictureWrapItems() },
+            { label: "Rotate", icon: "redo", sub: pictureRotateItems() },
+            { label: "Reset picture", icon: "undo", action: function () { resetPicture(img); } },
+            { sep: true },
+            { label: "Delete picture", icon: "trash alternate outline", action: deleteSelectedPicture }
+        ];
+    }
+
     /* ================= tables ================= */
-    /* Word-style drag-over grid table creator (Insert > Table) */
+    /* Insert > Table drops Word's grid under the button: move over it to
+       size the table, click to insert, or "Insert table..." under it for a
+       size past the grid's. While it is open the arrow keys move the size
+       and Enter inserts. */
     var TGRID_COLS = 10, TGRID_ROWS = 8;
+    var tgridPop = null, tgridKeys = null;
     function insertTable(rows, cols) {
         var html = '<table class="of-table"><tbody>';
         for (var r = 0; r < rows; r++) {
@@ -824,54 +3098,101 @@
         try { document.execCommand("insertHTML", false, html); } catch (e) { }
         afterEdit(true);
     }
-    function insertTableDialog() {
+    function closeTableGrid() {
+        if (!tgridPop) return;
+        tgridPop.remove();
+        tgridPop = null;
+        document.removeEventListener("keydown", tgridKeys, true);
+        $(document).off(".doctgrid");
+        $(window).off(".doctgrid");
+    }
+    function openTableGrid(anchorEl, rect) {
+        // the button closes what it opened
+        if (tgridPop) { closeTableGrid(); return; }
+        OfficeApp.closeAllMenus();
         if (inHeaderFooter()) return;
-        var $b = $("<div></div>");
-        var $label = $('<div class="doc-tgrid-label">1 × 1</div>');
+        var hotR = 0, hotC = 0;
+        var $pop = $('<div class="doc-tgrid-pop of-noprint"></div>');
+        var $label = $('<div class="doc-tgrid-label"></div>');
         var $grid = $('<div class="doc-tgrid"></div>');
-        var dlg;
-        var hotR = 1, hotC = 1;
-        function paint() {
-            $grid.children().each(function () {
-                var r = parseInt($(this).attr("data-r"), 10);
-                var c = parseInt($(this).attr("data-c"), 10);
-                $(this).toggleClass("hot", r <= hotR && c <= hotC);
-            });
-            $label.text(hotC + " × " + hotR);
-        }
         for (var r = 1; r <= TGRID_ROWS; r++) {
             for (var c = 1; c <= TGRID_COLS; c++) {
-                var $cell = $('<button type="button" class="doc-tgrid-cell"></button>')
-                    .attr("data-r", r).attr("data-c", c);
-                $grid.append($cell);
+                $grid.append($('<button type="button" class="doc-tgrid-cell"></button>')
+                    .attr({ "data-r": r, "data-c": c, "aria-label": c + " × " + r + " table" }));
             }
         }
-        // hover / drag over the grid selects the size, click (or release)
-        // inserts - matching the Word ribbon gesture
-        $grid.on("pointerover pointermove", ".doc-tgrid-cell", function () {
-            hotR = parseInt($(this).attr("data-r"), 10);
-            hotC = parseInt($(this).attr("data-c"), 10);
-            paint();
+        var $more = $('<button type="button" class="doc-tgrid-more"><i class="table icon"></i><span>Insert table...</span></button>');
+        $pop.append($label, $grid, '<div class="doc-tgrid-sep"></div>', $more);
+        function paint() {
+            $grid.children().each(function () {
+                this.classList.toggle("hot", +this.getAttribute("data-r") <= hotR && +this.getAttribute("data-c") <= hotC);
+            });
+            $label.text(hotR ? hotC + " × " + hotR + " table" : "Insert table");
+        }
+        function pick(el) {
+            hotR = +el.getAttribute("data-r");
+            hotC = +el.getAttribute("data-c");
+        }
+        function insertHot() {
+            var rows = hotR, cols = hotC;
+            closeTableGrid();
+            if (rows && cols) insertTable(rows, cols);
+        }
+        // nothing in it takes the focus: the caret stays in the document
+        $pop.on("mousedown", function (e) { e.preventDefault(); });
+        $grid.on("pointerover pointermove", ".doc-tgrid-cell", function () { pick(this); paint(); });
+        $grid.on("pointerleave", function () { hotR = hotC = 0; paint(); });
+        $grid.on("click", ".doc-tgrid-cell", function () { pick(this); insertHot(); });
+        $more.on("click", function () { closeTableGrid(); insertTableSizeDialog(); });
+        $("body").append($pop);
+        var w = $pop.outerWidth(), h = $pop.outerHeight();
+        $pop.css({
+            left: Math.max(4, Math.min(rect.left, window.innerWidth - w - 4)) + "px",
+            top: Math.max(4, Math.min(rect.bottom + 2, window.innerHeight - h - 4)) + "px"
         });
-        $grid.on("click pointerup", ".doc-tgrid-cell", function () {
-            var rr = parseInt($(this).attr("data-r"), 10);
-            var cc = parseInt($(this).attr("data-c"), 10);
-            dlg.close();
-            insertTable(rr, cc);
-        });
-        var $custom = $('<div class="dlg-two-col" style="margin-top:10px;"></div>');
-        $custom.append("<div><label>Rows</label><input type='number' min='1' max='50' class='tbl-rows' value='3'></div>");
-        $custom.append("<div><label>Columns</label><input type='number' min='1' max='20' class='tbl-cols' value='3'></div>");
-        $b.append($label).append($grid)
-            .append('<label style="margin-top:12px;">Custom size</label>')
-            .append($custom);
-        dlg = OfficeApp.dialog({
+        paint();
+        tgridPop = $pop;
+        tgridKeys = function (e) {
+            var step = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+            if (step) {
+                hotR = Math.min(TGRID_ROWS, Math.max(1, (hotR || 1) + (hotR ? step[0] : 0)));
+                hotC = Math.min(TGRID_COLS, Math.max(1, (hotC || 1) + (hotC ? step[1] : 0)));
+                paint();
+            } else if (e.key === "Enter") {
+                insertHot();
+            } else if (e.key === "Escape") {
+                closeTableGrid();
+            } else {
+                // typing goes on in the document
+                closeTableGrid();
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        document.addEventListener("keydown", tgridKeys, true);
+        setTimeout(function () {
+            if (!tgridPop) return;
+            $(document).on("mousedown.doctgrid", function (e) {
+                if (tgridPop && !tgridPop[0].contains(e.target) && !anchorEl.contains(e.target)) closeTableGrid();
+            });
+        }, 0);
+        $(window).on("resize.doctgrid blur.doctgrid", closeTableGrid);
+        workspaceEl.addEventListener("scroll", closeTableGrid, { once: true });
+    }
+    // Insert table... under the grid: any size up to 50 x 20
+    function insertTableSizeDialog() {
+        if (inHeaderFooter()) return;
+        var $b = $('<div class="dlg-two-col"></div>');
+        $b.append("<div><label>Number of columns</label><input type='number' min='1' max='20' class='tbl-cols' value='3'></div>");
+        $b.append("<div><label>Number of rows</label><input type='number' min='1' max='50' class='tbl-rows' value='3'></div>");
+        var d = OfficeApp.dialog({
             title: "Insert table",
             body: $b,
             buttons: [
                 { label: "Cancel" },
                 {
-                    label: "Insert custom size", action: function (close, $body) {
+                    label: "Insert", primary: true, action: function (close, $body) {
                         var rows = Math.min(50, Math.max(1, parseInt($body.find(".tbl-rows").val(), 10) || 3));
                         var cols = Math.min(20, Math.max(1, parseInt($body.find(".tbl-cols").val(), 10) || 3));
                         close();
@@ -880,7 +3201,7 @@
                 }
             ]
         });
-        paint();
+        d.body.find(".tbl-cols").trigger("focus").trigger("select");
     }
 
     /* ---------- table styling (themes / borders / banding) ----------
@@ -923,321 +3244,410 @@
         }
         afterEdit(true);
     }
-    function currentCell() {
-        if (!savedRange) return null;
-        var n = savedRange.startContainer;
-        if (n && n.nodeType === 3) n = n.parentNode;
-        if (!n || !n.closest || !editor.contains(n)) return null;
-        var cell = n.closest("td,th");
-        if (!cell) {
-            // multi-cell selections anchor at the row/tbody/table level -
-            // descend through the range start to the first selected cell
-            var host = n.closest("table, tbody, tr");
-            if (host) {
-                var child = savedRange.startContainer.childNodes ?
-                    savedRange.startContainer.childNodes[savedRange.startOffset] : null;
-                if (child && child.nodeType === 1) {
-                    if (child.matches && child.matches("td,th")) cell = child;
-                    else if (child.querySelector) cell = child.querySelector("td,th");
-                }
-                if (!cell) cell = host.querySelector("td,th");
+    /* ---------- the cells a table command acts on ----------
+       The cell right-clicked, or the block of cells the selection covers:
+       Chrome runs one range from text in one cell to text in another,
+       Firefox selects whole cells, a range each. The page layout may have
+       cut a row in two (docs_layout.js); a cell of the continuation stands
+       for the cell it continues, the one left when the cut is undone, and
+       rows and columns are counted only when a command runs, after
+       unsplitWithin has made the table whole again. */
+    function boundaryCell(node, offset, atEnd) {
+        var el = node && node.nodeType === 3 ? node.parentNode : node;
+        if (!el || el.nodeType !== 1 || !editor.contains(el)) return null;
+        if (!el.matches("table, thead, tbody, tfoot, tr")) return el.closest("td,th");
+        // a point between cells: the cell after it, or before it at an end
+        var kid = node.childNodes[atEnd ? offset - 1 : offset];
+        if (!kid || kid.nodeType !== 1) return null;
+        if (kid.matches("td,th")) return kid;
+        var list = kid.querySelectorAll("td,th");
+        return list.length ? list[atEnd ? list.length - 1 : 0] : null;
+    }
+    function splitHeadCell(cell) {
+        for (var guard = 0; guard < 64; guard++) {
+            var k = cell.getAttribute("data-split-of"), attr = "data-split";
+            if (!k) {
+                k = cell.getAttribute("data-rowspan-of");
+                attr = "data-rowspan-split";
             }
+            if (!k || !/^[\w-]+$/.test(k)) return cell;
+            var head = editor.querySelector("[" + attr + '="' + k + '"]');
+            if (!head) return cell;
+            cell = head;
         }
-        return cell && editor.contains(cell) ? cell : null;
+        return cell;
     }
-    function currentTable() {
-        var cell = currentCell();
-        return cell ? cell.closest("table") : null;
+    // a cell of an editor table, never a layout spacer's
+    function tableCell(cell) {
+        if (!cell || !editor.contains(cell) || !cell.closest("table.of-table") ||
+            cell.closest(".doc-autobreak")) return null;
+        return splitHeadCell(cell);
     }
-    function tableAddRow(table, index) {
-        var cols = (table.rows[0] ? table.rows[0].cells.length : 1);
-        var tr = table.insertRow(index);
-        for (var i = 0; i < cols; i++) tr.insertCell(-1).innerHTML = "<br>";
+    // the selection as one range (Firefox gives one per selected cell)
+    function liveRange() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return null;
+        var r = sel.getRangeAt(0);
+        if (sel.rangeCount > 1) {
+            var last = sel.getRangeAt(sel.rangeCount - 1);
+            r = r.cloneRange();
+            try { r.setEnd(last.endContainer, last.endOffset); } catch (e) { }
+        }
+        return editor.contains(r.commonAncestorContainer) ? r : null;
+    }
+    function inBlock(cell, a, b) {
+        if (cell.closest("table") !== a.closest("table")) return false;
+        var r = cell.parentNode.rowIndex, c = cell.cellIndex;
+        var ra = a.parentNode.rowIndex, rb = b.parentNode.rowIndex;
+        return r >= Math.min(ra, rb) && r <= Math.max(ra, rb) &&
+            c >= Math.min(a.cellIndex, b.cellIndex) && c <= Math.max(a.cellIndex, b.cellIndex);
+    }
+    /* cellBlock: {a, b, rows, cols, multi} - the corner cells of the block
+       the selection covers, or the cell clicked when the click is outside
+       it; null outside a table */
+    function cellBlock(range, clicked) {
+        var a = null, b = null;
+        if (range) {
+            a = tableCell(boundaryCell(range.startContainer, range.startOffset, false));
+            b = range.collapsed ? a : tableCell(boundaryCell(range.endContainer, range.endOffset, true));
+        }
+        if (!a || !b || a.closest("table") !== b.closest("table")) a = b = null;
+        if (clicked && !(a && inBlock(clicked, a, b))) a = b = clicked;
+        if (!a) return null;
+        // the rows the user sees: no spacer rows, no continuations
+        var table = a.closest("table");
+        var ra = a.parentNode.rowIndex, rb = b.parentNode.rowIndex, rows = 0;
+        for (var i = Math.min(ra, rb); i <= Math.max(ra, rb); i++) {
+            var tr = table.rows[i];
+            if (tr && !tr.classList.contains("doc-autobreak") && !tr.hasAttribute("data-split-of")) rows++;
+        }
+        return {
+            a: a, b: b, multi: a !== b,
+            rows: Math.max(1, rows), cols: Math.abs(a.cellIndex - b.cellIndex) + 1
+        };
+    }
+    // run a table command on a block: the table is whole first, and laid
+    // out again after it
+    function onBlock(blk, fn) {
+        var a = blk.a, b = blk.b;
+        var table = a.isConnected && b.isConnected ? a.closest("table") : null;
+        if (!table || !editor.contains(table)) return;
+        DocsLayout.unsplitWithin(editor, table);
+        var ra = a.parentNode.rowIndex, rb = b.parentNode.rowIndex;
+        var ga = gridCol(a), gb = gridCol(b);
+        fn(table, {
+            r0: Math.min(ra, rb), r1: Math.max(ra, rb),
+            c0: Math.min(a.cellIndex, b.cellIndex), c1: Math.max(a.cellIndex, b.cellIndex),
+            // the same columns in the colgroup, merged cells counted
+            g0: Math.min(ga, gb), g1: Math.max(ga + a.colSpan, gb + b.colSpan) - 1
+        });
+        relayoutNow(table.isConnected ? [table] : null);
+    }
+    function gridCol(cell) {
+        var g = 0;
+        for (var c = cell.previousElementSibling; c; c = c.previousElementSibling) g += c.colSpan || 1;
+        return g;
+    }
+    function caretInto(el) {
+        if (!el || !el.isConnected || !editor.contains(el)) return;
+        editor.focus();
+        var r = document.createRange();
+        r.selectNodeContents(el);
+        r.collapse(true);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        savedRange = r.cloneRange();
+    }
+    function cellAt(table, r, c) {
+        var row = table.rows[Math.min(r, table.rows.length - 1)];
+        return row && row.cells.length ? row.cells[Math.min(c, row.cells.length - 1)] : null;
+    }
+
+    /* ---------- rows and columns ---------- */
+    // the columns a table spans: its widest row, merged cells counted
+    function tableWidth(table) {
+        var w = 1;
+        for (var r = 0; r < table.rows.length; r++) {
+            var n = 0;
+            for (var c = 0; c < table.rows[r].cells.length; c++) n += table.rows[r].cells[c].colSpan || 1;
+            w = Math.max(w, n);
+        }
+        return w;
+    }
+    function tableAddRows(table, index, count) {
+        var cols = tableWidth(table);
+        for (var k = 0; k < count; k++) {
+            var tr = table.insertRow(index);
+            for (var i = 0; i < cols; i++) tr.insertCell(-1).innerHTML = "<br>";
+        }
         applyTableStyle(table);
     }
-    function tableAddCol(table, index) {
+    /* ---------- column widths ----------
+       A table that was never resized has no colgroup: the stylesheet
+       shares its width out equally, however many columns it has. A
+       colgroup (an imported table, or one whose borders were dragged)
+       fixes every column, so inserting or deleting columns rewrites it and
+       the table stays as wide as it was. Columns that were equal stay
+       equal. Columns the user sized keep their proportions when one is
+       inserted (it starts as wide as the column it goes next to), and a
+       deleted column's width goes to its neighbour - the one after it, or
+       the one before at the right edge - so every other border stays put. */
+    var COL_W = /^(\d*\.?\d+)(px|pt|%)$/;
+    function colgroupOf(table) {
+        for (var k = table.firstElementChild; k; k = k.nextElementSibling) {
+            if (k.tagName === "COLGROUP" && !k.hasAttribute("data-split-copy")) return k;
+        }
+        return null;
+    }
+    function sumOf(list) { return list.reduce(function (s, v) { return s + v; }, 0); }
+    /* readCols: {cg, unit, w} - the widths in the colgroup's own unit when
+       its columns share one, else in px; null without a colgroup. One that
+       does not match the columns (written before columns were added) is
+       made again: equal columns, as wide as it was. */
+    function readCols(table) {
+        var cg = colgroupOf(table);
+        if (!cg) return null;
+        var n = tableWidth(table);
+        var m = Array.prototype.map.call(cg.children, function (c) {
+            return COL_W.exec((c.style.width || "").trim());
+        });
+        var unit = m.length && m[0] ? m[0][2] : "";
+        var w;
+        if (unit && m.every(function (x) { return x && x[2] === unit; })) {
+            w = m.map(function (x) { return parseFloat(x[1]); });
+        } else {
+            unit = "px";
+            w = m.map(function (x) {
+                if (!x) return NaN;
+                var v = parseFloat(x[1]);
+                return x[2] === "pt" ? v * 96 / 72 : x[2] === "%" ? v * table.offsetWidth / 100 : v;
+            });
+        }
+        var ok = w.every(function (v) { return v > 0; });
+        if (!ok || w.length !== n) {
+            var total = ok && w.length ? sumOf(w) : table.offsetWidth;
+            w = [];
+            for (var i = 0; i < n; i++) w.push(total / n);
+            while (cg.children.length < n) cg.appendChild(document.createElement("col"));
+            while (cg.children.length > n) cg.removeChild(cg.lastElementChild);
+        }
+        return { cg: cg, unit: unit, w: w };
+    }
+    function writeCols(info, w) {
+        for (var i = 0; i < w.length; i++) {
+            info.cg.children[i].style.width = Math.round(w[i] * 100) / 100 + info.unit;
+        }
+    }
+    // equal columns, give or take what rounding and a small drag leave
+    function evenCols(w) {
+        return Math.max.apply(null, w) - Math.min.apply(null, w) <= sumOf(w) / w.length * 0.02;
+    }
+    function colsInserted(table, g, count, ref) {
+        var info = readCols(table);
+        if (!info) return;
+        var w = info.w, total = sumOf(w), even = evenCols(w);
+        var width = w[Math.max(0, Math.min(ref, w.length - 1))];
+        for (var k = 0; k < count; k++) {
+            w.splice(g, 0, width);
+            info.cg.insertBefore(document.createElement("col"), info.cg.children[g] || null);
+        }
+        var scale = total / sumOf(w);
+        writeCols(info, w.map(function (v) { return even ? total / w.length : v * scale; }));
+    }
+    function colsDeleted(table, g0, g1) {
+        var info = readCols(table);
+        if (!info) return;
+        var w = info.w, total = sumOf(w), even = evenCols(w);
+        g1 = Math.min(g1, w.length - 1);
+        if (g0 > g1 || g1 - g0 + 1 >= w.length) return;
+        var freed = sumOf(w.slice(g0, g1 + 1));
+        w.splice(g0, g1 - g0 + 1);
+        for (var i = g1; i >= g0; i--) info.cg.removeChild(info.cg.children[i]);
+        if (even) w = w.map(function () { return total / w.length; });
+        else w[Math.min(g0, w.length - 1)] += freed;
+        writeCols(info, w);
+    }
+    // count new columns before cell `index` (colgroup column g), each as
+    // wide as column ref
+    function tableAddCols(table, index, count, g, ref) {
+        colsInserted(table, g, count, ref);
         for (var i = 0; i < table.rows.length; i++) {
             var row = table.rows[i];
             var at = Math.min(index, row.cells.length);
-            row.insertCell(at).innerHTML = "<br>";
+            for (var k = 0; k < count; k++) row.insertCell(at).innerHTML = "<br>";
         }
+        // the narrower columns: their pictures take the size they now show
+        settlePictures(table);
         applyTableStyle(table);
     }
-    function tableDelRow(table, ri) {
-        table.deleteRow(ri);
-        if (table.rows.length === 0 && table.parentNode) {
-            table.parentNode.removeChild(table);
-            afterEdit(true);
+    function tableDelRows(table, r0, r1, c) {
+        for (var r = Math.min(r1, table.rows.length - 1); r >= r0; r--) table.deleteRow(r);
+        if (!table.rows.length) {
+            removeTable(table);
             return;
         }
         applyTableStyle(table);
+        caretInto(cellAt(table, r0, c));
     }
-    function tableDelCol(table, ci) {
+    // the block's columns (s: onBlock's span)
+    function tableDelCols(table, s) {
+        colsDeleted(table, s.g0, s.g1);
         var empty = true;
         for (var i = 0; i < table.rows.length; i++) {
             var row = table.rows[i];
-            if (row.cells.length > ci) row.deleteCell(ci);
-            if (row.cells.length > 0) empty = false;
+            for (var c = Math.min(s.c1, row.cells.length - 1); c >= s.c0; c--) row.deleteCell(c);
+            if (row.cells.length) empty = false;
         }
-        if (empty && table.parentNode) {
-            table.parentNode.removeChild(table);
-            afterEdit(true);
+        if (empty) {
+            removeTable(table);
             return;
         }
         applyTableStyle(table);
+        caretInto(cellAt(table, s.r0, s.c0));
     }
-    /* ---------- table ops for the floating text-edit bar ----------
-       Rendered by OfficeTextEditBar as an extra divider-separated section
-       while the selection is inside a table (incl. multi-cell selections).
-       Empty array = section hidden. */
-    function withTable(fn) {
-        var cell = currentCell();
-        var table = cell ? cell.closest("table") : null;
-        if (table) fn(table, cell);
-    }
-    function docsTableOps() {
-        if (!currentCell()) return null;
-        return [
-            {
-                icon: "angle up", title: "Insert row above",
-                fn: function () { withTable(function (t, cell) { tableAddRow(t, cell.parentNode.rowIndex); }); }
-            },
-            {
-                icon: "angle down", title: "Insert row below",
-                fn: function () { withTable(function (t, cell) { tableAddRow(t, cell.parentNode.rowIndex + 1); }); }
-            },
-            {
-                icon: "angle left", title: "Insert column left",
-                fn: function () { withTable(function (t, cell) { tableAddCol(t, cell.cellIndex); }); }
-            },
-            {
-                icon: "angle right", title: "Insert column right",
-                fn: function () { withTable(function (t, cell) { tableAddCol(t, cell.cellIndex + 1); }); }
-            },
-            {
-                icon: "minus", title: "Delete row",
-                fn: function () { withTable(function (t, cell) { tableDelRow(t, cell.parentNode.rowIndex); }); }
-            },
-            {
-                icon: "eraser", title: "Delete column",
-                fn: function () { withTable(function (t, cell) { tableDelCol(t, cell.cellIndex); }); }
-            },
-            {
-                icon: "trash alternate outline", title: "Delete table",
-                fn: function () {
-                    withTable(function (t) {
-                        if (t.parentNode) t.parentNode.removeChild(t);
-                        afterEdit(true);
-                        OfficeTextEditBar.setTableOps(null);
-                    });
-                }
-            },
-            {
-                icon: "heading", title: "Header row",
-                active: function () {
-                    var c = currentCell();
-                    var t = c ? c.closest("table") : null;
-                    return !!(t && t.getAttribute("data-th-head") === "1");
-                },
-                fn: function () {
-                    withTable(function (t) {
-                        t.setAttribute("data-th-head", t.getAttribute("data-th-head") === "1" ? "" : "1");
-                        applyTableStyle(t);
-                    });
-                }
-            },
-            {
-                icon: "bars", title: "Banded rows",
-                active: function () {
-                    var c = currentCell();
-                    var t = c ? c.closest("table") : null;
-                    return !!(t && t.getAttribute("data-th-band") === "1");
-                },
-                fn: function () {
-                    withTable(function (t) {
-                        t.setAttribute("data-th-band", t.getAttribute("data-th-band") === "1" ? "" : "1");
-                        applyTableStyle(t);
-                    });
-                }
-            },
-            {
-                icon: "paint brush", title: "Table theme...",
-                fn: function (btnEl) {
-                    withTable(function (t) {
-                        var r = btnEl.getBoundingClientRect();
-                        OfficeApp.showContextMenu(r.left, r.bottom + 2, TABLE_THEMES.map(function (th) {
-                            return {
-                                label: th.name,
-                                action: function () {
-                                    t.setAttribute("data-th-bc", th.bc);
-                                    t.setAttribute("data-th-headbg", th.headbg);
-                                    t.setAttribute("data-th-headfc", th.headfc);
-                                    t.setAttribute("data-th-bandbg", th.bandbg);
-                                    t.setAttribute("data-th-head", "1");
-                                    t.setAttribute("data-th-band", "1");
-                                    applyTableStyle(t);
-                                }
-                            };
-                        }));
-                    });
-                }
-            },
-            {
-                icon: "window minimize outline", title: "Border weight...",
-                fn: function (btnEl) {
-                    withTable(function (t) {
-                        var r = btnEl.getBoundingClientRect();
-                        OfficeApp.showContextMenu(r.left, r.bottom + 2, [0.5, 1, 2, 3].map(function (w) {
-                            return {
-                                label: w + " px",
-                                checked: (parseFloat(t.getAttribute("data-th-bw")) || 1) === w,
-                                action: function () {
-                                    t.setAttribute("data-th-bw", String(w));
-                                    applyTableStyle(t);
-                                }
-                            };
-                        }));
-                    });
-                }
-            },
-            {
-                icon: "pencil alternate", title: "Border color...",
-                fn: function (btnEl) {
-                    withTable(function (t) {
-                        OfficeColorPicker.open({
-                            anchor: btnEl,
-                            value: t.getAttribute("data-th-bc") || "#b9bec7",
-                            onPick: function (hex) {
-                                if (!hex) return;
-                                t.setAttribute("data-th-bc", hex);
-                                applyTableStyle(t);
-                            }
-                        });
-                    });
-                }
-            },
-            {
-                icon: "square full", title: "Cell background...",
-                fn: function (btnEl) {
-                    withTable(function (t, cell) {
-                        OfficeColorPicker.open({
-                            anchor: btnEl,
-                            value: cell.getAttribute("data-cellbg") || "#ffffff",
-                            allowNone: true, noneLabel: "Clear (use theme)",
-                            onPick: function (hex) {
-                                if (hex) cell.setAttribute("data-cellbg", hex);
-                                else cell.removeAttribute("data-cellbg");
-                                applyTableStyle(t);
-                            }
-                        });
-                    });
-                }
-            }
-        ];
+    // the caret goes to what follows the table, or else what is before it
+    function removeTable(table) {
+        var skip = ".doc-autobreak, .doc-pagebreak";
+        var near = table.nextElementSibling, back = table.previousElementSibling;
+        while (near && near.matches(skip)) near = near.nextElementSibling;
+        while (back && back.matches(skip)) back = back.previousElementSibling;
+        if (table.parentNode) table.parentNode.removeChild(table);
+        caretInto(near || back);
+        afterEdit(true);
     }
 
-    /* table items reused as a submenu of the right-click context menu */
-    function tableMenuItems() { return tableMenuItemsFor(currentCell()); }
-    function tableMenuItemsFor(cell) {
-        var table = cell ? cell.closest("table") : null;
-        if (!table) {
-            return [{ label: "Click inside a table first", enabled: function () { return false; }, action: function () { } }];
+    /* ---------- the table part of the right-click menu ----------
+       Word's: Insert and Delete, sized to the rows or columns selected,
+       then the table's look. Text formatting stays on the floating bar. */
+    function tableMenuItems(blk) {
+        var table = blk.a.closest("table");
+        var R = blk.rows, C = blk.cols;
+        function count(n, word) { return n > 1 ? n + " " + word + "s" : word; }
+        function isOn(attr) { return table.getAttribute(attr) === "1"; }
+        function toggle(attr) {
+            onBlock(blk, function (t) {
+                t.setAttribute(attr, isOn(attr) ? "" : "1");
+                applyTableStyle(t);
+            });
         }
-        function toggleAttr(attr) {
-            table.setAttribute(attr, table.getAttribute(attr) === "1" ? "" : "1");
-            applyTableStyle(table);
-        }
-        var items = [
+        function cmd(fn) { return function () { onBlock(blk, fn); }; }
+        return [
             {
-                label: "Header row", icon: "heading",
-                checked: function () { return table.getAttribute("data-th-head") === "1"; },
-                action: function () { toggleAttr("data-th-head"); }
+                label: "Insert", sub: [
+                    {
+                        label: "Insert " + count(C, "column") + " to the left", svg: "tableInsertLeft",
+                        action: cmd(function (t, s) { tableAddCols(t, s.c0, C, s.g0, s.g0); })
+                    },
+                    {
+                        label: "Insert " + count(C, "column") + " to the right", svg: "tableInsertRight",
+                        action: cmd(function (t, s) { tableAddCols(t, s.c1 + 1, C, s.g1 + 1, s.g1); })
+                    },
+                    {
+                        label: "Insert " + count(R, "row") + " above", svg: "tableInsertAbove",
+                        action: cmd(function (t, s) { tableAddRows(t, s.r0, R); })
+                    },
+                    {
+                        label: "Insert " + count(R, "row") + " below", svg: "tableInsertBelow",
+                        action: cmd(function (t, s) { tableAddRows(t, s.r1 + 1, R); })
+                    }
+                ]
             },
             {
-                label: "Banded rows", icon: "bars",
-                checked: function () { return table.getAttribute("data-th-band") === "1"; },
-                action: function () { toggleAttr("data-th-band"); }
+                label: "Delete", sub: [
+                    {
+                        label: "Delete " + count(C, "column"), svg: "tableDeleteCols",
+                        action: cmd(function (t, s) { tableDelCols(t, s); })
+                    },
+                    {
+                        label: "Delete " + count(R, "row"), svg: "tableDeleteRows",
+                        action: cmd(function (t, s) { tableDelRows(t, s.r0, s.r1, s.c0); })
+                    },
+                    { label: "Delete table", svg: "tableDelete", action: cmd(removeTable) }
+                ]
+            },
+            { sep: true },
+            {
+                label: "Header row",
+                checked: function () { return isOn("data-th-head"); },
+                action: function () { toggle("data-th-head"); }
+            },
+            {
+                label: "Banded rows",
+                checked: function () { return isOn("data-th-band"); },
+                action: function () { toggle("data-th-band"); }
             },
             {
                 label: "Table theme", icon: "paint brush",
-                sub: TABLE_THEMES.map(function (t) {
+                sub: TABLE_THEMES.map(function (th) {
                     return {
-                        label: t.name,
-                        action: function () {
-                            table.setAttribute("data-th-bc", t.bc);
-                            table.setAttribute("data-th-headbg", t.headbg);
-                            table.setAttribute("data-th-headfc", t.headfc);
-                            table.setAttribute("data-th-bandbg", t.bandbg);
-                            table.setAttribute("data-th-head", "1");
-                            table.setAttribute("data-th-band", "1");
-                            applyTableStyle(table);
-                        }
+                        label: th.name,
+                        action: cmd(function (t) {
+                            t.setAttribute("data-th-bc", th.bc);
+                            t.setAttribute("data-th-headbg", th.headbg);
+                            t.setAttribute("data-th-headfc", th.headfc);
+                            t.setAttribute("data-th-bandbg", th.bandbg);
+                            t.setAttribute("data-th-head", "1");
+                            t.setAttribute("data-th-band", "1");
+                            applyTableStyle(t);
+                        })
                     };
                 })
             },
             {
-                label: "Border weight", icon: "window minimize outline",
+                label: "Borders", svg: "borderAll",
                 sub: [0.5, 1, 2, 3].map(function (w) {
                     return {
                         label: w + " px",
                         checked: function () { return (parseFloat(table.getAttribute("data-th-bw")) || 1) === w; },
-                        action: function () {
-                            table.setAttribute("data-th-bw", String(w));
-                            applyTableStyle(table);
-                        }
+                        action: cmd(function (t) {
+                            t.setAttribute("data-th-bw", String(w));
+                            applyTableStyle(t);
+                        })
                     };
-                })
-            },
-            {
-                label: "Border color...", icon: "pencil alternate",
-                action: function () {
-                    OfficeColorPicker.open({
-                        anchor: cell,
-                        value: table.getAttribute("data-th-bc") || "#b9bec7",
-                        onPick: function (hex) {
-                            if (!hex) return;
-                            table.setAttribute("data-th-bc", hex);
-                            applyTableStyle(table);
+                }).concat([
+                    { sep: true },
+                    {
+                        label: "Border color...", icon: "pencil alternate",
+                        action: function () {
+                            OfficeColorPicker.open({
+                                anchor: blk.a,
+                                value: table.getAttribute("data-th-bc") || "#b9bec7",
+                                onPick: function (hex) {
+                                    if (!hex) return;
+                                    onBlock(blk, function (t) {
+                                        t.setAttribute("data-th-bc", hex);
+                                        applyTableStyle(t);
+                                    });
+                                }
+                            });
                         }
-                    });
-                }
+                    }
+                ])
             },
             {
+                // every selected cell
                 label: "Cell background...", icon: "square full",
                 action: function () {
                     OfficeColorPicker.open({
-                        anchor: cell,
-                        value: cell.getAttribute("data-cellbg") || "#ffffff",
+                        anchor: blk.a,
+                        value: blk.a.getAttribute("data-cellbg") || "#ffffff",
                         allowNone: true, noneLabel: "Clear (use theme)",
                         onPick: function (hex) {
-                            if (hex) cell.setAttribute("data-cellbg", hex);
-                            else cell.removeAttribute("data-cellbg");
-                            applyTableStyle(table);
+                            onBlock(blk, function (t, s) {
+                                for (var r = s.r0; r <= s.r1; r++) {
+                                    var row = t.rows[r];
+                                    for (var c = s.c0; row && c <= Math.min(s.c1, row.cells.length - 1); c++) {
+                                        if (hex) row.cells[c].setAttribute("data-cellbg", hex);
+                                        else row.cells[c].removeAttribute("data-cellbg");
+                                    }
+                                }
+                                applyTableStyle(t);
+                            });
                         }
                     });
                 }
-            },
-            { sep: true }
-        ];
-        return items.concat(tableContextItems(cell));
-    }
-    function tableContextItems(cell) {
-        var table = cell.closest("table");
-        var row = cell.parentNode;
-        var ci = cell.cellIndex;
-        var ri = row.rowIndex;
-        return [
-            { label: "Insert row above", icon: "angle up", action: function () { tableAddRow(table, ri); } },
-            { label: "Insert row below", icon: "angle down", action: function () { tableAddRow(table, ri + 1); } },
-            { label: "Insert column left", icon: "angle left", action: function () { tableAddCol(table, ci); } },
-            { label: "Insert column right", icon: "angle right", action: function () { tableAddCol(table, ci + 1); } },
-            { sep: true },
-            { label: "Delete row", icon: "minus", action: function () { tableDelRow(table, ri); } },
-            { label: "Delete column", icon: "minus", action: function () { tableDelCol(table, ci); } },
-            { label: "Delete table", icon: "trash alternate outline", action: function () {
-                if (table.parentNode) table.parentNode.removeChild(table);
-                afterEdit(true);
-            } }
+            }
         ];
     }
 
@@ -1279,8 +3689,18 @@
     }
 
     /* ================= find and replace ================= */
+    // the panel hangs from the bottom edge of the ribbon, whose height
+    // changes as it is collapsed, expanded or wraps
+    function placeFindPanel() {
+        var bar = document.getElementById("toolbar");
+        if (!bar) return;
+        document.getElementById("findPanel").style.top = Math.round(bar.getBoundingClientRect().bottom) + 4 + "px";
+    }
+    if (window.ResizeObserver) new ResizeObserver(placeFindPanel).observe(document.getElementById("toolbar"));
+    window.addEventListener("resize", placeFindPanel);
     function openFind(withReplace) {
         $("#findPanel").show();
+        placeFindPanel();
         if (withReplace) $("#replaceRow").show();
         var selTxt = savedRange ? savedRange.toString() : "";
         if (selTxt && selTxt.length <= 80 && selTxt.indexOf("\n") < 0) {
@@ -1420,14 +3840,17 @@
         pageEl.style.padding = m.top + "mm " + m.right + "mm " + m.bottom + "mm " + m.left + "mm";
         // multi-column text layout (2 = IEEE-paper style); blocks marked
         // with .col-span-all (title, authors) stretch across every column
+        // the columns themselves are the column sections the paginator
+        // wraps the text in (docs_layout.js); they read these
+        editor.style.columnCount = "";
+        editor.style.columnGap = "";
+        editor.style.columnFill = "";
         if (pageConf.columns > 1) {
-            editor.style.columnCount = pageConf.columns;
-            editor.style.columnGap = pageConf.colGap + "mm";
-            editor.style.columnFill = "balance";
+            editor.style.setProperty("--doc-cols", String(pageConf.columns));
+            editor.style.setProperty("--doc-colgap", pageConf.colGap + "mm");
         } else {
-            editor.style.columnCount = "";
-            editor.style.columnGap = "";
-            editor.style.columnFill = "";
+            editor.style.removeProperty("--doc-cols");
+            editor.style.removeProperty("--doc-colgap");
         }
         updatePrintStyle();
         updatePageGuides();
@@ -1463,10 +3886,21 @@
         var tag = document.getElementById("pagePrintStyle");
         if (tag) tag.textContent = css;
     }
-    /* ---------- page guides (visual pagination) ---------- */
+    /* ---------- pagination (DocsLayout) ----------
+       The document is one flow; docs_layout.js decides where every page
+       ends, splits what crosses the boundary and pushes the rest onto the
+       next sheet with layout-only spacers (.doc-autobreak; splits and
+       spacers are undone on save). This section supplies the page geometry
+       and draws what sits around the flow: one sheet of paper per page,
+       the header and footer bands, the footnote area and the automatic page
+       number. Everything it draws is a real
+       element in #page, which is what lets the PDF exporter draw the same
+       page the editor shows. */
     var MM_PX = 96 / 25.4;
-    var PAGE_GAP_PX = 24;    // visual gap between two sheets at a page break
-    function pageGuidesOn() { return OfficeApp.getSetting("pageGuides", true); }
+    var PT_PX = 96 / 72;
+    var PAGE_GAP_PX = 24;        // visual gap between two sheets
+    var HEADER_MIN_PX = 7;       // Google Docs never starts a header higher
+    var lastPages = [];          // page records of the current layout
     // element top in layout px relative to #page (CSS zoom safe - unlike
     // getBoundingClientRect, offsetTop is not scaled)
     function offsetTopInPage(el) {
@@ -1477,71 +3911,45 @@
         }
         return y;
     }
-    /* True multi-page rendering.
-       Every page boundary - explicit (Insert > Page break) or automatic
-       (content overflow) - is a real block in the flow that eats the rest
-       of its sheet and paints the gap between two separate sheets:
-         - explicit breaks are .doc-pagebreak (persisted, exported to docx)
-         - automatic ones are .doc-pagebreak.doc-autobreak, layout-only
-           spacers inserted before the block that crosses the boundary and
-           STRIPPED from serialization (cleanedHtml)
-       Blocks taller than a page cannot be split, and CSS multi-column
-       layouts reflow around inserted blocks, so those cases fall back to
-       the dotted guide line. */
-    var GAP_OVERHANG_PX = 26;   // gap band reaches past the sheet edge so it
-                                // also cuts the sheet's side shadow
-    function gapMarkup() {
-        return '<div class="doc-pb-gap"><div class="doc-pb-gap-in"></div></div>';
-    }
     function removeAutoBreaks(root) {
-        var list = root.querySelectorAll(".doc-autobreak");
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].parentNode) list[i].parentNode.removeChild(list[i]);
-        }
+        DocsLayout.removeSpacers(root);
     }
-    /* stretch a break element so the next content starts at the top of the
-       following sheet; returns that sheet's content-top offset */
-    function stretchBreak(el, pageStart, innerHpx, topPx, mLeftPx, mRightPx, mBotPx) {
-        el.style.height = "0px";
-        var top = offsetTopInPage(el);
-        // a break can sit several auto-pages further down (guarded above,
-        // but keep the math safe). Strictly greater: a break that lands
-        // exactly ON the boundary belongs to this page - counting it as the
-        // next one used to insert a whole blank sheet.
-        while (top > pageStart + innerHpx + 0.5) pageStart += innerHpx;
-        var rest = Math.max(0, pageStart + innerHpx - top);
-        el.style.height = (rest + mBotPx + PAGE_GAP_PX + topPx) + "px";
-        var gap = el.querySelector(".doc-pb-gap");
-        if (gap) {
-            gap.style.top = (rest + mBotPx) + "px";
-            gap.style.height = PAGE_GAP_PX + "px";
-            gap.style.left = -(mLeftPx + GAP_OVERHANG_PX) + "px";
-            gap.style.right = -(mRightPx + GAP_OVERHANG_PX) + "px";
-            var inner = gap.firstChild;
-            if (inner) {
-                // the sheet-edge shadows only span the actual sheet width
-                inner.style.left = GAP_OVERHANG_PX + "px";
-                inner.style.right = GAP_OVERHANG_PX + "px";
-            }
-        }
-        return top + parseFloat(el.style.height);
+    function docLineSpacing() {
+        return pageConf.lineSpacing > 0 ? pageConf.lineSpacing : 1.15;
     }
-    // first top-level editor block extending past the boundary (the one that
-    // must move to the next sheet)
-    function blockAtBoundary(boundary) {
-        for (var c = editor.firstElementChild; c; c = c.nextElementSibling) {
-            var top = offsetTopInPage(c);
-            if (top + c.offsetHeight > boundary + 1) return c;
-        }
-        return null;
+    function pageGeometry() {
+        var d = PAGE_SIZES[pageConf.size] || PAGE_SIZES.A4;
+        var land = pageConf.orientation === "landscape";
+        var m = pageConf.margins;
+        var g = {
+            sheetW: (land ? d.h : d.w) * MM_PX,
+            sheetH: (land ? d.w : d.h) * MM_PX,
+            mTop: m.top * MM_PX, mBot: m.bottom * MM_PX,
+            mL: m.left * MM_PX, mR: m.right * MM_PX,
+            headerDist: (pageConf.headerDist >= 0 ? pageConf.headerDist : 12.7) * MM_PX,
+            footerDist: (pageConf.footerDist >= 0 ? pageConf.footerDist : 12.7) * MM_PX
+        };
+        g.contentW = g.sheetW - g.mL - g.mR;
+        return g;
     }
-    /* ---------- header / footer bands ----------
-       The editable header/footer is repeated once per simulated page, parked
-       in that sheet's margin band. Every copy is editable and they mirror
-       each other, so the text can be changed from any page. pageConf.hfMode
-       decides which pages get one, and the exporters read the same setting. */
-    var HF_GAP_PX = 14;      // space between a band and the text area
+    /* the passes that give a rendered subtree its word-processor layout:
+       list markers, exact line heights, tab stops */
+    function runLayoutPasses(root) {
+        DocsLayout.applyBorderGroups(root);
+        DocsLayout.applyNumbering(root);
+        DocsLayout.applyLineHeights(root, docLineSpacing());
+        DocsLayout.applyTableBorders(root);
+        DocsLayout.applyTabs(root);
+        DocsLayout.applyParagraphEnds(root);
+    }
 
+    /* ---------- header / footer bands ----------
+       The editable header/footer is repeated once per page, parked in that
+       sheet's margin band at the header/footer distance from the paper
+       edge. Every copy is editable and they mirror each other, so it can be
+       changed from any page. pageConf.hfMode decides which pages get one,
+       and the exporters read the same setting. The content is rich HTML
+       (hfContent); a PAGE / NUMPAGES field shows each sheet's own number. */
     function hfPairs() {
         return [{ header: headerEl, footer: footerEl }].concat(hfClones);
     }
@@ -1550,29 +3958,36 @@
         if (pageConf.hfMode === "except-first" && pageIndex === 0) return false;
         return true;
     }
-    // mirror one band's text into every other copy (never into the one being
-    // typed in, so the caret survives)
-    function syncHfText(kind, text, except) {
+    // the stored form of a band: fields keep their placeholder, not the
+    // number the copy happened to show
+    function hfSerialize(el) {
+        var clone = el.cloneNode(true);
+        var f = clone.querySelectorAll(".doc-field");
+        for (var i = 0; i < f.length; i++) f[i].textContent = "1";
+        stripLayoutArtifacts(clone);
+        return clone.innerHTML;
+    }
+    // mirror one band into every other copy (never into the one being typed
+    // in, so the caret survives)
+    function syncHfFrom(el) {
+        var kind = el.getAttribute("data-hf");
+        hfContent[kind] = hfSerialize(el);
         hfPairs().forEach(function (pair) {
-            var el = pair[kind];
-            if (el !== except && el.textContent !== text) el.textContent = text;
+            var other = pair[kind];
+            if (other !== el) other.innerHTML = hfContent[kind];
         });
     }
     function bindHfEvents(el) {
         el.addEventListener("input", function () {
-            syncHfText(el.getAttribute("data-hf"), el.textContent, el);
+            syncHfFrom(el);
             OfficeApp.markDirty();
             undo.pushDebounced(snapshot, 600);
-        });
-        el.addEventListener("keydown", function (e) {
-            if (e.key === "Enter") e.preventDefault();   // single line only
         });
         el.addEventListener("paste", function (e) {
             e.preventDefault();
             var t = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
             if (t) {
-                try { document.execCommand("insertText", false, t.replace(/\s*\n+\s*/g, " ")); }
-                catch (err) { }
+                try { document.execCommand("insertText", false, t); } catch (err) { }
             }
         });
     }
@@ -1584,7 +3999,7 @@
         el.setAttribute("spellcheck", "false");
         el.setAttribute("data-hf", kind);
         el.setAttribute("data-placeholder", src.getAttribute("data-placeholder") || "");
-        el.textContent = src.textContent;
+        el.innerHTML = hfContent[kind] || "";
         bindHfEvents(el);
         pageEl.appendChild(el);
         return el;
@@ -1597,45 +4012,201 @@
             });
         });
     }
-    function layoutHeaderFooters(pageTops, innerHpx, topPx, mL, mR, mB) {
+    function layoutHeaderFooters(pages, geo) {
         // one copy per page after the first (page one uses the originals)
-        while (hfClones.length < pageTops.length - 1) {
+        while (hfClones.length < pages.length - 1) {
             hfClones.push({ header: makeHfCopy("header"), footer: makeHfCopy("footer") });
         }
-        while (hfClones.length > pageTops.length - 1) {
+        while (hfClones.length > pages.length - 1) {
             var drop = hfClones.pop();
             if (drop.header.parentNode) drop.header.parentNode.removeChild(drop.header);
             if (drop.footer.parentNode) drop.footer.parentNode.removeChild(drop.footer);
         }
-        var text = { header: headerEl.textContent, footer: footerEl.textContent };
-        var pageHpx = topPx + innerHpx + mB;
         var lead = true;
         hfPairs().forEach(function (pair, i) {
             var show = hfShownOn(i);
-            var sheetTop = pageTops[i] - topPx;
+            var sheetTop = pages[i].sheetTop;
             ["header", "footer"].forEach(function (kind) {
                 var el = pair[kind];
                 el.hidden = !show;
                 el.classList.toggle("doc-hf-lead", show && lead);
                 if (!show) return;
-                if (el !== document.activeElement && el.textContent !== text[kind]) {
-                    el.textContent = text[kind];
+                if (el !== document.activeElement && el.innerHTML !== hfContent[kind] &&
+                        hfSerialize(el) !== hfContent[kind]) {
+                    el.innerHTML = hfContent[kind] || "";
                 }
-                el.style.left = mL + "px";
-                el.style.right = mR + "px";
+                var fields = el.querySelectorAll(".doc-field");
+                for (var f = 0; f < fields.length; f++) {
+                    var v = fields[f].getAttribute("data-field") === "NUMPAGES" ? pages.length : i + 1;
+                    if (fields[f].textContent !== String(v)) fields[f].textContent = String(v);
+                }
+                el.style.left = geo.mL + "px";
+                el.style.width = geo.contentW + "px";
+                el.style.right = "auto";
+                runLayoutPasses(el);
                 var h = el.offsetHeight;
                 var top;
                 if (kind === "header") {
-                    top = Math.max(sheetTop + 2, pageTops[i] - HF_GAP_PX - h);
+                    top = sheetTop + Math.max(HEADER_MIN_PX, geo.headerDist);
                 } else {
-                    top = Math.min(sheetTop + pageHpx - 2 - h,
-                        pageTops[i] + innerHpx + HF_GAP_PX);
+                    top = sheetTop + geo.sheetH - geo.footerDist - h;
                 }
-                el.style.top = Math.round(top) + "px";
+                el.style.top = top + "px";
             });
             if (show) lead = false;
         });
+        layoutPageNumbers(pages, geo);
     }
+    /* "Page numbers" without a PAGE field in the footer: a plain number
+       centred in the bottom margin of every page that shows the footer */
+    function layoutPageNumbers(pages, geo) {
+        var old = pageEl.querySelectorAll(".doc-pagenum");
+        for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+        if (!pageConf.pageNumbers) return;
+        if (/data-field="PAGE"/.test(hfContent.footer || "") || /data-field="PAGE"/.test(hfContent.header || "")) return;
+        pages.forEach(function (pg, idx) {
+            if (pageConf.hfMode === "except-first" && idx === 0) return;
+            var n = document.createElement("div");
+            n.className = "doc-pagenum";
+            n.textContent = String(idx + 1);
+            n.style.left = geo.mL + "px";
+            n.style.width = geo.contentW + "px";
+            pageEl.appendChild(n);
+            n.style.top = (pg.sheetTop + geo.sheetH - geo.footerDist / 2 - n.offsetHeight / 2) + "px";
+        });
+    }
+
+    /* ---------- footnotes ----------
+       body.footnotes holds each note's HTML; the text references them with
+       sup.doc-fnref[data-fn]. The notes are drawn under a short rule at the
+       bottom of the page that references them, numbered in reference
+       order, and stay editable there. */
+    var fnMeasureEl = null;
+    var fnOrder = [];
+    function footnoteArea(ids, geo) {
+        var area = document.createElement("div");
+        area.className = "doc-fn-area";
+        area.style.width = geo.contentW + "px";
+        area.appendChild(Object.assign(document.createElement("div"), { className: "doc-fn-sep" }));
+        ids.forEach(function (id) {
+            var fn = document.createElement("div");
+            fn.className = "doc-fn";
+            fn.setAttribute("data-fn", id);
+            fn.innerHTML = footnotes[id] || "<p><br></p>";
+            var first = fn.querySelector("p,h1,h2,h3,h4,h5,h6,li") || fn;
+            var mark = document.createElement("sup");
+            mark.className = "doc-fnnum";
+            mark.setAttribute("contenteditable", "false");
+            mark.textContent = String(fnOrder.indexOf(id) + 1);
+            first.insertBefore(mark, first.firstChild);
+            area.appendChild(fn);
+        });
+        return area;
+    }
+    function measureFootnotes(ids, geo) {
+        if (!fnMeasureEl) {
+            fnMeasureEl = document.createElement("div");
+            fnMeasureEl.className = "doc-fn-measure";
+            pageEl.appendChild(fnMeasureEl);
+        }
+        fnMeasureEl.innerHTML = "";
+        var area = footnoteArea(ids, geo);
+        fnMeasureEl.appendChild(area);
+        runLayoutPasses(area);
+        var h = area.offsetHeight;
+        fnMeasureEl.innerHTML = "";
+        return h;
+    }
+    // a note with nothing typed in it but its number
+    function footnoteIsEmpty(fn) {
+        var clone = fn.cloneNode(true);
+        var marks = clone.querySelectorAll(".doc-fnnum");
+        for (var m = 0; m < marks.length; m++) marks[m].parentNode.removeChild(marks[m]);
+        return !clone.textContent.replace(/[\s​]/g, "") &&
+            !clone.querySelector("img,svg,table,hr,video,iframe");
+    }
+    // Backspace in an empty note deletes it: its references leave the
+    // text and the caret goes back to where the first one was
+    function removeFootnote(id) {
+        var refs = editor.querySelectorAll('sup.doc-fnref[data-fn="' + id + '"]');
+        if (!refs.length) return;
+        var range = document.createRange();
+        range.setStartBefore(refs[0]);
+        range.collapse(true);
+        for (var i = 0; i < refs.length; i++) refs[i].parentNode.removeChild(refs[i]);
+        delete footnotes[id];
+        editor.focus();
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRange = range.cloneRange();
+        afterEdit(true);
+        clearTimeout(countTimer);
+        updateCounts();
+    }
+    function renderFootnoteAreas(pages, geo) {
+        var old = pageEl.querySelectorAll(".doc-fn-area");
+        for (var i = 0; i < old.length; i++) {
+            if (old[i].parentNode === pageEl) old[i].parentNode.removeChild(old[i]);
+        }
+        pages.forEach(function (pg) {
+            if (!pg.footnotes || !pg.footnotes.length) return;
+            var area = footnoteArea(pg.footnotes, geo);
+            area.style.left = geo.mL + "px";
+            area.style.top = pg.footnoteTop + "px";
+            area.querySelectorAll(".doc-fn").forEach(function (fn) {
+                fn.setAttribute("contenteditable", "true");
+                fn.addEventListener("input", function () {
+                    var clone = fn.cloneNode(true);
+                    var marks = clone.querySelectorAll(".doc-fnnum");
+                    for (var m = 0; m < marks.length; m++) marks[m].parentNode.removeChild(marks[m]);
+                    stripLayoutArtifacts(clone);
+                    footnotes[fn.getAttribute("data-fn")] = clone.innerHTML;
+                    OfficeApp.markDirty();
+                    undo.pushDebounced(snapshot, 600);
+                });
+                fn.addEventListener("keydown", function (e) {
+                    if (e.key !== "Backspace" || e.ctrlKey || e.metaKey || e.altKey) return;
+                    if (!footnoteIsEmpty(fn)) return;
+                    e.preventDefault();
+                    removeFootnote(fn.getAttribute("data-fn"));
+                });
+            });
+            pageEl.appendChild(area);
+            runLayoutPasses(area);
+        });
+    }
+
+    /* ---------- the sheets ----------
+       One sheet of paper per page, behind the flow. Between two sheets
+       there is nothing at all, which is what makes the pages really
+       separate: the flow has no content there (a split puts the rest of a
+       paragraph or a table row on the next sheet), so no border or shading
+       can show in the gap. */
+    function renderSheets(pages, geo) {
+        var holder = document.getElementById("pageSheets");
+        if (!holder) {
+            holder = document.createElement("div");
+            holder.id = "pageSheets";
+            holder.className = "of-noprint";
+            holder.setAttribute("aria-hidden", "true");
+            pageEl.insertBefore(holder, pageEl.firstChild);
+        }
+        var want = pages.map(function (pg) { return { top: pg.sheetTop, h: geo.sheetH }; });
+        while (holder.children.length > want.length) holder.removeChild(holder.lastChild);
+        while (holder.children.length < want.length) {
+            var sheet = document.createElement("div");
+            sheet.className = "doc-sheet";
+            holder.appendChild(sheet);
+        }
+        want.forEach(function (w, i) {
+            var el = holder.children[i];
+            var top = w.top + "px", h = w.h + "px";
+            if (el.style.top !== top) el.style.top = top;
+            if (el.style.height !== h) el.style.height = h;
+        });
+    }
+
     /* ---------- deferred relayout ----------
        Pictures in a document that was just opened are still decoding while
        loadBody() paginates: they measure zero tall, so the page tops - and
@@ -1649,9 +4220,7 @@
     function scheduleRelayout() {
         clearTimeout(relayoutTimer);
         relayoutTimer = setTimeout(function () {
-            relayouting = true;
             updatePageGuides();
-            relayouting = false;
         }, 80);
     }
     function watchContentSize() {
@@ -1671,6 +4240,51 @@
         if (document.fonts && document.fonts.ready) {
             document.fonts.ready.then(scheduleRelayout).catch(function () { });
         }
+        watchLineHeights();
+    }
+
+    /* ---------- line heights follow every edit ----------
+       A run has line-height 0 (docs.css) until the line-height pass gives a
+       bigger run its own px height, so text the pass has not reached yet
+       sits crammed on its block's line. The pass came with the layout, and
+       an edit that does not lay out by itself - the first word typed in a
+       new size or font, the selection bar's font and size - waited for the
+       debounced one (updateCounts, 300ms after the last keystroke), its
+       lines on top of each other until then. This observer runs the pass on
+       the blocks an edit touched before the browser paints: mutation
+       records arrive at the end of the task that made them, whatever made
+       them. Its own writes, and the full layout's, are dropped
+       (takeRecords) rather than seen again. */
+    var lineObserver = null;
+    function blockOfNode(n) {
+        if (n && n.nodeType !== 1) n = n.parentNode;
+        var b = n && n.closest ? n.closest(BLOCK_SEL) : null;
+        return b && b !== editor && editor.contains(b) ? b : null;
+    }
+    function watchLineHeights() {
+        if (lineObserver || !window.MutationObserver) return;
+        lineObserver = new MutationObserver(function (records) {
+            var blocks = [];
+            var add = function (b) { if (b && blocks.indexOf(b) < 0) blocks.push(b); };
+            records.forEach(function (rec) {
+                add(blockOfNode(rec.target));
+                // a block put in whole (Enter, paste) is its own block
+                for (var i = 0; i < rec.addedNodes.length; i++) {
+                    var a = rec.addedNodes[i];
+                    if (a.nodeType === 1 && a.matches && a.matches(BLOCK_SEL)) add(a);
+                }
+            });
+            if (!blocks.length) return;
+            var ls = docLineSpacing();
+            blocks.forEach(function (b) {
+                if (b.isConnected) DocsLayout.applyLineHeights(b, ls);
+            });
+            lineObserver.takeRecords();
+        });
+        lineObserver.observe(editor, {
+            subtree: true, childList: true, characterData: true,
+            attributes: true, attributeFilter: ["style", "class", "face", "size"]
+        });
     }
 
     function setHfMode(mode) {
@@ -1686,120 +4300,274 @@
         }[mode]);
     }
 
+    /* The earliest point an edit touched since the last layout (#page
+       coordinates), or null when the whole document has to be laid out
+       again - a newly opened document, page setup, anything that is not
+       typing at a caret. */
+    var dirtyFromY = null;
+    var lastGeoKey = "";
+    function geoKey(geo) {
+        return [geo.sheetW, geo.sheetH, geo.mTop, geo.mBot, geo.mL, geo.mR, docLineSpacing(),
+            OfficeApp.getZoom()].join(",");
+    }
+    // a viewport y as a #page layout y (the framework zooms #page)
+    function pageYOf(clientY) {
+        var pr = pageEl.getBoundingClientRect();
+        var scale = pageEl.offsetHeight ? pr.height / pageEl.offsetHeight : 1;
+        return (clientY - pr.top) / (scale || 1);
+    }
+    // where the caret is, in #page layout px; null when it is not in the text
+    function caretPageY() {
+        try {
+            var sel = window.getSelection();
+            if (!sel || !sel.rangeCount) return null;
+            var r = sel.getRangeAt(0);
+            if (!pageEl.contains(r.startContainer)) return null;
+            var rects = r.getClientRects();
+            var rect = rects.length ? rects[0] : null;
+            if (!rect || !rect.height) {
+                var n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+                rect = n.getBoundingClientRect();
+            }
+            return Math.max(0, pageYOf(rect.top));
+        } catch (e) {
+            return null;
+        }
+    }
+    /* relayoutNow lays an edit that changes how tall its lines are (a
+       style, a size, a spacing) out before the browser paints again. Left
+       to the resize observer, the new size showed for a moment with the old
+       line heights - its lines stacked on top of each other - until the
+       layout caught up. The pages are redone from the first edited block. */
+    function relayoutNow(blocks) {
+        var y = null;
+        (blocks || []).forEach(function (b) {
+            if (!b || !b.isConnected || !editor.contains(b)) return;
+            var t = pageYOf(b.getBoundingClientRect().top);
+            y = y === null ? t : Math.min(y, t);
+        });
+        if (y === null) y = caretPageY();
+        if (y !== null) {
+            y = Math.max(0, y);
+            dirtyFromY = dirtyFromY === null ? y : Math.min(dirtyFromY, y);
+        }
+        clearTimeout(relayoutTimer);
+        updatePageGuides();
+    }
+    function noteEditAtCaret() {
+        var y = editor.contains((window.getSelection() || {}).anchorNode || null) ? caretPageY() : null;
+        if (y === null) y = 0;
+        dirtyFromY = dirtyFromY === null ? y : Math.min(dirtyFromY, y);
+    }
+
+    /* ---------- "Page 3 of 12" in the status bar ----------
+       The page the caret is on after a click or a keystroke, the page in
+       the middle of the view after a scroll - whichever happened last. */
+    var pageShownBy = "caret";
+    var pageIndicatorTimer = null;
+    function pageIndexAt(y) {
+        var n = 0;
+        for (var i = 0; i < lastPages.length; i++) {
+            if (lastPages[i].sheetTop <= y + 0.5) n = i;
+        }
+        return n;
+    }
+    function updatePageIndicator(by) {
+        if (by) pageShownBy = by;
+        var total = Math.max(1, lastPages.length);
+        var y = null;
+        if (pageShownBy === "caret") y = caretPageY();
+        if (y === null && workspaceEl) {
+            var wr = workspaceEl.getBoundingClientRect();
+            y = pageYOf(wr.top + wr.height / 2);
+        }
+        var n = Math.min(total, pageIndexAt(y || 0) + 1);
+        OfficeApp.updateStatusItem("pg", "Page " + n + " of " + total);
+    }
+    function schedulePageIndicator(by) {
+        if (by) pageShownBy = by;
+        if (pageIndicatorTimer) return;
+        pageIndicatorTimer = setTimeout(function () {
+            pageIndicatorTimer = null;
+            updatePageIndicator();
+        }, 120);
+    }
     function updatePageGuides() {
-        var holder = document.getElementById("pageGuides");
-        if (!holder) {
-            holder = document.createElement("div");
-            holder.id = "pageGuides";
-            holder.className = "of-noprint";
-            pageEl.appendChild(holder);
+        if (relayouting) return lastPages.length || 1;
+        relayouting = true;
+        try {
+            return layoutPages();
+        } finally {
+            // the layout ran the line-height pass over everything already
+            if (lineObserver) lineObserver.takeRecords();
+            relayoutH = editor.offsetHeight;
+            relayouting = false;
+            if (tocOverlay || tocHover) scheduleTocOverlay();
         }
-        holder.innerHTML = "";
-        var d = PAGE_SIZES[pageConf.size] || PAGE_SIZES.A4;
-        var pageHmm = (pageConf.orientation === "landscape") ? d.w : d.h;
-        var m = pageConf.margins;
-        var innerHpx = Math.max(60, (pageHmm - m.top - m.bottom) * MM_PX);
-        var topPx = m.top * MM_PX;
-        var mL = m.left * MM_PX, mR = m.right * MM_PX, mB = m.bottom * MM_PX;
-        var multiCol = pageConf.columns > 1;
-
-        // park the header/footer bands first: a copy still sitting at the
-        // bottom of a longer previous layout would inflate scrollHeight and
-        // conjure a phantom page below
+    }
+    function layoutPages() {
+        var geo = pageGeometry();
+        // park the bands first: a copy still sitting at the bottom of a
+        // longer previous layout would stretch #page and conjure a phantom
+        // page below
         parkHeaderFooters();
-        // relayout from the natural flow (self-heal breaks that arrived
-        // without their gap markup, e.g. via raw HTML)
-        removeAutoBreaks(editor);
+        pageEl.style.minHeight = geo.sheetH + "px";
+        // an edit only needs the pages from where it happened
+        var fromY = dirtyFromY;
+        dirtyFromY = null;
+        var incremental = fromY !== null && lastPages.length > 2 && pageConf.columns <= 1 &&
+            lastGeoKey === geoKey(geo);
+        lastGeoKey = geoKey(geo);
+        if (!incremental) removeAutoBreaks(editor);
         normalizePageBreaks();
-        var breaks = Array.prototype.slice.call(editor.querySelectorAll(".doc-pagebreak"));
-        var i;
-        for (i = 0; i < breaks.length; i++) breaks[i].style.height = "0px";
+        runLayoutPasses(editor);
+        fnOrder = DocsLayout.numberFootnotes(editor);
 
-        var pages = 1;
-        var pageStart = topPx;
-        var pageTops = [topPx];   // content-top of every sheet, for the bands
-        var bi = 0;
-        var guard = 0;
-        while (guard++ < 400) {
-            var boundary = pageStart + innerHpx;
-            // (a) an explicit break on this page ends it early
-            if (bi < breaks.length && offsetTopInPage(breaks[bi]) <= boundary + 0.5) {
-                pageStart = stretchBreak(breaks[bi++], pageStart, innerHpx, topPx, mL, mR, mB);
-                pageTops.push(pageStart);
-                pages++;
-                continue;
-            }
-            // small epsilon guards against 1px scrollHeight rounding creating
-            // a phantom extra page
-            if (boundary >= pageEl.scrollHeight - mB - 6 - 0.5) break;
-            // (b) automatic overflow: separate the sheets for real by pushing
-            // the crossing block onto the next sheet with a layout-only spacer
-            if (!multiCol) {
-                var block = blockAtBoundary(boundary);
-                if (block && block === breaks[bi]) {
-                    // the boundary lands just before an explicit break - the
-                    // break itself owns this cut
-                    pageStart = stretchBreak(breaks[bi++], pageStart, innerHpx, topPx, mL, mR, mB);
-                    pageTops.push(pageStart);
-                    pages++;
-                    continue;
-                }
-                if (block && offsetTopInPage(block) > pageStart + 1) {
-                    var sp = document.createElement("div");
-                    sp.className = "doc-pagebreak doc-autobreak";
-                    sp.setAttribute("contenteditable", "false");
-                    sp.innerHTML = gapMarkup();
-                    block.parentNode.insertBefore(sp, block);
-                    pageStart = stretchBreak(sp, pageStart, innerHpx, topPx, mL, mR, mB);
-                    pageTops.push(pageStart);
-                    pages++;
-                    continue;
-                }
-            }
-            // (c) unsplittable block / multi-column layout: dotted fallback
-            if (pageGuidesOn()) {
-                var g = document.createElement("div");
-                g.className = "doc-pageguide";
-                g.style.top = boundary + "px";
-                g.setAttribute("data-label", "Page " + (pages + 1));
-                holder.appendChild(g);
-            }
-            pageStart = boundary;
-            pageTops.push(pageStart);
-            pages++;
-        }
-        // the last sheet always shows at full page height
-        pageEl.style.minHeight = (pageStart + innerHpx + mB) + "px";
-        layoutHeaderFooters(pageTops, innerHpx, topPx, mL, mR, mB);
-        relayoutH = editor.offsetHeight;   // what this layout was made for
-        return pages;
+        var refs = editor.querySelectorAll("sup.doc-fnref");
+        var pages = DocsLayout.paginate({
+            editor: editor, pageEl: pageEl,
+            sheetH: geo.sheetH, gap: PAGE_GAP_PX, mTop: geo.mTop, mBot: geo.mBot,
+            columns: pageConf.columns > 1 ? pageConf.columns : 1,
+            fnRefs: refs,
+            measureFootnotes: refs.length ? function (ids) { return measureFootnotes(ids, geo); } : null,
+            fromY: incremental ? fromY : undefined,
+            prevPages: incremental ? lastPages : null
+        });
+        lastPages = pages;
+        var last = pages[pages.length - 1];
+        pageEl.style.minHeight = (last.sheetTop + geo.sheetH + pageEl.clientTop * 2) + "px";
+        renderSheets(pages, geo);
+        renderFootnoteAreas(pages, geo);
+        layoutHeaderFooters(pages, geo);
+        updatePageIndicator();
+        return pages.length;
     }
     /* ---------- explicit page breaks ---------- */
     function pageBreakHtml() {
-        return '<div class="doc-pagebreak" contenteditable="false">' +
-            gapMarkup() + "</div>";
+        return '<div class="doc-pagebreak" contenteditable="false"></div>';
     }
-    // imported / restored breaks may lack the gap child or the guard attribute
+    // imported / restored breaks may carry old gap markup or lack the guard
     function normalizePageBreaks() {
         var list = editor.querySelectorAll(".doc-pagebreak");
         for (var i = 0; i < list.length; i++) {
             list[i].setAttribute("contenteditable", "false");
-            if (!list[i].querySelector(".doc-pb-gap-in")) {
-                list[i].innerHTML = gapMarkup();
-            }
+            if (list[i].firstChild) list[i].innerHTML = "";
         }
     }
     function insertPageBreak() {
         if (inHeaderFooter()) return;
         restoreSel();
-        // trailing paragraph so there is always somewhere to type on the new page
+        // the text after the caret moves to the new page; with nothing after
+        // it, a blank paragraph goes there instead, so there is always
+        // somewhere to type
+        var trailing = !textFollowsCaret();
         try {
-            document.execCommand("insertHTML", false, pageBreakHtml() + "<p><br></p>");
+            document.execCommand("insertHTML", false, pageBreakHtml() + (trailing ? "<p><br></p>" : ""));
         } catch (e) { return; }
         normalizePageBreaks();
+        caretIntoText();
         afterEdit(true);
         updatePageGuides();
+        var at = window.getSelection().anchorNode;
+        at = at && (at.nodeType === 1 ? at : at.parentNode);
+        if (at && editor.contains(at) && at !== editor) at.scrollIntoView({ block: "nearest" });
         OfficeApp.setStatus("Page break inserted");
+    }
+    function textFollowsCaret() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return false;
+        var r = sel.getRangeAt(0);
+        if (!editor.contains(r.endContainer)) return false;
+        var el = (r.endContainer.nodeType === 1 ? r.endContainer : r.endContainer.parentNode).closest(BLOCK_SEL);
+        return !!el && el !== editor && editor.contains(el) && !caretAtEdge(el, r.endContainer, r.endOffset, false);
+    }
+    // a caret the browser left between two blocks goes into the text: the
+    // start of the block after it, else the end of the block before
+    function caretIntoText() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        var r = sel.getRangeAt(0);
+        var node = r.startContainer;
+        if (node.nodeType !== 1 || !editor.contains(node)) return;
+        var holder = node.closest(BLOCK_SEL + ",td,th");
+        if (holder && holder !== editor) return;
+        var textBlock = function (n) { return !!n && n.nodeType === 1 && n.matches(BLOCK_SEL) && !isPageBreak(n); };
+        var after = siblingBlock(node.childNodes[r.startOffset], false);
+        var before = siblingBlock(node.childNodes[r.startOffset - 1], true);
+        r = document.createRange();
+        if (textBlock(after)) {
+            var walker = document.createTreeWalker(after, NodeFilter.SHOW_TEXT, null);
+            var t = walker.nextNode();
+            while (t && !t.nodeValue.length) t = walker.nextNode();
+            if (t) r.setStart(t, 0);
+            else r.setStart(after, 0);
+        } else if (textBlock(before)) {
+            r.selectNodeContents(before);
+            r.collapse(false);
+        } else {
+            return;
+        }
+        sel.removeAllRanges();
+        sel.addRange(r);
+    }
+    /* Backspace right after a page break, or Delete right before one,
+       removes the break. The browser's own handling of the non-editable
+       block is unreliable: it may only step the caret over the break, or
+       delete it and leave the caret between two blocks. */
+    function isPageBreak(n) {
+        return !!n && n.nodeType === 1 && n.classList.contains("doc-pagebreak");
+    }
+    function siblingBlock(n, backward) {
+        while (n && n.nodeType !== 1 && !/\S/.test(n.nodeValue || "")) n = backward ? n.previousSibling : n.nextSibling;
+        return n;
+    }
+    // nothing the reader sees lies between the caret and the start (end) of el
+    function caretAtEdge(el, node, offset, atStart) {
+        var r = document.createRange();
+        try {
+            if (atStart) {
+                r.setStart(el, 0);
+                r.setEnd(node, offset);
+            } else {
+                r.setStart(node, offset);
+                r.setEnd(el, el.childNodes.length);
+            }
+        } catch (e) { return false; }
+        if (r.toString().split(String.fromCharCode(0x200B)).join("") !== "") return false;
+        return !r.cloneContents().querySelector("img,table,hr,video,iframe");
+    }
+    function pageBreakAtCaret(backward) {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return null;
+        var r = sel.getRangeAt(0);
+        if (!r.collapsed || !editor.contains(r.startContainer)) return null;
+        var node = r.startContainer, off = r.startOffset;
+        // the caret between two blocks, next to the break
+        if (node.nodeType === 1) {
+            var kid = siblingBlock(node.childNodes[backward ? off - 1 : off], backward);
+            if (isPageBreak(kid)) return kid;
+        }
+        // the caret at the start (end) of the block after (before) it, which
+        // may open (close) a column section
+        var el = (node.nodeType === 1 ? node : node.parentNode).closest(BLOCK_SEL + ",.doc-colsec");
+        if (!el || el === editor || !editor.contains(el) || !caretAtEdge(el, node, off, backward)) return null;
+        while (el) {
+            var sib = siblingBlock(backward ? el.previousSibling : el.nextSibling, backward);
+            if (sib) return isPageBreak(sib) ? sib : null;
+            el = el.parentNode.classList.contains("doc-colsec") ? el.parentNode : null;
+        }
+        return null;
+    }
+    function deletePageBreakAtCaret(backward) {
+        var br = pageBreakAtCaret(backward);
+        if (!br) return false;
+        undo.flushDebounced(snapshot);
+        br.parentNode.removeChild(br);
+        caretIntoText();
+        noteEditAtCaret();
+        afterEdit(true);
+        updatePageGuides();
+        return true;
     }
     function toggleLayoutBoxes() {
         var on = !document.body.classList.contains("doc-show-boxes");
@@ -2287,6 +5055,7 @@
         if (!clone.getAttribute("class")) clone.removeAttribute("class");
         // absolute URL so the image also resolves outside this page
         try { clone.src = selectedImg.src; } catch (err) { }
+        canonicalCrop(clone);
         e.clipboardData.setData("text/html", clone.outerHTML);
         e.clipboardData.setData("text/plain", "");
         e.preventDefault();
@@ -2311,6 +5080,7 @@
             clone.classList.remove("of-selimg");
             if (!clone.getAttribute("class")) clone.removeAttribute("class");
             try { clone.src = selectedImg.src; } catch (e) { }
+            canonicalCrop(clone);
             OfficeClipboard.writeAsync({ html: clone.outerHTML, text: "" }).catch(function () { });
             if (isCut) {
                 var img = selectedImg;
@@ -2325,6 +5095,17 @@
         restoreSel();
         try { document.execCommand(isCut ? "cut" : "copy"); } catch (e) { }
         if (isCut) afterEdit(true);
+    }
+    // Home > Copy > Copy as plain text: the selected text without its formatting
+    function copyPlainText() {
+        restoreSel();
+        var s = window.getSelection ? window.getSelection().toString() : "";
+        if (!s) { OfficeApp.setStatus("Select some text to copy", "error"); return; }
+        OfficeClipboard.writeAsync({ text: s }).then(function () {
+            OfficeApp.setStatus("Copied as plain text");
+        }, function () {
+            OfficeApp.setStatus("Copy blocked by the browser - use Ctrl+C instead", "error");
+        });
     }
     function pasteFromMenu(plainOnly) {
         var fallbackText = function () {
@@ -2375,11 +5156,29 @@
                     restoreSel();
                     try { document.execCommand("insertHTML", false, clean); } catch (e) { }
                     afterEdit(true);
+                    adoptPastedImages();
                 }).catch(fallbackText);
                 return;
             }
             fallbackText();
         }).catch(fallbackText);
+    }
+
+    /* Pictures pasted from another window link into that window's working
+       copies, which go when it closes: make them this window's own. */
+    function adoptPastedImages() {
+        var imgs = editor.querySelectorAll("img");
+        Array.prototype.forEach.call(imgs, function (img) {
+            ["src", "data-export-src"].forEach(function (attr) {
+                var v = img.getAttribute(attr);
+                if (!v || !OfficePlatform.isForeignWorkingCopy(v)) return;
+                OfficePlatform.adoptSrc(v, function (nv) {
+                    if (nv === v || img.getAttribute(attr) !== v) return;
+                    img.setAttribute(attr, nv);
+                    OfficeApp.markDirty();
+                });
+            });
+        });
     }
 
     /* ================= paste ================= */
@@ -2414,6 +5213,7 @@
                 }
                 try { document.execCommand("insertHTML", false, clean); } catch (err) { }
                 afterEdit(true);
+                adoptPastedImages();
                 return;
             }
         }
@@ -2435,18 +5235,107 @@
     function exportBaseName() {
         return OfficeApp.stripExt(OfficeApp.getFileName() || "document") || "document";
     }
-    function downloadFile(name, mime, content) {
-        var blob = new Blob([content], { type: mime + ";charset=utf-8" });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement("a");
-        a.href = url;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    /* ================= PDF =================
+       Drawn in the browser from the pages the editor shows (docs_pdf.js),
+       so the export paginates exactly like the preview, carries real
+       selectable text, embeds the shipped CJK faces, and needs no server -
+       it works in the standalone web edition too.
+
+       The page is held only while it is measured, in its export state:
+       100% zoom (a zoomed layout rounds borders to different pixels), no
+       selection chrome, and review marks shown as resolved - suggestions
+       accepted, comment highlights off - which is what the other exports
+       write too. Everything after that (fonts, pictures, compression) runs
+       from the measured snapshot in a Web Worker, and the document can be
+       edited meanwhile without changing the file that comes out. */
+    function canExportPdf() {
+        return typeof PDFLib !== "undefined" && !!window.DocsPdf;
     }
-    function exportPdf() { exportDocFile(".pdf", "export-pdf", "Exporting PDF..."); }
+    /* the PDF's outline (bookmarks): every heading the table of contents
+       would list at all six levels, whether or not the document has one,
+       and where it sits in #page */
+    function pdfOutline() {
+        return tocEntries([1, 2, 3, 4, 5, 6]).map(function (e) {
+            return { title: e.text, level: e.level, y: offsetTopInPage(e.el) };
+        });
+    }
+    function renderPdf(onProgress) {
+        var prevZoom = 100;
+        var relaid = false;
+        var geo = pageGeometry();
+        return DocsPdf.build({
+            pageEl: pageEl,
+            pages: function () { return lastPages; },
+            sheetW: geo.sheetW, sheetH: geo.sheetH,
+            title: exportBaseName(),
+            outline: pdfOutline,
+            onProgress: onProgress,
+            enter: function () {
+                clearFindHits();
+                deselectImage();
+                prevZoom = OfficeApp.getZoom() || 100;
+                if (prevZoom !== 100) OfficeApp.setZoom(100);
+                document.body.classList.add("doc-exporting");
+                // hiding pending deletions changes the text flow; everything
+                // else the export state does is paint only
+                if (prevZoom !== 100 || editor.querySelector("del.doc-del")) {
+                    updatePageGuides();
+                    relaid = true;
+                }
+            },
+            leave: function () {
+                document.body.classList.remove("doc-exporting");
+                if (prevZoom !== 100) OfficeApp.setZoom(prevZoom);
+                if (relaid) updatePageGuides();
+            }
+        });
+    }
+    // how far along an export is, in words and as a fraction
+    function pdfProgressText(done, total, stage) {
+        if (stage === "measure") return { f: 0.02, msg: "Reading the pages..." };
+        if (stage === "prepare") return { f: 0.06, msg: "Preparing fonts and pictures..." };
+        if (stage === "save") return { f: 0.95, msg: "Writing the file..." };
+        return {
+            f: 0.1 + 0.85 * (total ? done / total : 0),
+            msg: "Exporting " + done + " / " + total + (total === 1 ? " page" : " pages")
+        };
+    }
+    /* savePdfTo renders and writes the bytes; shared by File > Export and by
+       the .pdf entry in SAVE_FORMATS. prog is an optional progress panel. */
+    function savePdfTo(fp, done, fail, prog) {
+        if (!canExportPdf()) { fail("the PDF library failed to load"); return; }
+        renderPdf(function (n, total, stage) {
+            var p = pdfProgressText(n, total, stage);
+            if (prog) prog.set(p.f * 100, 100, p.msg);
+            else OfficeApp.setStatus("PDF: " + p.msg);
+        }).then(function (bytes) {
+            if (prog) prog.message("Writing " + OfficeApp.basename(fp) + "...");
+            OfficePlatform.writeBytes(fp, bytes, done, fail);
+        }).catch(function (err) {
+            fail(err && err.message ? err.message : "render error");
+        });
+    }
+    function exportPdf() {
+        if (!canExportPdf()) {
+            OfficeApp.toast("The PDF library failed to load", "error");
+            return;
+        }
+        OfficePlatform.pickSave({ defaultName: exportBaseName() + ".pdf", ext: ".pdf", memoryKey: "export" }, function (file) {
+            var fp = file.filepath;
+            // the export does not hold the document: a panel in the corner
+            // reports it while editing goes on
+            var prog = OfficeApp.showProgress({ title: "Exporting PDF", anchor: "#workspace" });
+            prog.set(0, 100, "Reading the pages...");
+            savePdfTo(fp, function () {
+                prog.close();
+                OfficeApp.setStatus("Exported " + OfficeApp.basename(fp));
+                OfficeApp.toast("Exported " + OfficeApp.basename(fp));
+            }, function (msg) {
+                prog.close();
+                OfficeApp.toast("Export failed: " + msg, "error");
+            }, prog);
+        });
+    }
     var EXPORT_CSS =
         "body{font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.5;" +
         "color:#1f2328;max-width:820px;margin:24px auto;padding:0 18px;}" +
@@ -2464,7 +5353,10 @@
         "ul.of-checklist li.checked::before{content:\"\\2611  \";}" +
         "ul.of-checklist li.checked{text-decoration:line-through;color:#888;}" +
         ".hf{color:#777;font-size:9pt;margin:10px 0;}";
-    function exportHTML() {
+    /* The three text renderings, written by their saveFormats entries: a
+       copy from File > Export, and the file a document opened from .html /
+       .txt / .md is saved back into. */
+    function buildHTML() {
         var body = currentBody();
         var title = exportBaseName();
         var out = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n" +
@@ -2476,18 +5368,17 @@
         out += resolvedHtml() + "\n";
         if (hf && body.footer) out += '<div class="hf">' + esc(body.footer) + "</div>\n";
         out += "</body>\n</html>\n";
-        downloadFile(title + ".html", "text/html", out);
+        return out;
     }
-    function exportText() {
+    function buildText() {
         var div = document.createElement("div");
         div.innerHTML = resolvedHtml();
-        downloadFile(exportBaseName() + ".txt", "text/plain", div.innerText || "");
+        return div.innerText || "";
     }
-    function exportMarkdown() {
+    function buildMarkdown() {
         var div = document.createElement("div");
         div.innerHTML = resolvedHtml();
-        var md = htmlToMarkdown(div).replace(/\n{3,}/g, "\n\n").trim() + "\n";
-        downloadFile(exportBaseName() + ".md", "text/markdown", md);
+        return htmlToMarkdown(div).replace(/\n{3,}/g, "\n\n").trim() + "\n";
     }
 
     /* --- basic HTML -> Markdown conversion (hand-written, MVP scope) --- */
@@ -2644,19 +5535,24 @@
         setImportedContent(sanitizeHtml(text, { keepClasses: false }));
     }
 
-    /* ================= DOCX import / export (office AGI lib) ================= */
-    var DOCX_BACKEND = "Office/docs/backend/docx.agi";
+    /* ================= ODT import / export =================
+       The document's own format, .docx, is opened and saved by the framework
+       (OfficePlatform.documentLoad / documentSave). OpenDocument goes
+       through the same Go converters either way: the office AGI library in
+       ArozOS, the WebAssembly build of it (src/wasm/office) in the
+       standalone web edition. One descriptor names both, and OfficePlatform
+       picks. */
+    var CONVERT_BACKEND = "Office/docs/backend/convert.agi";
+    var CONVERT = {
+        "import-odf": { agi: CONVERT_BACKEND, action: "import-odf", wasm: "odtToDocument" },
+        "export-odf": { agi: CONVERT_BACKEND, action: "export-odf", wasm: "documentToOdt" }
+    };
 
-    // shared by .docx ("import") and .odt ("import-odf")
     function importDocFile(fp, fn, action) {
         OfficeApp.showBusy("Importing " + fn + "...");
-        ao_module_agirun(DOCX_BACKEND, { action: action, src: fp }, function (data) {
+        OfficePlatform.convertIn(CONVERT[action], fp, function (body) {
             OfficeApp.hideBusy();
-            if (!data || data.error) {
-                OfficeApp.toast("Import failed: " + ((data && data.error) || "no response"), "error");
-                return;
-            }
-            var b = data.body;
+            var b = body;
             if (typeof b === "string") {
                 try { b = JSON.parse(b); } catch (e) { b = null; }
             }
@@ -2664,190 +5560,302 @@
                 OfficeApp.toast("Import failed: unexpected response", "error");
                 return;
             }
-            loadBody(b);
-            undo.reset(snapshot());
-            OfficeApp.markDirty();
-            OfficeApp.setStatus("Imported " + fn + " - use Save to store it as .doca");
-        }, function () {
+            OfficeApp.splashStep("Laying out the pages...", function () {
+                loadBody(b);
+                undo.reset(snapshot());
+                // the framework kept us attached to the source file, so Save
+                // writes straight back to it in its own format
+                OfficeApp.setStatus("Opened " + fn);
+                OfficeApp.documentLoaded();
+            });
+        }, function (msg) {
             OfficeApp.hideBusy();
-            OfficeApp.toast("Import failed: cannot reach the ArozOS backend", "error");
-        }, 120000);
+            OfficeApp.toast("Import failed: " + msg, "error");
+        });
     }
-    function importDocx(fp, fn) { importDocFile(fp, fn, "import"); }
     function importOdt(fp, fn) { importDocFile(fp, fn, "import-odf"); }
-    function importDocxDialog() {
-        try {
-            ao_module_openFileSelector(function (files) {
-                if (files && files.length > 0) {
-                    var fp = files[0].filepath, fn = files[0].filename;
-                    if (/\.odt$/i.test(fn)) importOdt(fp, fn);
-                    else importDocx(fp, fn);
+
+    /* ================= PDF import =================
+       File > Import > PDF (cfg.importFormats): docs_pdfimport.js rebuilds
+       the PDF as an editable document - text, lists, tables, pictures -
+       entirely in the browser (common/pdfread.js over pdf.js), so it works
+       in both hosts. The framework makes the result a new document named
+       after the PDF: Save asks where to put the .docx and never touches the
+       PDF. Pictures go to this window's working copies like any dropped in
+       (OfficePlatform.blobToSrc). */
+    function importPdf(fp, fn, done, fail, progress) {
+        if (!window.DocsPdfImport || !window.OfficePdfRead) { fail("the PDF reader is not available"); return; }
+        OfficePlatform.readBytes(fp, function (bytes) {
+            DocsPdfImport.convert(bytes, {
+                name: fn,
+                storeImage: function (blob, name) {
+                    return new Promise(function (resolve) {
+                        OfficePlatform.blobToSrc(blob, name, resolve, function () { resolve(null); });
+                    });
+                },
+                progress: function (msg) { progress(msg + "..."); },
+                password: function (retry, cb) { askPdfPassword(fn, retry, cb, progress); }
+            }).then(function (body) { done(body); }, function (err) {
+                fail((err && err.message) || String(err));
+            });
+        }, function (msg) { fail("could not read the file (" + msg + ")"); });
+    }
+    function askPdfPassword(fn, retry, cb, progress) {
+        OfficeApp.hideBusy();
+        var $b = $('<div><p></p><input type="password" class="of-prompt-input" autocomplete="off"></div>');
+        $b.find("p").text(retry ? "That password did not open " + fn + ". Try again:" :
+            fn + " is protected with a password:");
+        var answered = false;
+        var answer = function (v) {
+            if (answered) return;
+            answered = true;
+            if (v !== null) progress("Opening " + fn + "...");
+            cb(v);
+        };
+        var d = OfficeApp.dialog({
+            title: "Password required", body: $b,
+            onDismiss: function () { answer(null); },
+            buttons: [
+                { label: "Cancel", action: function (close) { close(); answer(null); } },
+                {
+                    label: "Open", primary: true, action: function (close, $body) {
+                        var v = $body.find("input").val();
+                        close();
+                        answer(v);
+                    }
                 }
-            }, "user:/Desktop", "file", false, { filter: ["docx", "odt"] });
-        } catch (e) {
-            OfficeApp.toast("File selector is not available here", "error");
-        }
+            ]
+        });
+        var $in = d.body.find("input");
+        $in.trigger("focus");
+        $in.on("keydown", function (e) {
+            if (e.key === "Enter") { var v = $in.val(); d.close(); answer(v); }
+        });
     }
 
-    /* inline storage-served images (media?file=...) as data URLs so the
-       server-side exporter can embed them */
-    /* Rasterize an <img> whose src Word cannot embed (SVG charts pasted from
-       Sheets/Slides, webp, ...) into a PNG data URL at 2x its display size.
-       Keeps/sets the width attribute so the docx writer sizes it like the
-       editor does. */
-    function rasterizeImgToPng(im) {
+    /* ================= pictures Word cannot hold =================
+       Word and the OpenDocument writers embed PNG, JPEG and GIF. A picture
+       in anything else (an SVG chart pasted from Sheets or Slides, WebP,
+       BMP) is rendered to PNG at 2x its display size before saving, and the
+       PNG rides along in data-export-src - the writers prefer it, the
+       editor keeps showing the original.
+
+       Pictures are otherwise left alone: a storage picture stays a
+       media?file= link and the server reads it, so a save never downloads
+       and re-uploads them. The PNG renders are kept for the session and, in
+       ArozOS, uploaded once (OfficePlatform.cacheBlob), so an unchanged
+       chart costs nothing on the next save. */
+    var exportPngCache = {};   // src + "|" + width -> PNG src
+    function needsPngForExport(src) {
+        if (/^data:image\/(svg|webp|bmp)/i.test(src)) return true;
+        var path = String(src).split("#")[0];
+        try { path = decodeURIComponent(path); } catch (e) { }
+        return /\.(svg|webp|bmp)(\?|&|$)/i.test(path);
+    }
+    function rasterizeToPngSrc(src, w) {
+        var key = src + "|" + w;
+        if (exportPngCache[key]) return Promise.resolve(exportPngCache[key]);
         return new Promise(function (resolve) {
             var probe = new Image();
             probe.onload = function () {
+                var cw = w || probe.naturalWidth || 400;
+                var ch = cw * (probe.naturalHeight || 300) / (probe.naturalWidth || 400);
+                var cv = document.createElement("canvas");
+                cv.width = Math.max(1, Math.round(cw * 2));
+                cv.height = Math.max(1, Math.round(ch * 2));
+                var ctx = cv.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, cv.width, cv.height);
                 try {
-                    var w = parseInt(im.getAttribute("width"), 10) ||
-                        parseFloat((im.getAttribute("style") || "").replace(/^.*width:\s*([\d.]+)px.*$/, "$1")) ||
-                        probe.naturalWidth || 400;
-                    var h = w * (probe.naturalHeight || 300) / (probe.naturalWidth || 400);
-                    var cv = document.createElement("canvas");
-                    cv.width = Math.max(1, Math.round(w * 2));
-                    cv.height = Math.max(1, Math.round(h * 2));
-                    var ctx = cv.getContext("2d");
-                    ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(0, 0, cv.width, cv.height);
                     ctx.drawImage(probe, 0, 0, cv.width, cv.height);
-                    im.setAttribute("src", cv.toDataURL("image/png"));
-                    im.setAttribute("width", String(Math.round(w)));
-                    im.setAttribute("height", String(Math.round(h)));
-                } catch (e) { /* leave as-is; exporter will skip it */ }
-                resolve();
+                } catch (e) { resolve(null); return; }
+                cv.toBlob(function (blob) {
+                    if (!blob) { resolve(null); return; }
+                    OfficePlatform.cacheBlob(blob, "picture.png", function (out) {
+                        exportPngCache[key] = { src: out, w: cw, h: ch };
+                        resolve(exportPngCache[key]);
+                    }, function () { resolve(null); });
+                }, "image/png");
             };
-            probe.onerror = function () { resolve(); };
-            probe.src = im.getAttribute("src");
+            probe.onerror = function () { resolve(null); };
+            probe.src = src;
         });
     }
-    /* Emoji characters have no glyphs in the PDF core fonts, so before a
-       PDF export they are rasterized (canvas + the platform emoji font)
-       into small inline images the server-side renderer can draw. */
-    var emojiPngCache = {};
-    function emojiToPng(ch) {
-        if (emojiPngCache[ch]) return emojiPngCache[ch];
-        var c = document.createElement("canvas");
-        c.width = 36; c.height = 36;
-        var ctx = c.getContext("2d");
-        ctx.font = '30px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "center";
-        ctx.fillText(ch, 18, 20);
-        var durl = c.toDataURL("image/png");
-        emojiPngCache[ch] = durl;
-        return durl;
+    // an img's display width in CSS px, from its style or width attribute
+    function imgDisplayWidth(im) {
+        var w = parseFloat((im.getAttribute("style") || "").replace(/^(?:.*;)?\s*width:\s*([\d.]+)px.*$/, "$1"));
+        if (!(w > 0)) w = parseInt(im.getAttribute("width"), 10);
+        return w > 0 ? w : 0;
     }
-    function rasterizeEmojiForPdf(html) {
-        var re;
-        try {
-            re = new RegExp("\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}\\uFE0F?)*", "gu");
-        } catch (e) {
-            return html; // very old engine without unicode property escapes
-        }
-        var root = document.createElement("div");
-        root.innerHTML = html;
-        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-        var nodes = [];
-        while (walker.nextNode()) nodes.push(walker.currentNode);
-        nodes.forEach(function (tn) {
-            var t = tn.nodeValue || "";
-            re.lastIndex = 0;
-            if (!re.test(t)) return;
-            re.lastIndex = 0;
-            var frag = document.createDocumentFragment();
-            var last = 0, m;
-            while ((m = re.exec(t)) !== null) {
-                if (m.index > last) frag.appendChild(document.createTextNode(t.slice(last, m.index)));
-                var img = document.createElement("img");
-                img.src = emojiToPng(m[0]);
-                img.setAttribute("width", "14");
-                img.setAttribute("height", "14");
-                frag.appendChild(img);
-                last = m.index + m[0].length;
-            }
-            if (last < t.length) frag.appendChild(document.createTextNode(t.slice(last)));
-            tn.parentNode.replaceChild(frag, tn);
-        });
-        return root.innerHTML;
-    }
-
-    function inlineImagesForExport(html) {
+    /* html -> Promise(html) with data-export-src on every picture that needs
+       one, and a stale one dropped from a picture that no longer does */
+    function withExportPictures(html) {
+        if (!html || html.indexOf("<img") < 0) return Promise.resolve(html);
         var div = document.createElement("div");
         div.innerHTML = html;
-        var imgs = Array.prototype.slice.call(div.querySelectorAll("img"));
-        var jobs = imgs.filter(function (im) {
-            return im.src && !/^data:/i.test(im.getAttribute("src") || "");
-        }).map(function (im) {
-            return fetch(im.src).then(function (r) {
-                if (!r.ok) throw new Error("http " + r.status);
-                return r.blob();
-            }).then(function (blob) {
-                return new Promise(function (resolve) {
-                    var reader = new FileReader();
-                    reader.onload = function () {
-                        im.setAttribute("src", reader.result);
-                        resolve();
-                    };
-                    reader.onerror = function () { resolve(); };
-                    reader.readAsDataURL(blob);
-                });
-            }).catch(function () { /* leave the URL; exporter skips it */ });
-        });
-        return Promise.all(jobs).then(function () {
-            // second pass: convert anything Word cannot embed (svg charts,
-            // webp/bmp) to PNG so it survives as a real, sized picture
-            var conv = Array.prototype.slice.call(div.querySelectorAll("img"))
-                .filter(function (im) {
-                    return /^data:image\/(svg|webp|bmp)/i.test(im.getAttribute("src") || "");
-                })
-                .map(rasterizeImgToPng);
-            return Promise.all(conv);
-        }).then(function () { return div.innerHTML; });
-    }
-    // shared by .docx ("export") and .odt ("export-odf")
-    function exportDocFile(ext, action, busyLabel) {
-        var defName = exportBaseName() + ext;
-        var extRe = new RegExp("\\" + ext + "$", "i");
-        try {
-            ao_module_openFileSelector(function (files) {
-                if (!files || !files.length) return;
-                var fp = files[0].filepath;
-                if (!extRe.test(fp)) fp += ext;
-                OfficeApp.showBusy(busyLabel);
-                var body = currentBody();
-                // suggestions applied, comment anchors unwrapped
-                body.html = resolvedHtml();
-                if (action === "export-pdf") {
-                    // PDF core fonts have no emoji glyphs - rasterize them
-                    body.html = rasterizeEmojiForPdf(body.html);
+        var jobs = Array.prototype.slice.call(div.querySelectorAll("img")).map(function (im) {
+            var src = im.getAttribute("src") || "";
+            if (!needsPngForExport(src)) {
+                im.removeAttribute("data-export-src");
+                return null;
+            }
+            var w = imgDisplayWidth(im);
+            var sized = w > 0 || /(^|;)\s*width\s*:/i.test(im.getAttribute("style") || "");
+            return rasterizeToPngSrc(src, w).then(function (png) {
+                if (!png) { im.removeAttribute("data-export-src"); return; }
+                im.setAttribute("data-export-src", png.src);
+                // the PNG is drawn at 2x: without a stated size the writer
+                // would take its pixels for the picture's size
+                if (!sized) {
+                    im.setAttribute("width", String(Math.round(png.w)));
+                    im.setAttribute("height", String(Math.round(png.h)));
                 }
-                inlineImagesForExport(body.html).then(function (inlined) {
-                    body.html = inlined;
-                    ao_module_agirun(DOCX_BACKEND, {
-                        action: action,
-                        dest: fp,
-                        data: JSON.stringify(body)
-                    }, function (data) {
-                        OfficeApp.hideBusy();
-                        if (data && data.error) {
-                            OfficeApp.toast("Export failed: " + data.error, "error");
-                        } else {
-                            OfficeApp.setStatus("Exported " + OfficeApp.basename(fp));
-                            OfficeApp.toast("Exported " + OfficeApp.basename(fp));
-                        }
-                    }, function () {
-                        OfficeApp.hideBusy();
-                        OfficeApp.toast("Export failed: cannot reach the ArozOS backend", "error");
-                    }, 180000);
-                });
-            }, "user:/Desktop", "new", false, { defaultName: defName });
-        } catch (e) {
-            OfficeApp.toast("File selector is not available here", "error");
-        }
+            });
+        });
+        return Promise.all(jobs).then(function () { return div.innerHTML; });
     }
-    function exportDocx() { exportDocFile(".docx", "export", "Exporting Word file..."); }
-    function exportOdt() { exportDocFile(".odt", "export-odf", "Exporting OpenDocument file..."); }
+    // the ODF writer reads src itself: swap the PNG in
+    function exportSrcAsSrc(html) {
+        if (!html || html.indexOf("data-export-src") < 0) return html;
+        var div = document.createElement("div");
+        div.innerHTML = html;
+        var imgs = div.querySelectorAll("img[data-export-src]");
+        for (var i = 0; i < imgs.length; i++) {
+            imgs[i].setAttribute("src", imgs[i].getAttribute("data-export-src"));
+            imgs[i].removeAttribute("data-export-src");
+        }
+        return div.innerHTML;
+    }
+    // what the framework calls before writing the .docx: body is its own copy
+    function prepareNative(body) {
+        var parts = ["html", "headerHtml", "footerHtml"];
+        var jobs = parts.map(function (k) {
+            if (typeof body[k] !== "string") return null;
+            return withExportPictures(body[k]).then(function (h) { body[k] = h; });
+        });
+        (body.footnotes || []).forEach(function (fn) {
+            jobs.push(withExportPictures(fn.html).then(function (h) { fn.html = h; }));
+        });
+        return Promise.all(jobs);
+    }
+    /* a body for the ODF writer: suggestions applied, comment anchors
+       unwrapped (ODF does not get review markup), pictures as PNG */
+    function odfBody() {
+        var b = currentBody();
+        b.html = resolvedHtml();
+        return prepareNative(b).then(function () {
+            ["html", "headerHtml", "footerHtml"].forEach(function (k) {
+                if (typeof b[k] === "string") b[k] = exportSrcAsSrc(b[k]);
+            });
+            (b.footnotes || []).forEach(function (fn) { fn.html = exportSrcAsSrc(fn.html); });
+            return b;
+        });
+    }
+    /* ================= saving back into a foreign format =================
+       A document opened from .odt / .html / .md / .txt goes on living in
+       that file: the framework keeps filepath/filename pointing at it and
+       Ctrl+S comes back here instead of forcing a Save As to .docx. These
+       are the same renderings the Export menu produces, reporting through
+       the framework's save callbacks rather than a toast of their own. */
+    function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+    function saveOdt(fp, done, fail) {
+        odfBody().then(function (b) {
+            OfficePlatform.convertOut(CONVERT["export-odf"], fp, JSON.stringify(b),
+                function () { done(); }, fail);
+        }).catch(function (err) {
+            fail((err && err.message) ? err.message : "could not prepare the document");
+        });
+    }
+    function saveTextFile(build, fp, done, fail) {
+        var content;
+        try { content = build(); }
+        catch (e) { fail(e.message || "could not render the document"); return; }
+        OfficeApp.vfsSave(fp, content, done, fail);
+    }
+    /*
+        Comments and pending suggestions live in the .docx as Word's own
+        comments and tracked changes; every other writer is fed
+        resolvedHtml(), which unwraps the comment anchors, keeps insertions
+        and drops deletions. That is a change to the text itself, so it is a
+        veto rather than a quiet loss. Formatting a format merely renders
+        differently is deliberately not listed - it would fire on nearly
+        every save.
+    */
+    function reviewUnsupported() {
+        var out = [];
+        var c = (comments || []).length;
+        if (c) out.push(plural(c, "comment", "comments"));
+        var s = allSuggestions().length;
+        if (s) {
+            out.push(plural(s, "pending suggestion", "pending suggestions") +
+                " - insertions would be accepted and deletions applied");
+        }
+        return out;
+    }
+    // .txt holds no pictures and no table structure at all
+    function textUnsupported() {
+        var out = reviewUnsupported();
+        var imgs = editor.querySelectorAll("img").length;
+        if (imgs) out.push(plural(imgs, "image", "images"));
+        var tables = editor.querySelectorAll("table").length;
+        if (tables) {
+            out.push(plural(tables, "table", "tables") +
+                " - only " + (tables === 1 ? "its" : "their") + " text would be kept");
+        }
+        return out;
+    }
+    /*
+        The formats Docs writes besides .docx, and the ones a document opened
+        from one of them is saved back into. needsConvert marks the writers
+        that go through the Office format converters and needsBackend the
+        ones that need a server outright (the real-text PDF renderer);
+        OfficeApp drops whichever the running host cannot do, leaving the
+        three text renderings - built right here in the browser - always
+        available. PDF is oneWay: it is a rendering, so writing one leaves
+        the document on its own file. File > Save as offers only .odt: the
+        text renderings are exportOnly, written from File > Export
+        (OfficeApp.exportFormat), and still the format a document opened
+        from one of them is saved back into.
+    */
+    var SAVE_FORMATS = [
+        {
+            ext: ".odt", label: "OpenDocument text (.odt)", icon: "file alternate outline",
+            needsConvert: true, noAutosave: true,
+            unsupported: reviewUnsupported,
+            save: function (fp, fn, done, fail) { saveOdt(fp, done, fail); }
+        },
+        {
+            ext: ".pdf", label: "PDF document (.pdf)", icon: "file pdf outline",
+            oneWay: true,
+            save: function (fp, fn, done, fail) { savePdfTo(fp, done, fail); }
+        },
+        {
+            ext: ".html", label: "Web page (.html)", icon: "file code outline",
+            exportOnly: true,
+            unsupported: reviewUnsupported,
+            save: function (fp, fn, done, fail) { saveTextFile(buildHTML, fp, done, fail); }
+        },
+        {
+            // the same writer under the other extension a web page may carry:
+            // save-back only, so Save as does not offer it twice
+            ext: ".htm", label: "Web page (.htm)", icon: "file code outline",
+            hidden: true,
+            unsupported: reviewUnsupported,
+            save: function (fp, fn, done, fail) { saveTextFile(buildHTML, fp, done, fail); }
+        },
+        {
+            ext: ".md", label: "Markdown (.md)", icon: "file alternate outline",
+            exportOnly: true,
+            unsupported: reviewUnsupported,
+            save: function (fp, fn, done, fail) { saveTextFile(buildMarkdown, fp, done, fail); }
+        },
+        {
+            ext: ".txt", label: "Plain text (.txt)", icon: "file outline",
+            exportOnly: true,
+            unsupported: textUnsupported,
+            save: function (fp, fn, done, fail) { saveTextFile(buildText, fp, done, fail); }
+        }
+    ];
 
     /* ================= floating selection format bar ================= */
     /* PowerPoint-style mini toolbar (shared OfficeTextEditBar) floating
@@ -2858,8 +5866,12 @@
         function selRect() {
             var sel = window.getSelection();
             if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+            // a selected picture is not text: right-clicking one makes the
+            // browser select the <img> node, which must not bring the bar up
+            if (selectedImg && editor.contains(selectedImg)) return null;
             var range = sel.getRangeAt(0);
             if (!editor.contains(range.commonAncestorContainer)) return null;
+            if (!/\S/.test(range.toString())) return null;
             var r = range.getBoundingClientRect();
             if (!r || (r.width === 0 && r.height === 0)) return null;
             return r;
@@ -2877,18 +5889,15 @@
                 if ($(".of-dialog-overlay").length) return;
                 var r = selRect();
                 if (r) {
+                    // text commands only: the table ones are on the
+                    // right-click menu, as in Word and Google Docs
                     if (!OfficeTextEditBar.isVisible()) {
                         OfficeTextEditBar.show({
                             anchor: editor,
                             getRect: selRect,
                             fontSize: currentSelFontPx(),
-                            onFontSize: function (px) { applyFontSize(Math.round(px * 0.75)); },
-                            tableOps: docsTableOps()
+                            onFontSize: function (px) { applyFontSize(Math.round(px * 0.75)); }
                         });
-                    } else {
-                        // the bar is reused across selection moves - keep the
-                        // table section in step with where the caret sits
-                        OfficeTextEditBar.setTableOps(docsTableOps());
                     }
                 } else if (OfficeTextEditBar.isVisible() &&
                     !OfficeTextEditBar.contains(document.activeElement)) {
@@ -2924,24 +5933,32 @@
         while (n.previousElementSibling) { n = n.previousElementSibling; i++; }
         return i;
     }
-    /* give the table an explicit colgroup so column widths stick */
+    /* give the table an explicit colgroup in px so column widths stick */
     function ensureColgroup(table) {
-        var cg = table.querySelector("colgroup");
         var firstRow = table.rows.length ? table.rows[0] : null;
         if (!firstRow) return null;
-        var cols = firstRow.cells.length;
-        if (!cg || cg.children.length !== cols) {
-            if (cg) cg.parentNode.removeChild(cg);
-            cg = document.createElement("colgroup");
-            for (var i = 0; i < cols; i++) {
-                var col = document.createElement("col");
-                col.style.width = firstRow.cells[i].offsetWidth + "px";
-                cg.appendChild(col);
+        var info = readCols(table);
+        if (info) {
+            // the drag works in px: an imported table's pt, or a share of
+            // the table, becomes px first, or the column jumps
+            var f = info.unit === "pt" ? 96 / 72 : info.unit === "%" ? table.offsetWidth / sumOf(info.w) : 1;
+            info.unit = "px";
+            writeCols(info, info.w.map(function (v) { return v * f; }));
+            if (f !== 1) {
+                table.style.tableLayout = "fixed";
+                table.style.width = Math.round(sumOf(info.w) * f) + "px";
             }
-            table.insertBefore(cg, table.firstChild);
-            table.style.tableLayout = "fixed";
-            table.style.width = table.offsetWidth + "px";
+            return info.cg;
         }
+        var cg = document.createElement("colgroup");
+        for (var i = 0; i < firstRow.cells.length; i++) {
+            var col = document.createElement("col");
+            col.style.width = firstRow.cells[i].offsetWidth + "px";
+            cg.appendChild(col);
+        }
+        table.insertBefore(cg, table.firstChild);
+        table.style.tableLayout = "fixed";
+        table.style.width = table.offsetWidth + "px";
         return cg;
     }
     function onTblPointerMove(e) {
@@ -3007,6 +6024,7 @@
         document.removeEventListener("pointerup", onTblPointerUp);
         document.body.style.userSelect = "";
         if (tblDrag) {
+            if (tblDrag.type === "col") settlePictures(tblDrag.table);
             tblDrag = null;
             afterEdit(true);
         }
@@ -3017,8 +6035,19 @@
     }
 
     /* ================= editor events ================= */
+    // keys that change the text: Backspace/Delete at the caret, and anything
+    // typed, cut or pasted over a selection
+    function editsAcrossPages(e) {
+        if (e.key === "Backspace" || e.key === "Delete") return true;
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount || sel.getRangeAt(0).collapsed) return false;
+        if (e.key === "Enter" || e.key === "Tab") return true;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey) return /^[xv]$/i.test(e.key);
+        return e.key.length === 1;
+    }
     function bindEditorEvents() {
         editor.addEventListener("input", function () {
+            noteEditAtCaret();
             OfficeApp.markDirty();
             scheduleCounts();
             undo.pushDebounced(snapshot, 600);
@@ -3052,16 +6081,23 @@
                 showCommentsPanel(true);
                 renderCommentsPanel(cmtHit.getAttribute("data-cid"));
             }
+            var tocLine = (e.ctrlKey || e.metaKey) && t.closest ? t.closest("p.doc-toc") : null;
+            if (tocLine && editor.contains(tocLine) && followTocEntry(tocLine)) {
+                e.preventDefault();
+                return;
+            }
             var a = t.closest ? t.closest("a") : null;
             if (a && editor.contains(a)) {
                 e.preventDefault();
                 if (e.ctrlKey || e.metaKey) {
-                    try { window.open(a.href, "_blank", "noopener"); } catch (err) { }
+                    openLink(a);
                 } else {
                     OfficeApp.setStatus("Ctrl+Click to open link: " + (a.getAttribute("href") || ""), "info", 4000);
                 }
             }
         });
+        pageEl.addEventListener("mousemove", trackTocHover);
+        pageEl.addEventListener("mouseleave", function () { if (tocHover) leaveTocHover(); });
         editor.addEventListener("dblclick", function (e) {
             if (e.target.tagName === "IMG") {
                 selectImage(e.target);
@@ -3069,6 +6105,17 @@
             }
         });
         editor.addEventListener("keydown", function (e) {
+            // a page boundary in the way of the edit is taken out first, so
+            // the key acts on the text on both sides of it
+            if (!selectedImg && !e.isComposing && editsAcrossPages(e)) {
+                if (DocsLayout.unsplitAtCaret(editor, e.key !== "Delete")) noteEditAtCaret();
+            }
+            if ((e.key === "Backspace" || e.key === "Delete") && !e.altKey && !e.metaKey &&
+                    !selectedImg && !suggesting && !e.isComposing &&
+                    deletePageBreakAtCaret(e.key === "Backspace")) {
+                e.preventDefault();
+                return;
+            }
             if ((e.key === "Delete" || e.key === "Backspace") && selectedImg) {
                 e.preventDefault();
                 var img = selectedImg;
@@ -3083,103 +6130,145 @@
                 afterEdit(false);
             }
         });
-        // editor context menu: table ops + multi-column region control
+        /* editor context menu: only what fits what was clicked and what is
+           selected. A picture gets its commands and the clipboard; a table
+           its rows, columns and look (the floating bar has the text
+           formatting); a link Edit / Open / Remove; selected text a comment
+           and a link; a caret in running text the formatting, a page break
+           and Select all. */
         editor.addEventListener("contextmenu", function (e) {
-            var items = [];
+            var t = e.target.nodeType === 1 ? e.target : e.target.parentNode;
+            var img = t.tagName === "IMG" && editor.contains(t) ? t : null;
+            if (img && selectedImg !== img) selectImage(img);
+            var range = img ? null : liveRange();
+            var selected = !!range && !range.collapsed;
+            // text, not cells: a comment or a link cannot wrap part of a table
+            var textSel = selected && /\S/.test(range.toString()) &&
+                !range.cloneContents().querySelector("table, tr, td, th");
+            var blk = img ? null : cellBlock(range, tableCell(t.closest("td,th")));
+            // a table of contents is made again on every update: no links
+            // or comments of the user's own in it
+            var toc = img || blk ? null : tocGroupOf(t);
+            if (toc) textSel = false;
+            var sections = [];
+            var list;
+
             // review: accept/reject the suggestion under the pointer
-            var sug = e.target.closest ? e.target.closest("ins.doc-ins, del.doc-del") : null;
+            var sug = t.closest("ins.doc-ins, del.doc-del");
             if (sug && editor.contains(sug)) {
                 var what = sug.tagName === "INS" ? "insertion" : "deletion";
-                items.push({
-                    label: "Accept " + what, icon: "check",
-                    action: function () { resolveSuggestion(sug, true); }
-                });
-                items.push({
-                    label: "Reject " + what, icon: "times",
-                    action: function () { resolveSuggestion(sug, false); }
-                });
-                items.push({ sep: true });
+                sections.push([
+                    { label: "Accept " + what, icon: "check", action: function () { resolveSuggestion(sug, true); } },
+                    { label: "Reject " + what, icon: "times", action: function () { resolveSuggestion(sug, false); } }
+                ]);
             }
-            // review: comment actions
-            var cmtEl = e.target.closest ? e.target.closest("span.doc-cmt") : null;
+            // review: the comment under the pointer, or a new one on the text
+            var cmtEl = t.closest("span.doc-cmt");
             if (cmtEl && editor.contains(cmtEl)) {
                 var cm = commentById(cmtEl.getAttribute("data-cid"));
                 if (cm) {
-                    items.push({
-                        label: "View comment", icon: "comment outline",
-                        action: function () {
-                            showCommentsPanel(true);
-                            renderCommentsPanel(cm.id);
-                        }
-                    });
-                    items.push({
-                        label: "Resolve comment", icon: "check",
-                        action: function () { resolveComment(cm.id, false); }
-                    });
-                    items.push({ sep: true });
+                    sections.push([
+                        {
+                            label: "View comment", icon: "comment outline",
+                            action: function () {
+                                showCommentsPanel(true);
+                                renderCommentsPanel(cm.id);
+                            }
+                        },
+                        { label: "Resolve comment", icon: "check", action: function () { resolveComment(cm.id, false); } }
+                    ]);
                 }
-            } else {
-                var selNow = window.getSelection();
-                if (selNow && selNow.rangeCount && !selNow.getRangeAt(0).collapsed &&
-                    editor.contains(selNow.getRangeAt(0).commonAncestorContainer)) {
-                    items.push({
-                        label: "Comment...", icon: "comment outline", key: "Ctrl+Alt+M",
-                        action: function () { commentDialog(null); }
-                    });
-                    items.push({ sep: true });
+            } else if (textSel) {
+                sections.push([{
+                    label: "Comment...", icon: "comment outline", key: "Ctrl+Alt+M",
+                    action: function () { commentDialog(null); }
+                }]);
+            }
+            // a table of contents: Word's Update field
+            if (toc) {
+                sections.push([
+                    { label: "Update table", svg: "tocUpdate", action: function () { updateToc(false, toc); } },
+                    { label: "Table of contents options...", icon: "sliders horizontal", action: function () { openTocPanel(toc); } }
+                ]);
+            }
+            if (img) sections.push(pictureMenuItems(img));
+
+            // the clipboard (like Google Docs / Word): Cut and Copy need
+            // something selected
+            list = [];
+            if (img || selected) {
+                list.push({ label: "Cut", icon: "cut", key: "Ctrl+X", action: function () { menuCutCopy(true); } });
+                list.push({ label: "Copy", icon: "copy", key: "Ctrl+C", action: function () { menuCutCopy(false); } });
+            }
+            list.push({ label: "Paste", icon: "paste", key: "Ctrl+V", action: function () { pasteFromMenu(false); } });
+            list.push({ label: "Paste without formatting", icon: "clipboard outline", action: function () { pasteFromMenu(true); } });
+            sections.push(list);
+
+            // on a link the link's own commands, over selected text a new one
+            var linkHit = img || toc ? null : t.closest("a[href]");
+            if (linkHit && editor.contains(linkHit)) {
+                sections.push([
+                    { label: "Edit link...", icon: "linkify", action: function () { editLink(linkHit); } },
+                    { label: "Open link", icon: "external alternate", action: function () { openLink(linkHit); } },
+                    { label: "Remove link", icon: "unlinkify", action: function () { removeLink(linkHit); } }
+                ]);
+            } else if (textSel) {
+                sections.push([{ label: "Insert link...", icon: "linkify", key: "Ctrl+K", action: linkDialog }]);
+            }
+
+            if (blk) {
+                sections.push(tableMenuItems(blk));
+            } else if (!img && !toc) {
+                // running text. Selected text has the floating bar for its
+                // formatting; a caret has these, and the page break
+                if (!selected) {
+                    sections.push([
+                        { label: "Bold", icon: "bold", key: "Ctrl+B", action: function () { exec("bold"); } },
+                        { label: "Italic", icon: "italic", key: "Ctrl+I", action: function () { exec("italic"); } },
+                        { label: "Underline", icon: "underline", key: "Ctrl+U", action: function () { exec("underline"); } },
+                        { label: "Clear formatting", icon: "eraser", action: clearFormatting }
+                    ]);
                 }
-            }
-            var cell = e.target.closest ? e.target.closest("td,th") : null;
-            if (cell && cell.closest("table.of-table") && editor.contains(cell)) {
-                items.push({ label: "Table", icon: "table", sub: tableMenuItemsFor(cell) });
-                items.push({ sep: true });
-            }
-            if (pageConf.columns > 1) {
                 // let the user pick which region spans the full page width
-                var block = e.target.closest ? e.target.closest(BLOCK_SEL) : null;
+                var block = pageConf.columns > 1 ? t.closest(BLOCK_SEL) : null;
                 if (block && editor.contains(block)) {
-                    items.push({
-                        label: "Full width (span all columns)", icon: "columns",
-                        checked: function () { return block.classList.contains("col-span-all"); },
-                        action: function () {
-                            block.classList.toggle("col-span-all");
-                            afterEdit(true);
+                    sections.push([
+                        {
+                            label: "Full width (span all columns)", icon: "columns",
+                            checked: function () { return block.classList.contains("col-span-all"); },
+                            action: function () {
+                                block.classList.toggle("col-span-all");
+                                afterEdit(true);
+                            }
+                        },
+                        {
+                            label: "Show layout boxes",
+                            checked: function () { return document.body.classList.contains("doc-show-boxes"); },
+                            action: toggleLayoutBoxes
                         }
-                    });
-                    items.push({
-                        label: "Show layout boxes",
-                        checked: function () { return document.body.classList.contains("doc-show-boxes"); },
-                        action: toggleLayoutBoxes
-                    });
-                    items.push({ sep: true });
+                    ]);
                 }
+                list = [];
+                if (!selected) list.push({ label: "Insert page break", icon: "file outline", key: "Ctrl+Enter", action: insertPageBreak });
+                list.push({ label: "Select all", icon: "i cursor", key: "Ctrl+A", action: selectAll });
+                sections.push(list);
             }
-            // standard edit block (like Google Docs / Word)
-            var selNow2 = window.getSelection();
-            var canCopy = !!selectedImg || !!(selNow2 && selNow2.rangeCount &&
-                !selNow2.getRangeAt(0).collapsed &&
-                editor.contains(selNow2.getRangeAt(0).commonAncestorContainer));
-            var copyOk = function () { return canCopy; };
-            items.push({ label: "Cut", icon: "cut", key: "Ctrl+X", enabled: copyOk, action: function () { menuCutCopy(true); } });
-            items.push({ label: "Copy", icon: "copy", key: "Ctrl+C", enabled: copyOk, action: function () { menuCutCopy(false); } });
-            items.push({ label: "Paste", icon: "paste", key: "Ctrl+V", action: function () { pasteFromMenu(false); } });
-            items.push({ label: "Paste without formatting", icon: "clipboard outline", action: function () { pasteFromMenu(true); } });
-            items.push({ sep: true });
-            items.push({ label: "Bold", icon: "bold", key: "Ctrl+B", action: function () { exec("bold"); } });
-            items.push({ label: "Italic", icon: "italic", key: "Ctrl+I", action: function () { exec("italic"); } });
-            items.push({ label: "Underline", icon: "underline", key: "Ctrl+U", action: function () { exec("underline"); } });
-            items.push({ label: "Clear formatting", icon: "eraser", action: clearFormatting });
-            items.push({ sep: true });
-            items.push({ label: "Insert link...", icon: "linkify", key: "Ctrl+K", action: linkDialog });
-            items.push({ label: "Insert page break", icon: "file outline", key: "Ctrl+Enter", action: insertPageBreak });
-            items.push({ sep: true });
-            items.push({ label: "Select all", icon: "i cursor", key: "Ctrl+A", action: selectAll });
+
+            var items = [];
+            sections.forEach(function (s, i) {
+                if (i) items.push({ sep: true });
+                items = items.concat(s);
+            });
             e.preventDefault();
             OfficeApp.showContextMenu(e.clientX, e.clientY, items);
         });
-        // deselect image when clicking anywhere else / typing starts elsewhere
+        // deselect image when clicking anywhere else / typing starts elsewhere;
+        // app chrome (ribbon, menus, dialogs, popups) keeps it selected, or
+        // the Picture Format tab would vanish under the click that opens it
         document.addEventListener("mousedown", function (e) {
-            if (selectedImg && e.target !== selectedImg && e.target !== imgHandle) {
+            if (selectedImg && e.target !== selectedImg && !(imgHandle && imgHandle.contains(e.target)) &&
+                    !$(e.target).closest(".of-ribbon, .of-rb-tab, .of-rb-popup, .of-rb-gpop, " +
+                        ".of-menubar, .of-context-menu, .of-float-menu, .of-cp-panel, .of-dialog-overlay").length) {
                 deselectImage();
             }
         });
@@ -3208,6 +6297,16 @@
         OfficeApp.registerShortcut("Ctrl+Enter", insertPageBreak,
             { description: "Insert page break", group: "Text" });
         OfficeApp.registerShortcut("Ctrl+F", function () { openFind(false); }, { description: "Find" });
+        OfficeApp.registerShortcut("Ctrl+]", function () { stepFontSize(1); }, { description: "Increase font size", group: "Text" });
+        OfficeApp.registerShortcut("Ctrl+[", function () { stepFontSize(-1); }, { description: "Decrease font size", group: "Text" });
+        OfficeApp.registerShortcut("Ctrl+,", function () { exec("subscript"); }, { description: "Subscript", group: "Text" });
+        OfficeApp.registerShortcut("Ctrl+.", function () { exec("superscript"); }, { description: "Superscript", group: "Text" });
+        OfficeApp.registerShortcut("Ctrl+Alt+F", insertFootnote, { description: "Insert footnote", group: "Text" });
+        // Escape puts the format painter down (and falls through)
+        OfficeHotkeys.register("Escape", function () {
+            if (painter) stopPainter();
+            return false;
+        }, { id: "docs.painteresc", allowInInput: true });
         OfficeApp.registerShortcut("Ctrl+H", function () { openFind(true); }, { description: "Find and replace" });
         // lists - register both the digit and the shifted symbol (layout dependent)
         OfficeApp.registerShortcut("Ctrl+Shift+7", function () { exec("insertOrderedList"); });
@@ -3217,6 +6316,15 @@
     }
 
     /* ================= boot ================= */
+    /* the few entry points other scripts (and automated checks) use - the
+       counterpart of SlidesApp */
+    window.DocsApp = {
+        currentBody: function () { return currentBody(); },
+        loadBody: function (b) { loadBody(b); },
+        renderPdf: renderPdf,
+        pages: function () { return lastPages.slice(); }
+    };
+
     $(document).ready(function () {
         editor = document.getElementById("editor");
         headerEl = document.getElementById("docHeader");
@@ -3241,10 +6349,12 @@
             appName: "Docs",
             appType: "document",
             appIcon: "../img/docs.svg",
-            extension: ".doca",
+            extension: ".docx",
+            nativeLabel: "Word document (.docx)",
             fileTypeName: "Document",
-            packed: true,
             defaultFileName: "New Document",
+            // pictures Word cannot hold get a PNG beside them before a save
+            prepareNative: prepareNative,
 
             serialize: function () { return currentBody(); },
             deserialize: function (body) {
@@ -3263,10 +6373,17 @@
                 ".html": function (text) { importHtml(text); },
                 ".htm": function (text) { importHtml(text); }
             },
+            // Word 97-2003 documents open by conversion (mod/office/doc),
+            // as imports: Save writes the app's own format
+            legacyExtensions: [".doc", ".dot"],
             binaryImporters: {
-                ".docx": importDocx,
                 ".odt": importOdt
             },
+            // File > Import: converted into a new document, never written back
+            importFormats: [
+                { ext: ".pdf", label: "PDF document (.pdf)", icon: "file pdf outline", load: importPdf }
+            ],
+            saveFormats: SAVE_FORMATS,
 
             onUndo: doUndo,
             onRedo: doRedo,
@@ -3275,163 +6392,45 @@
 
             // Edit menubar clipboard shares the context-menu implementations
             // (image-aware copy, async rich paste)
+            // the ribbon (buildToolbar) carries Insert, Format and View; File
+            // and Edit stay menus
+            ribbon: true,
+            editMenuExtras: [
+                { label: "Paste without formatting", icon: "file alternate outline", key: "Ctrl+Shift+V", action: function () { pasteFromMenu(true); } },
+                { sep: true },
+                { label: "Select all", icon: "i cursor", key: "Ctrl+A", action: selectAll },
+                {
+                    label: "Format painter", icon: "paint brush",
+                    action: function () { startPainter(false); }
+                },
+                { sep: true },
+                { label: "Find...", icon: "search", key: "Ctrl+F", action: function () { openFind(false); } },
+                { label: "Find and replace...", icon: "exchange", key: "Ctrl+H", action: function () { openFind(true); } }
+            ],
             onCut: function () { menuCutCopy(true); },
             onCopy: function () { menuCutCopy(false); },
             onPaste: function () { pasteFromMenu(false); },
 
-            menus: [
-                {
-                    title: "Insert",
-                    items: function () {
-                        return [
-                            { label: "Image", icon: "image outline", sub: imageMenuItems() },
-                            { label: "Table...", icon: "table", action: insertTableDialog },
-                            { label: "Link...", icon: "linkify", key: "Ctrl+K", action: linkDialog },
-                            { label: "Comment...", icon: "comment outline", key: "Ctrl+Alt+M", action: function () { commentDialog(null); } },
-                            { sep: true },
-                            { label: "Page break", icon: "file outline", key: "Ctrl+Enter", action: insertPageBreak },
-                            { label: "Horizontal rule", icon: "minus", action: function () { exec("insertHorizontalRule"); } },
-                            { label: "Code block", icon: "code", action: function () { applyParagraphStyle("pre"); } },
-                            { label: "Block quote", icon: "quote left", action: function () { applyParagraphStyle("blockquote"); } },
-                            { sep: true },
-                            { label: "Special characters...", icon: "smile outline", action: specialCharsDialog }
-                        ];
-                    }
-                },
-                {
-                    title: "Format",
-                    items: function () {
-                        return [
-                            { label: "Page layout", icon: "columns", sub: layoutMenuItems },
-                            { sep: true },
-                            {
-                                label: "Paragraph style", icon: "paragraph",
-                                sub: PARA_STYLES.map(function (s) {
-                                    return { label: s.label, action: function () { applyParagraphStyle(s.v); } };
-                                })
-                            },
-                            {
-                                label: "Align", icon: "align left",
-                                sub: [
-                                    { label: "Left", icon: "align left", action: function () { exec("justifyLeft"); } },
-                                    { label: "Center", icon: "align center", action: function () { exec("justifyCenter"); } },
-                                    { label: "Right", icon: "align right", action: function () { exec("justifyRight"); } },
-                                    { label: "Justify", icon: "align justify", action: function () { exec("justifyFull"); } }
-                                ]
-                            },
-                            {
-                                label: "Line spacing", icon: "text height",
-                                sub: function () {
-                                    var cur = currentLineSpacing();
-                                    return LINE_SPACINGS.map(function (v) {
-                                        return {
-                                            label: v === "1" ? "Single (1)" : v,
-                                            checked: cur === v,
-                                            action: function () { setLineSpacing(v); }
-                                        };
-                                    });
-                                }
-                            },
-                            {
-                                label: "Header & footer", icon: "window minimize outline",
-                                sub: function () {
-                                    return [
-                                        {
-                                            label: "Same on all pages",
-                                            checked: pageConf.hfMode === "all",
-                                            action: function () { setHfMode("all"); }
-                                        },
-                                        {
-                                            label: "All pages except the first",
-                                            checked: pageConf.hfMode === "except-first",
-                                            action: function () { setHfMode("except-first"); }
-                                        },
-                                        {
-                                            label: "None",
-                                            checked: pageConf.hfMode === "none",
-                                            action: function () { setHfMode("none"); }
-                                        }
-                                    ];
-                                }
-                            },
-                            { sep: true },
-                            { label: "Bulleted list", icon: "list ul", key: "Ctrl+Shift+8", action: function () { exec("insertUnorderedList"); } },
-                            { label: "Numbered list", icon: "list ol", key: "Ctrl+Shift+7", action: function () { exec("insertOrderedList"); } },
-                            { label: "Checklist", icon: "check square outline", action: toggleChecklist },
-                            { sep: true },
-                            { label: "Clear formatting", icon: "eraser", action: clearFormatting }
-                        ];
-                    }
-                }
-            ],
+            /*
+                File > Save as holds the formats Docs edits (.docx, .odt);
+                Export the ones it only writes: .pdf, .html, .md and .txt,
+                rendered right here and always available.
+            */
             fileMenuExtras: [
                 { label: "Page setup...", icon: "file alternate outline", action: pageSetupDialog },
-                { label: "Import Word / OpenDocument...", icon: "file word outline", action: importDocxDialog },
                 {
                     label: "Export", icon: "external alternate",
-                    sub: [
-                        { label: "Word (.docx)", icon: "file word outline", action: exportDocx },
-                        { label: "OpenDocument (.odt)", icon: "file alternate outline", action: exportOdt },
-                        { label: "PDF document (.pdf)", icon: "file pdf outline", action: exportPdf },
-                        { label: "Web page (.html)", icon: "file code outline", action: exportHTML },
-                        { label: "Markdown (.md)", icon: "file alternate outline", action: exportMarkdown },
-                        { label: "Plain text (.txt)", icon: "file outline", action: exportText }
-                    ]
-                }
-            ],
-            editMenuExtras: [
-                { label: "Find...", icon: "search", key: "Ctrl+F", action: function () { openFind(false); } },
-                { label: "Find and replace...", icon: "exchange", key: "Ctrl+H", action: function () { openFind(true); } },
-                { sep: true },
-                { label: "Select all", icon: "i cursor", key: "Ctrl+A", action: selectAll },
-                { sep: true },
-                {
-                    label: "Suggest edits", icon: "pencil alternate",
-                    checked: function () { return suggesting; },
-                    action: function () { setSuggesting(!suggesting); }
-                },
-                {
-                    label: "Accept all suggestions", icon: "check circle outline",
-                    enabled: function () { return allSuggestions().length > 0; },
-                    action: function () { resolveAllSuggestions(true); }
-                },
-                {
-                    label: "Reject all suggestions", icon: "times circle outline",
-                    enabled: function () { return allSuggestions().length > 0; },
-                    action: function () { resolveAllSuggestions(false); }
-                }
-            ],
-
-            viewMenuExtras: [
-                {
-                    label: "Page guides",
-                    checked: pageGuidesOn,
-                    action: function () {
-                        OfficeApp.setSetting("pageGuides", !pageGuidesOn());
-                        updatePageGuides();
-                    }
-                },
-                {
-                    label: "Layout boxes",
-                    checked: function () { return document.body.classList.contains("doc-show-boxes"); },
-                    action: toggleLayoutBoxes
-                },
-                {
-                    label: "Comments panel",
-                    checked: function () { return commentsPanelVisible(); },
-                    action: function () { showCommentsPanel(!commentsPanelVisible()); }
-                },
-                {
-                    label: "Spell check",
-                    checked: function () { return editor.spellcheck; },
-                    action: function () {
-                        editor.spellcheck = !editor.spellcheck;
-                        OfficeApp.setSetting("spellcheck", editor.spellcheck);
-                        editor.focus();
+                    sub: function () {
+                        var copy = function (ext) { return function () { OfficeApp.exportFormat(ext); }; };
+                        return [
+                            { label: "PDF document (.pdf)", icon: "file pdf outline", action: exportPdf },
+                            { label: "Web page (.html)", icon: "file code outline", action: copy(".html") },
+                            { label: "Markdown (.md)", icon: "file alternate outline", action: copy(".md") },
+                            { label: "Plain text (.txt)", icon: "file outline", action: copy(".txt") }
+                        ];
                     }
                 }
             ],
-
             zoomTarget: "#page",
             onZoomChanged: function () { positionImgHandle(); },
             onBeforePrint: function () {
@@ -3450,12 +6449,36 @@
         initTableResize();
         buildCommentsPanel();
         OfficeApp.addStatusItem("suggest", "");
+        OfficeApp.addStatusItem("pg", "Page 1 of 1");
         OfficeApp.addStatusItem("wc", "0 words · 0 characters");
+        document.addEventListener("selectionchange", function () {
+            var sel = window.getSelection();
+            if (sel && sel.anchorNode && pageEl.contains(sel.anchorNode)) schedulePageIndicator("caret");
+        });
+        workspaceEl.addEventListener("scroll", function () { schedulePageIndicator("scroll"); }, { passive: true });
         if (OfficeApp.getSetting("cmtPanel", false)) showCommentsPanel(true);
         updateSuggestStatus();
         if (OfficeApp.getSetting("layoutBoxes", false)) {
             document.body.classList.add("doc-show-boxes");
         }
+        if (OfficeApp.getSetting("marks", false)) document.body.classList.add("doc-show-marks");
+        // the format painter lays its format on the selection a drag ends
+        editor.addEventListener("mouseup", function () {
+            if (painter) setTimeout(applyPainter, 0);
+        });
+        // a phone shows the page fitted to its width (not saved as the zoom);
+        // a narrow desktop window (the float window opens small) keeps 100%
+        var onPhone = Math.min(window.screen.width || 9999, window.screen.height || 9999) < 768 &&
+            !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+        var fitNarrow = function () {
+            if (onPhone && OfficeRibbon.isNarrow()) fitPageWidth(true);
+        };
+        setTimeout(fitNarrow, 60);
+        var fitTimer = null;
+        $(window).on("resize", function () {
+            clearTimeout(fitTimer);
+            fitTimer = setTimeout(fitNarrow, 150);
+        });
         editor.spellcheck = OfficeApp.getSetting("spellcheck", true);
         updateCounts();
         editor.focus();

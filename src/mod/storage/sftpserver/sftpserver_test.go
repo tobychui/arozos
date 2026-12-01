@@ -136,17 +136,20 @@ func TestListerat_ListAt_Offset(t *testing.T) {
 
 // TestGetNewSFTPRoot ensures GetNewSFTPRoot returns a valid sftp.Handlers.
 func TestGetNewSFTPRoot(t *testing.T) {
-	handlers := GetNewSFTPRoot("alice", []*filesystem.FileSystemHandler{})
+	handlers := GetNewSFTPRoot("alice", &fakeAccess{}, nil)
 	// sftp.Handlers is a struct; assign to typed variable to confirm it compiled.
 	var _ sftp.Handlers = handlers
 }
 
 // TestInstance_Closed verifies Instance struct basics.
 func TestInstance_Closed(t *testing.T) {
-	inst := &Instance{
-		Closed: false,
+	inst := &Instance{}
+	if inst.IsClosed() {
+		t.Error("expected an open instance initially")
 	}
-	if inst.Closed {
-		t.Error("expected Closed=false initially")
+	inst.Close()
+	inst.Close() //A second close is harmless
+	if !inst.IsClosed() {
+		t.Error("expected a closed instance after Close")
 	}
 }

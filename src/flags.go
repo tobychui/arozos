@@ -35,7 +35,7 @@ var subserviceBasePort = 12810            //Next subservice port
 
 // =========== SYSTEM BUILD INFORMATION ==============
 var build_version = "development"                      //System build flag, this can be either {development / production / stable}
-var internal_version = "3.0.1"                         //Internal build version, [fork_id].[major_release_no].[minor_release_no]
+var internal_version = "3.0.5"                         //Internal build version, [fork_id].[major_release_no].[minor_release_no]
 var deviceUUID string                                  //The device uuid of this host
 var deviceVendor = "IMUSLAB.INC"                       //Vendor of the system
 var deviceVendorURL = "http://imuslab.com"             //Vendor contact information
@@ -59,6 +59,8 @@ var show_version = flag.Bool("version", false, "Show system build version")
 var host_name = flag.String("hostname", "My ArOZ", "Default name for this host")
 var system_uuid = flag.String("uuid", "", "System UUID for clustering and distributed computing. Only need to config once for first time startup. Leave empty for auto generation.")
 var disable_subservices = flag.Bool("disable_subservice", false, "Disable subservices completely")
+var smb_capture = flag.String("smb_capture", "", "Write a debug capture and trace log of the SMB server to this folder. Holds file names, for an admin only")
+var disable_cluster = flag.Bool("disable_cluster", false, "Disable the cluster features (joining, the cluster:/ drive, cluster jobs and their settings pages)")
 
 // Flags related to Networking
 var allow_upnp = flag.Bool("allow_upnp", false, "Enable uPNP service, recommended for host under NAT router")
@@ -122,4 +124,6 @@ var nightlyTaskRunTime = flag.Int("ntt", 3, "Nightly tasks execution time. Defau
 var maxTempFileKeepTime = flag.Int("tmp_time", 86400, "Time before tmp file will be deleted in seconds. Default 86400 seconds = 24 hours")
 
 // Flags related to ArozOS Cluster services
-var allow_iot = flag.Bool("allow_iot", true, "Enable IoT related APIs and scanner. Require MDNS enabled")
+// Deprecated: IoT support has been removed. The flag is still accepted so launch
+// commands that pass -allow_iot keep starting; its value is ignored.
+var _ = flag.Bool("allow_iot", false, "Deprecated and ignored: IoT support has been removed")

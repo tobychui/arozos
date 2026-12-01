@@ -1,0 +1,2437 @@
+/*
+    3D Modeler - layout and theme
+
+    Colours are tokens on body (light) and body.dark; app.js toggles the class
+    from the ArozOS system theme. Nothing here loads a remote resource.
+*/
+
+body {
+    --bg: #f3f4f6;
+    --panel: #ffffff;
+    --panel-2: #f7f8fa;
+    --border: #d5d9e0;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #e07b1f;
+    --accent-soft: rgba(224, 123, 31, .14);
+    --hover: rgba(31, 36, 48, .07);
+    --active: rgba(31, 36, 48, .13);
+    --stage-top: #9fb1c9;
+    --stage-bottom: #e4ebf4;
+    --overlay: rgba(255, 255, 255, .82);
+    --ok: #2e9e5b;
+    --warn: #d9941a;
+    --bad: #d64545;
+    --cube-face: rgba(245, 247, 250, .92);
+    --cube-edge: #9aa3b2;
+}
+
+body.dark {
+    --bg: #1b1d21;
+    --panel: #24272c;
+    --panel-2: #2a2d33;
+    --border: #3a3e46;
+    --text: #e6e8ec;
+    --muted: #9aa1ad;
+    --accent: #f0943a;
+    --accent-soft: rgba(240, 148, 58, .2);
+    --hover: rgba(255, 255, 255, .08);
+    --active: rgba(255, 255, 255, .15);
+    --stage-top: #23272e;
+    --stage-bottom: #3b424d;
+    --overlay: rgba(36, 39, 44, .86);
+    --cube-face: rgba(58, 63, 72, .92);
+    --cube-edge: #7c8494;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 12px;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#iconsprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+svg.ic {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+/* ================= Ribbon ================= */
+#ribbon {
+    flex: 0 0 auto;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+}
+
+#tabrow {
+    display: flex;
+    align-items: stretch;
+    height: 28px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+}
+
+#quickaccess {
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    border-right: 1px solid var(--border);
+}
+
+.qa-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.qa-btn:hover {
+    background: var(--hover);
+}
+
+.qa-btn.on {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.qa-btn:disabled {
+    opacity: .35;
+    cursor: default;
+    background: none;
+}
+
+#tabs {
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+}
+
+.tab {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border: 0;
+    border-top: 2px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tab[hidden] {
+    display: none;
+}
+
+.tab:hover {
+    color: var(--text);
+    background: var(--hover);
+}
+
+.tab.active {
+    color: var(--text);
+    background: var(--panel);
+    border-top-color: var(--accent);
+    font-weight: 600;
+}
+
+.tab.contextual {
+    color: var(--accent);
+}
+
+#doctitle {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#panels {
+    height: 86px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+}
+
+.panelrow {
+    display: none;
+    height: 100%;
+    align-items: stretch;
+    white-space: nowrap;
+}
+
+.panelrow.active {
+    display: flex;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 6px 0;
+    border-right: 1px solid var(--border);
+}
+
+.group-body {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.group-label {
+    flex: 0 0 auto;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.col {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.rb {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 21px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+
+/* A big button: icon, then a label of at most two lines, inside its 63 px
+   (4 + 26 + 2 + 2 x 13 = 58, room for a menu arrow under one line) */
+.rb.big {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 2px;
+    height: 63px;
+    min-width: 50px;
+    padding: 4px 6px 0;
+    text-align: center;
+    line-height: 13px;
+    white-space: normal;
+    overflow: hidden;
+}
+
+.rb.big svg.ic {
+    width: 26px;
+    height: 26px;
+    stroke-width: 1.3;
+}
+
+.rb.big .lbl {
+    display: -webkit-box;
+    max-width: 82px;
+    max-height: 26px;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: normal;
+}
+
+.rb:hover {
+    background: var(--hover);
+}
+
+.rb.on {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.rb.planned {
+    color: var(--muted);
+}
+
+.rb .ic-down {
+    width: 10px;
+    height: 10px;
+    margin-left: -2px;
+}
+
+/* Under the label of a big button the arrow must fit in its 63 px */
+.rb.big svg.ic.ic-down {
+    width: 8px;
+    height: 8px;
+    margin: -2px 0 0;
+}
+
+.rb.finish svg.ic:first-child {
+    color: var(--ok);
+}
+
+/* ================= Workspace ================= */
+#workspace {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 0;
+}
+
+#browser {
+    flex: 0 0 210px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    min-width: 0;
+}
+
+.browser-head {
+    flex: 0 0 auto;
+    height: 26px;
+    line-height: 26px;
+    padding: 0 10px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+}
+
+#tree,
+#asm-tree,
+#drw-tree {
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 4px 0;
+}
+
+#tree[hidden],
+#asm-tree[hidden],
+#drw-tree[hidden],
+.group[hidden],
+.rb[hidden] {
+    display: none;
+}
+
+/* Assembly browser: grounded pin, degrees of freedom, colour swatch */
+.node .node-tail {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.node .swatch {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 auto;
+    border-radius: 2px;
+    border: 1px solid rgba(0, 0, 0, .25);
+}
+
+.node.hidden-comp .node-label,
+.node.hidden-comp svg.ic {
+    opacity: .45;
+}
+
+.node.hint .node-label {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.node.missing .node-label {
+    color: var(--bad);
+}
+
+.node .ic-ground {
+    color: var(--accent);
+}
+
+.node {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding-right: 8px;
+    cursor: default;
+    white-space: nowrap;
+}
+
+.node:hover {
+    background: var(--hover);
+}
+
+.node.hot {
+    background: var(--accent-soft);
+}
+
+.node.selected {
+    background: var(--active);
+}
+
+.node.editing .node-label {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.node.suppressed .node-label {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+/* A hidden work plane: in the part, not drawn */
+.node.hiddenitem .node-label,
+.node.hiddenitem svg.ic {
+    color: var(--muted);
+    opacity: .6;
+}
+
+.node.failed .node-label {
+    color: var(--bad);
+}
+
+/* Below End of Part, or after the sketch being edited: not built now */
+.node.rolled {
+    opacity: 0.45;
+}
+
+.node.rolled .node-label {
+    font-style: italic;
+}
+
+/* End of Part: dragged up the tree, it stands out until it is back at the bottom */
+.node.end-row {
+    cursor: grab;
+}
+
+.node.end-row.moved {
+    background: var(--accent-soft);
+}
+
+.node.end-row.moved .node-label {
+    font-weight: 600;
+}
+
+/* Where a dragged row would land; red where it cannot go */
+.node.dragging {
+    opacity: .4;
+}
+
+.node.drop-before {
+    box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.node.drop-after {
+    box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.node.drop-no.drop-before {
+    box-shadow: inset 0 2px 0 var(--bad);
+}
+
+.node.drop-no.drop-after {
+    box-shadow: inset 0 -2px 0 var(--bad);
+}
+
+/* The eye of a sketch, work feature or solid body: shown on hover, and all
+   the time while the item is hidden */
+.node .node-eye {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.node:hover .node-eye,
+.node .node-eye.off,
+.node .node-eye:focus-visible {
+    opacity: 1;
+}
+
+.node .node-eye:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.node .node-eye svg.ic {
+    width: 14px;
+    height: 14px;
+}
+
+.node .node-mark + .node-eye,
+.node .node-tail + .node-eye {
+    margin-left: 4px;
+}
+
+.node-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.node-mark {
+    display: flex;
+    margin-left: auto;
+    color: var(--bad);
+}
+
+.node-rename {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 19px;
+    padding: 0 4px;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+}
+
+.node .twist {
+    width: 12px;
+    height: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: transform .12s;
+}
+
+.node .twist.open {
+    transform: rotate(90deg);
+}
+
+.node .twist.leaf {
+    visibility: hidden;
+}
+
+.node .ic-plane-sw {
+    color: #c9a227;
+}
+
+.node .ic-bad {
+    color: var(--bad);
+}
+
+.children {
+    display: none;
+}
+
+.children.open {
+    display: block;
+}
+
+/* ================= Stage and document tabs ================= */
+#center {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* One tab per open document under the view, as in desktop CAD */
+#doctabs {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: stretch;
+    height: 27px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    background: var(--panel-2);
+    border-top: 1px solid var(--border);
+}
+
+.doctab {
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 220px;
+    padding: 0 4px 0 10px;
+    border-right: 1px solid var(--border);
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.doctab:hover {
+    background: var(--hover);
+}
+
+.doctab.active {
+    background: var(--panel);
+    color: var(--text);
+    border-bottom-color: var(--accent);
+}
+
+.doctab svg.ic {
+    width: 14px;
+    height: 14px;
+}
+
+.doctab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.doctab-close,
+.doctab-new {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.doctab-close {
+    visibility: hidden;
+}
+
+.doctab.active .doctab-close,
+.doctab:hover .doctab-close {
+    visibility: visible;
+}
+
+.doctab-close:hover,
+.doctab-new:hover {
+    background: var(--active);
+}
+
+.doctab-close svg.ic {
+    width: 12px;
+    height: 12px;
+}
+
+.doctab-new {
+    align-self: center;
+    margin: 0 6px;
+    color: var(--muted);
+}
+
+#stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    background: linear-gradient(to bottom, var(--stage-top), var(--stage-bottom));
+    overflow: hidden;
+}
+
+#viewport {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    outline: none;
+}
+
+/* ================= Sketch overlay ================= */
+#stage {
+    --sk-free: #1f8a4c;
+    --sk-fixed: #2b4bbf;
+    --sk-dim: #40464f;
+    --sk-select: #2f7fe0;
+    --sk-ref: #a8791a;
+}
+
+body.dark #stage {
+    --sk-free: #5fd08c;
+    --sk-fixed: #9db4ff;
+    --sk-dim: #c5cad3;
+    --sk-ref: #e6c15a;
+}
+
+#sketch-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+#sketch-overlay path,
+#sketch-overlay circle,
+#sketch-overlay rect {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+}
+
+/* The sketch grid: faint, every fifth line a little stronger */
+.sk-grid {
+    stroke: var(--sk-dim);
+    stroke-width: 1;
+    opacity: .09;
+}
+
+.sk-grid.sk-grid-major {
+    opacity: .2;
+}
+
+.sk-axis {
+    stroke: var(--sk-dim);
+    stroke-width: 1;
+    stroke-dasharray: 10 4 2 4;
+    opacity: .45;
+}
+
+.sk-curve {
+    stroke: var(--sk-free);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sk-curve.sk-fixed {
+    stroke: var(--sk-fixed);
+}
+
+/* A curve the active constraint tool cannot take */
+.sk-curve.sk-unusable {
+    opacity: .3;
+}
+
+.sk-curve.sk-ref,
+#sketch-overlay .sk-point.sk-ref {
+    stroke: var(--sk-ref);
+}
+
+.sk-curve.sk-construction {
+    stroke: var(--accent);
+    stroke-width: 1.2;
+    stroke-dasharray: 7 4;
+}
+
+.sk-curve.sk-hot {
+    stroke: var(--accent);
+    stroke-width: 4;
+}
+
+.sk-curve.sk-sel {
+    stroke: var(--sk-select);
+    stroke-width: 3.5;
+}
+
+#sketch-overlay .sk-point {
+    fill: var(--panel);
+    stroke: var(--sk-free);
+    stroke-width: 1.4;
+}
+
+#sketch-overlay .sk-point.sk-fixed {
+    stroke: var(--sk-fixed);
+}
+
+/* Window selection: solid left to right (what is inside), dashed right to
+   left (what it touches) */
+#sketch-window {
+    position: absolute;
+    border: 1px solid var(--sk-select);
+    background: rgba(47, 127, 224, .08);
+    pointer-events: none;
+}
+
+#sketch-window.crossing {
+    border-style: dashed;
+    border-color: var(--sk-free);
+    background: rgba(31, 138, 76, .08);
+}
+
+/* Under the pointer or selected: filled and drawn larger (render.js), so a
+   point to constrain or dimension is plain to see. The id in these
+   selectors matters: without it the plain point rules above win. */
+#sketch-overlay .sk-point.sk-hot,
+#sketch-overlay .sk-origin.sk-hot {
+    fill: var(--accent);
+    stroke: var(--accent);
+    stroke-width: 2;
+}
+
+#sketch-overlay .sk-point.sk-sel,
+#sketch-overlay .sk-origin.sk-sel {
+    fill: var(--sk-select);
+    stroke: var(--sk-select);
+    stroke-width: 2;
+}
+
+#sketch-overlay .sk-origin {
+    fill: #e2b93b;
+    stroke: var(--sk-dim);
+    stroke-width: 1;
+}
+
+#sketch-overlay .sk-joint {
+    fill: #e2b93b;
+}
+
+#sketch-overlay .sk-joint.sk-sel {
+    fill: var(--sk-select);
+}
+
+.sk-dim {
+    stroke: var(--sk-dim);
+    stroke-width: 1;
+}
+
+#sketch-overlay .sk-dimarrow {
+    fill: var(--sk-dim);
+}
+
+#sketch-overlay .sk-dimbox {
+    fill: var(--overlay);
+}
+
+.sk-dimtext {
+    fill: var(--text);
+    font-size: 12px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.sk-dimtext.sk-hot {
+    fill: var(--accent);
+}
+
+.sk-dimtext.sk-sel {
+    fill: var(--sk-select);
+    font-weight: 700;
+}
+
+.sk-dimtext.sk-bad {
+    fill: var(--bad);
+}
+
+.sk-badge {
+    color: var(--text);
+}
+
+#sketch-overlay .sk-badge rect {
+    fill: var(--overlay);
+    stroke: var(--border);
+    stroke-width: 1;
+}
+
+.sk-badge use,
+.sk-snapicon {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sk-badge.sk-hot {
+    color: var(--accent);
+}
+
+#sketch-overlay .sk-badge.sk-sel rect {
+    stroke: var(--sk-select);
+    stroke-width: 2;
+}
+
+.sk-badge.sk-bad {
+    color: var(--bad);
+}
+
+.sk-preview {
+    stroke: var(--accent);
+    stroke-width: 1.6;
+}
+
+/* A centre line or other construction being drawn */
+.sk-preview.sk-preview-construction {
+    stroke-dasharray: 6 4;
+}
+
+.sk-previewdim {
+    opacity: .75;
+}
+
+.sk-snap {
+    stroke: var(--accent);
+    stroke-width: 1.6;
+}
+
+.sk-snapicon {
+    color: var(--accent);
+}
+
+/* The size boxes of a sketch tool: on the shape being drawn (the heads-up
+   input of desktop CAD), or beside the pointer */
+#sketch-hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.hud-field {
+    position: absolute;
+    padding: 1px 6px;
+    background: var(--panel);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.hud-field.placed {
+    transform: translate(-50%, -50%);
+}
+
+.hud-field.active {
+    color: var(--text);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.hud-field.typed {
+    color: var(--text);
+    font-weight: 600;
+}
+
+#sketch-edit {
+    position: absolute;
+    width: 72px;
+    height: 22px;
+    padding: 0 4px;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    text-align: center;
+    outline: none;
+}
+
+/* ================= Drawing sheet ================= */
+/* The sheet covers the 3D view while a drawing is open; paper stays white
+   with black lines in both themes, as it prints. Hover and selection
+   recolour an annotation's black strokes and fills (editor.js). */
+#stage {
+    --sheet-bg: #9ea6b1;
+    --sheet-accent: #e07b1f;
+    --sheet-select: #2f7fe0;
+}
+
+body.dark #stage {
+    --sheet-bg: #2c3037;
+}
+
+#sheet-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: var(--sheet-bg);
+}
+
+#sheet-stage[hidden],
+#stage.sheet-mode #viewcube,
+#stage.sheet-mode #navbar,
+#stage.sheet-mode #triad {
+    display: none;
+}
+
+.sheet-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    outline: none;
+}
+
+.sheet-svg.panning {
+    cursor: grabbing;
+}
+
+.sheet-svg.tooling {
+    cursor: crosshair;
+}
+
+.sheet-shadow {
+    fill: rgba(0, 0, 0, .3);
+}
+
+.sheet-paper {
+    fill: #fff;
+}
+
+.sheet-content g.hot [stroke="#000"] {
+    stroke: var(--sheet-accent);
+}
+
+.sheet-content g.hot [fill="#000"] {
+    fill: var(--sheet-accent);
+}
+
+.sheet-content g.sel [stroke="#000"] {
+    stroke: var(--sheet-select);
+}
+
+.sheet-content g.sel [fill="#000"] {
+    fill: var(--sheet-select);
+}
+
+/* A dimension whose model changed under it */
+.sheet-content g.orphan [stroke="#000"] {
+    stroke: #c026d3;
+}
+
+.sheet-content g.orphan [fill="#000"] {
+    fill: #c026d3;
+}
+
+.sheet-overlay rect,
+.sheet-overlay .ov-edge,
+.sheet-overlay .ov-mark {
+    vector-effect: non-scaling-stroke;
+}
+
+.ov-hot {
+    fill: rgba(224, 123, 31, .05);
+    stroke: var(--sheet-accent);
+    stroke-width: 1px;
+    stroke-dasharray: 4 3;
+}
+
+.ov-sel {
+    fill: rgba(47, 127, 224, .06);
+    stroke: var(--sheet-select);
+    stroke-width: 1.5px;
+}
+
+.ov-ghost {
+    fill: rgba(47, 127, 224, .08);
+    stroke: var(--sheet-select);
+    stroke-width: 1.5px;
+    stroke-dasharray: 6 4;
+}
+
+.ov-pending {
+    fill: rgba(0, 0, 0, .03);
+    stroke: #8a929e;
+    stroke-width: 1px;
+    stroke-dasharray: 3 3;
+}
+
+.ov-pending.bad {
+    stroke: var(--bad);
+}
+
+.ov-label {
+    fill: #4b5563;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.ov-label.bad {
+    fill: var(--bad);
+}
+
+.ov-edge {
+    fill: none;
+    stroke: var(--sheet-accent);
+    stroke-width: 3px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: .85;
+}
+
+.ov-mark {
+    fill: #fff;
+    stroke: var(--sheet-accent);
+    stroke-width: 1.5px;
+}
+
+.ov-mark.center {
+    fill: var(--sheet-accent);
+}
+
+.node .tail-bad {
+    color: var(--bad);
+}
+
+.node.muted-row {
+    color: var(--muted);
+    cursor: default;
+}
+
+/* ================= Feature property panel ================= */
+.props {
+    position: absolute;
+    z-index: 8;
+    top: 12px;
+    left: 12px;
+    width: 268px;
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .22);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.props-title {
+    cursor: move;
+    touch-action: none;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+}
+
+.props-sub {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/* ================= figure rows (the Hole panel's section) ================= */
+.props.props-wide {
+    width: 304px;
+}
+
+.props-figure-row > label {
+    display: none;
+}
+
+.props-figure {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 2px 0 4px;
+    border-radius: 4px;
+    background: var(--panel-2);
+}
+
+.hole-figure {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.hole-figure .hf-material {
+    fill: url(#hf-hatch);
+}
+
+.hole-figure .hf-hatch {
+    stroke: var(--muted);
+    stroke-width: 1;
+    opacity: .45;
+}
+
+.hole-figure .hf-cavity {
+    fill: var(--panel-2);
+}
+
+.hole-figure .hf-edge {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.hole-figure .hf-axis {
+    stroke: var(--muted);
+    stroke-width: .8;
+    stroke-dasharray: 8 3 2 3;
+}
+
+.hole-figure .hf-plane {
+    stroke: var(--accent);
+    stroke-width: 1;
+    stroke-dasharray: 3 2;
+}
+
+.hole-figure .hf-dim,
+.hole-figure .hf-dir {
+    stroke: var(--muted);
+    stroke-width: .9;
+}
+
+.hole-figure .hf-head {
+    fill: var(--muted);
+}
+
+.hole-figure .hf-dim.on {
+    stroke: var(--accent);
+    stroke-width: 1.3;
+}
+
+.hole-figure .hf-head.on {
+    fill: var(--accent);
+}
+
+.hole-figure .hf-label {
+    fill: var(--text);
+    font-size: 10.5px;
+    cursor: pointer;
+}
+
+.hole-figure .hf-label:hover {
+    text-decoration: underline;
+}
+
+.hole-figure .hf-label.on {
+    fill: var(--accent);
+    font-weight: 600;
+}
+
+.hole-figure .hf-thread {
+    stroke: var(--text);
+    stroke-width: .9;
+    stroke-dasharray: 2 2;
+}
+
+.hole-figure .hf-note {
+    fill: var(--muted);
+    font-size: 9.5px;
+}
+
+/* ================= illustration card (features/illustrate.js) ================= */
+.illus {
+    position: absolute;
+    z-index: 8;
+    width: 262px;
+    box-sizing: border-box;
+    padding: 6px 8px 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .22);
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.illus-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+}
+
+.illus-close {
+    pointer-events: auto;
+    display: flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.illus-close:hover,
+.illus-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.illus-close svg.ic {
+    width: 14px;
+    height: 14px;
+}
+
+.illus-svg {
+    display: block;
+    width: 244px;
+    height: 150px;
+    margin: 5px 0 6px;
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--text);
+}
+
+.illus-text {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.illus-toggle {
+    align-self: center;
+    margin-left: auto;
+    display: flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.illus-toggle.on {
+    color: var(--accent);
+}
+
+.illus-toggle svg.ic {
+    width: 15px;
+    height: 15px;
+}
+
+.props-section {
+    padding: 6px 10px 2px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.props-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 2px 10px;
+}
+
+.props-row[hidden] {
+    display: none;
+}
+
+.props-row > label:first-child {
+    flex: 0 0 68px;
+    color: var(--muted);
+}
+
+.props-static {
+    color: var(--muted);
+}
+
+/* Manage > Parameters (features/paramtable.js) */
+.props.props-params {
+    width: 460px;
+}
+
+.param-table {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+}
+
+.param-row {
+    display: grid;
+    grid-template-columns: 82px 1fr 64px 92px 22px;
+    gap: 4px;
+    align-items: center;
+}
+
+.param-row .props-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.param-head {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.param-row.bad .props-input {
+    border-color: var(--bad);
+}
+
+.param-value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.param-error {
+    color: var(--bad);
+    font-size: 11px;
+    padding: 0 0 2px;
+}
+
+.param-drop {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.param-drop:hover {
+    color: var(--bad);
+}
+
+.param-add {
+    align-self: flex-start;
+    margin-top: 4px;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    background: none;
+    color: var(--text);
+    padding: 3px 10px;
+    cursor: pointer;
+}
+
+.param-add:hover {
+    background: var(--hover);
+}
+
+/* Check Geometry and Repair: what is wrong with each solid (inspect/health.js) */
+.health {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.health th,
+.health td {
+    padding: 3px 6px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+}
+
+.health th {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.health tr:last-child td {
+    border-bottom: 0;
+}
+
+.health td.h-ok {
+    color: var(--ok);
+}
+
+.health td.h-bad {
+    color: var(--bad);
+    font-weight: 600;
+}
+
+.props-pick {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 8px;
+    /* One line: a long text ends in an ellipsis instead of spilling out */
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.props-pick.empty {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* ================= the Fillet's sets (one line each) ================= */
+.props-custom {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.fillet-sets-head {
+    display: flex;
+    gap: 4px;
+    padding: 2px 0 3px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.fillet-sets-head span:first-child {
+    flex: 1 1 auto;
+}
+
+/* the radius box, its unit and the remove button below it */
+.fillet-sets-head span:last-child {
+    flex: 0 0 102px;
+}
+
+.fillet-set {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+
+.fillet-set.active .props-pick {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fillet-set .props-pick.none {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.fillet-set .fillet-radius {
+    flex: 0 0 54px;
+}
+
+.fillet-set .fillet-unit {
+    flex: 0 0 18px;
+}
+
+.fillet-remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.fillet-remove:hover {
+    background: var(--hover);
+    color: var(--bad);
+}
+
+.fillet-remove svg.ic {
+    width: 13px;
+    height: 13px;
+}
+
+.props-pick.fillet-add {
+    display: block;
+    width: 100%;
+    margin-bottom: 2px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.props-pick.fillet-add:hover {
+    color: var(--text);
+    border-color: var(--accent);
+}
+
+.props-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.props-input:focus {
+    border-color: var(--accent);
+}
+
+.props-textarea {
+    height: auto;
+    min-height: 52px;
+    padding: 4px 6px;
+    resize: vertical;
+    line-height: 1.35;
+}
+
+.props-select {
+    padding: 0 2px;
+}
+
+/* ================= offset plane box (planedrag.js) ================= */
+.offset-box {
+    position: absolute;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    pointer-events: none;
+}
+
+.offset-box.editing {
+    pointer-events: auto;
+}
+
+.offset-box[hidden] {
+    display: none;
+}
+
+.offset-input {
+    width: 96px;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+    outline: none;
+}
+
+.offset-input:focus {
+    border-color: var(--accent);
+}
+
+.offset-input.bad {
+    border-color: var(--bad);
+}
+
+.offset-buttons {
+    display: none;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+}
+
+.offset-box.editing .offset-buttons {
+    display: flex;
+}
+
+.offset-buttons button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    cursor: pointer;
+}
+
+.offset-buttons button:hover {
+    background: var(--hover);
+}
+
+.offset-ok {
+    color: var(--ok);
+}
+
+.offset-cancel {
+    color: var(--bad);
+}
+
+.offset-buttons svg.ic {
+    width: 15px;
+    height: 15px;
+}
+
+/* ================= mesh export dialog (io/exportdialog.js) ================= */
+.export-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.export-row > span {
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.export-row select {
+    height: 28px;
+    padding: 0 4px;
+}
+
+.export-hint {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.export-estimate {
+    min-height: 18px;
+    margin: 8px 0 14px;
+    font-weight: 600;
+}
+
+.export-estimate.busy {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.export-estimate.bad {
+    color: var(--bad);
+    font-weight: 400;
+}
+
+/* ================= Missing Files dialog (io/relink.js) ================= */
+.dialog.relink {
+    width: min(620px, calc(100vw - 32px));
+}
+
+.relink-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin: 4px 0 10px;
+}
+
+.relink-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--panel-2);
+}
+
+.relink-icon {
+    flex: 0 0 auto;
+    color: var(--warn);
+}
+
+.relink-row.done .relink-icon {
+    color: var(--ok);
+}
+
+.relink-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.relink-name {
+    font-weight: 600;
+}
+
+.relink-path,
+.relink-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.relink-row:not(.done) .relink-note {
+    color: var(--bad);
+}
+
+.props-color {
+    flex: 0 0 46px;
+    height: 24px;
+    padding: 1px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel-2);
+    cursor: pointer;
+}
+
+.props-input.bad {
+    border-color: var(--bad);
+}
+
+.props-input:disabled {
+    opacity: .5;
+}
+
+.props-unit {
+    color: var(--muted);
+}
+
+.props-row.disabled {
+    opacity: .45;
+}
+
+.props-range {
+    flex: 1 1 80px;
+    min-width: 0;
+    accent-color: var(--accent);
+}
+
+.props-range + .props-input {
+    flex: 0 0 58px;
+}
+
+.props-value {
+    flex: 1 1 auto;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* Measure: the value beside the dimension line in the view */
+.measure-label {
+    position: absolute;
+    z-index: 6;
+    padding: 2px 6px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* File > New: what kind of document */
+.dialog.chooser {
+    max-width: 520px;
+}
+
+.chooser-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 12px 0 14px;
+}
+
+.chooser-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.chooser-tile:hover:not(:disabled),
+.chooser-tile:focus-visible {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    outline: none;
+}
+
+.chooser-tile:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.chooser-tile svg.ic {
+    width: 40px;
+    height: 40px;
+    stroke-width: 1.1;
+}
+
+.chooser-name {
+    font-weight: 600;
+}
+
+.chooser-ext {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.chooser-hint {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: center;
+}
+
+@media (max-width: 460px) {
+    .chooser-tiles {
+        grid-template-columns: 1fr;
+    }
+}
+
+.props-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.seg {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+}
+
+.seg-btn {
+    height: 22px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.seg-btn:hover {
+    background: var(--hover);
+}
+
+.seg-btn.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.seg-btn:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.props-note {
+    min-height: 16px;
+    padding: 4px 10px 0;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+.props-note.bad {
+    color: var(--bad);
+}
+
+.props-buttons {
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px 10px;
+}
+
+.props-buttons .dialog-btn:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+#prompt {
+    position: absolute;
+    z-index: 9;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    pointer-events: none;
+}
+
+/* view cube: a CSS 3D cube driven by the camera rotation (see viewport.js) */
+#viewcube {
+    position: absolute;
+    top: 14px;
+    right: 18px;
+    width: 86px;
+    height: 86px;
+}
+
+#viewcube-cam {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    transform-style: preserve-3d;
+}
+
+.vc-face {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    display: grid;
+    grid-template-columns: 10px 1fr 10px;
+    grid-template-rows: 10px 1fr 10px;
+    background: var(--cube-face);
+    border: 1px solid var(--cube-edge);
+    backface-visibility: hidden;
+}
+
+.vc-cell {
+    cursor: pointer;
+}
+
+.vc-cell.hot {
+    background: var(--accent);
+}
+
+.vc-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .4px;
+    pointer-events: none;
+}
+
+#viewcube-home {
+    position: absolute;
+    left: -14px;
+    top: -10px;
+    width: 22px;
+    height: 22px;
+    opacity: .55;
+}
+
+#viewcube-home:hover,
+#viewcube:hover #viewcube-home {
+    opacity: 1;
+}
+
+#navbar {
+    position: absolute;
+    top: 116px;
+    right: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 3px;
+    background: var(--overlay);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+#navbar .qa-btn {
+    width: 28px;
+    height: 28px;
+}
+
+#navbar .qa-btn svg.ic {
+    width: 18px;
+    height: 18px;
+}
+
+/* The orbit mark: while the left button orbits (the Orbit button or F4
+   held) a circle with four ticks and a centre cross sits over the model,
+   as desktop CAD shows it, so the mode is never a surprise */
+#orbit-mark {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    pointer-events: none;
+    fill: none;
+    stroke: rgba(20, 24, 32, .72);
+    stroke-width: 1;
+    shape-rendering: geometricPrecision;
+}
+
+body.dark #orbit-mark {
+    stroke: rgba(230, 232, 236, .72);
+}
+
+#orbit-mark[hidden],
+#stage.sheet-mode #orbit-mark {
+    display: none;
+}
+
+#triad {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    width: 76px;
+    height: 76px;
+    pointer-events: none;
+}
+
+#triad text {
+    font-size: 10px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* The loading overlay (js/loading.js): it covers the view, so the half
+   built model is not clicked while it loads */
+#splash {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
+    backdrop-filter: blur(2px);
+}
+
+#splash[hidden] {
+    display: none;
+}
+
+.splash-box {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 280px;
+    max-width: calc(100% - 32px);
+    padding: 14px 16px;
+    background: var(--overlay);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
+}
+
+.splash-preview {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #fff;
+    border-radius: 4px;
+    animation: splash-breathe 1.6s ease-in-out infinite alternate;
+}
+
+.splash-preview[hidden] {
+    display: none;
+}
+
+@keyframes splash-breathe {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: .72;
+    }
+}
+
+.splash-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.splash-head .spinner {
+    flex: 0 0 auto;
+}
+
+.splash-head .spinner[hidden] {
+    display: none;
+}
+
+.splash-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.splash-text {
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.splash-text:empty {
+    display: none;
+}
+
+.splash-box.failed .splash-text {
+    color: var(--danger, #d04a3a);
+    white-space: normal;
+}
+
+.splash-bar {
+    position: relative;
+    height: 3px;
+    overflow: hidden;
+    background: var(--border);
+    border-radius: 2px;
+}
+
+.splash-bar[hidden] {
+    display: none;
+}
+
+.splash-bar i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background: var(--accent);
+    transition: width .2s;
+}
+
+/* The amount is not known: a band that runs across */
+.splash-bar.busy i {
+    width: 35%;
+    transition: none;
+    animation: splash-run 1.1s ease-in-out infinite;
+}
+
+@keyframes splash-run {
+    from {
+        left: -35%;
+    }
+    to {
+        left: 100%;
+    }
+}
+
+.spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ================= Status bar ================= */
+#statusbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 24px;
+    padding: 0 10px;
+    background: var(--panel-2);
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+#status-msg {
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spacer {
+    flex: 1 1 auto;
+}
+
+.status-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.status-item .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+}
+
+.status-item.ok .dot {
+    background: var(--ok);
+}
+
+.status-item.bad .dot {
+    background: var(--bad);
+}
+
+/* ================= Drop-down menu ================= */
+#menu {
+    position: fixed;
+    z-index: 50;
+    min-width: 190px;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .22);
+}
+
+.mi {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mi:hover {
+    background: var(--hover);
+}
+
+.mi.on {
+    background: var(--accent-soft);
+}
+
+.mi .hint {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* ================= Dialog ================= */
+.veil {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, .35);
+}
+
+.dialog {
+    width: 100%;
+    max-width: 380px;
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .3);
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.dialog-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dialog-text {
+    white-space: pre-line;
+    margin: 8px 0 16px;
+    color: var(--muted);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dialog-btn {
+    height: 28px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--panel-2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.dialog-btn:hover {
+    background: var(--hover);
+}
+
+.dialog-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+}
+
+/* Narrow windows: the model browser gives way to the viewport */
+@media (max-width: 720px) {
+    #browser {
+        flex-basis: 150px;
+    }
+
+    #doctitle {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    #browser {
+        display: none;
+    }
+}

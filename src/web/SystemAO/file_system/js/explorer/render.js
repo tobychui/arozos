@@ -146,7 +146,14 @@ function applyShortcutOverrides(d, shortcut){
             d.icon = "blue external";
     }
 
-    if (shortcut.Icon != undefined && shortcut.Icon != ""){
+    /*
+        A shortcut pointing at a sentinel path shows that view's icon, matching
+        what the desktop draws for the same file.
+    */
+    let specialIcon = specialPathIconFrom(shortcut.Path, "../../");
+    if (specialIcon != null){
+        d.imagePath = specialIcon;
+    }else if (shortcut.Icon != undefined && shortcut.Icon != ""){
         d.imagePath = (shortcut.Icon.includes("http://") || shortcut.Icon.includes("https://"))
             ? shortcut.Icon
             : "../../" + shortcut.Icon;
@@ -177,14 +184,25 @@ function fileObjectAttributes(d){
     let modAttr = ` modtime="${d.modTime}"`;
     //dragstart / drop / dragover / dblclick are delegated on #folderView by
     //bindFileListDelegates(), so rows carry no inline handlers.
-    return `draggable="true" fileID="${d.fileID}" filename="${d.filename}"` +
-           ` filepath="${d.filepath}" type="${d.type}"${sizeAttrs}${modAttr}`;
+    /*
+        Dotfiles are dimmed so they read as "shown because you asked", not as
+        ordinary content. Decided from the name rather than a server flag: the
+        listing carries no hidden field, and a leading dot is the same rule the
+        server filters on.
+
+        A data attribute rather than a class: every caller below already writes
+        its own class attribute, and a second one on the same element is
+        discarded by the parser rather than merged.
+    */
+    let hiddenAttr = d.filename.charAt(0) == "." ? ` data-hidden="true"` : "";
+    return `draggable="true" fileID="${d.fileID}" filename="${FileThumb.escapeHTML(d.filename)}"` +
+           ` filepath="${FileThumb.escapeHTML(d.filepath)}" type="${d.type}"${sizeAttrs}${modAttr}${hiddenAttr}`;
 }
 
 function renderListItem(d){
     return `<div class="fileObject item" ${fileObjectAttributes(d)}>
                 <span class="fmRowIcon">${FileThumb.smallGlyph(d.filename, d.isDir)}</span>
-                <span class="filename">${d.displayName}</span>
+                <span class="filename">${FileThumb.escapeHTML(d.displayName)}</span>
                 ${d.shareIcon}
             </div>`;
 }
@@ -196,11 +214,11 @@ function renderGridItem(d){
 
     return `<div class="fileObject card" ${fileObjectAttributes(d)}>
                 <div class="image">
-                    <img draggable="false" src="${d.imagePath}">
+                    <img draggable="false" src="${FileThumb.escapeHTML(d.imagePath)}">
                     <div class="shareOverlay ${d.isShared ? "visible" : ""}">${d.shareIcon}</div>
                 </div>
                 <div class="content">
-                    <div class="header normal object" title="${d.filename}"><span class="filename">${shown}</span></div>
+                    <div class="header normal object" title="${FileThumb.escapeHTML(d.filename)}"><span class="filename">${FileThumb.escapeHTML(shown)}</span></div>
                     ${meta}
                 </div>
             </div>`;
@@ -213,12 +231,17 @@ function renderDetailsRow(d){
     });
     let size = d.isDir ? "--" : d.displaysize;
 
-    return `<tr class="fileObject details" ${fileObjectAttributes(d)}>
-                <td class="fmColName"><span class="fmNameCell"><span class="fmRowIcon">${FileThumb.smallGlyph(d.filename, d.isDir)}</span><span class="filename">${d.displayName}</span>${sharedMark}</span></td>
-                <td class="fmColDate light-text">${d.modTimeText}</td>
-                <td class="fmColType light-text">${typeName}</td>
-                <td class="fmColSize light-text">${size}</td>
-            </tr>`;
+    //Cells follow the user's column order (columns.js)
+    let cells = {
+        name: `<td class="fmColName"><span class="fmNameCell"><span class="fmRowIcon">${FileThumb.smallGlyph(d.filename, d.isDir)}</span><span class="filename">${FileThumb.escapeHTML(d.displayName)}</span>${sharedMark}</span></td>`,
+        date: `<td class="fmColDate light-text">${d.modTimeText}</td>`,
+        type: `<td class="fmColType light-text">${FileThumb.escapeHTML(typeName)}</td>`,
+        size: `<td class="fmColSize light-text">${size}</td>`
+    };
+
+    return `<tr class="fileObject details" ${fileObjectAttributes(d)}>` +
+           orderedDetailsColumns().map(function(col){ return cells[col.key]; }).join("") +
+           `</tr>`;
 }
 
 /*
@@ -226,7 +249,8 @@ function renderDetailsRow(d){
     than in a <colgroup>. With table-layout:fixed the first row defines the
     columns, so CSS widths apply to the header table and the row tables alike,
     and a column can be hidden outright when the file area gets narrow - which a
-    <colgroup> cannot do.
+    <colgroup> cannot do. Widths the user dragged are layered on top by
+    columns.js.
 */
 
 /*
@@ -242,11 +266,13 @@ var FM_SORT_COLUMNS = [
 ];
 
 function renderDetailsHeader(){
-    let cells = FM_SORT_COLUMNS.map(function(col){
+    //Each header cell carries a grip on its right edge for resizing
+    let cells = orderedDetailsColumns().map(function(col){
         let active = (sortMode == col.asc) ? "asc" : ((sortMode == col.desc) ? "desc" : "");
         let mark = active == "asc" ? "&#8593;" : (active == "desc" ? "&#8595;" : "");
         return `<th class="${col.cls} fmSortable ${active ? "sorted" : ""}" data-sortkey="${col.key}">` +
-               `${applocale.getString(col.label, col.fallback)}<span class="fmSortMark">${mark}</span></th>`;
+               `<span class="fmHeaderLabel">${applocale.getString(col.label, col.fallback)}<span class="fmSortMark">${mark}</span></span>` +
+               `<span class="fmColResize" title="${applocale.getString("list/resizeColumn", "Drag to resize, double click to reset")}"></span></th>`;
     }).join("");
 
     return `<table class="ui very basic unstackable table detailstable fmHeaderTable">
@@ -414,4 +440,18 @@ function updateListDensity(){
     let width = $("#folderView").width();
     $("#folderView").toggleClass("fmNarrow", width < 620)
                     .toggleClass("fmVeryNarrow", width < 460);
+    /*
+        The trash bin's own thresholds. Its rows carry a full original path,
+        which is the widest thing in the table and the first thing worth
+        dropping - at the default window size the table already overflows with
+        it, so it only earns its place once the pane is dragged wider.
+
+        Narrower still and the table stops working at all, and the card layout
+        in trash.js takes over.
+    */
+    $("#folderView").toggleClass("fmTrashHideOrigin", width < FM_TRASH_ORIGIN_MIN_WIDTH)
+                    .toggleClass("fmTrashCardMode", isTrashCardWidth(width));
+
+    //Crossing the card threshold changes the markup, not just which parts show
+    refreshTrashLayoutOnResize();
 }

@@ -69,8 +69,26 @@ type AuthAgent struct {
 	//Account Switcher
 	SwitchableAccountManager *SwitchableAccountPoolManager
 
+	//Optional external login decision (cluster identity), consulted before the local table
+	ForwardAuth ForwardAuthHandler
+
 	//Logger
 	Logger *authlogger.Logger
+
+	//Account creation policy for /system/auth/register, wired in by main
+	RegisterAuthorizer *RegisterAuthorizer
+
+	//Session ids that were logged out, see revoke.go
+	revokedSessions *sessionRevoker
+}
+
+// RegisterAuthorizer holds the permission checks HandleRegister needs. The auth
+// package cannot import the user or permission packages (both import auth), so
+// main fills these in once the user and permission handlers exist.
+type RegisterAuthorizer struct {
+	CallerIsAdmin func(w http.ResponseWriter, r *http.Request) bool //Signed-in caller belongs to an admin group
+	GroupExists   func(group string) bool                           //Permission group is defined
+	GroupIsAdmin  func(group string) bool                           //Permission group grants admin rights
 }
 
 type AuthEndpoints struct {
@@ -84,6 +102,9 @@ type AuthEndpoints struct {
 // Constructor
 func NewAuthenticationAgent(sessionName string, key []byte, sysdb *db.Database, allowReg bool, loginRedirectionHandler func(http.ResponseWriter, *http.Request)) *AuthAgent {
 	store := sessions.NewCookieStore(key)
+	//The session cookie is never readable from page scripts, so a script
+	//that gets onto this site cannot carry the session away
+	store.Options.HttpOnly = true
 	err := sysdb.NewTable("auth")
 	if err != nil {
 		logger.PrintAndLog("Auth", "Failed to create auth database. Terminating.", nil)
@@ -131,6 +152,9 @@ func NewAuthenticationAgent(sessionName string, key []byte, sysdb *db.Database, 
 
 		//Switchable Account Pool Manager
 		Logger: newLogger,
+
+		//Logged out sessions
+		revokedSessions: newSessionRevoker(sysdb),
 	}
 
 	poolManager := NewSwitchableAccountPoolManager(sysdb, &newAuthAgent, key)
@@ -144,6 +168,7 @@ func NewAuthenticationAgent(sessionName string, key []byte, sysdb *db.Database, 
 				return
 			case <-ticker.C:
 				listeningAuthAgent.ClearTokenStore()
+				listeningAuthAgent.revokedSessions.Prune()
 			}
 		}
 	}(&newAuthAgent)
@@ -211,8 +236,8 @@ func (a *AuthAgent) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Check the database and see if this user is in the database
-	passwordCorrect, rejectionReason := a.ValidateUsernameAndPasswordWithReason(username, password)
+	//Decide the login: forward auth hook (cluster identity) first, then the local database
+	passwordCorrect, rejectionReason := a.validateLogin(username, password)
 	//The database contain this user information. Check its password if it is correct
 	if passwordCorrect {
 		//Password correct
@@ -305,6 +330,7 @@ func (a *AuthAgent) LoginUserByRequest(w http.ResponseWriter, r *http.Request, u
 	session.Values["authenticated"] = true
 	session.Values["username"] = username
 	session.Values["rememberMe"] = rememberme
+	startSession(session)
 
 	CookieSetSameSitePolicy := http.SameSiteNoneMode
 	if r.TLS == nil {
@@ -318,12 +344,14 @@ func (a *AuthAgent) LoginUserByRequest(w http.ResponseWriter, r *http.Request, u
 			MaxAge:   3600 * 24 * 7, //One week
 			Path:     "/",
 			SameSite: CookieSetSameSitePolicy,
+			HttpOnly: true,
 		}
 	} else {
 		session.Options = &sessions.Options{
 			MaxAge:   3600 * 1, //One hour
 			Path:     "/",
 			SameSite: CookieSetSameSitePolicy,
+			HttpOnly: true,
 		}
 	}
 	session.Save(r, w)
@@ -359,8 +387,13 @@ func (a *AuthAgent) Logout(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	//Revoke the session id, so copies of the signed-in cookie that are still
+	//on their way to the browser (or kept anywhere else) stop working
+	a.revokedSessions.Revoke(sessionIDOf(session))
+
 	session.Values["authenticated"] = false
 	session.Values["username"] = nil
+	delete(session.Values, sessionIDKey)
 	session.Save(r, w)
 
 	return nil
@@ -388,9 +421,9 @@ func (a *AuthAgent) CheckLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handle new user register. Require POST username, password, group.
+// With no users in the system this creates the first (admin) account without
+// login, otherwise only an administrator may create accounts.
 func (a *AuthAgent) HandleRegister(w http.ResponseWriter, r *http.Request) {
-	userCount := a.GetUserCounts()
-
 	//Get username from request
 	newusername, err := utils.PostPara(r, "username")
 	if err != nil {
@@ -412,15 +445,16 @@ func (a *AuthAgent) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Check if the number of users in the system is == 0. If yes, there are no need to login before registering new user
-	if userCount > 0 {
-		//Require login to create new user
-		if a.CheckAuth(r) == false {
-			//System have more than one person and this user is not logged in
-			sendErrorResponse(w, "Login is needed to create new user")
-			return
-		}
+	err = a.checkRegisterPermission(w, r, group)
+	if err != nil {
+		sendErrorResponse(w, err.Error())
+		return
+	}
 
+	//Never overwrite an existing account (and its password) from here
+	if a.UserExists(newusername) {
+		sendErrorResponse(w, "Username already taken")
+		return
 	}
 
 	//Ok to proceed create this user
@@ -433,7 +467,37 @@ func (a *AuthAgent) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	//Return to the client with OK
 	sendOK(w)
 	logger.PrintAndLog("Auth", "[System Auth] New user "+newusername+" added to system.", nil)
-	return
+}
+
+// checkRegisterPermission decides whether the request may create an account in
+// the given group. It fails closed when no RegisterAuthorizer is wired in.
+func (a *AuthAgent) checkRegisterPermission(w http.ResponseWriter, r *http.Request, group string) error {
+	authz := a.RegisterAuthorizer
+	if authz == nil || authz.CallerIsAdmin == nil || authz.GroupExists == nil || authz.GroupIsAdmin == nil {
+		return errors.New("Account registration is not available")
+	}
+
+	if a.GetUserCounts() == 0 {
+		//First run setup: no login needed, but the first account must be able to administrate the system
+		if !authz.GroupExists(group) || !authz.GroupIsAdmin(group) {
+			return errors.New("The first account must be created in an administrator group")
+		}
+		return nil
+	}
+
+	//Require login to create new user
+	if !a.CheckAuth(r) {
+		return errors.New("Login is needed to create new user")
+	}
+
+	if !authz.CallerIsAdmin(w, r) {
+		return errors.New("Permission denied")
+	}
+
+	if !authz.GroupExists(group) {
+		return errors.New("Permission group not exists")
+	}
+	return nil
 }
 
 // Check authentication from request header's session value
@@ -441,6 +505,11 @@ func (a *AuthAgent) CheckAuth(r *http.Request) bool {
 	session, _ := a.SessionStore.Get(r, a.SessionName)
 	// Check if user is authenticated
 	if auth, ok := session.Values["authenticated"].(bool); !ok || !auth {
+		return false
+	}
+	// A logged out session stays logged out, even when a stale copy of its
+	// cookie reaches the browser after the logout
+	if a.revokedSessions.IsRevoked(sessionIDOf(session)) {
 		return false
 	}
 	return true
@@ -547,19 +616,25 @@ func (a *AuthAgent) UserExists(username string) bool {
 // Update the session expire time given the request header.
 func (a *AuthAgent) UpdateSessionExpireTime(w http.ResponseWriter, r *http.Request) bool {
 	session, _ := a.SessionStore.Get(r, a.SessionName)
-	if session.Values["authenticated"].(bool) {
+	if a.CheckAuth(r) {
 		//User authenticated. Extend its expire time
-		rememberme := session.Values["rememberMe"].(bool)
+		rememberme, _ := session.Values["rememberMe"].(bool)
+		if sessionIDOf(session) == "" {
+			//Signed in before session ids existed: give it one so it can be logged out
+			startSession(session)
+		}
 		//Extend the session expire time
 		if rememberme {
 			session.Options = &sessions.Options{
-				MaxAge: 3600 * 24 * 7, //One week
-				Path:   "/",
+				MaxAge:   3600 * 24 * 7, //One week
+				Path:     "/",
+				HttpOnly: true,
 			}
 		} else {
 			session.Options = &sessions.Options{
-				MaxAge: 3600 * 1, //One hour
-				Path:   "/",
+				MaxAge:   3600 * 1, //One hour
+				Path:     "/",
+				HttpOnly: true,
 			}
 		}
 		session.Save(r, w)
@@ -569,8 +644,11 @@ func (a *AuthAgent) UpdateSessionExpireTime(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// Create user account
+// Create user account. The name must pass ValidateUsername.
 func (a *AuthAgent) CreateUserAccount(newusername string, password string, group []string) error {
+	if err := ValidateUsername(newusername); err != nil {
+		return err
+	}
 	key := newusername
 
 	hashedPassword := Hash(password)

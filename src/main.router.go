@@ -14,7 +14,9 @@ import (
 	"strings"
 
 	fs "imuslab.com/arozos/mod/filesystem"
+	"imuslab.com/arozos/mod/locale"
 	"imuslab.com/arozos/mod/network/gzipmiddleware"
+	"imuslab.com/arozos/mod/permission"
 	"imuslab.com/arozos/mod/utils"
 )
 
@@ -23,6 +25,13 @@ func mrouter(h http.Handler) http.Handler {
 		/*
 			You can also check the path for url using r.URL.Path
 		*/
+
+		//Container apps come first: an app hostname, /app/<slug>/, or a root
+		//request made by an app page (which must never be answered from the
+		//ArozOS web root, not even the public /script or /img paths below)
+		if appProxyManager != nil && appProxyManager.HandleRequest(w, r) {
+			return
+		}
 
 		if r.URL.Path == "/favicon.ico" || r.URL.Path == "/manifest.webmanifest" || r.URL.Path == "/robots.txt" || r.URL.Path == "/humans.txt" {
 			//Serving web specification files. Allow no auth access.
@@ -64,6 +73,15 @@ func mrouter(h http.Handler) http.Handler {
 			}
 			h.ServeHTTP(w, r)
 
+		} else if len(r.URL.Path) >= len("/cluster/acn") && r.URL.Path[:12] == "/cluster/acn" {
+			//Cluster node-to-node protocol (ACN). Requests are authenticated by
+			//node signatures, not user sessions, see mod/cluster/acn
+			if clusterManager == nil {
+				//Cluster disabled (-disable_cluster) or its agent failed to start
+				http.NotFound(w, r)
+				return
+			}
+			clusterManager.ACNHandler().ServeHTTP(w, r)
 		} else if len(r.URL.Path) >= len("/caldav") && r.URL.Path[:7] == "/caldav" {
 			//CalDAV sub-router (bidirectional calendar sync for iOS)
 			if CalDAVHandler == nil {
@@ -111,7 +129,10 @@ func mrouter(h http.Handler) http.Handler {
 				h.ServeHTTP(w, r)
 			} else {
 				interfaceModule := userinfo.GetInterfaceModules()
-				if len(interfaceModule) == 1 && interfaceModule[0] == "Desktop" {
+				if len(interfaceModule) == 1 && interfaceModule[0] == permission.SetupWizardModule && moduleHandler.GetModuleInfoByID(permission.SetupWizardModule) == nil {
+					//The wizard was removed or switched off before it was finished: fall back to the desktop
+					http.Redirect(w, r, "./desktop.html", http.StatusTemporaryRedirect)
+				} else if len(interfaceModule) == 1 && interfaceModule[0] == "Desktop" {
 					http.Redirect(w, r, "./desktop.html", http.StatusTemporaryRedirect)
 				} else if len(interfaceModule) == 1 {
 					//User with default interface module not desktop
@@ -139,6 +160,15 @@ func mrouter(h http.Handler) http.Handler {
 		} else if authAgent.CheckAuth(r) {
 			//User logged in. Continue to serve the file the client want
 			authAgent.UpdateSessionExpireTime(w, r)
+			if serveDisabledModuleFolder(w, r) {
+				//The files of a WebApp an admin switched off are not served
+				return
+			}
+			if localeServer != nil && strings.HasPrefix(r.URL.Path, locale.URLPrefix) {
+				//System locale files live in ./system/locale, rendered per user (locale.fonts.go)
+				serveLocaleRequest(w, r)
+				return
+			}
 			if build_version == "development" {
 				//Do something if development build
 				//w.Header().Add("Cross-Origin-Opener-Policy", "same-origin")
@@ -217,4 +247,28 @@ func routerStaticContentServer(h http.Handler, w http.ResponseWriter, r *http.Re
 	} else {
 		h.ServeHTTP(w, r)
 	}
+}
+
+// serveDisabledModuleFolder answers a request for a file of a WebApp whose
+// modules are all disabled, and reports whether it did. The Setup module goes
+// back to the startup interface once it is finished, other apps are not found.
+// Images stay reachable, so the module manager can still show the app's icon.
+func serveDisabledModuleFolder(w http.ResponseWriter, r *http.Request) bool {
+	if moduleHandler == nil {
+		return false
+	}
+	folder := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 2)[0]
+	if folder == "" || !moduleHandler.IsSourceFolderDisabled("web/"+folder) {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(r.URL.Path)) {
+	case ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".ico":
+		return false
+	}
+	if strings.EqualFold(folder, setupWizardFolder) {
+		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
+		return true
+	}
+	errorHandleNotFound(w, r)
+	return true
 }

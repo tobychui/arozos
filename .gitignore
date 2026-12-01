@@ -24,10 +24,15 @@ src/files
 src/system/logs 
 src/system/neuralnet/yolov3.weights
 src/system/ao.db.lock
+src/system/cluster.db
+src/system/cluster.db.lock
+src/system/cluster/
 src/system/auth/authlog.db.lock
 src/system/neuralnet/predictions.jpg
 src/system/auth/authlog.db
 src/system/bridge.json
+src/system/bridge.json.migrated
+src/system/storage.access.json
 src/system/cron.json
 src/system/smtp_conf.json
 *.exe~
@@ -48,3 +53,15 @@ src/system/telegram_conf.json
 # AES key that encrypts the stored git credentials — generated per install,
 # must never be committed
 src/system/git/
+/.kilo
+/reference
+/src/system/cache
+/src/system/mail
+/test
+
+# Per-install runtime data (mail secret key/db, cluster node identity)
+src/system/mail/
+src/system/cluster/
+src/system/cluster.db
+src/system/smb/secret.key
+/src/system/syncthing

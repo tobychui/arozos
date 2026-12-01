@@ -1,171 +1,360 @@
-<!DOCTYPE html>
-<html>
-    <head>
-        <title>Runtime Adjustment</title>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0 user-scalable=no">
-        <link rel="stylesheet" href="../../script/semantic/semantic.min.css">
-        <script type="text/javascript" src="../../script/jquery.min.js"></script>
-        <script type="text/javascript" src="../../script/semantic/semantic.min.js"></script>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0 user-scalable=no">
-        <script type="text/javascript" src="../../script/applocale.js"></script>
-        <style>
-            #bootflags_main_content{
-                padding: 20px;
-            }
-        </style>
-    </head>
-    <body>
-        <div id="bootflags_main_content" class="ui container">
-            <div class="ui basic segment">
-                <h3 class="ui header">
-                    <i class="play icon"></i>
-                    <div class="content">
-                        <span locale="runtime/runtime_adjustment">Runtime Adjustment</span>
-                        <div class="sub header" locale="runtime/update_system_startup_parameters">Update system startup parameters in runtime</div>
-                    </div>
-                </h3>
-                <div class="ui divider"></div>
-                <form id="setupform" class="ui form" onsubmit="handleFormSubmit(event, this);">
-                    <div class="field">
-                        <label locale="runtime/host_name">Host Name</label>
-                        <input class="config" type="text" name="Hostname" placeholder="My ArOZ">
-                    </div>
-                    <div class="field">
-                        <label locale="runtime/max_upload_size">Max Upload Size (MB)</label>
-                        <input class="config" type="number" name="MaxUploadSize" placeholder="8192">
-                    </div>
-                    <div class="field">
-                        <label locale="runtime/file_upload_buffer">File Upload Buffer (MB)</label>
-                        <input class="config" type="number" name="MaxFileUploadBuff" placeholder="25">
-                    </div>
-                    <div class="field">
-                        <label locale="runtime/file_io_buffer">File IO Buffer (Bytes, Default 1024)</label>
-                        <input class="config" type="number" name="FileIOBuffer" placeholder="1024">
-                    </div>
-                    <div class="field">
-                        <div class="ui toggle checkbox">
-                            <input class="config" type="checkbox" name="DisableIPResolver" tabindex="0">
-                            <label locale="runtime/disable_ip_resolver">Disable IP Resolver</label>
-                            <small locale="runtime/disable_ip_resolver_note">Not trying to analyze Client IP address, useful when the server is hosted under NAT or Reverse Proxy</small>
+<!--
+    Runtime (startup parameters)
+
+    Loaded into System Settings. Changes apply to the running system and are
+    saved, so they are restored on the next boot. A value given as a start
+    parameter on this boot wins over the saved one and is marked with its flag.
+-->
+<style>
+    #rt-root input[name="Hostname"] { width: 220px; }
+    #rt-root .rt-flag { display: none; }
+    #rt-root .rt-flag.show { display: inline-flex; }
+
+    @media (max-width: 560px) {
+        #rt-root input[name="Hostname"] { width: 100%; }
+        #rt-root .ss-control.rt-wide { width: 100%; }
+    }
+</style>
+
+<div id="rt-root">
+    <form id="rt-form" autocomplete="off" onsubmit="return false;">
+
+        <div class="ss-section">
+            <div class="ss-section-title" locale="runtime/group_general">General</div>
+            <div class="ss-card">
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/host_name">Host name</span>
+                            <span class="ss-badge flag rt-flag" data-for="Hostname">-hostname</span>
                         </div>
+                        <div class="ss-row-desc" locale="runtime/host_name_note">Name shown to users and on the local network. Network discovery picks up a new name after a restart.</div>
                     </div>
-                    <div class="field">
-                        <div class="ui toggle checkbox">
-                            <input class="config" type="checkbox" name="EnableHomePage" tabindex="0">
-                            <label locale="runtime/enable_home_page">Enable Home Page</label>
-                            <small locale="runtime/enable_home_page_note">Allowing users to host their own static web pages</small>
-                        </div>
+                    <div class="ss-control rt-wide">
+                        <input class="ss-input rt-config" type="text" name="Hostname" placeholder="My ArOZ" maxlength="64">
                     </div>
-                    <div class="field">
-                        <div class="ui toggle checkbox">
-                            <input class="config" type="checkbox" name="EnableDirListing" tabindex="0">
-                            <label locale="runtime/enable_directory_listing">Enable Directory Listing</label>
-                            <small locale="runtime/enable_directory_listing_note">Allow listing the contents of a directory if the request URL is a folder</small>
-                        </div>
-                    </div>
-                    <div class="ui divider"></div>
-                    <p locale="runtime/confirmation_message">To continue updating your boot configuration, please confirm that: </p>
-                    <div class="field">
-                        <div class="ui checkbox">
-                            <input type="checkbox" tabindex="0" onchange="toggleConfirmBtn(this.checked)">
-                            <label locale="runtime/i_know_what_i_am_doing">I know exactly what I am doing</label>
-                            <small locale="runtime/i_know_what_i_am_doing_note">These changes are only applied to the current runtime session. If something goes wrong, you can restart your system to restore it to the default value.</small>
-                        </div>
-                    </div>
-                    <button id="confirmbtn" class="ui red disabled button" type="submit" locale="runtime/write_to_runtime">Write to Runtime</button>
-                </form>
-                <div class="ui red message" style="display:none;" id="failedmsg" locale="runtime/update_failed">
-                    <div class="header">
-                        <i class="remove icon"></i> Flags Update Failed
-                    </div>
-                    <ul class="list">
-                        <p id="errmsg">Your settings were not applied due to an unknown error.</p>
-                    </ul>
-                </div>
-                <div id="succmsg" class="ui green message transition" style="display:none;" locale="runtime/param_updated">
-                    <div class="header">
-                        <i class="checkmark icon"></i> Startup parameter Updated
-                    </div>
-                    <ul class="list">
-                        <p locale="runtime/param_updated_note">These settings will only be available in the current runtime session. Restart your server to restore the original settings.</p>
-                    </ul>
                 </div>
             </div>
         </div>
-        
-            <br><br>
+
+        <div class="ss-section">
+            <div class="ss-section-title" locale="runtime/group_upload">Uploads &amp; files</div>
+            <div class="ss-card">
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/max_upload_size">Max upload size</span>
+                            <span class="ss-badge flag rt-flag" data-for="MaxUploadSize">-max_upload_size</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/max_upload_size_note">Largest single file the web uploader accepts. Must not exceed the memory available on this host.</div>
+                    </div>
+                    <div class="ss-control">
+                        <label class="ss-unit-input">
+                            <input class="rt-config" type="number" name="MaxUploadSize" min="1" step="1" placeholder="8192">
+                            <span class="ss-unit">MB</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/file_upload_buffer">Upload buffer</span>
+                            <span class="ss-badge flag rt-flag" data-for="MaxFileUploadBuff">-upload_buf</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/file_upload_buffer_note">Uploads larger than this are buffered to disk instead of memory (slower).</div>
+                    </div>
+                    <div class="ss-control">
+                        <label class="ss-unit-input">
+                            <input class="rt-config" type="number" name="MaxFileUploadBuff" min="1" step="1" placeholder="25">
+                            <span class="ss-unit">MB</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/file_io_buffer">File I/O buffer</span>
+                            <span class="ss-badge flag rt-flag" data-for="FileIOBuffer">-iobuf</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/file_io_buffer_note">Memory used for each file operation. Default is 1024.</div>
+                    </div>
+                    <div class="ss-control">
+                        <label class="ss-unit-input">
+                            <input class="rt-config" type="number" name="FileIOBuffer" min="1" step="1" placeholder="1024">
+                            <span class="ss-unit" locale="runtime/unit_bytes">bytes</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/compress_transfers">Compress transfers</span>
+                            <span class="ss-badge flag rt-flag" data-for="EnableGzip">-gzip</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/compress_transfers_note">Gzip text-based files on download. Uses more CPU on small boards.</div>
+                    </div>
+                    <label class="ss-switch">
+                        <input class="rt-config" type="checkbox" name="EnableGzip">
+                        <span class="ss-track"></span>
+                    </label>
+                </div>
+            </div>
         </div>
-        <script>
 
-            var runtimeLocale = NewAppLocale();
-            runtimeLocale.init("../locale/system_settings/runtime.json", function(){
-                runtimeLocale.translate();
-                initCurrentSettingList();
-            });
+        <div class="ss-section">
+            <div class="ss-section-title" locale="runtime/group_web">Web services</div>
+            <div class="ss-card">
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/disable_ip_resolver">Disable IP resolver</span>
+                            <span class="ss-badge flag rt-flag" data-for="DisableIPResolver">-disable_ip_resolver</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/disable_ip_resolver_note">Do not try to analyze the client IP address. Useful when the server is hosted behind NAT or a reverse proxy.</div>
+                    </div>
+                    <label class="ss-switch">
+                        <input class="rt-config" type="checkbox" name="DisableIPResolver">
+                        <span class="ss-track"></span>
+                    </label>
+                </div>
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/enable_home_page">Personal home pages</span>
+                            <span class="ss-badge flag rt-flag" data-for="EnableHomePage">-homepage</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/enable_home_page_note">Allow users to host their own static web pages.</div>
+                    </div>
+                    <label class="ss-switch">
+                        <input class="rt-config" type="checkbox" name="EnableHomePage">
+                        <span class="ss-track"></span>
+                    </label>
+                </div>
+                <div class="ss-row">
+                    <div class="ss-row-text">
+                        <div class="ss-row-label">
+                            <span locale="runtime/enable_directory_listing">Directory listing</span>
+                            <span class="ss-badge flag rt-flag" data-for="EnableDirListing">-dir_list</span>
+                        </div>
+                        <div class="ss-row-desc" locale="runtime/enable_directory_listing_note">List the contents of a folder when the requested URL is a directory.</div>
+                    </div>
+                    <label class="ss-switch">
+                        <input class="rt-config" type="checkbox" name="EnableDirListing">
+                        <span class="ss-track"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
 
-            function handleFormSubmit(event, obj){
-                event.preventDefault();
-                var result = {};
-                $(obj).find(".config").each(function(){
-                    var name = $(this).attr("name");
-                    var value = $(this).val();
-                    if ($(this).attr('type') == "checkbox"){
-                        value =  $(this)[0].checked
-                    }else if ($(this).attr('type') == "number"){
-                        value = parseInt(value);
-                    }
-                    result[name] = value;
-                });
+        <div class="ss-note">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5"/>
+                <path d="M8 7.2v4" stroke-linecap="round"/>
+                <circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/>
+            </svg>
+            <div locale="runtime/priority_note">Saved values are restored when the system starts. A value passed as a start parameter (for example <code>-hostname</code>) takes priority: it replaces the saved value on that boot. Settings marked with their flag name were set this way.</div>
+        </div>
 
-                //Send the results back to the backend
-                console.log(result);
-                $.ajax({
-                    url: "../../system/bootflags",
-                    data: {opr: "set", value: JSON.stringify(result)},
-                    method: "POST",
-                    success: function(data){
-                        if (data.error != undefined){
-                            $("#errmsg").text(data.error);
-                            $("#failedmsg").slideDown("fast").delay(10000).slideUp('fast');
-                        }else{
-                            $("#succmsg").slideDown("fast").delay(3000).slideUp('fast');
-                        }
+        <div class="ss-savebar">
+            <span class="ss-status" id="rt-status"></span>
+            <button type="button" class="ss-btn" id="rt-revert" disabled locale="runtime/revert">Revert</button>
+            <button type="button" class="ss-btn primary" id="rt-save" disabled locale="runtime/save">Save</button>
+        </div>
+    </form>
+</div>
 
-                        //Update the list again
-                        initCurrentSettingList();
-                    }
-                })
+<script>
+(function () {
+    /*
+        Own locale instance rather than the shared global one: this page is
+        loaded as a fragment into System Settings, which keeps its own strings
+        on the global applocale.
+    */
+    var rtLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
+        init: function (f, cb) { cb(); },
+        translate: function () {},
+        getString: function (k, fallback) { return fallback; }
+    };
+
+    function rtStr(key, fallback) {
+        try {
+            return rtLocale.getString(key, fallback) || fallback;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    var ICON_OK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+    var ICON_ERR = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.8v4"/><path d="M8 11.2v0.1"/></svg>';
+
+    var root = document.getElementById("rt-root");
+    var loaded = null;      // last values read from the server
+    var statusTimer = null;
+
+    /* Form helpers */
+    function fields() {
+        return root.querySelectorAll(".rt-config");
+    }
+
+    function invalidTarget(input) {
+        return input.closest(".ss-unit-input") || input;
+    }
+
+    function readForm() {
+        var result = {};
+        fields().forEach(function (input) {
+            if (input.type === "checkbox") {
+                result[input.name] = input.checked;
+            } else if (input.type === "number") {
+                result[input.name] = parseInt(input.value, 10);
+            } else {
+                result[input.name] = input.value.trim();
             }
+        });
+        return result;
+    }
 
-            function initCurrentSettingList(){
-                $.get("../../system/bootflags", function(data){
-                    if (data.errpr !== undefined){
-                        $("#errmsg").text(data.error);
-                        $("#failedmsg").slideDown("fast").delay(10000).slideUp('fast');
-                    }else{
-                        //Load the data
-                        for (var [key, value] of Object.entries(data)) {
-                            var targetInputField = $(`[name ='${key}']`);
-                            if (targetInputField.attr("type") == "text"){
-                                targetInputField.val(value);
-                            }else if (targetInputField.attr("type") == "checkbox"){
-                                targetInputField[0].checked = value;
-                            }else if (targetInputField.attr("type") == "number"){
-                                targetInputField.val(value);
-                            }
-                        }
-                    }
-                });
+    function fillForm(data) {
+        fields().forEach(function (input) {
+            if (!(input.name in data)) return;
+            if (input.type === "checkbox") {
+                input.checked = !!data[input.name];
+            } else {
+                input.value = data[input.name];
             }
+            invalidTarget(input).classList.remove("invalid");
+        });
 
-            function toggleConfirmBtn(value){
-                if (value == true){
-                    $("#confirmbtn").removeClass("disabled");
-                }else{
-                    $("#confirmbtn").addClass("disabled");
+        var fromFlag = data.FromStartFlag || [];
+        root.querySelectorAll(".rt-flag").forEach(function (badge) {
+            var isSet = fromFlag.indexOf(badge.getAttribute("data-for")) >= 0;
+            badge.classList.toggle("show", isSet);
+            badge.title = rtStr("runtime/flag_tooltip", "Set by a start parameter this boot. It will replace the saved value again on the next boot unless the parameter is removed.");
+        });
+    }
+
+    function isDirty() {
+        if (loaded === null) return false;
+        var current = readForm();
+        for (var key in current) {
+            if (current[key] !== loaded[key]) return true;
+        }
+        return false;
+    }
+
+    function validate() {
+        var ok = true;
+        fields().forEach(function (input) {
+            var bad = false;
+            if (input.type === "number") {
+                var v = parseInt(input.value, 10);
+                bad = !(v > 0);
+            } else if (input.type === "text") {
+                bad = input.value.trim() === "";
+            }
+            invalidTarget(input).classList.toggle("invalid", bad);
+            if (bad) ok = false;
+        });
+        return ok;
+    }
+
+    function refreshButtons() {
+        var dirty = isDirty();
+        document.getElementById("rt-save").disabled = !dirty;
+        document.getElementById("rt-revert").disabled = !dirty;
+    }
+
+    function showStatus(ok, text) {
+        var el = document.getElementById("rt-status");
+        clearTimeout(statusTimer);
+        el.className = "ss-status " + (ok ? "ok" : "err");
+        el.innerHTML = (ok ? ICON_OK : ICON_ERR);
+        var span = document.createElement("span");
+        span.textContent = text;
+        el.appendChild(span);
+        if (ok) {
+            statusTimer = setTimeout(function () { el.className = "ss-status"; }, 3500);
+        }
+    }
+
+    /* Server I/O */
+    function rtLoad() {
+        $.get("../../system/bootflags", function (data) {
+            if (data == null || data.error !== undefined) {
+                showStatus(false, (data && data.error) || rtStr("runtime/load_failed", "Unable to load the current settings"));
+                return;
+            }
+            loaded = {};
+            for (var key in data) {
+                if (key !== "FromStartFlag") loaded[key] = data[key];
+            }
+            fillForm(data);
+            refreshButtons();
+        }).fail(function () {
+            showStatus(false, rtStr("runtime/load_failed", "Unable to load the current settings"));
+        });
+    }
+
+    function rtSave() {
+        if (!validate()) {
+            showStatus(false, rtStr("runtime/invalid", "Check the highlighted fields: values must be larger than zero and the host name cannot be empty."));
+            return;
+        }
+
+        var btn = document.getElementById("rt-save");
+        btn.disabled = true;
+        $.ajax({
+            url: "../../system/bootflags",
+            method: "POST",
+            data: { opr: "set", value: JSON.stringify(readForm()) },
+            success: function (data) {
+                if (data != null && data.error !== undefined) {
+                    showStatus(false, data.error);
+                    refreshButtons();
+                    return;
                 }
+                showStatus(true, rtStr("runtime/saved", "Saved. The new values are active and will be restored on the next boot."));
+                rtLoad();
+            },
+            error: function () {
+                showStatus(false, rtStr("runtime/save_failed", "Could not save the settings"));
+                refreshButtons();
             }
-        </script>
-    </body>
-</html>
+        });
+    }
+
+    function currentFlagFields() {
+        var list = [];
+        root.querySelectorAll(".rt-flag.show").forEach(function (b) {
+            list.push(b.getAttribute("data-for"));
+        });
+        return list;
+    }
+
+    /* Boot */
+    fields().forEach(function (input) {
+        input.addEventListener("input", function () {
+            invalidTarget(input).classList.remove("invalid");
+            refreshButtons();
+        });
+        input.addEventListener("change", refreshButtons);
+    });
+
+    document.getElementById("rt-save").addEventListener("click", rtSave);
+    document.getElementById("rt-revert").addEventListener("click", function () {
+        if (loaded) fillForm($.extend({}, loaded, { FromStartFlag: currentFlagFields() }));
+        refreshButtons();
+    });
+    document.getElementById("rt-form").addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && e.target.tagName === "INPUT" && !document.getElementById("rt-save").disabled) {
+            e.preventDefault();
+            rtSave();
+        }
+    });
+
+    rtLocale.init("../locale/system_settings/runtime.json", function () {
+        rtLocale.translate();
+        rtLoad();
+    }, rtLoad);
+})();
+</script>

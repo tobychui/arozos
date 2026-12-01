@@ -1,13 +1,14 @@
 package mediaserver
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -94,7 +95,10 @@ func (s *Instance) ValidateSourceFile(w http.ResponseWriter, r *http.Request) (*
 		return nil, "", "", errors.New("User not logged in")
 	}
 
-	userinfo, _ := s.options.UserHandler.GetUserInfoFromUsername(username)
+	userinfo, err := s.options.UserHandler.GetUserInfoFromUsername(username)
+	if err != nil {
+		return nil, "", "", errors.New("User not found")
+	}
 
 	//Validate url valid
 	if strings.Count(r.URL.String(), "?") > 1 {
@@ -102,12 +106,14 @@ func (s *Instance) ValidateSourceFile(w http.ResponseWriter, r *http.Request) (*
 	}
 
 	targetfile, _ := utils.GetPara(r, "file")
-	targetfile, err = url.QueryUnescape(targetfile)
-	if err != nil {
-		return nil, "", "", err
-	}
 	if targetfile == "" {
 		return nil, "", "", errors.New("Missing paramter 'file'")
+	}
+
+	//The resolver looks among every loaded storage, not only the ones this
+	//user may open
+	if !userinfo.CanRead(targetfile) {
+		return nil, "", "", errors.New("Permission denied")
 	}
 
 	//Translate the virtual directory to realpath
@@ -166,8 +172,8 @@ func (s *Instance) ServeMediaMime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// RAW images are served as JPEG
-	if metadata.IsRawImageFile(realFilepath) {
+	// RAW and HEIC images are served as JPEG
+	if metadata.IsRawImageFile(realFilepath) || metadata.IsHEICImageFile(realFilepath) {
 		utils.SendTextResponse(w, "image/jpeg")
 		return
 	}
@@ -219,30 +225,39 @@ func (s *Instance) ServerMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if this is a RAW image file and render it as JPEG (preview only, not download)
-	if !downloadMode && metadata.IsRawImageFile(realFilepath) {
-		jpegData, err := metadata.RenderRAWImage(targetFsh, realFilepath)
-		if err != nil {
-			// If RAW rendering fails, fall back to serving the raw file
-			s.options.Logger.PrintAndLog("Media Server", "Failed to render RAW image: "+err.Error(), nil)
-		} else {
-			// Successfully rendered RAW image, serve as JPEG
-			w.Header().Set("Content-Type", "image/jpeg")
-			w.Header().Set("Content-Length", strconv.Itoa(len(jpegData)))
-			w.Write(jpegData)
-			return
+	// If rendering fails, fall back to serving the raw file
+	if !downloadMode && metadata.IsRawImageFile(realFilepath) && s.serveRAWAsJPEG(w, r, targetFsh, realFilepath) {
+		return
+	}
+
+	// HEIC photos (iPhone) only show in Safari, so they are decoded and sent
+	// as JPEG for preview. Downloads still get the original file.
+	if !downloadMode && metadata.IsHEICImageFile(realFilepath) {
+		s.serveHEICAsJPEG(w, r, targetFsh, realFilepath)
+		return
+	}
+
+	//A remote file system pays a round trip for the stat and its streaming
+	//branches below cannot answer a conditional request anyway
+	var fileInfo os.FileInfo
+	if !targetFsh.RequireBuffer {
+		if info, err := targetFshAbs.Stat(realFilepath); err == nil {
+			fileInfo = info
 		}
 	}
+	utils.SetRevalidationHeaders(w, fileInfo)
 
 	//Serve the file
 	if downloadMode {
-		escapedRealFilepath, err := url.PathUnescape(realFilepath)
-		if err != nil {
-			utils.SendErrorResponse(w, err.Error())
-			return
-		}
-		filename := filepath.Base(escapedRealFilepath)
+		filename := filepath.Base(realFilepath)
 
-		w.Header().Set("Content-Disposition", "attachment; filename=\""+filename+"\"")
+		//Format the filename as a MIME parameter so quotes, CR/LF or non-ASCII
+		//characters cannot break or inject into the Content-Disposition header.
+		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+		if disposition == "" {
+			disposition = "attachment"
+		}
+		w.Header().Set("Content-Disposition", disposition)
 		w.Header().Set("Content-Type", compatibility.BrowserCompatibilityOverrideContentType(r.UserAgent(), filename, r.Header.Get("Content-Type")))
 		if targetFsh.RequireBuffer || !filesystem.FileExists(realFilepath) {
 			//Stream it directly from remote
@@ -255,10 +270,13 @@ func (s *Instance) ServerMedia(w http.ResponseWriter, r *http.Request) {
 			io.Copy(w, remoteStream)
 			remoteStream.Close()
 		} else {
-			http.ServeFile(w, r, escapedRealFilepath)
+			http.ServeFile(w, r, realFilepath)
 		}
 
 	} else {
+		//Shown inline on this site: a file that could be a page (HTML, SVG)
+		//is sandboxed, so it cannot act as the user who opens it
+		utils.SetUserContentHeaders(w, realFilepath)
 		if nocacheMode {
 			// Add no-cache headers to prevent browser caching, useful for development and testing
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
@@ -777,4 +795,60 @@ func readStoryboardMeta(fshAbs filesystem.FileSystemAbstraction, realFilepath st
 		return nil
 	}
 	return &layout
+}
+
+// answerNotModified sets the revalidation headers of a picture rendered from a
+// source file. Rendering takes a while, so it is checked first: a browser that
+// already holds this version of the source gets a 304 (done is then true).
+func answerNotModified(w http.ResponseWriter, r *http.Request, fsh *filesystem.FileSystemHandler, realFilepath string) (modTime time.Time, done bool) {
+	if fsh.RequireBuffer {
+		return modTime, false
+	}
+	info, err := fsh.FileSystemAbstraction.Stat(realFilepath)
+	if err != nil {
+		return modTime, false
+	}
+	utils.SetRevalidationHeaders(w, info)
+	if etag := w.Header().Get("ETag"); etag != "" && r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return info.ModTime(), true
+	}
+	return info.ModTime(), false
+}
+
+// serveRAWAsJPEG sends a RAW photo rendered as JPEG. It returns false, with
+// nothing written, when the file cannot be rendered.
+func (s *Instance) serveRAWAsJPEG(w http.ResponseWriter, r *http.Request, fsh *filesystem.FileSystemHandler, realFilepath string) bool {
+	modTime, done := answerNotModified(w, r, fsh, realFilepath)
+	if done {
+		return true
+	}
+
+	jpegData, err := metadata.RenderRAWImage(fsh, realFilepath)
+	if err != nil {
+		s.options.Logger.PrintAndLog("Media Server", "Failed to render RAW image", err)
+		w.Header().Del("ETag")
+		return false
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	http.ServeContent(w, r, filepath.Base(realFilepath)+".jpg", modTime, bytes.NewReader(jpegData))
+	return true
+}
+
+// serveHEICAsJPEG sends a HEIC photo decoded to JPEG
+func (s *Instance) serveHEICAsJPEG(w http.ResponseWriter, r *http.Request, fsh *filesystem.FileSystemHandler, realFilepath string) {
+	modTime, done := answerNotModified(w, r, fsh, realFilepath)
+	if done {
+		return
+	}
+
+	jpegData, err := metadata.RenderHEICImage(fsh, realFilepath)
+	if err != nil {
+		s.options.Logger.PrintAndLog("Media Server", "Failed to render HEIC image", err)
+		w.Header().Del("ETag")
+		http.Error(w, "Failed to render HEIC image", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	http.ServeContent(w, r, filepath.Base(realFilepath)+".jpg", modTime, bytes.NewReader(jpegData))
 }

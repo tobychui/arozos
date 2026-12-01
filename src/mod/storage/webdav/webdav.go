@@ -10,12 +10,10 @@ package webdav
 */
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +23,7 @@ import (
 	"imuslab.com/arozos/mod/filesystem/metadata"
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/network/webdav"
+	"imuslab.com/arozos/mod/storage/quotafs"
 	"imuslab.com/arozos/mod/user"
 	"imuslab.com/arozos/mod/utils"
 )
@@ -32,7 +31,7 @@ import (
 type Server struct {
 	hostname    string            //The hostname of this devices
 	userHandler *user.UserHandler //The central userHandler
-	filesystems sync.Map          //The syncmap for storing opened file server
+	filesystems sync.Map          //Lock system per user, shared across requests
 	prefix      string            //The prefix to strip away from filepath
 	tlsMode     bool              //Bypass tls windows mode if enabled
 	Enabled     bool              //If the server is enabled. Set this to false for disable this service
@@ -41,6 +40,11 @@ type Server struct {
 	readOnlyFileSystemHandler *webdav.Handler
 	windowsClientNotLoggedIn  sync.Map //Map to store not logged in windows WebDAV Client
 	windowsClientLoggedIn     sync.Map //Map to store logged in Windows WebDAV Client
+
+	//Pending recalculations of storage usage, see scheduleRecount
+	recountLock  sync.Mutex
+	recounts     map[string]*time.Timer
+	recountDelay time.Duration //0 for the default
 }
 
 type WindowClientInfo struct {
@@ -202,29 +206,16 @@ func (s *Server) HandleRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.URL.Path == "/webdav" {
-		//No vRoot defined. Reject connection
-		http.NotFound(w, r)
-		return
-	}
-
-	reqInfo := strings.Split(r.URL.RequestURI()[1:], "/")
-	reqRoot := "user"
-	if len(reqInfo) > 1 {
-		reqRoot = reqInfo[1]
-	}
-
-	if strings.TrimSpace(reqRoot) == "" {
-		//No vroot defined.
-		http.NotFound(w, r)
-		return
+	if r.URL.Path == s.prefix {
+		//The virtual root, served the same as its trailing slash form
+		r.URL.Path = s.prefix + "/"
 	}
 
 	//Windows File Explorer. Handle with special case
 	/*
 		if r.Header["User-Agent"] != nil && strings.Contains(r.Header["User-Agent"][0], "Microsoft-WebDAV-MiniRedir") && r.TLS == nil {
 			logger.PrintAndLog("Webdav", "Windows File Explorer Connection. Routing using alternative handler", nil)
-			s.HandleWindowClientAccess(w, r, reqRoot)
+			s.HandleWindowClientAccess(w, r)
 			return
 		}
 	*/
@@ -283,25 +274,8 @@ func (s *Server) HandleRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fsh, err := userinfo.GetFileSystemHandlerFromVirtualPath(reqRoot + ":/")
-	if err != nil {
-		logger.PrintAndLog("Webdav", fmt.Sprint("[WebDAV] Failed to load File System Handler from request root: ", reqRoot+":/", err.Error()), nil)
-		http.Error(w, "Invalid ", http.StatusInternalServerError)
-		return
-	}
-
-	//Try to resolve the realpath of the vroot
-	/*
-		realRoot, err := userinfo.VirtualPathToRealPath(reqRoot + ":/")
-		if err != nil {
-			logger.PrintAndLog("Webdav", err.Error(), nil)
-			http.Error(w, "Invalid ", http.StatusUnauthorized)
-			return
-		}
-	*/
-
-	//Ok. Check if the file server of this root already exists
-	fs := s.getFsFromRealRoot(fsh, userinfo.Username, filepath.ToSlash(filepath.Join(s.prefix, reqRoot)))
+	//Serve all storages of the user under one virtual root, like the FTP server
+	fs := s.getRootFs(userinfo.GetAllFileSystemHandler(), userinfo.Username, userinfo.CanWrite, userinfo.StorageQuota)
 
 	//Serve the content
 	fs.ServeHTTP(w, r)
@@ -344,19 +318,35 @@ func (s *Server) serveReadOnlyWebDav(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) getFsFromRealRoot(fsh *filesystem.FileSystemHandler, username string, prefix string) *webdav.Handler {
-	//Create a webdav adapter from the fsh
-	fshadapter := NewFshWebDAVAdapter(fsh, username)
+// getLockSystem returns the lock system shared by every request of a user.
+// The handler is rebuilt per request, but locks must outlive it: macOS
+// Finder LOCKs a file and then PUTs the content with the lock token in an If
+// header, which fails with 412 against a fresh lock system and leaves a 0
+// byte file behind.
+func (s *Server) getLockSystem(username string) webdav.LockSystem {
+	ls, _ := s.filesystems.LoadOrStore(username, webdav.NewMemLS())
+	return ls.(webdav.LockSystem)
+}
+
+// getRootFs builds the WebDAV handler of a user, with the virtual root
+// listing every given storage (see RootFsWebDAVAdapter). userQuota is the
+// storage quota the user's writes are held to, or nil for none.
+func (s *Server) getRootFs(fshs []*filesystem.FileSystemHandler, username string, canWrite WriteChecker, userQuota quotafs.Quota) http.Handler {
+	rootfs := NewRootFsWebDAVAdapter(fshs, username, canWrite, userQuota)
 	fs := &webdav.Handler{
-		Prefix:     prefix,
-		FileSystem: fshadapter,
-		LockSystem: webdav.NewMemLS(),
+		Prefix:     s.prefix,
+		FileSystem: rootfs,
+		LockSystem: s.getLockSystem(username),
 	}
 
 	//Create event listener for the path request
 	fs.RequestEventListener = func(path string) {
 		//Generate thumbnail in the background if listed
-		vpath, _ := fsh.FileSystemAbstraction.RealPathToVirtualPath(path, username)
+		fsh, vpath, err := rootfs.VirtualPath(path)
+		if err != nil {
+			//The virtual root has no thumbnails to build
+			return
+		}
 		go func() {
 			isHidden, _ := hidden.IsHidden(vpath, false)
 			if !isHidden {
@@ -366,5 +356,12 @@ func (s *Server) getFsFromRealRoot(fsh *filesystem.FileSystemHandler, username s
 		}()
 	}
 
-	return fs
+	if userQuota == nil {
+		return fs
+	}
+	return quotaHandler{
+		dav:     fs,
+		rootfs:  rootfs,
+		changed: func() { s.scheduleRecount(username, userQuota) },
+	}
 }

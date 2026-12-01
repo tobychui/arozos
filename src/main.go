@@ -38,9 +38,23 @@ func SetupCloseHandler() {
 }
 
 func executeShutdownSequence() {
+	//Shutdown cluster agent so peers stop routing to this node
+	systemWideLogger.PrintAndLog("System", "<!> Shutting down cluster agent", nil)
+	ClusterShutdown()
+
+	//Shutdown the SMB server before the drives it serves
+	SMBServerShutdown()
+	SyncthingShutdown() //Syncthing writes into the drives too
+
 	//Shutdown authAgent
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down auth gateway", nil)
 	authAgent.Close()
+
+	//Shutdown the mail backend (outbox, IMAP connections, mail database)
+	if mailBackend != nil {
+		systemWideLogger.PrintAndLog("System", "<!> Shutting down mail backend", nil)
+		mailBackend.Close()
+	}
 
 	//Shutdown all storage pools
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down storage pools", nil)
@@ -62,10 +76,13 @@ func executeShutdownSequence() {
 		arozcastStopTurnRelay()
 	}
 
-	//Shutdown FTP Server
+	//Shutdown FTP and SFTP Servers, keeping whether they start on boot
 	if FTPManager != nil {
 		systemWideLogger.PrintAndLog("System", "<!> Shutting down FTP Server", nil)
-		FTPManager.StopFtpServer()
+		FTPManager.Close()
+	}
+	if SFTPManager != nil {
+		SFTPManager.Close()
 	}
 
 	//Shutdown media server, stopping any running HLS transcode

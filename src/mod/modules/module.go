@@ -3,6 +3,7 @@ package modules
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -25,20 +26,33 @@ type ModuleInfo struct {
 	InitEmbSize  []int    //Embedded mode init size. [0] => Width, [1] => Height
 	SupportedExt []string //Supported File Extensions. e.g. ".mp3", ".flac", ".wav"
 
+	//Folder this module was registered from, relative to the startup directory,
+	//e.g. "web/Office" or "subservice/demo". AGI scripts in this folder are
+	//accessible to users with permission to this module. Never read from or
+	//written to JSON, so a module cannot claim another app's folder.
+	SourceFolder string `json:"-"`
+
 	//Hidden properties
 	allowReload bool //Allow module reload by user
 }
 
 type ModuleHandler struct {
 	LoadedModule    []*ModuleInfo
+	DisabledModule  []*ModuleInfo //Registered, but switched off by an admin (see disable.go)
 	userHandler     *user.UserHandler
 	tmpDirectory    string
 	extIconRegistry map[string]string // lowercased ext (no dot) --> web-root-relative icon path
+	stateStore      StateStore        //Where the disabled module names are saved, can be nil
+	disabled        disabledState
 
 	// OnModuleUninstall is an optional hook called when a module is uninstalled.
 	// The hook receives the module name and can be used to clean up associated resources
 	// (e.g. remove scheduled cron jobs registered by that module).
 	OnModuleUninstall func(moduleName string)
+
+	// InterfaceModuleUsers is an optional hook returning the permission groups
+	// that boot into the given module. Such a module cannot be disabled.
+	InterfaceModuleUsers func(moduleName string) []string
 }
 
 func NewModuleHandler(userHandler *user.UserHandler, tmpFolderPath string) *ModuleHandler {
@@ -63,13 +77,31 @@ func (m *ModuleHandler) HandleGetExtIcons(w http.ResponseWriter, r *http.Request
 	utils.SendJSONResponse(w, string(js))
 }
 
+// IsUniversalGroup reports whether modules of the given group are open to
+// every user without a permission group grant. Engineering apps are file
+// viewers and tools on the user's own files, so they stay as open as the
+// Utilities they were split from.
+func IsUniversalGroup(group string) bool {
+	switch strings.ToLower(strings.TrimSpace(group)) {
+	case "utilities", "system tools":
+		return true
+	}
+	return false
+}
+
 // Register endpoint. Provide moduleInfo datastructure or unparsed json
 func (m *ModuleHandler) RegisterModule(module ModuleInfo) {
+	if m.IsModuleDisabled(module.Name) && !isProtectedModule(&module) {
+		//Switched off by an admin: keep it listed for the module manager only
+		m.DisabledModule = append(m.DisabledModule, &module)
+		m.refreshDisabledFolders()
+		return
+	}
+
 	m.LoadedModule = append(m.LoadedModule, &module)
 
-	//Add the module into universal module if it is utilities or system tools
-	moduleGroupLowerCase := strings.ToLower(module.Group)
-	if moduleGroupLowerCase == "utilities" || moduleGroupLowerCase == "system tools" {
+	//Add the module into universal module if every user may use its group
+	if IsUniversalGroup(module.Group) && m.userHandler != nil {
 		m.userHandler.UniversalModules = append(m.userHandler.UniversalModules, module.Name)
 	}
 }
@@ -94,8 +126,9 @@ func (m *ModuleHandler) RegisterModuleFromJSON(jsonstring string, allowReload bo
 	return nil
 }
 
-// Register a module from AGI script
-func (m *ModuleHandler) RegisterModuleFromAGI(jsonstring string) error {
+// Register a module from AGI script. sourceFolder is the folder of the init.agi
+// that registered it (e.g. "web/Office"), empty if unknown.
+func (m *ModuleHandler) RegisterModuleFromAGI(sourceFolder string, jsonstring string) error {
 	var thisModuleInfo ModuleInfo
 	err := json.Unmarshal([]byte(jsonstring), &thisModuleInfo)
 	if err != nil {
@@ -104,6 +137,7 @@ func (m *ModuleHandler) RegisterModuleFromAGI(jsonstring string) error {
 
 	//AGI interface loaded module must allow runtime reload
 	thisModuleInfo.allowReload = true
+	thisModuleInfo.SourceFolder = sourceFolder
 	m.RegisterModule(thisModuleInfo)
 	return nil
 }
@@ -117,6 +151,23 @@ func (m *ModuleHandler) DeregisterModule(moduleName string) {
 	}
 
 	m.LoadedModule = newLoadedModuleList
+}
+
+// Get the names of the modules registered from the given source folder,
+// e.g. "web/Office" -> Docs, Sheets, Slides. The folder is matched ignoring
+// case, like module names in permission checks.
+func (m *ModuleHandler) GetModulesFromSourceFolder(folder string) []string {
+	result := []string{}
+	if folder == "" {
+		return result
+	}
+	folder = filepath.ToSlash(filepath.Clean(folder))
+	for _, module := range m.LoadedModule {
+		if module.SourceFolder != "" && strings.EqualFold(module.SourceFolder, folder) {
+			result = append(result, module.Name)
+		}
+	}
+	return result
 }
 
 // Get a list of module names
