@@ -21,7 +21,7 @@
       },
       "text": {
         "en": "Docs, Sheets and Slides save straight to Word, Excel and PowerPoint files, so what you send is exactly what others open.",
-        "zh-tw": "Docs、Sheets 與 Slides 直接儲存為 Word、Excel 和 PowerPoint 檔案，你寄出的，就是對方打開看到的。",
+        "zh-tw": "Docs、Sheets 與 Slides 直接儲存為 Word、Excel 和 PowerPoint 檔案，您寄出的，就是對方打開看到的。",
         "zh-cn": "Docs、Sheets 与 Slides 直接保存为 Word、Excel 和 PowerPoint 文件，你发出的，就是对方打开看到的。",
         "ja": "Docs、Sheets、Slides は Word、Excel、PowerPoint の形式でそのまま保存。送ったファイルは、相手が開いてもそのままです。"
       },
@@ -172,7 +172,7 @@
           "title": "Web Builder",
           "text": {
             "en": "Design a website visually and publish it as your personal site.",
-            "zh-tw": "以視覺化方式設計網站，並發布為你的個人網站。",
+            "zh-tw": "以視覺化方式設計網站，並發布為您的個人網站。",
             "zh-cn": "以可视化方式设计网站，并发布为你的个人网站。",
             "ja": "Web サイトを視覚的にデザインし、個人サイトとして公開。"
           }
@@ -183,7 +183,7 @@
       "type": "cta",
       "title": {
         "en": "Your documents, on your terms.",
-        "zh-tw": "你的文件，由你作主。",
+        "zh-tw": "您的文件，由您作主。",
         "zh-cn": "你的文档，由你做主。",
         "ja": "ドキュメントは、自分の手で。"
       },

@@ -32,7 +32,7 @@
     "agiDocs": { "en": "Read the AGI reference", "zh-tw": "閱讀 AGI 參考文件", "zh-cn": "阅读 AGI 参考文档", "ja": "AGI リファレンスを読む" },
     "footerTagline": {
       "en": "The web desktop for the server you own.",
-      "zh-tw": "為你自己的伺服器而生的網頁桌面。",
+      "zh-tw": "為您自己的伺服器而生的網頁桌面。",
       "zh-cn": "为你自己的服务器而生的网页桌面。",
       "ja": "自分のサーバーのための Web デスクトップ。"
     },

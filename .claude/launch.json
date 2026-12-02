@@ -14,6 +14,20 @@
       "port": 8131
     },
     {
+      "name": "agi-docs",
+      "runtimeExecutable": "go",
+      "runtimeArgs": [
+        "-C",
+        "scripts/agidocgen",
+        "run",
+        ".",
+        "-nowasm",
+        "-serve",
+        ":8132"
+      ],
+      "port": 8132
+    },
+    {
       "name": "webroot-static",
       "runtimeExecutable": "python",
       "runtimeArgs": [

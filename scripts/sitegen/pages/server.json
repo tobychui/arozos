@@ -117,7 +117,7 @@
           "title": { "en": "Easy to find", "zh-tw": "輕鬆被找到", "zh-cn": "轻松被找到", "ja": "見つけやすい" },
           "text": {
             "en": "mDNS and SSDP announce the server, so it shows up on your network on its own.",
-            "zh-tw": "透過 mDNS 與 SSDP 廣播，伺服器會自動出現在你的網路上。",
+            "zh-tw": "透過 mDNS 與 SSDP 廣播，伺服器會自動出現在您的網路上。",
             "zh-cn": "通过 mDNS 与 SSDP 广播，服务器会自动出现在你的网络上。",
             "ja": "mDNS と SSDP でサーバーを告知するので、ネットワーク上に自動で現れます。"
           }

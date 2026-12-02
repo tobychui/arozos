@@ -3,7 +3,7 @@
   "title": { "en": "Makers — ArozOS", "zh-tw": "創客 — ArozOS", "zh-cn": "创客 — ArozOS", "ja": "メイカー — ArozOS" },
   "description": {
     "en": "3D CAD, Gerber and 3D model viewers, a code editor, Git and server-side JavaScript: engineering tools on your own server, open on every computer in the workshop.",
-    "zh-tw": "3D CAD、Gerber 與 3D 模型檢視器、程式碼編輯器、Git 與伺服器端 JavaScript：工程工具放在你自己的伺服器上，工作室裡每台電腦都能開啟。",
+    "zh-tw": "3D CAD、Gerber 與 3D 模型檢視器、程式碼編輯器、Git 與伺服器端 JavaScript：工程工具放在您自己的伺服器上，工作室裡每台電腦都能開啟。",
     "zh-cn": "3D CAD、Gerber 与 3D 模型查看器、代码编辑器、Git 与服务器端 JavaScript：工程工具放在你自己的服务器上，工作室里每台电脑都能打开。",
     "ja": "3D CAD、Gerber と 3D モデルのビューア、コードエディタ、Git、サーバーサイド JavaScript。エンジニアリングのツールを自分のサーバーに置き、工房のどのパソコンからでも。"
   },
@@ -21,7 +21,7 @@
       },
       "text": {
         "en": "CAD, PCB, code and version control: engineering tools that live on your server and open on any computer in the workshop.",
-        "zh-tw": "CAD、PCB、程式碼與版本控制：工程工具存放在你的伺服器上，工作室裡任何一台電腦都能開啟。",
+        "zh-tw": "CAD、PCB、程式碼與版本控制：工程工具存放在您的伺服器上，工作室裡任何一台電腦都能開啟。",
         "zh-cn": "CAD、PCB、代码与版本控制：工程工具存放在你的服务器上，工作室里任何一台电脑都能打开。",
         "ja": "CAD、基板、コード、バージョン管理。エンジニアリングのツールがサーバーに常駐し、工房のどのパソコンからでも開けます。"
       },
@@ -33,14 +33,14 @@
       "eyebrow": "3D Modeler",
       "title": {
         "en": "Solid modelling in a browser tab.",
-        "zh-tw": "在瀏覽器分頁中進行實體建模。",
-        "zh-cn": "在浏览器标签页中进行实体建模。",
+        "zh-tw": "在瀏覽器中進行實體建模。",
+        "zh-cn": "在浏览器中进行实体建模。",
         "ja": "ブラウザのタブで、ソリッドモデリング。"
       },
       "text": {
         "en": "Sketch and edit solid parts, put them together in assemblies and make 2D drawings. Export STEP, STL, OBJ, PDF and DXF for the printer, the CNC or the client.",
-        "zh-tw": "繪製並編輯實體零件、組合成組件，再製作 2D 工程圖。可匯出 STEP、STL、OBJ、PDF 與 DXF，交給 3D 印表機、CNC 或客戶。",
-        "zh-cn": "绘制并编辑实体零件、组合成装配体，再制作 2D 工程图。可导出 STEP、STL、OBJ、PDF 与 DXF，交给 3D 打印机、CNC 或客户。",
+        "zh-tw": "繪製並編輯實體零件、組合成組件，再製作 2D 工程圖。可匯出 STEP、STL、OBJ、PDF 與 DXF，交給 3D 印表機、CNC 或您的客戶。",
+        "zh-cn": "绘制并编辑实体零件、组合成装配体，再制作 2D 工程图。可导出 STEP、STL、OBJ、PDF 与 DXF，交给 3D 打印机、CNC 或你的客户。",
         "ja": "ソリッドパーツをスケッチ・編集し、アセンブリに組み立て、2D 図面を作成。STEP、STL、OBJ、PDF、DXF で書き出して、3D プリンターや CNC、クライアントへ。"
       },
       "image": "shots/3d-modeler"
@@ -52,14 +52,14 @@
       "eyebrow": "Gerber Viewer",
       "title": {
         "en": "Check the board<br>before the fab does.",
-        "zh-tw": "送廠之前，<br>先檢查電路板。",
+        "zh-tw": "送印之前，<br>先檢查電路板。",
         "zh-cn": "送厂之前，<br>先检查电路板。",
         "ja": "発注の前に、<br>基板をチェック。"
       },
       "text": {
         "en": "Gerber Viewer renders Gerber and Excellon fabrication files in 2D and 3D. Turn each copper, mask and silkscreen layer on or off and see the board as the fab will.",
-        "zh-tw": "Gerber Viewer 以 2D 與 3D 呈現 Gerber 與 Excellon 製造檔。逐層開關銅箔、防焊與絲印，像板廠一樣檢視你的電路板。",
-        "zh-cn": "Gerber Viewer 以 2D 与 3D 呈现 Gerber 与 Excellon 制造文件。逐层开关铜箔、阻焊与丝印，像板厂一样查看你的电路板。",
+        "zh-tw": "Gerber Viewer 以 2D 與 3D 呈現 Gerber 與 Excellon 製造檔。逐層開關銅箔、防焊與絲印，像 PCB 廠一樣檢視您的電路板。",
+        "zh-cn": "Gerber Viewer 以 2D 与 3D 呈现 Gerber 与 Excellon 制造文件。逐层开关铜箔、阻焊与丝印，像 PCB 厂一样查看你的电路板。",
         "ja": "Gerber Viewer は Gerber と Excellon の製造データを 2D と 3D で表示。銅箔、レジスト、シルクの各レイヤーを切り替えて、基板メーカーと同じ目で確認できます。"
       },
       "image": "shots/gerber-viewer"
@@ -72,13 +72,13 @@
       "eyebrow": "3D Viewer",
       "title": {
         "en": "Any model.<br>One double-click.",
-        "zh-tw": "任何模型，<br>按兩下就開。",
+        "zh-tw": "任何模型，<br>按兩下就打得開。",
         "zh-cn": "任何模型，<br>双击就开。",
         "ja": "どんなモデルも、<br>ダブルクリックで。"
       },
       "text": {
         "en": "3D Viewer opens STL, OBJ, GLB, STEP and G-code straight from the file manager. Look at a print in solid, wireframe or X-ray, under studio lighting.",
-        "zh-tw": "3D Viewer 直接從檔案管理員開啟 STL、OBJ、GLB、STEP 與 G-code。以實體、線框或 X 光模式，在攝影棚燈光下檢視你的列印件。",
+        "zh-tw": "3D Viewer 直接從檔案管理員開啟 STL、OBJ、GLB、STEP 與 G-code。以實體、線框或 X 光模式，在攝影棚燈光下檢視您的列印件。",
         "zh-cn": "3D Viewer 直接从文件管理器打开 STL、OBJ、GLB、STEP 与 G-code。以实体、线框或 X 光模式，在摄影棚灯光下查看你的打印件。",
         "ja": "3D Viewer はファイルマネージャーから STL、OBJ、GLB、STEP、G-code を直接開けます。ソリッド、ワイヤーフレーム、X 線表示で、スタジオライティングのもとプリント品を確認。"
       },
@@ -96,7 +96,7 @@
       },
       "text": {
         "en": "Code Studio is a full code editor for the languages you use. GitApp clones, stages, commits, branches, diffs, pulls and pushes the repositories on your drives, with no git install needed on the server.",
-        "zh-tw": "Code Studio 是支援各種程式語言的完整程式碼編輯器。GitApp 可以對你硬碟上的儲存庫進行複製、暫存、提交、分支、比對、拉取與推送，伺服器上不需要安裝 git。",
+        "zh-tw": "Code Studio 是支援各種程式語言的完整程式碼編輯器。GitApp 可以對您硬碟上的儲存庫進行複製、暫存、提交、分支、比對、拉取與推送，伺服器上不需要安裝 git。",
         "zh-cn": "Code Studio 是支持各种编程语言的完整代码编辑器。GitApp 可以对你硬盘上的仓库进行克隆、暂存、提交、分支、比较、拉取与推送，服务器上无需安装 git。",
         "ja": "Code Studio はさまざまな言語に対応した本格的なコードエディタ。GitApp はドライブ上のリポジトリのクローン、ステージ、コミット、ブランチ、差分、プル、プッシュに対応し、サーバーに git は不要です。"
       },

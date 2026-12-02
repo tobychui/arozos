@@ -39,7 +39,7 @@
       },
       "text": {
         "en": "A built-in SMB server opens your drives straight from Windows Explorer or Finder, with no Samba to install. It supports Previous Versions on Windows and Time Machine backups for Macs.",
-        "zh-tw": "內建的 SMB 伺服器讓你直接從 Windows 檔案總管或 Finder 開啟硬碟，不需要安裝 Samba。還支援 Windows 的「舊版本」與 Mac 的 Time Machine 備份。",
+        "zh-tw": "內建的 SMB 伺服器讓您直接從 Windows 檔案總管或 Finder 開啟硬碟，不需要安裝 Samba。還支援 Windows 的「舊版本」與 Mac 的 Time Machine 備份。",
         "zh-cn": "内置的 SMB 服务器让你直接从 Windows 资源管理器或 Finder 打开硬盘，无需安装 Samba。还支持 Windows 的“以前的版本”与 Mac 的 Time Machine 备份。",
         "ja": "内蔵の SMB サーバーで、Windows のエクスプローラーや Finder から直接ドライブを開けます。Samba のインストールは不要。Windows の「以前のバージョン」や Mac の Time Machine バックアップにも対応します。"
       },
@@ -56,7 +56,7 @@
       "tone": "alt",
       "title": {
         "en": "Every protocol you need.",
-        "zh-tw": "你需要的協定，一應俱全。",
+        "zh-tw": "您需要的協定，一應俱全。",
         "zh-cn": "你需要的协议，一应俱全。",
         "ja": "必要なプロトコルは、すべて。"
       },
@@ -112,7 +112,7 @@
       },
       "text": {
         "en": "Not everyone needs a web desktop. Drive is a classic cloud drive interface: choose it as your workspace and ArozOS opens straight to your files.",
-        "zh-tw": "不是每個人都需要網頁桌面。Drive 是傳統的雲端硬碟介面：把它設為你的工作區，ArozOS 一打開就是你的檔案。",
+        "zh-tw": "不是每個人都需要網頁桌面。Drive 是傳統的雲端硬碟介面：把它設為您的工作區，ArozOS 一打開就是您的檔案。",
         "zh-cn": "不是每个人都需要网页桌面。Drive 是传统的云盘界面：把它设为你的工作区，ArozOS 一打开就是你的文件。",
         "ja": "Web デスクトップが必要ない人もいます。Drive は昔ながらのクラウドドライブ画面。作業環境に選べば、ArozOS を開いた瞬間からファイルが並びます。"
       },
@@ -151,7 +151,7 @@
       },
       "text": {
         "en": "Right-click any file to share it with anyone who has the link, with signed-in users, with a group or with particular people. Files shared with you appear in the File Manager under Shared with me.",
-        "zh-tw": "對任何檔案按右鍵即可分享：給任何擁有連結的人、已登入的使用者、某個群組或特定的人。別人分享給你的檔案，會出現在檔案管理員的「與我共用」中。",
+        "zh-tw": "對任何檔案按右鍵即可分享：給任何擁有連結的人、已登入的使用者、某個群組或特定的人。別人分享給您的檔案，會出現在檔案管理員的「與我共用」中。",
         "zh-cn": "对任何文件右键即可分享：给任何拥有链接的人、已登录的用户、某个用户组或特定的人。别人分享给你的文件，会出现在文件管理器的“与我共享”中。",
         "ja": "どのファイルも右クリックで共有。リンクを知っている人、ログインユーザー、グループ、特定の人に。共有されたファイルは、ファイルマネージャーの「共有アイテム」に表示されます。"
       },

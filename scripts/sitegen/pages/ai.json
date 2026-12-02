@@ -15,13 +15,13 @@
       "eyebrow": "AI",
       "title": {
         "en": "Bring your<br><span class=\"grad\">own model.</span>",
-        "zh-tw": "用你自己的<br><span class=\"grad\">模型。</span>",
+        "zh-tw": "用您自己的<br><span class=\"grad\">模型。</span>",
         "zh-cn": "用你自己的<br><span class=\"grad\">模型。</span>",
         "ja": "モデルは、<br><span class=\"grad\">あなたが選ぶ。</span>"
       },
       "text": {
         "en": "Connect ArozOS to any OpenAI- or Anthropic-compatible service, or to a model running on your own hardware, and put AI to work across the system.",
-        "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的服務，或在你自己硬體上執行的模型，讓 AI 在整個系統中為你效勞。",
+        "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的服務，或在您自己硬體上執行的模型，讓 AI 在整個系統中為您效勞。",
         "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的服务，或在你自己硬件上运行的模型，让 AI 在整个系统中为你效劳。",
         "ja": "OpenAI や Anthropic 互換のサービス、または自分のハードウェアで動くモデルに ArozOS をつなげば、システム全体で AI が働きます。"
       },
@@ -39,7 +39,7 @@
       },
       "text": {
         "en": "AI Chat talks to every model you connect. Choose the model for each chat, attach images for vision models and documents for context, and keep your conversations on your own server.",
-        "zh-tw": "AI Chat 可以和你連接的每個模型對話。每段對話都能選擇模型，為視覺模型附加圖片、為對話附加文件，聊天紀錄則保存在你自己的伺服器上。",
+        "zh-tw": "AI Chat 可以和您連接的每個模型對話。每段對話都能選擇模型，為視覺模型附加圖片、為對話附加文件，聊天紀錄則保存在您自己的伺服器上。",
         "zh-cn": "AI Chat 可以和你连接的每个模型对话。每段对话都能选择模型，为视觉模型附加图片、为对话附加文档，聊天记录则保存在你自己的服务器上。",
         "ja": "AI Chat は接続したすべてのモデルと会話できます。チャットごとにモデルを選び、ビジョンモデルには画像を、文脈にはドキュメントを添付。会話は自分のサーバーに残ります。"
       }
@@ -50,7 +50,7 @@
       "eyebrow": { "en": "AI Model settings", "zh-tw": "AI 模型設定", "zh-cn": "AI 模型设置", "ja": "AI モデル設定" },
       "title": {
         "en": "One connection.<br>Your rules.",
-        "zh-tw": "一次連線，<br>規則由你定。",
+        "zh-tw": "一次連線，<br>規則由您定。",
         "zh-cn": "一次连接，<br>规则由你定。",
         "ja": "接続は一度。<br>ルールはあなたが決める。"
       },
@@ -71,7 +71,7 @@
       "title": { "en": "Describe it. Done.", "zh-tw": "說出來，就完成。", "zh-cn": "说出来，就完成。", "ja": "言葉にすれば、できあがり。" },
       "text": {
         "en": "Tell AGI Forge what you need in plain words: rename these photos by date, summarise this folder, convert these files. AI writes an AGI script, runs it with your permissions and hands you the result.",
-        "zh-tw": "用日常語言告訴 AGI Forge 你想做什麼：依日期重新命名相片、摘要整個資料夾、轉換這些檔案。AI 會寫出 AGI 腳本，以你的權限執行，再把結果交給你。",
+        "zh-tw": "用日常語言告訴 AGI Forge 您想做什麼：依日期重新命名相片、摘要整個資料夾、轉換這些檔案。AI 會寫出 AGI 腳本，以您的權限執行，再把結果交給您。",
         "zh-cn": "用日常语言告诉 AGI Forge 你想做什么：按日期重命名照片、总结整个文件夹、转换这些文件。AI 会写出 AGI 脚本，以你的权限运行，再把结果交给你。",
         "ja": "やりたいことを普段の言葉で AGI Forge に伝えるだけ。写真を日付でリネーム、フォルダの内容を要約、ファイルを変換。AI が AGI スクリプトを書き、あなたの権限で実行し、結果を返します。"
       },
@@ -104,7 +104,7 @@
       "tone": "alt",
       "title": {
         "en": "Your model. Your data.<br>Your choice.",
-        "zh-tw": "你的模型、你的資料，<br>你的選擇。",
+        "zh-tw": "您的模型、您的資料，<br>您的選擇。",
         "zh-cn": "你的模型、你的数据，<br>你的选择。",
         "ja": "モデルも、データも、<br>選ぶのはあなた。"
       },
@@ -114,7 +114,7 @@
           "title": { "en": "Run it locally", "zh-tw": "在本地執行", "zh-cn": "在本地运行", "ja": "ローカルで動かす" },
           "text": {
             "en": "Point ArozOS at Ollama, LM Studio or any OpenAI-compatible server on your network, and nothing leaves the house.",
-            "zh-tw": "把 ArozOS 指向你網路中的 Ollama、LM Studio 或任何相容 OpenAI 的伺服器，資料就不會離開家門。",
+            "zh-tw": "把 ArozOS 指向您網路中的 Ollama、LM Studio 或任何相容 OpenAI 的伺服器，資料就不會離開家門。",
             "zh-cn": "把 ArozOS 指向你网络中的 Ollama、LM Studio 或任何兼容 OpenAI 的服务器，数据就不会离开家门。",
             "ja": "ネットワーク内の Ollama、LM Studio、OpenAI 互換サーバーを指定すれば、データは家の外に出ません。"
           }
@@ -155,7 +155,7 @@
       "type": "cta",
       "title": {
         "en": "Put AI to work. On your terms.",
-        "zh-tw": "按你的方式，讓 AI 為你工作。",
+        "zh-tw": "按您的方式，讓 AI 為您工作。",
         "zh-cn": "按你的方式，让 AI 为你工作。",
         "ja": "自分のやり方で、AI を活用。"
       },

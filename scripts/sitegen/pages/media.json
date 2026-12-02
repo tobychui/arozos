@@ -3,7 +3,7 @@
   "title": { "en": "Media — ArozOS", "zh-tw": "影音 — ArozOS", "zh-cn": "影音 — ArozOS", "ja": "メディア — ArozOS" },
   "description": {
     "en": "Stream music, films and photos from your own drives with Musicify, Movie and Photo, cast to the big screen, and edit audio, video and images.",
-    "zh-tw": "用 Musicify、Movie 與 Photo 串流你自己硬碟裡的音樂、電影與相片，投放到大螢幕，還能編輯音訊、影片與影像。",
+    "zh-tw": "用 Musicify、Movie 與 Photo 串流您自己硬碟裡的音樂、電影與相片，投放到大螢幕，還能編輯音訊、影片與影像。",
     "zh-cn": "用 Musicify、Movie 与 Photo 串流你自己硬盘里的音乐、电影与照片，投屏到大屏幕，还能编辑音频、视频与图像。",
     "ja": "Musicify、Movie、Photo で自分のドライブの音楽、映画、写真をストリーミング。大画面へのキャストや、音声・動画・画像の編集も。"
   },
@@ -15,13 +15,13 @@
       "eyebrow": { "en": "Media", "zh-tw": "影音", "zh-cn": "影音", "ja": "メディア" },
       "title": {
         "en": "Your own<br><span class=\"grad\">streaming service.</span>",
-        "zh-tw": "專屬於你的<br><span class=\"grad\">串流服務。</span>",
+        "zh-tw": "專屬於您的<br><span class=\"grad\">串流服務。</span>",
         "zh-cn": "专属于你的<br><span class=\"grad\">流媒体服务。</span>",
         "ja": "自分だけの<br><span class=\"grad\">ストリーミングサービス。</span>"
       },
       "text": {
         "en": "Music, films and photos from your own drives, beautifully presented on any screen. No subscription, no upload limits and no algorithm deciding what you see.",
-        "zh-tw": "播放你自己硬碟裡的音樂、電影與相片，在任何螢幕上都呈現得美輪美奐。沒有訂閱費、沒有上傳限制，也沒有演算法替你決定要看什麼。",
+        "zh-tw": "播放您自己硬碟裡的音樂、電影與相片，在任何螢幕上都呈現得美輪美奐。沒有訂閱費、沒有上傳限制，也沒有演算法替您決定要看什麼。",
         "zh-cn": "播放你自己硬盘里的音乐、电影与照片，在任何屏幕上都呈现得美轮美奂。没有订阅费、没有上传限制，也没有算法替你决定要看什么。",
         "ja": "自分のドライブにある音楽、映画、写真を、どの画面でも美しく。サブスクリプションも、アップロード制限も、見るものを決めるアルゴリズムもありません。"
       },
@@ -33,15 +33,15 @@
       "eyebrow": "Musicify",
       "title": {
         "en": "Your music library, at its best.",
-        "zh-tw": "你的音樂收藏，最佳呈現。",
+        "zh-tw": "您的音樂收藏，最佳呈現。",
         "zh-cn": "你的音乐收藏，最佳呈现。",
         "ja": "音楽ライブラリを、最高の形で。"
       },
       "text": {
-        "en": "Browse by folder, artist or recently added, build playlists and set a sleep timer. The mini player stays out of your way, and Musicify installs as an app that keeps playing offline.",
-        "zh-tw": "依資料夾、演出者或最近新增瀏覽，建立播放清單、設定睡眠定時器。迷你播放器不會擋住你的工作，Musicify 還能安裝成應用程式，離線也能繼續播放。",
-        "zh-cn": "按文件夹、艺人或最近添加浏览，创建播放列表、设置睡眠定时器。迷你播放器不会挡住你的工作，Musicify 还能安装成应用，离线也能继续播放。",
-        "ja": "フォルダ、アーティスト、最近追加した曲から探して、プレイリストを作り、スリープタイマーもセット。ミニプレーヤーは作業の邪魔をせず、Musicify はアプリとしてインストールすればオフラインでも再生できます。"
+        "en": "Browse by folder, artist or recently added, build playlists and set a sleep timer. The mini player stays out of your way, and Musicify installs as an webapp on your phone.",
+        "zh-tw": "依資料夾、演出者或最近新增瀏覽，建立播放清單、設定睡眠定時器。迷您播放器不會擋住您的工作，Musicify 還能安裝成應用程式，手機上也能完美播放。",
+        "zh-cn": "按文件夹、艺人或最近添加浏览，创建播放列表、设置睡眠定时器。迷你播放器不会挡住你的工作，Musicify 还能安装成应用，手机上也能完美播放。",
+        "ja": "フォルダ、アーティスト、最近追加した曲から探して、プレイリストを作り、スリープタイマーもセット。ミニプレーヤーは作業の邪魔をせず、Musicify はアプリとしてインストールすればスマホでも完璧に再生できます。"
       },
       "image": "shots/music-files"
     },
@@ -58,7 +58,7 @@
       },
       "text": {
         "en": "Movie lays out your films and TV series like a streaming service, shows subtitles and casts to a bigger screen. On a slow connection, videos are transcoded on the fly to 360p, 720p or 1080p.",
-        "zh-tw": "Movie 像串流服務一樣陳列你的電影與影集，支援字幕，還能投放到更大的螢幕。網路較慢時，影片會即時轉碼為 360p、720p 或 1080p。",
+        "zh-tw": "Movie 像串流服務一樣陳列您的電影與影集，支援字幕，還能投放到更大的螢幕。網路較慢時，影片會即時轉碼為 360p、720p 或 1080p。",
         "zh-cn": "Movie 像流媒体服务一样陈列你的电影与剧集，支持字幕，还能投屏到更大的屏幕。网速较慢时，视频会实时转码为 360p、720p 或 1080p。",
         "ja": "Movie は映画やドラマシリーズをストリーミングサービスのように並べ、字幕を表示し、大きな画面へキャストもできます。回線が遅いときは、360p、720p、1080p へリアルタイムにトランスコード。"
       },
@@ -114,7 +114,7 @@
       },
       "text": {
         "en": "Studio tools for sound, video and images, right next to your library.",
-        "zh-tw": "音訊、影片與影像的創作工具，就在你的媒體庫旁邊。",
+        "zh-tw": "音訊、影片與影像的創作工具，就在您的媒體庫旁邊。",
         "zh-cn": "音频、视频与图像的创作工具，就在你的媒体库旁边。",
         "ja": "サウンド、映像、画像の制作ツールが、ライブラリのすぐ隣に。"
       },
@@ -174,7 +174,7 @@
           "title": "Manga",
           "text": {
             "en": "A comfortable reader for your comic collection.",
-            "zh-tw": "舒適閱讀你的漫畫收藏。",
+            "zh-tw": "舒適閱讀您的漫畫收藏。",
             "zh-cn": "舒适阅读你的漫画收藏。",
             "ja": "マンガコレクションを快適に読めるリーダー。"
           }
@@ -185,7 +185,7 @@
       "type": "cta",
       "title": {
         "en": "Bring your library home.",
-        "zh-tw": "把你的媒體庫帶回家。",
+        "zh-tw": "把您的媒體庫帶回家。",
         "zh-cn": "把你的媒体库带回家。",
         "ja": "ライブラリを、自分の手もとに。"
       },

@@ -20,7 +20,7 @@
       },
       "text": {
         "en": "Free and open source. Pick your platform and you’ll be up and running in a few minutes.",
-        "zh-tw": "免費、開源。選擇你的平台，幾分鐘內就能開始使用。",
+        "zh-tw": "免費、開源。選擇您的平台，幾分鐘內就能開始使用。",
         "zh-cn": "免费、开源。选择你的平台，几分钟内就能开始使用。",
         "ja": "無料のオープンソース。プラットフォームを選べば、数分で動き出します。"
       }
@@ -34,7 +34,7 @@
           "eyebrow": "Debian · Ubuntu · Raspberry Pi OS · Armbian",
           "text": {
             "en": "Run the installer on the machine that will be your server. It fetches the right build, can set ArozOS up as a system service, and tells you where to go next.",
-            "zh-tw": "在要當作伺服器的機器上執行安裝程式。它會下載合適的版本，可將 ArozOS 設定為系統服務，最後告訴你下一步該怎麼做。",
+            "zh-tw": "在要當作伺服器的機器上執行安裝程式。它會下載合適的版本，可將 ArozOS 設定為系統服務，最後告訴您下一步該怎麼做。",
             "zh-cn": "在要作为服务器的机器上运行安装程序。它会下载合适的版本，可将 ArozOS 设置为系统服务，最后告诉你下一步该怎么做。",
             "ja": "サーバーにするマシンでインストーラーを実行。適切なビルドを取得し、ArozOS をシステムサービスとして設定することもでき、次の手順を案内します。"
           },
@@ -132,7 +132,7 @@
           "title": { "en": "Follow Setup", "zh-tw": "依照設定精靈操作", "zh-cn": "按照设置向导操作", "ja": "セットアップに従う" },
           "text": {
             "en": "Create the administrator account, and the setup guide walks you through disks, users and sharing.",
-            "zh-tw": "建立管理員帳號後，設定精靈會帶你完成硬碟、使用者與分享的設定。",
+            "zh-tw": "建立管理員帳號後，設定精靈會帶您完成硬碟、使用者與分享的設定。",
             "zh-cn": "创建管理员账号后，设置向导会带你完成硬盘、用户与共享的设置。",
             "ja": "管理者アカウントを作成すると、セットアップガイドがディスク、ユーザー、共有の設定を案内します。"
           }

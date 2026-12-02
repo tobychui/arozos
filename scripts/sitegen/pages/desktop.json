@@ -3,8 +3,8 @@
   "title": { "en": "Desktop — ArozOS", "zh-tw": "桌面 — ArozOS", "zh-cn": "桌面 — ArozOS", "ja": "デスクトップ — ArozOS" },
   "description": {
     "en": "A full desktop in your browser: floating windows, a dock, a searchable launcher, quick settings and a file manager, on every device.",
-    "zh-tw": "瀏覽器裡的完整桌面：浮動視窗、Dock、可搜尋的啟動器、快速設定與檔案管理員，在每部裝置上都一樣。",
-    "zh-cn": "浏览器里的完整桌面：浮动窗口、Dock、可搜索的启动器、快速设置与文件管理器，在每台设备上都一样。",
+    "zh-tw": "瀏覽器裡的完整桌面：浮動視窗、Dock、可搜尋的啟動器、快速設定與檔案管理員，在每部裝置上使用熟悉的界面。",
+    "zh-cn": "浏览器里的完整桌面：浮动窗口、Dock、可搜索的启动器、快速设置与文件管理器，在每台设备上都使用熟悉的界面。",
     "ja": "ブラウザの中の本格的なデスクトップ。フローティングウインドウ、Dock、検索できるランチャー、クイック設定、ファイルマネージャーを、どのデバイスでも。"
   },
   "accent": "desktop",
@@ -15,14 +15,14 @@
       "eyebrow": { "en": "Desktop", "zh-tw": "桌面", "zh-cn": "桌面", "ja": "デスクトップ" },
       "title": {
         "en": "The desktop that<br><span class=\"grad\">follows you.</span>",
-        "zh-tw": "隨你而行的<br><span class=\"grad\">桌面。</span>",
-        "zh-cn": "随你而行的<br><span class=\"grad\">桌面。</span>",
+        "zh-tw": "隨您而行的<br><span class=\"grad\">桌面環境</span>",
+        "zh-cn": "随你而行的<br><span class=\"grad\">桌面环境</span>",
         "ja": "どこへでも、<br><span class=\"grad\">いつものデスクトップ。</span>"
       },
       "text": {
-        "en": "Open a browser and you’re home. Every device gets the same desktop, the same files and the same apps, served from your own machine.",
-        "zh-tw": "打開瀏覽器，就回到你的桌面。每部裝置都看到同樣的桌面、同樣的檔案和同樣的應用程式，全部來自你自己的機器。",
-        "zh-cn": "打开浏览器，就回到你的桌面。每台设备都看到同样的桌面、同样的文件和同样的应用，全部来自你自己的机器。",
+        "en": "Open a browser and you’re home. Every device gets the same desktop, the same files and the same apps, served from your own server.",
+        "zh-tw": "打開瀏覽器，就回到您的桌面。每部裝置都看到同樣的桌面、同樣的檔案和同樣的應用程式，全部來自您自己的伺服器。",
+        "zh-cn": "打开浏览器，就回到你的桌面。每台设备都看到同样的桌面、同样的文件和同样的应用，全部来自你自己的服务器。",
         "ja": "ブラウザを開けば、そこはいつものデスクトップ。どのデバイスでも同じデスクトップ、同じファイル、同じアプリを、自分のマシンから。"
       },
       "image": "shots/desktop"
@@ -30,7 +30,7 @@
     {
       "type": "feature",
       "eyebrow": { "en": "Launcher", "zh-tw": "啟動器", "zh-cn": "启动器", "ja": "ランチャー" },
-      "title": { "en": "Find anything. Fast.", "zh-tw": "想找什麼，立刻找到。", "zh-cn": "想找什么，立刻找到。", "ja": "探しものは、すぐに。" },
+      "title": { "en": "Find anything. Fast.", "zh-tw": "凡有所求，立尋即得。", "zh-cn": "想找什么，立刻找到。", "ja": "探しものは、すぐに。" },
       "text": {
         "en": "Type to search every app, or browse by category: Media, Office, Network, Engineering, Development and more.",
         "zh-tw": "輸入文字即可搜尋所有應用程式，或依類別瀏覽：影音、辦公、網路、工程、開發等。",
@@ -44,7 +44,7 @@
       "eyebrow": { "en": "Quick settings", "zh-tw": "快速設定", "zh-cn": "快速设置", "ja": "クイック設定" },
       "title": {
         "en": "Everything about your server.<br>One click away.",
-        "zh-tw": "伺服器的一切，<br>一按便知。",
+        "zh-tw": "伺服器狀態，<br>一覽皆通曉。",
         "zh-cn": "服务器的一切，<br>一点便知。",
         "ja": "サーバーのすべてを、<br>ワンクリックで。"
       },
@@ -86,7 +86,7 @@
       "eyebrow": { "en": "Multitasking", "zh-tw": "多工處理", "zh-cn": "多任务处理", "ja": "マルチタスク" },
       "title": {
         "en": "Real windows. Real multitasking.",
-        "zh-tw": "真正的視窗，真正的多工。",
+        "zh-tw": "方寸軒窗，萬務並行。",
         "zh-cn": "真正的窗口，真正的多任务。",
         "ja": "本物のウインドウで、本物のマルチタスク。"
       },
@@ -103,7 +103,7 @@
       "eyebrow": { "en": "Mobile", "zh-tw": "行動版", "zh-cn": "移动版", "ja": "モバイル" },
       "title": {
         "en": "Made for touch, too.",
-        "zh-tw": "也為觸控而設計。",
+        "zh-tw": "指尖輕觸，亦得其妙。",
         "zh-cn": "也为触控而设计。",
         "ja": "タッチ操作にも。"
       },
@@ -120,7 +120,7 @@
       "tone": "alt",
       "title": {
         "en": "Thoughtful, down to the details.",
-        "zh-tw": "連細節都經過深思熟慮。",
+        "zh-tw": "細微之處，亦極深思。",
         "zh-cn": "连细节都经过深思熟虑。",
         "ja": "細部まで、ていねいに。"
       },
@@ -192,7 +192,7 @@
       "type": "cta",
       "title": {
         "en": "Try the desktop on your own server.",
-        "zh-tw": "在你自己的伺服器上體驗桌面。",
+        "zh-tw": "在您自己的伺服器上體驗桌面。",
         "zh-cn": "在你自己的服务器上体验桌面。",
         "ja": "自分のサーバーで、このデスクトップを。"
       },
