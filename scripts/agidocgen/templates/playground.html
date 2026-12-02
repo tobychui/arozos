@@ -1,0 +1,221 @@
+{{define "playground"}}<div class="pg" id="pg" data-state="loading">
+  <div class="pg-bar" role="toolbar" aria-label="Playground">
+    <div class="pop" id="pg-samples" data-pop>
+      <button class="pg-btn" type="button" aria-haspopup="true" aria-expanded="false">{{icon "book"}}<span>Samples</span>{{icon "chevron-down"}}</button>
+      <div class="pop-menu pg-samples-menu" role="menu"></div>
+    </div>
+    <span class="pg-sep"></span>
+    <button class="pg-btn pg-run" id="pg-run" type="button" disabled title="Run the open script (Ctrl+Enter)">{{icon "play"}}<span>Run</span><kbd>Ctrl Enter</kbd></button>
+    <button class="pg-btn" id="pg-stop" type="button" hidden title="Stop the script">{{icon "stop"}}<span>Stop</span></button>
+    <span class="pg-mode" id="pg-mode" title="How ArozOS calls the script, decided by where it is saved"></span>
+    <span class="pg-sep"></span>
+    <div class="pg-wins" role="group" aria-label="Tool windows">
+      <button class="pg-btn" type="button" data-win="request" title="Request and signed-in user">{{icon "users"}}<span>Request</span></button>
+      <button class="pg-btn" type="button" data-win="http" title="Answers for the http library">{{icon "globe"}}<span>HTTP</span></button>
+      <button class="pg-btn" type="button" data-win="llm" title="Answers for the llm library">{{icon "sparkles"}}<span>LLM</span></button>
+      <button class="pg-btn" type="button" data-win="cnn" title="Answers for the cnn library">{{icon "eye"}}<span>CNN</span></button>
+      <button class="pg-btn" type="button" data-win="ws" title="The browser side of websocket.upgrade()">{{icon "plug"}}<span>WebSocket</span></button>
+      <button class="pg-btn" type="button" data-win="services" title="sysinfo, sqlite, scheduler and the libraries the playground mocks">{{icon "sliders"}}<span>Services</span></button>
+    </div>
+    <div class="pg-bar-end">
+      <div class="pop" id="pg-more" data-pop>
+        <button class="pg-btn pg-icon-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More">{{icon "menu"}}</button>
+        <div class="pop-menu" role="menu">
+          <button type="button" role="menuitem" data-act="export">{{icon "download"}}Export workspace</button>
+          <button type="button" role="menuitem" data-act="import">{{icon "upload"}}Import workspace</button>
+          <button type="button" role="menuitem" data-act="clear-state">{{icon "database"}}Clear database and shares</button>
+          <button type="button" role="menuitem" data-act="reset">{{icon "reset"}}Reset the playground</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pg-body">
+    <aside class="pg-files" aria-label="Files">
+      <div class="pg-pane-head">
+        <span>Files</span>
+        <span class="pg-pane-tools">
+          <button class="pg-icon-btn" type="button" data-act="new-file" title="New file">{{icon "plus"}}</button>
+          <button class="pg-icon-btn" type="button" data-act="new-folder" title="New folder">{{icon "folder-plus"}}</button>
+          <button class="pg-icon-btn" type="button" data-act="upload" title="Upload files into the selected folder">{{icon "upload"}}</button>
+        </span>
+      </div>
+      <div class="pg-tree" id="pg-tree" role="tree" tabindex="0"></div>
+      <p class="pg-files-note">Drop files here to upload. <code>web/</code> is the WebApp folder (scripts, <code>includes()</code>); <code>user:/</code> and <code>tmp:/</code> are the drives <code>filelib</code> sees.</p>
+      <input type="file" id="pg-upload" multiple hidden>
+      <input type="file" id="pg-import" accept=".json,application/json" hidden>
+    </aside>
+
+    <section class="pg-editor" aria-label="Editor">
+      <div class="pg-tabs" id="pg-tabs" role="tablist"></div>
+      <div class="pg-code" id="pg-code">
+        <div class="pg-gutter" id="pg-gutter" aria-hidden="true"></div>
+        <div class="pg-code-scroll">
+          <pre class="pg-hl" id="pg-hl" aria-hidden="true"></pre>
+          <textarea id="pg-text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Script"></textarea>
+        </div>
+      </div>
+      <div class="pg-preview" id="pg-preview" hidden></div>
+      <div class="pg-empty" id="pg-empty" hidden><p>Open a file from the tree, or load a sample.</p></div>
+    </section>
+
+    <div class="pg-split" id="pg-split" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
+
+    <section class="pg-out" aria-label="Output">
+      <div class="pg-out-tabs" role="tablist">
+        <button type="button" role="tab" data-out="response" aria-selected="true">Response</button>
+        <button type="button" role="tab" data-out="console">Console <b data-count="console"></b></button>
+        <button type="button" role="tab" data-out="calls">Services <b data-count="calls"></b></button>
+        <button type="button" role="tab" data-out="changes">Changes <b data-count="changes"></b></button>
+        <button type="button" role="tab" data-out="ws">WebSocket <b data-count="ws"></b></button>
+        <button type="button" role="tab" data-out="state">Database</button>
+      </div>
+      <div class="pg-out-body">
+        <div data-panel="response" class="pg-panel">
+          <div class="pg-resp-head" id="pg-resp-head"></div>
+          <div class="pg-resp-view" role="tablist" id="pg-resp-view" hidden>
+            <button type="button" data-view="pretty" aria-selected="true">Preview</button>
+            <button type="button" data-view="raw">Raw</button>
+          </div>
+          <div class="pg-resp" id="pg-resp"><p class="pg-hint">Press <kbd>Run</kbd> to call the script. What it sends with <code>sendResp()</code> or <code>sendJSONResp()</code> shows here, as the browser would receive it.</p></div>
+        </div>
+        <div data-panel="console" class="pg-panel" hidden><div class="pg-log" id="pg-console"></div></div>
+        <div data-panel="calls" class="pg-panel" hidden><div class="pg-log" id="pg-calls"></div></div>
+        <div data-panel="changes" class="pg-panel" hidden><div class="pg-log" id="pg-changes"></div></div>
+        <div data-panel="ws" class="pg-panel" hidden>
+          <div class="pg-log pg-ws-log" id="pg-ws-log"></div>
+          <form class="pg-ws-send" id="pg-ws-send">
+            <input type="text" placeholder="Send a frame to the running script" aria-label="Frame to send" disabled>
+            <button class="pg-btn" type="submit" disabled>{{icon "send"}}<span>Send</span></button>
+            <button class="pg-btn" type="button" data-act="ws-close" disabled>Close</button>
+          </form>
+        </div>
+        <div data-panel="state" class="pg-panel" hidden><div class="pg-state" id="pg-state"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pg-status" id="pg-status" role="status" aria-live="polite">
+    <span class="pg-dot"></span><span id="pg-status-text">Loading the AGI engine</span>
+    <span class="pg-status-end">Otto (ECMAScript 5) · AGI {{.Site.Version}}</span>
+  </div>
+
+  <!-- Tool windows -->
+  <section class="pg-win" data-win="request" hidden aria-label="Request">
+    <header class="pg-win-head"><span>{{icon "users"}}Request and user</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <p class="pg-note">Scripts in <code>web/</code> run like a WebApp backend called with <code>ao_module_agirun()</code>: POST fields become global variables, a JSON body also sets <code>POST_data</code>. Scripts on <code>user:/</code> or <code>tmp:/</code> run like a serverless endpoint, with <code>REQ_METHOD</code>, <code>getPara()</code>, <code>postPara()</code> and <code>readBody()</code>.</p>
+      <div class="pg-grid2">
+        <label>Method<select data-bind="request.method"><option>POST</option><option>GET</option><option>PUT</option><option>DELETE</option></select></label>
+        <label>Body<select data-bind="request.bodyType"><option value="form">Form fields</option><option value="json">JSON</option></select></label>
+      </div>
+      <div class="pg-field" data-when="request.bodyType=form"><span class="pg-label">POST fields</span><div class="pg-kv" data-kv="request.form"></div></div>
+      <label class="pg-field" data-when="request.bodyType=json">JSON body<textarea data-bind="request.body" rows="5" class="pg-mono" placeholder='{"name": "Amy"}'></textarea></label>
+      <div class="pg-field"><span class="pg-label">Query parameters <small>(getPara)</small></span><div class="pg-kv" data-kv="request.query"></div></div>
+      <h4>Signed-in user</h4>
+      <div class="pg-grid2">
+        <label>Username<input type="text" data-bind="user.username"></label>
+        <label>Storage quota (MB, empty = unlimited)<input type="number" min="0" data-bind="user.quotaMB"></label>
+      </div>
+      <label class="pg-check"><input type="checkbox" data-bind="user.admin"> Administrator (<code>userIsAdmin()</code>, user management, <code>sendToUser</code>)</label>
+      <label>Time limit (seconds)<input type="number" min="1" max="300" data-bind="request.timeoutSec"></label>
+    </div>
+  </section>
+
+  <section class="pg-win pg-win-wide" data-win="http" hidden aria-label="HTTP">
+    <header class="pg-win-head"><span>{{icon "globe"}}HTTP answers</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <p class="pg-note">The playground has no network. The first rule matching the method and URL answers; URLs may use <code>*</code> or a <code>/regular expression/</code>. Bodies may use <code>{{"{{"}}url{{"}}"}}</code>, <code>{{"{{"}}method{{"}}"}}</code> and <code>{{"{{"}}body{{"}}"}}</code>.</p>
+      <div class="pg-rules" data-rules="http"></div>
+      <div class="pg-row">
+        <button type="button" class="pg-btn" data-add="http">{{icon "plus"}}<span>Add rule</span></button>
+        <label class="pg-inline">Unmatched requests<select data-bind="mocks.http.fallback"><option value="error">fail (no network)</option><option value="404">answer 404</option></select></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="pg-win pg-win-wide" data-win="llm" hidden aria-label="LLM">
+    <header class="pg-win-head"><span>{{icon "sparkles"}}LLM answers</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <div class="pg-grid2">
+        <label>Answer with<select data-bind="mocks.llm.mode"><option value="fixed">a fixed reply</option><option value="echo">an echo of the prompt</option><option value="rules">rules by prompt</option></select></label>
+        <label>Model<input type="text" data-bind="mocks.llm.model" placeholder="mock-model"></label>
+      </div>
+      <label data-when="mocks.llm.mode!=echo">Reply<small> (fallback when no rule matches; may use {{"{{"}}prompt{{"}}"}})</small><textarea data-bind="mocks.llm.reply" rows="4"></textarea></label>
+      <div class="pg-field" data-when="mocks.llm.mode=rules"><span class="pg-label">Rules <small>(prompt contains the text, or matches a /regex/)</small></span><div class="pg-rules" data-rules="llm"></div><button type="button" class="pg-btn" data-add="llm">{{icon "plus"}}<span>Add rule</span></button></div>
+      <label>Reasoning <small>(<code>reasoning_content</code>, streamed first)</small><textarea data-bind="mocks.llm.reasoning" rows="2"></textarea></label>
+      <div class="pg-grid2">
+        <label>Models list <small>(comma separated)</small><input type="text" data-bind="mocks.llm.modelsText" placeholder="gpt-4o, gpt-4o-mini"></label>
+        <label>Stream chunk (characters) / delay (ms)<span class="pg-pair"><input type="number" min="1" data-bind="mocks.llm.chunkSize"><input type="number" min="0" data-bind="mocks.llm.chunkDelayMs"></span></label>
+      </div>
+      <label>Fail every call with <small>(throws <code>LLMError</code>; empty = succeed)</small><input type="text" data-bind="mocks.llm.error" placeholder="e.g. usage quota exceeded"></label>
+    </div>
+  </section>
+
+  <section class="pg-win pg-win-wide" data-win="cnn" hidden aria-label="CNN">
+    <header class="pg-win-head"><span>{{icon "eye"}}CNN answers</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <p class="pg-note">Each function returns the JSON envelope below, after checking the image file exists. <code>options.async</code> returns a finished job you can read with <code>cnn.job(id)</code>.</p>
+      <div class="pg-row">
+        <label class="pg-inline">Function<select id="pg-cnn-fn"></select></label>
+        <button type="button" class="pg-btn" data-act="cnn-default">{{icon "reset"}}<span>Default</span></button>
+      </div>
+      <textarea id="pg-cnn-json" class="pg-mono" rows="12" spellcheck="false" aria-label="JSON answer"></textarea>
+      <p class="pg-json-state" id="pg-cnn-state"></p>
+      <label>Fail every call with <small>(throws <code>CNNError</code>)</small><input type="text" data-bind="mocks.cnn.error" placeholder="e.g. inference server unreachable"></label>
+    </div>
+  </section>
+
+  <section class="pg-win" data-win="ws" hidden aria-label="WebSocket">
+    <header class="pg-win-head"><span>{{icon "plug"}}WebSocket client</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <p class="pg-note">After <code>websocket.upgrade()</code> the browser sends these frames, each after a wait. While a script runs you can also type frames in the WebSocket output tab.</p>
+      <label class="pg-check"><input type="checkbox" data-bind="mocks.ws.refuse"> Not a WebSocket request (<code>upgrade()</code> returns false)</label>
+      <div class="pg-rules" data-rules="ws"></div>
+      <button type="button" class="pg-btn" data-add="ws">{{icon "plus"}}<span>Add frame</span></button>
+      <label>Browser closes the socket after the last frame, in ms <small>(0 = stays open)</small><input type="number" min="0" data-bind="mocks.ws.closeAfterMs"></label>
+    </div>
+  </section>
+
+  <section class="pg-win pg-win-wide" data-win="services" hidden aria-label="Services">
+    <header class="pg-win-head"><span>{{icon "sliders"}}Services</span><button type="button" class="pg-icon-btn" data-close aria-label="Close">{{icon "close"}}</button></header>
+    <div class="pg-win-body">
+      <h4>Libraries the playground cannot run</h4>
+      <p class="pg-note">Functions of these libraries return the JSON you set here (<code>null</code> when nothing is set), and every call is listed under Services in the output.</p>
+      <div class="pg-row">
+        <label class="pg-inline">Function<select id="pg-gen-fn"></select></label>
+      </div>
+      <textarea id="pg-gen-json" class="pg-mono" rows="6" spellcheck="false" aria-label="JSON answer" placeholder="null"></textarea>
+      <p class="pg-json-state" id="pg-gen-state"></p>
+      <h4>sqlite</h4>
+      <p class="pg-note">The first rule whose function matches and whose SQL contains the text (or matches a /regex/) answers. Otherwise <code>exec</code> returns <code>{lastInsertId:0, rowsAffected:0}</code>, <code>query</code> <code>[]</code> and <code>queryRow</code> <code>null</code>.</p>
+      <div class="pg-rules" data-rules="sqlite"></div>
+      <button type="button" class="pg-btn" data-add="sqlite">{{icon "plus"}}<span>Add rule</span></button>
+      <h4>sysinfo</h4>
+      <div class="pg-grid2">
+        <label>getCPUUsage()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.cpu" placeholder="12.5"></label>
+        <label>getRAMUsage()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.ram" placeholder='{"used":3221225472,"total":8589934592,"percent":37.5}'></label>
+        <label>getNetworkUsage()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.network" placeholder='{"rxRate":125000,"txRate":48000,...}'></label>
+        <label>getDiskInfo()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.disks" placeholder='[{"Device":"/dev/sda1",...}]'></label>
+      </div>
+      <h4>scheduler</h4>
+      <label class="pg-check"><input type="checkbox" data-bind="mocks.schedulerDenied"> The user may not register scheduled tasks</label>
+    </div>
+  </section>
+
+  <div class="pg-dialog" id="pg-dialog" hidden role="dialog" aria-modal="true">
+    <form class="pg-dialog-box" method="dialog">
+      <p class="pg-dialog-msg"></p>
+      <input type="text" class="pg-dialog-input" hidden>
+      <div class="pg-dialog-btns"><button type="button" class="pg-btn" data-cancel>Cancel</button><button type="submit" class="pg-btn pg-primary" data-ok>OK</button></div>
+    </form>
+  </div>
+
+  <div hidden id="pg-icons">
+    <span data-i="folder">{{icon "folder"}}</span><span data-i="file">{{icon "file"}}</span><span data-i="drive">{{icon "drive"}}</span>
+    <span data-i="trash">{{icon "trash"}}</span><span data-i="rename">{{icon "rename"}}</span><span data-i="download">{{icon "download"}}</span>
+    <span data-i="close">{{icon "close"}}</span><span data-i="chevron">{{icon "chevron"}}</span><span data-i="image">{{icon "image"}}</span>
+    <span data-i="code">{{icon "code"}}</span><span data-i="copy">{{icon "copy"}}</span><span data-i="box">{{icon "box"}}</span>
+  </div>
+  <noscript><p class="pg-noscript">The playground needs JavaScript and WebAssembly.</p></noscript>
+</div>{{end}}

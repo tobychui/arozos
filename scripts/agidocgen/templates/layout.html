@@ -1,0 +1,109 @@
+{{define "layout"}}<!doctype html>
+<html lang="en" data-theme="light" class="kind-{{.Kind}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{if eq .Kind "home"}}{{.Title}} · ArozOS{{else}}{{.Title}} · AGI Docs · ArozOS{{end}}</title>
+<meta name="description" content="{{.Desc}}">
+<script>
+/* Runs before the page paints: theme (shared with os.aroz.org) and "js" class. */
+(function () {
+  var d = document.documentElement, s = null;
+  d.className += " js";
+  try { s = localStorage.getItem("aroz-theme"); } catch (e) {}
+  var p = s === "light" || s === "dark" ? s : "auto";
+  d.setAttribute("data-theme-pref", p);
+  d.setAttribute("data-theme", p === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : p);
+})();
+</script>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="{{.Root}}../img/favicon.png">
+<link rel="stylesheet" href="{{asset .Root "assets/docs.css"}}">
+{{if eq .Kind "playground"}}<link rel="stylesheet" href="{{asset .Root "assets/playground.css"}}">{{end}}
+<script src="{{asset .Root "assets/hl.js"}}" defer></script>
+<script src="{{asset .Root "assets/docs.js"}}" defer></script>
+{{if eq .Kind "playground"}}<script src="{{asset .Root "assets/playground.js"}}" defer></script>{{end}}
+</head>
+<body data-root="{{.Root}}" data-ver="{{ver}}">
+<a class="skip" href="#main">Skip to content</a>
+{{template "top" .}}
+{{if eq .Kind "home"}}<main id="main" class="home">{{template "home" .}}</main>{{template "foot" .}}
+{{else if eq .Kind "playground"}}<main id="main" class="pg-main">{{template "playground" .}}</main>
+{{else}}<div class="shell">
+  {{template "side" .}}
+  <main id="main" class="main">
+    {{if eq .Kind "guide"}}{{template "guide" .}}{{else}}{{template "ref" .}}{{end}}
+    {{template "pager" .}}
+    {{template "foot" .}}
+  </main>
+  {{template "toc" .}}
+</div>{{end}}
+{{template "search" .}}
+</body>
+</html>
+{{end}}
+
+{{define "top"}}<header class="top" id="top">
+  <div class="top-in">
+    {{if or (eq .Kind "guide") (eq .Kind "ref")}}<button type="button" class="icon-btn side-btn" aria-controls="side" aria-expanded="false" aria-label="Show navigation"><span class="mi-open">{{icon "menu"}}</span><span class="mi-close">{{icon "close"}}</span></button>{{end}}
+    <a class="brand" href="{{.Root}}index.html" aria-label="AGI documentation home">{{icon "logo"}}<span>ArozOS</span><span class="brand-sep" aria-hidden="true"></span><span class="brand-sub">AGI Docs</span></a>
+    <span class="ver" title="AGI runtime version this documentation was built from">v{{.Site.Version}}</span>
+    <nav class="top-links" aria-label="Documentation">
+      <a href="{{.Root}}introduction.html"{{if eq .Kind "guide"}} aria-current="page"{{end}}>Guides</a>
+      <a href="{{.Root}}reference/core.html"{{if eq .Kind "ref"}} aria-current="page"{{end}}>Reference</a>
+      <a href="{{.Root}}playground.html"{{if eq .Kind "playground"}} aria-current="page"{{end}}>Playground</a>
+    </nav>
+    <div class="top-tools">
+      <button type="button" class="search-btn" data-search-open aria-label="Search the documentation">{{icon "search"}}<span>Search</span><kbd data-kbd>Ctrl K</kbd></button>
+      <div class="pop" data-pop>
+        <button type="button" class="icon-btn theme-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Appearance" title="Appearance"><span class="ti-light">{{icon "sun"}}</span><span class="ti-dark">{{icon "moon"}}</span><span class="ti-auto">{{icon "auto"}}</span></button>
+        <div class="pop-menu" role="menu">
+          <button type="button" role="menuitemradio" data-theme-set="light" aria-checked="false">{{icon "sun"}}<span>Light</span></button>
+          <button type="button" role="menuitemradio" data-theme-set="dark" aria-checked="false">{{icon "moon"}}<span>Dark</span></button>
+          <button type="button" role="menuitemradio" data-theme-set="auto" aria-checked="false">{{icon "auto"}}<span>Auto</span></button>
+        </div>
+      </div>
+      <a class="icon-btn" href="https://github.com/tobychui/arozos" target="_blank" rel="noopener" aria-label="ArozOS on GitHub" title="ArozOS on GitHub">{{icon "github"}}</a>
+    </div>
+  </div>
+</header>{{end}}
+
+{{define "side"}}<aside class="side" id="side" aria-label="Documentation pages">
+  <div class="side-in">
+    <a class="side-pg" href="{{.Root}}playground.html">{{icon "play"}}<span><strong>Playground</strong><small>Run scripts in your browser</small></span></a>
+    {{range .Nav}}<div class="side-group">
+      <p class="side-title">{{.Title}}</p>
+      <ul>{{range .Items}}<li><a href="{{$.Root}}{{.URL}}"{{if eq .Key $.Key}} aria-current="page"{{end}}>{{if .Icon}}<span class="side-ic">{{icon .Icon}}</span>{{end}}<span>{{.Title}}</span></a></li>{{end}}</ul>
+    </div>{{end}}
+  </div>
+</aside>
+<div class="side-scrim" data-side-close></div>{{end}}
+
+{{define "toc"}}<aside class="toc" aria-label="On this page">
+  {{if .TOC}}<div class="toc-in">
+    <p class="toc-title">On this page</p>
+    <ul>{{range .TOC}}<li class="l{{.Level}}"><a href="#{{.ID}}" data-toc="{{.ID}}">{{if .Code}}<code>{{.Title}}</code>{{else}}{{.Title}}{{end}}</a></li>{{end}}</ul>
+  </div>{{end}}
+</aside>{{end}}
+
+{{define "pager"}}{{if or .Prev .Next}}<nav class="pager" aria-label="More pages">
+  {{with .Prev}}<a class="pager-link prev" href="{{$.Root}}{{.URL}}">{{icon "chevron"}}<span><small>Previous</small><strong>{{.Title}}</strong></span></a>{{else}}<span></span>{{end}}
+  {{with .Next}}<a class="pager-link next" href="{{$.Root}}{{.URL}}"><span><small>Next</small><strong>{{.Title}}</strong></span>{{icon "chevron"}}</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "foot"}}<footer class="foot">
+  <div class="foot-in">
+    <p>AGI {{.Site.Version}}. The reference is generated from <a href="https://github.com/tobychui/arozos/blob/master/src/web/Terminal/docs/api.json" target="_blank" rel="noopener"><code>api.json</code></a>, the same file behind the Terminal's in-app help.{{if .Edit}} <a href="{{.Edit}}" target="_blank" rel="noopener">Edit this page on GitHub</a>.{{end}}</p>
+    <p>Copyright © 2016–{{.Site.Year}} Toby Chui feat. imuslab. Open source under <a href="https://github.com/tobychui/arozos/blob/master/LICENSE" target="_blank" rel="noopener">GPLv3</a>. <a href="https://os.aroz.org" target="_blank" rel="noopener">os.aroz.org</a></p>
+  </div>
+</footer>{{end}}
+
+{{define "search"}}<div class="search" id="search" hidden>
+  <div class="search-box" role="dialog" aria-modal="true" aria-label="Search the documentation">
+    <div class="search-in">{{icon "search"}}<input type="search" id="search-q" placeholder="Search functions, libraries and guides" autocomplete="off" spellcheck="false" aria-controls="search-res"><kbd>Esc</kbd></div>
+    <ul class="search-res" id="search-res" role="listbox"></ul>
+    <p class="search-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span></p>
+  </div>
+</div>{{end}}

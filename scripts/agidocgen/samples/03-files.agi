@@ -1,0 +1,34 @@
+/*---
+title: Read and write files
+group: Files
+summary: filelib basics: read, write, check, size and list a folder.
+---*/
+requirelib("filelib");
+
+// Read a JSON file from the user's drive.
+var data = JSON.parse(filelib.readFile("user:/Documents/data.json"));
+console.log("Project: " + data.project + ", tags: " + data.tags.join(", "));
+
+// writeFile needs the parent folder to exist, as on a real drive.
+if (!filelib.fileExists("user:/Documents/Reports")) {
+    filelib.mkdir("user:/Documents/Reports");
+}
+var report = "Report for " + USERNAME + "\n" +
+    "Generated " + new Date().toISOString() + "\n" +
+    "Stars: " + data.stars + "\n";
+filelib.writeFile("user:/Documents/Reports/summary.txt", report);
+
+// readdir returns an object for each entry.
+var entries = filelib.readdir("user:/Documents").map(function (e) {
+    return {
+        name: e.Filename,
+        folder: e.IsDir,
+        size: e.Filesize
+    };
+});
+
+sendJSONResp({
+    written: "user:/Documents/Reports/summary.txt",
+    size: filelib.filesize("user:/Documents/Reports/summary.txt"),
+    entries: entries
+});

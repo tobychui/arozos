@@ -21,7 +21,6 @@
         "scripts/agidocgen",
         "run",
         ".",
-        "-nowasm",
         "-serve",
         ":8132"
       ],
