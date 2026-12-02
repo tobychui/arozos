@@ -110,6 +110,58 @@ func TestPageURLAcrossLanguages(t *testing.T) {
 	}
 }
 
+func TestFolderPages(t *testing.T) {
+	en := Language{Code: "en", HTML: "en"}
+	ja := Language{Code: "ja", Dir: "ja", HTML: "ja"}
+	g := &generator{
+		site: Site{BaseURL: "https://os.aroz.org/"},
+		pages: map[string]*Page{
+			"index": {Slug: "index"},
+			"media": {Slug: "media"},
+			"sub":   {Slug: "sub", Folder: true},
+		},
+	}
+	tests := []struct {
+		name      string
+		lang      Language
+		from      string // slug of the page being rendered
+		to        Language
+		slug, out string
+	}{
+		{"root page to folder page", en, "media", en, "sub", "sub/"},
+		{"root page to folder page in another language", en, "media", ja, "sub", "ja/sub/"},
+		{"folder page to root page", en, "sub", en, "media", "../media.html"},
+		{"folder page to the root index", en, "sub", en, "index", "../"},
+		{"folder page to itself", en, "sub", en, "sub", "./"},
+		{"folder page to its translation", en, "sub", ja, "sub", "../ja/sub/"},
+		{"translated folder page to the root language", ja, "sub", en, "sub", "../../sub/"},
+		{"translated folder page to a page of its language", ja, "sub", ja, "media", "../media.html"},
+		{"translated page to a folder page of its language", ja, "media", ja, "sub", "sub/"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			g.lang, g.page = tc.lang, g.pages[tc.from]
+			if got := g.pageURL(tc.slug, tc.to); got != tc.out {
+				t.Errorf("pageURL = %q; want %q", got, tc.out)
+			}
+		})
+	}
+	if got := g.absURL("sub", ja); got != "https://os.aroz.org/ja/sub/" {
+		t.Errorf("absURL = %q", got)
+	}
+	if got := pageFile(ja, g.pages["sub"]); got != "ja/sub/index.html" {
+		t.Errorf("pageFile of a folder page = %q", got)
+	}
+	if got := pageFile(en, g.pages["media"]); got != "media.html" {
+		t.Errorf("pageFile = %q", got)
+	}
+	for dir, want := range map[string]int{"": 0, "ja": 1, "ja/sub": 2} {
+		if got := depth(dir); got != want {
+			t.Errorf("depth(%q) = %d; want %d", dir, got, want)
+		}
+	}
+}
+
 func TestWebpSize(t *testing.T) {
 	vp8x := make([]byte, 30)
 	copy(vp8x, "RIFF\x00\x00\x00\x00WEBPVP8X")

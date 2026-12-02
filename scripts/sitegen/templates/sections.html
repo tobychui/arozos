@@ -149,3 +149,38 @@
     {{with .Buttons}}<div class="btns center">{{template "buttons" .}}</div>{{end}}
   </div>
 </section>{{end}}
+
+{{define "notice"}}<section class="notice-sec{{template "tone" .}}"{{template "attrs" .}}>
+  <div class="wrap narrow">
+    <div class="notice rv" role="note">
+      <div class="notice-ic">{{icon "alert"}}</div>
+      <div class="notice-body">
+        {{with .Eyebrow}}<p class="notice-tag">{{tr .}}</p>{{end}}
+        <h2>{{tr .Title}}</h2>
+        {{with .Text}}<p>{{tr .}}</p>{{end}}
+        {{with .Bullets}}<ul>{{range .}}<li>{{tr .}}</li>{{end}}</ul>{{end}}
+        {{with .Buttons}}<div class="btns">{{template "buttons" .}}</div>{{end}}
+      </div>
+    </div>
+  </div>
+</section>{{end}}
+
+{{/* Reading material: a heading, then items made of a title, text, bullets, a code block and a note. Text is trusted HTML, so it may hold several <p>. */}}
+{{define "doc"}}<section class="doc-sec{{template "tone" .}}"{{template "attrs" .}}>
+  <div class="wrap narrow">
+    {{if or .Eyebrow .Title .Text}}<div class="doc-head rv">
+      {{with .Eyebrow}}<p class="eyebrow">{{tr .}}</p>{{end}}
+      {{with .Title}}<h2 class="doc-title">{{tr .}}</h2>{{end}}
+      {{with .Text}}<p class="lead">{{tr .}}</p>{{end}}
+    </div>{{end}}
+    {{range .Items}}<div class="doc-item rv"{{with .Link}} id="{{.}}"{{end}}>
+      {{with .Title}}<h3>{{tr .}}</h3>{{end}}
+      {{with .Text}}<div class="doc-text">{{tr .}}</div>{{end}}
+      {{with .Bullets}}<ul class="doc-list">{{range .}}<li>{{tr .}}</li>{{end}}</ul>{{end}}
+      {{with .Code}}<div class="cmd"><pre><code>{{.}}</code></pre><button type="button" class="copy" data-copy aria-label="{{uis "copy"}}" title="{{uis "copy"}}"><span class="c-copy">{{icon "copy"}}</span><span class="c-done">{{icon "check"}}</span></button></div>{{end}}
+      {{with .Note}}<p class="note">{{tr .}}</p>{{end}}
+      {{with .Buttons}}<div class="btns">{{template "buttons" .}}</div>{{end}}
+    </div>
+    {{end}}
+  </div>
+</section>{{end}}

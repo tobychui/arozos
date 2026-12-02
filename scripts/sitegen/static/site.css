@@ -549,6 +549,38 @@ html:not(.js) .sc-dots { display: none; }
 .copy.done .c-done { display: block; color: #30d158; }
 .howto { padding-left: 1.3em; color: var(--text-2); display: grid; gap: 6px; }
 
+/* Notice: a callout that sits above the content it qualifies */
+.notice { display: flex; align-items: flex-start; gap: 20px; padding: 28px 30px; border-radius: 24px; border: 1px solid color-mix(in srgb, #ff9f0a 50%, transparent); background: color-mix(in srgb, #ff9f0a 11%, var(--bg)); }
+.notice-ic { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; flex: none; color: #fff; background: #ff9f0a; box-shadow: 0 8px 20px rgba(255, 159, 10, 0.3); }
+.notice-ic .i { width: 24px; height: 24px; }
+.notice-tag { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #c77700; }
+[data-theme="dark"] .notice-tag { color: #ffb340; }
+.notice h2 { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.2; font-weight: 700; letter-spacing: var(--track-tight); margin-top: 4px; }
+.notice p { margin-top: 10px; color: var(--text-2); font-size: 17px; line-height: 1.5; }
+.notice p.notice-tag { margin-top: 0; color: #c77700; font-size: 13px; }
+[data-theme="dark"] .notice p.notice-tag { color: #ffb340; }
+.notice ul { margin-top: 10px; padding-left: 1.2em; color: var(--text-2); display: grid; gap: 6px; }
+.notice a:not(.btn), .doc-text a, .doc-list a { color: var(--link); }
+.notice a:not(.btn):hover, .doc-text a:hover, .doc-list a:hover { text-decoration: underline; }
+main > section.notice-sec { padding-block: 0; }
+main > section.hero + section.notice-sec { padding-top: 0; }
+main > section.notice-sec + section { padding-top: clamp(48px, 7vw, 88px); }
+
+/* Doc: long form reading with code */
+main > section.doc-sec { padding-block: clamp(28px, 4vw, 48px); }
+.doc-head { margin-bottom: 28px; }
+.doc-title { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; font-weight: 700; letter-spacing: var(--track-tight); text-wrap: balance; }
+.doc-item { margin-top: 30px; display: grid; gap: 14px; scroll-margin-top: calc(var(--nav-h) + 24px); }
+.doc-item h3 { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: var(--track); }
+.doc-text { color: var(--text-2); font-size: 17px; line-height: 1.6; }
+.doc-text p { margin: 0; }
+.doc-text p + p { margin-top: 12px; }
+.doc-text code, .doc-list code, .notice code, .note code, .spec code { font-size: 0.9em; background: var(--fill); padding: 1px 6px; border-radius: 6px; letter-spacing: 0; overflow-wrap: anywhere; }
+.doc-list { padding-left: 1.3em; color: var(--text-2); font-size: 17px; line-height: 1.55; display: grid; gap: 8px; }
+.doc-item .cmd pre { white-space: pre; word-break: normal; overflow-x: auto; }
+.doc-item .note { margin-top: 0; }
+.doc-item .btns { margin-top: 4px; }
+
 /* Steps */
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .steps li { padding: 32px; border-radius: 26px; background: var(--tile); }
@@ -635,6 +667,7 @@ main > section[class*="tone-"] + .pager { padding-top: clamp(48px, 6vw, 80px); }
   .tile.tall { grid-row: auto; }
   .card { min-height: 0; padding: 36px 24px 0; border-radius: 26px; }
   .spec { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .notice { flex-direction: column; gap: 14px; padding: 24px 22px; }
   .pager { flex-direction: column; }
   .pg { max-width: none; flex: none; }
   .pg.next { margin-left: 0; }

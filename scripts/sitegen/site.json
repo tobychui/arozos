@@ -59,6 +59,7 @@
       "links": [
         { "label": { "en": "AGI documentation", "zh-tw": "AGI 開發文件", "zh-cn": "AGI 开发文档", "ja": "AGI ドキュメント" }, "href": "https://aroz-online.github.io/ArozOS-Developers/" },
         { "label": { "en": "WebApps and subservices", "zh-tw": "WebApp 與子服務", "zh-cn": "WebApp 与子服务", "ja": "WebApp とサブサービス" }, "href": "https://github.com/aroz-online/WebApp-and-Subservice-Index" },
+        { "label": { "en": "Subservices (deprecated)", "zh-tw": "子服務（已棄用）", "zh-cn": "子服务（已弃用）", "ja": "サブサービス（非推奨）" }, "href": "@subservice" },
         { "label": { "en": "Subservice example", "zh-tw": "子服務範例", "zh-cn": "子服务示例", "ja": "サブサービスのサンプル" }, "href": "https://github.com/aroz-online/ArozOS-Subservice-Example" },
         { "label": { "en": "Cluster whitepaper", "zh-tw": "叢集白皮書", "zh-cn": "集群白皮书", "ja": "クラスター ホワイトペーパー" }, "href": "/ArozOS-Cluster-Whitepaper.pdf" },
         { "label": "ArozOS Launcher", "href": "https://github.com/aroz-online/launcher" }

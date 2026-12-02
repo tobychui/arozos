@@ -64,6 +64,13 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/storage.html"/>
   </url>
   <url>
+    <loc>https://os.aroz.org/subservice/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/subservice/"/>
+  </url>
+  <url>
     <loc>https://os.aroz.org/zh-tw/ai.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/ai.html"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/ai.html"/>
@@ -125,6 +132,13 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/storage.html"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/storage.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/storage.html"/>
+  </url>
+  <url>
+    <loc>https://os.aroz.org/zh-tw/subservice/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/subservice/"/>
   </url>
   <url>
     <loc>https://os.aroz.org/zh-cn/ai.html</loc>
@@ -190,6 +204,13 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/storage.html"/>
   </url>
   <url>
+    <loc>https://os.aroz.org/zh-cn/subservice/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/subservice/"/>
+  </url>
+  <url>
     <loc>https://os.aroz.org/ja/ai.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/ai.html"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/ai.html"/>
@@ -251,5 +272,12 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/storage.html"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/storage.html"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/storage.html"/>
+  </url>
+  <url>
+    <loc>https://os.aroz.org/ja/subservice/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://os.aroz.org/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://os.aroz.org/zh-tw/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://os.aroz.org/zh-cn/subservice/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://os.aroz.org/ja/subservice/"/>
   </url>
 </urlset>

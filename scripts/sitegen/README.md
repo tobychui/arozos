@@ -68,7 +68,10 @@ A page file has `nav` (its short name), `title`, `description`, `accent`
 (the colour of its gradient: `index`, `desktop`, `media`, `office`, `ai`,
 `makers`, `storage`, `server`, `download`, defined at the top of `site.css`),
 `feature` (true adds it to the previous / next links at the bottom) and a
-list of `sections`. List a page in `nav` in `site.json` to put it in the
+list of `sections`. `folder` (true writes the page as `<slug>/index.html`,
+served at `<slug>/`, for documentation that should live in its own folder
+such as `docs/subservice/`; links to it from other pages are worked out
+for you). List a page in `nav` in `site.json` to put it in the
 header.
 
 Every section has a `type` and may set `tone` (`alt` for a grey band, `dark`
@@ -88,6 +91,8 @@ for a black band in both themes) and `id` (an anchor).
 | `install` | Platform cards with commands and downloads | `items` (`link` is the card's anchor, `icon`, `title`, `eyebrow`, `text`, `code`, `bullets`, `buttons`, `note`) |
 | `steps` | Numbered steps | `items` (`title`, `text`) |
 | `cta` | A closing call to action | `title`, `text`, `buttons` |
+| `notice` | A highlighted callout, such as a deprecation notice | `eyebrow` (the tag), `title`, `text`, `bullets`, `buttons` |
+| `doc` | Long form reading: a heading, then items of text, bullets, a code block, a note and buttons | `eyebrow`, `title`, `text`, `items` (`title`, `text`, `bullets`, `code`, `note`, `buttons`, `link` as an anchor) |
 
 Buttons take `href`, `style` (`primary`, `secondary` or `link`), an optional
 `icon`, and either a `label` or `ui` (a key of the shared strings in

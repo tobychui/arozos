@@ -55,6 +55,7 @@
   "ja/office.html",
   "ja/server.html",
   "ja/storage.html",
+  "ja/subservice/index.html",
   "makers.html",
   "media.html",
   "office.html",
@@ -62,6 +63,7 @@
   "server.html",
   "sitemap.xml",
   "storage.html",
+  "subservice/index.html",
   "zh-cn/ai.html",
   "zh-cn/desktop.html",
   "zh-cn/download.html",
@@ -71,6 +73,7 @@
   "zh-cn/office.html",
   "zh-cn/server.html",
   "zh-cn/storage.html",
+  "zh-cn/subservice/index.html",
   "zh-tw/ai.html",
   "zh-tw/desktop.html",
   "zh-tw/download.html",
@@ -79,5 +82,6 @@
   "zh-tw/media.html",
   "zh-tw/office.html",
   "zh-tw/server.html",
-  "zh-tw/storage.html"
+  "zh-tw/storage.html",
+  "zh-tw/subservice/index.html"
 ]
