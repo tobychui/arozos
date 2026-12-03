@@ -200,8 +200,7 @@ func (r *run) injectWebsocket(vm *otto.Otto) {
 	m := r.req.Mocks.WS
 	vm.Set("_ws_upgrade", func(call otto.FunctionCall) otto.Value {
 		if m.Refuse {
-			r.raise(errors.New("websocket: the client did not ask for a WebSocket upgrade"))
-			return otto.FalseValue()
+			return r.raise(vm, "WebSocketError", errors.New("websocket: the client did not ask for a WebSocket upgrade"))
 		}
 		r.mu.Lock()
 		if r.ws != nil {
@@ -223,8 +222,10 @@ func (r *run) injectWebsocket(vm *otto.Otto) {
 	}
 	vm.Set("_ws_send", func(call otto.FunctionCall) otto.Value {
 		c := conn()
+		//As on ArozOS, send before upgrade answers false like a closed
+		//connection; the log says why
 		if c == nil {
-			r.raise(errors.New("websocket: call websocket.upgrade() first"))
+			r.log("agi", "warn", "websocket.send: call websocket.upgrade() first")
 			return otto.FalseValue()
 		}
 		c.mu.Lock()

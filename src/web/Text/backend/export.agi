@@ -32,13 +32,13 @@ function dirOf(vpath){
 }
 function baseNoExt(name){ return name.replace(/\.[^.]+$/, ""); }
 
-// Binary copy via the hex helpers exposed once filelib is loaded.
+// Binary copy; false when the image cannot be read or written
 function copyBinary(src, dest){
-    if (typeof _filelib_readBinaryFile === "function" && typeof _filelib_writeBinaryFile === "function"){
-        var hex = _filelib_readBinaryFile(src);
-        if (hex !== null) return _filelib_writeBinaryFile(dest, hex);
+    try {
+        return filelib.writeBinaryFile(dest, filelib.readBinaryFile(src, "base64"), "base64");
+    } catch (e){
+        return false;
     }
-    return false;
 }
 
 function main(){
@@ -81,7 +81,7 @@ function main(){
             var src = srcBase + "/" + rel;
             if (!filelib.fileExists(src)){ missing.push(rel); continue; }
             var dest = docfolder + "/" + rel;
-            filelib.mkdir(dirOf(dest));
+            try { filelib.mkdir(dirOf(dest)); } catch (e){}
             if (copyBinary(src, dest)) copied++;
         }
 
@@ -95,4 +95,10 @@ function main(){
     fail("unknown action: " + action);
 }
 
-main();
+// filelib and ziplib throw on failure (could not create the temporary folder,
+// write the document or pack the zip): report it as the request's error
+try {
+    main();
+} catch (e){
+    fail(e && e.message ? e.message : String(e));
+}

@@ -185,7 +185,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		resp, err := g.llmDoRequest(opt.Model, messages, opt)
 		if err != nil {
-			panic(vm.MakeCustomError("LLMError", err.Error()))
+			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}
 		reply, _ := vm.ToValue(llmExtractContent(resp))
 		return reply
@@ -201,7 +201,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		var vpaths []string
 		if err := json.Unmarshal([]byte(filesJSON), &vpaths); err != nil || len(vpaths) == 0 {
-			panic(vm.MakeCustomError("LLMError", "no file path(s) provided"))
+			panic(g.scriptError(vm, "LLMError", "no file path(s) provided"))
 		}
 
 		parts := []llm.ContentPart{}
@@ -211,7 +211,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		for _, vpath := range vpaths {
 			fileParts, err := g.llmBuildFileParts(scriptFsh, vm, u, vpath)
 			if err != nil {
-				panic(vm.MakeCustomError("LLMError", err.Error()))
+				panic(g.scriptError(vm, "LLMError", err.Error()))
 			}
 			parts = append(parts, fileParts...)
 		}
@@ -224,7 +224,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		resp, err := g.llmDoRequest(opt.Model, messages, opt)
 		if err != nil {
-			panic(vm.MakeCustomError("LLMError", err.Error()))
+			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}
 		reply, _ := vm.ToValue(llmExtractContent(resp))
 		return reply
@@ -238,12 +238,12 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		var messages []llm.Message
 		if err := json.Unmarshal([]byte(messagesJSON), &messages); err != nil {
-			panic(vm.MakeCustomError("LLMError", "invalid messages array: "+err.Error()))
+			panic(g.scriptError(vm, "LLMError", "invalid messages array: "+err.Error()))
 		}
 
 		resp, err := g.llmDoRequest(opt.Model, messages, opt)
 		if err != nil {
-			panic(vm.MakeCustomError("LLMError", err.Error()))
+			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}
 		out, _ := json.Marshal(resp)
 		reply, _ := vm.ToValue(string(out))
@@ -261,7 +261,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		var messages []llm.Message
 		if err := json.Unmarshal([]byte(messagesJSON), &messages); err != nil {
-			panic(vm.MakeCustomError("LLMError", "invalid messages array: "+err.Error()))
+			panic(g.scriptError(vm, "LLMError", "invalid messages array: "+err.Error()))
 		}
 
 		//The callback runs on this same (script) goroutine inside ChatStream,
@@ -279,7 +279,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 
 		resp, err := g.llmDoStreamRequest(opt.Model, messages, opt, cb)
 		if err != nil {
-			panic(vm.MakeCustomError("LLMError", err.Error()))
+			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}
 		out, _ := json.Marshal(resp)
 		reply, _ := vm.ToValue(string(out))
@@ -332,13 +332,13 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		filesJSON := getOttoStringArg(call, 0)
 		var vpaths []string
 		if err := json.Unmarshal([]byte(filesJSON), &vpaths); err != nil {
-			panic(vm.MakeCustomError("LLMError", "invalid files array: "+err.Error()))
+			panic(g.scriptError(vm, "LLMError", "invalid files array: "+err.Error()))
 		}
 		parts := []llm.ContentPart{}
 		for _, vp := range vpaths {
 			fp, err := g.llmBuildFileParts(scriptFsh, vm, u, vp)
 			if err != nil {
-				panic(vm.MakeCustomError("LLMError", err.Error()))
+				panic(g.scriptError(vm, "LLMError", err.Error()))
 			}
 			parts = append(parts, fp...)
 		}

@@ -6,9 +6,10 @@ order: 120
 
 ## `http.request(options)`
 Curl-like request giving full control over the method, headers and body. Returns
-a response object `{ok, status, statusText, headers, body, error}` (`error` is a
-non-empty string when the request could not be completed; `body` is base64 when
-`responseType` is `"base64"`).
+a response object `{ok, status, statusText, headers, body}` for a reply with any
+status code (`ok` is true for 2xx; `body` is base64 when `responseType` is
+`"base64"`). A request that gets no reply (bad options, DNS, refused, timeout)
+throws `HTTPError`.
 
 Supported `options`:
 
@@ -49,8 +50,8 @@ Convenience helpers built on `http.request` (all return the response object):
 `http.postJSON(url, object, headers)`.
 
 ## `http.get(url, headers)`
-`headers` is optional. Without it, returns the body string (or `null` on error)
-for backward compatibility; with it, returns the response body string.
+`headers` is optional. Returns the response body string; throws `HTTPError`
+when the request gets no reply (bad URL, DNS, refused, timeout).
 ```javascript
 var body = http.get("https://example.com");
 var body2 = http.get("https://example.com", {"Authorization": "Bearer x"});

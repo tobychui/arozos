@@ -49,8 +49,13 @@ if (action === "status") {
     } else {
         // register(taskName, appName, intervalSecs [, description [, scriptName]])
         // scriptName defaults to "cron.agi" and must live inside ./web/MyApp/
-        var ok = scheduler.register(TASK, APP, 3600, "Hourly sync for MyApp");
-        sendResp(ok ? "ok" : "error");
+        // register throws a SchedulerError when the task cannot be added
+        try {
+            scheduler.register(TASK, APP, 3600, "Hourly sync for MyApp");
+            sendResp("ok");
+        } catch (e) {
+            sendResp("error: " + e.message);
+        }
     }
 
 // ── unregister ────────────────────────────────────────────────────────────────

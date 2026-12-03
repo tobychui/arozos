@@ -35,12 +35,9 @@ function readTaskObject(id) {
     if (!filelib.fileExists(taskFile)) {
         return null;
     }
-    var content = filelib.readFile(taskFile);
-    if (content === false || content === "") {
-        return null;
-    }
     try {
-        return JSON.parse(content);
+        var content = filelib.readFile(taskFile);
+        return content === "" ? null : JSON.parse(content);
     } catch (e) {
         return null;
     }

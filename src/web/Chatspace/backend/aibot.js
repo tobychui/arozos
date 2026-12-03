@@ -70,8 +70,10 @@ function parseMsgEnvelope(text) {
 //Flatten the space's recent chat into a plain transcript the model can
 //read. When the request came from a thread, prefer that thread's context.
 function buildTranscript(spaceid, threadRoot) {
-    var items = sharedspace.listItems(spaceid);
-    if (items == null) {
+    var items = null;
+    try {
+        items = sharedspace.listItems(spaceid);
+    } catch (e) {
         return "";
     }
     var lines = [];
@@ -169,9 +171,11 @@ function main() {
     if (threadRoot != "") {
         envelope.th = threadRoot;
     }
-    var itemid = sharedspace.addText(String(spaceid), JSON.stringify(envelope));
-    if (itemid == null) {
-        fail("Could not post the reply into the conversation");
+    var itemid = null;
+    try {
+        itemid = sharedspace.addText(String(spaceid), JSON.stringify(envelope));
+    } catch (e) {
+        fail("Could not post the reply into the conversation: " + e.message);
         return;
     }
     sendJSONResp(JSON.stringify({ ok: true, itemid: itemid }));

@@ -65,11 +65,13 @@ function main(){
             fail("value must be valid JSON");
             return;
         }
-        if (!filelib.fileExists(SETTING_DIR)){
-            filelib.mkdir(SETTING_DIR);
-        }
-        if (!filelib.writeFile(settingFile, value)){
-            fail("unable to write setting file");
+        try {
+            if (!filelib.fileExists(SETTING_DIR)){
+                filelib.mkdir(SETTING_DIR);
+            }
+            filelib.writeFile(settingFile, value);
+        } catch (e){
+            fail("unable to write setting file: " + e.message);
             return;
         }
         sendJSONResp(JSON.stringify({ ok: true }));

@@ -224,16 +224,23 @@ function handleUserRequest(){
                     var thisMusicDir = musicDis[i];
                     var thisRoot = thisMusicDir.split("/").shift() + "/";
                     var objcetsInRoot = [];
+                    var listedDir = thisRoot;
                     if (thisRoot == "user:/"){
-                        objcetsInRoot = filelib.readdir(thisRoot + "Music");
+                        listedDir = thisRoot + "Music";
                     }else{
-                        objcetsInRoot = filelib.readdir(thisRoot);
                         thisMusicDir = thisRoot;
                     }
-                    
-                    var rootName = filelib.rootName(thisRoot);
-                    if (rootName == false){
-                        rootName = thisRoot
+                    try {
+                        objcetsInRoot = filelib.readdir(listedDir);
+                    } catch (e) {
+                        //No Music folder (yet) on this root
+                    }
+
+                    var rootName = thisRoot;
+                    try {
+                        rootName = filelib.rootName(thisRoot);
+                    } catch (e) {
+                        //Keep the root path as its name
                     }
                     thisRootInfo.push(rootName);
                     thisRootInfo.push(thisMusicDir);
@@ -259,7 +266,12 @@ function handleUserRequest(){
             }else{
                 //List information about other folders
                 var targetpath = decodeURIComponent(listdir);
-                var filelist = filelib.readdir(targetpath);
+                var filelist = [];
+                try {
+                    filelist = filelib.readdir(targetpath);
+                } catch (e) {
+                    //A folder that cannot be listed shows as empty
+                }
                 var files = [];
                 var fileSizes = [];
                 var folders = [];

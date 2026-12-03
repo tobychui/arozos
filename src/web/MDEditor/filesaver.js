@@ -25,14 +25,13 @@ function main(){
     }
 
     //Write to the file
-    var succ = filelib.writeFile(filepath, content);
-    if (!succ){
-        error("Unable to save file");
-        return
-    }else{
-        sendResp("OK");
+    try {
+        filelib.writeFile(filepath, content);
+    } catch (e){
+        error("Unable to save file: " + e.message);
         return
     }
+    sendResp("OK");
 }
 
 main();

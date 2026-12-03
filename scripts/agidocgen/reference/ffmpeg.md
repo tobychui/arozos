@@ -40,8 +40,8 @@ ffmpeg.convertWithProgress("user:/in.mp4", "user:/out.gif", "tmp:/conv_progress.
 Stops a conversion that is still running, identified by the progress file it was
 started with. Returns `true` when a running conversion was found and terminated,
 `false` when it already finished or was started without a progress file. The
-conversion call itself then returns `false` like any other failed conversion, so
-the caller decides how a cancelled job is recorded.
+conversion call itself then throws an `FFmpegError` like any other failed
+conversion, so the caller decides how a cancelled job is recorded.
 
 Because the conversion runs in its own request, the cancel call is made from a
 *separate* script execution while the conversion request is still open.

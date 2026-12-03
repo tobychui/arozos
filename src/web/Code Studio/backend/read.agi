@@ -10,13 +10,18 @@ if (!requirelib("filelib")){
         error: "Unable to load filelib"
     }));
 }else{
-    var fileContent = filelib.readFile(file);
-    if (fileContent === false){
+    if (!filelib.fileExists(file)){
         sendJSONResp(JSON.stringify({
             error: "File not found"
         }));
     }else{
-        sendResp(fileContent);
+        try {
+            sendResp(filelib.readFile(file));
+        } catch (e) {
+            sendJSONResp(JSON.stringify({
+                error: e.message
+            }));
+        }
     }
 }
 

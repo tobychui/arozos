@@ -48,6 +48,17 @@ function isChannel(space) {
         space.metadata["cs-kind"] == "channel";
 }
 
+
+//createSpaceAdvanced throws when the space cannot be made (for example when
+//the administrator turned persistence off); null tells the caller to retry
+function createSpaceOrNull(name, options) {
+    try {
+        return sharedspace.createSpaceAdvanced(name, options);
+    } catch (e) {
+        return null;
+    }
+}
+
 function main() {
     if (typeof name == "undefined" || slugify(name) == "") {
         fail("Channel names can only contain lowercase letters, numbers, dashes and underscores");
@@ -87,11 +98,11 @@ function main() {
         options.metadata["cs-desc"] = description;
     }
 
-    var space = sharedspace.createSpaceAdvanced(channelName, options);
+    var space = createSpaceOrNull(channelName, options);
     if (space == null) {
         //Most likely persistence is disabled by the administrator
         options.persistent = false;
-        space = sharedspace.createSpaceAdvanced(channelName, options);
+        space = createSpaceOrNull(channelName, options);
     }
     if (space == null) {
         fail("Could not create the channel");

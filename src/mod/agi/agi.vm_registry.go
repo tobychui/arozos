@@ -3,11 +3,12 @@ package agi
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
 
+	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/utils"
 )
 
@@ -81,6 +82,17 @@ func (r *vmRegistry) unregister(execID string) {
 	r.mu.Unlock()
 }
 
+// get returns the record of a running VM
+func (r *vmRegistry) get(execID string) (*VMRecord, bool) {
+	if execID == "" {
+		return nil, false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rec, ok := r.records[execID]
+	return rec, ok
+}
+
 // list returns VMInfo for every VM visible to the requester.
 // Admins see all; regular users see only their own records.
 func (r *vmRegistry) list(requesterUsername string, isAdmin bool) []VMInfo {
@@ -109,8 +121,8 @@ func (r *vmRegistry) forceStop(execID, requesterUsername string, isAdmin bool) e
 	}
 	select {
 	case rec.interruptCh <- func() { panic(errForceStop) }:
-		log.Printf("[AGI] VM %s (script: %s, user: %s) force-stopped by %s",
-			execID, rec.ScriptFile, rec.Username, requesterUsername)
+		logger.PrintAndLog("Agi", fmt.Sprintf("[AGI] VM %s (script: %s, user: %s) force-stopped by %s",
+			execID, rec.ScriptFile, rec.Username, requesterUsername), nil)
 		return nil
 	default:
 		return errors.New("interrupt channel full — VM may already be stopping")

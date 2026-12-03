@@ -159,10 +159,13 @@ function main(){
     var filesWithSize = [];
     for (var i = 0; i < files.length; i++){
         var filepath = files[i];
-        var filesize = filelib.filesize(filepath);
-        var mtime = filelib.mtime(filepath, true);
-        if (mtime === false){
-            mtime = 0;
+        var filesize = 0;
+        var mtime = 0;
+        try {
+            filesize = filelib.filesize(filepath);
+            mtime = filelib.mtime(filepath, true);
+        } catch (e) {
+            //Removed since it was listed
         }
         var dim = sizeMap[filepath];
         filesWithSize.push({

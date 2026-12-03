@@ -27,7 +27,12 @@ function main() {
     //   { Filepath, Filename, IsDir, Ext, Filesize, LastModified }
     // This works on all mounted drives including Windows drive-letter roots
     // (D:/, E:/ …) where filelib.aglob fails silently.
-    var entries = filelib.readdir(decodedFolder);
+    var entries = null;
+    try {
+        entries = filelib.readdir(decodedFolder);
+    } catch (e) {
+        //A folder that cannot be listed shows as empty
+    }
     var subfolders = [];
     var songs = [];
 

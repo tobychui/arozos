@@ -43,17 +43,14 @@ func (r *run) injectAppdata(vm *otto.Otto) {
 		rel, _ := argString(call, 0)
 		p, ok := inside(rel)
 		if !ok {
-			r.raise(errors.New("Path escape detected"))
-			return otto.FalseValue()
+			return r.raise(vm, "AppdataError", errors.New("Path escape detected"))
 		}
 		if r.fs.IsDir(p) {
-			r.raise(errors.New("Cannot read from directory"))
-			return otto.FalseValue()
+			return r.raise(vm, "AppdataError", errors.New("Cannot read from directory"))
 		}
 		b, err := r.fs.ReadFile(p)
 		if err != nil {
-			r.raise(errors.New("File not exists"))
-			return otto.FalseValue()
+			return r.raise(vm, "AppdataError", errors.New("File not exists"))
 		}
 		out, _ := vm.ToValue(string(b))
 		return out
@@ -62,13 +59,11 @@ func (r *run) injectAppdata(vm *otto.Otto) {
 		rel, _ := argString(call, 0)
 		p, ok := inside(rel)
 		if !ok {
-			r.raise(errors.New("Path escape detected"))
-			return otto.FalseValue()
+			return r.raise(vm, "AppdataError", errors.New("Path escape detected"))
 		}
 		list, err := r.fs.ReadDir(p)
 		if err != nil {
-			r.raise(errors.New("Directory not exists"))
-			return otto.FalseValue()
+			return r.raise(vm, "AppdataError", errors.New("Directory not exists"))
 		}
 		results := []string{}
 		for _, e := range list {
@@ -147,8 +142,8 @@ func jsonOr(s, def string) string {
 }
 
 func (r *run) injectShare(vm *otto.Otto) {
-	errValue := func(title, msg string) otto.Value {
-		return otto.New().MakeCustomError(title, msg)
+	raise := func(msg string) otto.Value {
+		return r.raise(vm, "ShareError", errors.New(msg))
 	}
 	find := func(match func(Share) bool) *Share {
 		r.mu.Lock()
@@ -170,12 +165,11 @@ func (r *run) injectShare(vm *otto.Otto) {
 	vm.Set("_share_file", func(call otto.FunctionCall) otto.Value {
 		p, ok := argString(call, 0)
 		if !ok {
-			return errValue("Unable to decode filepath", "No given filepath for sharing")
+			return raise("no file path given to share")
 		}
 		p = Clean(p)
 		if !r.canRead(p) || !r.fs.Exists(p) {
-			r.log("agi", "agi", "[AGI] Create Share Failed: file not exists")
-			return errValue("Share failed", "file not exists")
+			return raise("share failed: file not exists")
 		}
 		timeout, _ := call.Argument(1).ToInteger()
 		if s := find(func(s Share) bool { return s.Vpath == p && s.Owner == owner }); s != nil && timeout <= 0 {
@@ -196,26 +190,30 @@ func (r *run) injectShare(vm *otto.Otto) {
 	vm.Set("_share_removeShare", func(call otto.FunctionCall) otto.Value {
 		id, ok := argString(call, 0)
 		if !ok {
-			return errValue("Failed to remove share", "No share UUID given")
+			return raise("no share UUID given")
 		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		for i, s := range r.state.Shares {
-			if s.UUID == id {
-				if s.Owner != owner && !r.req.User.Admin {
-					return errValue("Failed to remove share", "Permission Denied")
+		err := r.locked(func() error {
+			for i, s := range r.state.Shares {
+				if s.UUID == id {
+					if s.Owner != owner && !r.req.User.Admin {
+						return errors.New("permission denied")
+					}
+					r.state.Shares = append(r.state.Shares[:i], r.state.Shares[i+1:]...)
+					return nil
 				}
-				r.state.Shares = append(r.state.Shares[:i], r.state.Shares[i+1:]...)
-				return otto.TrueValue()
 			}
+			return errors.New("share UUID not exists")
+		})
+		if err != nil {
+			return raise("failed to remove share: " + err.Error())
 		}
-		return errValue("Failed to remove share", "Share UUID not exists")
+		return otto.TrueValue()
 	})
 	vm.Set("_share_getShareUUID", func(call otto.FunctionCall) otto.Value {
 		p, _ := argString(call, 0)
 		s := find(func(s Share) bool { return s.Vpath == Clean(p) && s.Owner == owner })
+		//A file that is not shared has no share UUID: null
 		if s == nil {
-			r.log("agi", "agi", "[AGI] Failed to get share UUID: File not shared")
 			return otto.NullValue()
 		}
 		out, _ := vm.ToValue(s.UUID)
@@ -269,8 +267,7 @@ func (r *run) injectNotification(vm *otto.Otto, script string) {
 	vm.Set("_notification_send", func(call otto.FunctionCall) otto.Value {
 		title, _ := argString(call, 0)
 		if title == "undefined" {
-			r.raise(errors.New("title is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "NotificationError", errors.New("title is undefined"))
 		}
 		msg, _ := argString(call, 1)
 		if msg == "undefined" {
@@ -281,25 +278,21 @@ func (r *run) injectNotification(vm *otto.Otto, script string) {
 	})
 	vm.Set("_notification_sendToUser", func(call otto.FunctionCall) otto.Value {
 		if !u.Admin {
-			r.raise(errors.New("Permission Denied: sendToUser require admin permission"))
-			return otto.FalseValue()
+			return r.raise(vm, "NotificationError", errors.New("Permission Denied: sendToUser require admin permission"))
 		}
 		to, _ := argString(call, 0)
 		if to == "undefined" {
-			r.raise(errors.New("username is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "NotificationError", errors.New("username is undefined"))
 		}
 		r.mu.Lock()
 		exists := containsString(r.state.Users, to)
 		r.mu.Unlock()
 		if !exists {
-			r.raise(errors.New(to + " does not exist"))
-			return otto.FalseValue()
+			return r.raise(vm, "NotificationError", errors.New(to+" does not exist"))
 		}
 		title, _ := argString(call, 1)
 		if title == "undefined" {
-			r.raise(errors.New("title is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "NotificationError", errors.New("title is undefined"))
 		}
 		msg, _ := argString(call, 2)
 		if msg == "undefined" {
@@ -337,49 +330,59 @@ func (r *run) injectScheduler(vm *otto.Otto, script string) {
 	})
 	vm.Set("_scheduler_register", func(call otto.FunctionCall) otto.Value {
 		if !allowed {
-			r.raise(errors.New("Permission Denied: user cannot register scheduled tasks"))
-			return otto.FalseValue()
+			return r.raise(vm, "SchedulerError", errors.New("Permission Denied: user cannot register scheduled tasks"))
 		}
 		name, _ := argString(call, 0)
 		app, _ := argString(call, 1)
 		interval, _ := call.Argument(2).ToInteger()
 		desc, _ := argString(call, 3)
 		target, _ := argString(call, 4)
-		if name == "undefined" || name == "" || interval <= 0 {
-			r.raise(errors.New("invalid task name or interval"))
-			return otto.FalseValue()
+		if name == "undefined" || name == "" {
+			return r.raise(vm, "SchedulerError", errors.New("task name not given"))
+		}
+		if app == "undefined" || app == "" {
+			return r.raise(vm, "SchedulerError", errors.New("app name not given"))
+		}
+		if interval <= 0 {
+			return r.raise(vm, "SchedulerError", errors.New("interval is not a number"))
 		}
 		if target == "undefined" || target == "" {
 			target = path.Base(script)
 		}
 		full := Clean(path.Join(path.Dir(script), target))
 		if !r.fs.Exists(full) {
-			r.raise(errors.New("script not found: " + full))
-			return otto.FalseValue()
+			return r.raise(vm, "SchedulerError", errors.New("app script not found: "+full))
 		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		for _, t := range r.state.Tasks {
-			if t.Name == name && t.Owner == u.Username {
-				r.raise(errors.New("task already exists: " + name))
-				return otto.FalseValue()
+		err := r.locked(func() error {
+			for _, t := range r.state.Tasks {
+				if t.Name == name && t.Owner == u.Username {
+					return errors.New("task name already occupied: " + name)
+				}
 			}
+			r.state.Tasks = append(r.state.Tasks, Task{Name: name, App: app, Interval: interval, Description: desc, Script: full, Owner: u.Username})
+			sort.Slice(r.state.Tasks, func(i, j int) bool { return r.state.Tasks[i].Name < r.state.Tasks[j].Name })
+			return nil
+		})
+		if err != nil {
+			return r.raise(vm, "SchedulerError", err)
 		}
-		r.state.Tasks = append(r.state.Tasks, Task{Name: name, App: app, Interval: interval, Description: desc, Script: full, Owner: u.Username})
-		sort.Slice(r.state.Tasks, func(i, j int) bool { return r.state.Tasks[i].Name < r.state.Tasks[j].Name })
 		return otto.TrueValue()
 	})
 	vm.Set("_scheduler_unregister", func(call otto.FunctionCall) otto.Value {
 		name, _ := argString(call, 0)
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		for i, t := range r.state.Tasks {
-			if t.Name == name && t.Owner == u.Username {
-				r.state.Tasks = append(r.state.Tasks[:i], r.state.Tasks[i+1:]...)
-				return otto.TrueValue()
+		err := r.locked(func() error {
+			for i, t := range r.state.Tasks {
+				if t.Name == name && t.Owner == u.Username {
+					r.state.Tasks = append(r.state.Tasks[:i], r.state.Tasks[i+1:]...)
+					return nil
+				}
 			}
+			return errors.New("job not found: " + name)
+		})
+		if err != nil {
+			return r.raise(vm, "SchedulerError", err)
 		}
-		return otto.FalseValue()
+		return otto.TrueValue()
 	})
 	vm.Run(`
 		var scheduler = {};

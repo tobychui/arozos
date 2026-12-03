@@ -12,9 +12,8 @@ if (!filelib.fileExists(taskDir)) {
     filelib.mkdir(taskDir);
     sendJSONResp("[]");
 } else {
-    var filesJson = filelib.readdir(taskDir);
     var files = [];
-    try { files = JSON.parse(filesJson); } catch (e) {}
+    try { files = filelib.readdir(taskDir); } catch (e) {}
 
     var tasks = [];
     for (var i = 0; i < files.length; i++) {
@@ -23,13 +22,12 @@ if (!filelib.fileExists(taskDir)) {
         // Only look at .task.json files (not .progress.json or .ffprog files)
         if (f.Filename.length < 10) continue;
         if (f.Filename.indexOf(".task.json") === f.Filename.length - 10) {
-            var content = filelib.readFile(taskDir + "/" + f.Filename);
-            if (content !== false && content !== "") {
-                try {
-                    var task = JSON.parse(content);
-                    tasks.push(task);
-                } catch (e) {}
-            }
+            try {
+                var content = filelib.readFile(taskDir + "/" + f.Filename);
+                if (content !== "") {
+                    tasks.push(JSON.parse(content));
+                }
+            } catch (e) {}
         }
     }
 

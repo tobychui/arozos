@@ -123,14 +123,14 @@ func (g *Gateway) injectOfficeWorkdirFunctions(vm *otto.Otto, u *user.User, scri
 			ok = false
 		}
 		if !ok || !(isOfficeWorkdir(clean) || (sweep && isOfficeWorkdirRoot(clean))) {
-			panic(vm.MakeCustomError("PermissionDenied", "not an Office working folder: "+raw))
+			panic(g.scriptError(vm, "PermissionDenied", "not an Office working folder: "+raw))
 		}
 		if !u.CanWrite(clean) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+clean))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+clean))
 		}
 		fsh, rpath, err := static.VirtualPathToRealPath(clean, u)
 		if err != nil {
-			panic(vm.MakeCustomError("PathError", err.Error()))
+			panic(g.scriptError(vm, "PathError", err.Error()))
 		}
 		return fsh, rpath, clean
 	}
@@ -180,8 +180,7 @@ func (g *Gateway) injectOfficeWorkdirFunctions(vm *otto.Otto, u *user.User, scri
 	vm.Set("_office_releaseWorkdir", func(call otto.FunctionCall) otto.Value {
 		raw, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		age, _ := call.Argument(1).ToInteger()
 		fsh, rpath, _ := resolve(raw, age > 0)
@@ -191,16 +190,14 @@ func (g *Gateway) injectOfficeWorkdirFunctions(vm *otto.Otto, u *user.User, scri
 		}
 		if age <= 0 {
 			if err := fsa.RemoveAll(rpath); err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			return otto.TrueValue()
 		}
 		cutoff := time.Now().Add(-time.Duration(age) * time.Second)
 		entries, err := fsa.ReadDir(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		for _, e := range entries {
 			child := filepath.Join(rpath, e.Name())

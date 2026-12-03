@@ -104,11 +104,13 @@ function main() {
             present[fp] = true;
             scanned++;
 
-            var mt = filelib.mtime(fp, true);
-            if (mt === false) {
-                mt = 0;
-            }
-            var sz = filelib.filesize(fp);
+            //A file removed while the walk runs gets 0 and is picked up next round
+            var mt = 0;
+            var sz = 0;
+            try {
+                mt = filelib.mtime(fp, true);
+                sz = filelib.filesize(fp);
+            } catch (e) {}
             var ex = existing[fp];
             // After a full-mode wipe the index is empty, so every file is "new"
             // here and gets queued; on later incremental rounds matched files are

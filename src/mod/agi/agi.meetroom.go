@@ -2,6 +2,7 @@ package agi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -89,12 +90,16 @@ func (g *Gateway) injectMeetRoomFunctions(payload *static.AgiLibInjectionPayload
 		return
 	}
 
+	raise := func(err error) otto.Value {
+		return g.RaiseError(vm, errNameMeetRoom, err)
+	}
+
 	//jsonReply marshals v and hands it to the VM as a JSON string; the JS
 	//wrapper below parses it back into an object.
 	jsonReply := func(v interface{}) otto.Value {
 		js, err := json.Marshal(v)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		val, _ := vm.ToValue(string(js))
 		return val
@@ -122,7 +127,7 @@ func (g *Gateway) injectMeetRoomFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_meetroom_getRoomInfo", func(call otto.FunctionCall) otto.Value {
 		roomID, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		room, ok := manager.GetRoom(meetroom.NormalizeRoomID(roomID))
 		if !ok {
@@ -138,13 +143,14 @@ func (g *Gateway) injectMeetRoomFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_meetroom_getRoomSpace", func(call otto.FunctionCall) otto.Value {
 		roomID, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		password := optionalString(call, 1)
 		room, err := manager.ValidateJoin(meetroom.NormalizeRoomID(roomID), password)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
+		//A room without a shared space answers null
 		if room.SpaceID == "" {
 			return otto.NullValue()
 		}
@@ -166,11 +172,14 @@ func (g *Gateway) injectMeetRoomFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_meetroom_endRoom", func(call otto.FunctionCall) otto.Value {
 		roomID, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		room, ok := manager.GetRoom(meetroom.NormalizeRoomID(roomID))
-		if !ok || room.Host != u.Username {
-			return otto.FalseValue()
+		if !ok {
+			return raise(errors.New("room not found: " + roomID))
+		}
+		if room.Host != u.Username {
+			return raise(errors.New("only the host can end room " + roomID))
 		}
 		room.Broadcast([]byte(`{"type":"room-closed"}`), -1)
 		manager.CloseRoom(room.ID)
@@ -181,14 +190,14 @@ func (g *Gateway) injectMeetRoomFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_meetroom_getAttendance", func(call otto.FunctionCall) otto.Value {
 		roomID, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		room, ok := manager.GetRoom(meetroom.NormalizeRoomID(roomID))
 		if !ok {
-			return otto.NullValue()
+			return raise(errors.New("room not found: " + roomID))
 		}
 		if room.Host != u.Username && !room.HasParticipantUsername(u.Username) {
-			return otto.NullValue()
+			return raise(errors.New("only the host or a participant can read the attendance of room " + roomID))
 		}
 		return jsonReply(agiAttendanceList(room.Attendance()))
 	})

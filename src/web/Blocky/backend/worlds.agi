@@ -189,4 +189,9 @@ function main() {
     fail("unknown action");
 }
 
-main();
+//filelib throws on failure (write, delete, unreadable folder): report it
+try {
+    main();
+} catch (e) {
+    fail(e && e.message ? e.message : String(e));
+}

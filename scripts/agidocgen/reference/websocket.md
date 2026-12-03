@@ -24,11 +24,12 @@ Upgrades the HTTP connection to WebSocket and starts the background frame reader
 The connection is closed automatically after `timeoutSec` seconds of idle time
 (default `300`). Also installs the message-pumping `delay()` override.
 
-Returns `false` if the upgrade fails.
+Throws a `WebSocketError` if the upgrade fails (for example when the client did
+not ask for a WebSocket).
 
 ```javascript
 requirelib("websocket");
-if (!websocket.upgrade(120)) exit();
+websocket.upgrade(120);
 ```
 
 ---

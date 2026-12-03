@@ -14,29 +14,17 @@
 if (typeof(BUILD_VERSION) != "undefined"){
     //Executing in backend VM
     if (typeof(opr) != "undefined"){
+      //Every library call throws a named error on failure; reply it as JSON
+      try {
         /*
             Appdata Library
         */
         if (opr == "appdata.readFile"){
             requirelib("appdata");
-            var content = appdata.readFile(filepath);
-            if (content == false){
-                sendJSONResp(JSON.stringify({
-                    error: "Unable to get appdata from app folder"
-                }));
-            }else{
-                sendResp(content)
-            }
+            sendResp(appdata.readFile(filepath));
         }else if (opr == "appdata.listDir"){
             requirelib("appdata");
-            var content = appdata.listDir(filepath);
-            if (content == false){
-                sendJSONResp(JSON.stringify({
-                    error: "Unable to list backend appdata"
-                }));
-            }else{
-                sendJSONResp(content);
-            }
+            sendJSONResp(appdata.listDir(filepath));
         
         /*
             File library
@@ -112,19 +100,18 @@ if (typeof(BUILD_VERSION) != "undefined"){
             sendJSONResp(JSON.stringify(respHeader));
         }else if (opr == "http.download"){
             requirelib("http");
-            var success = http.download(targetURL,saveDir,saveFilename);
-            if (success){
-                sendOk();
-            }else{
-                sendJSONResp(JSON.stringify({
-                    error: "Download failed"
-                }));
-            }
+            http.download(targetURL,saveDir,saveFilename);
+            sendOK();
         }else{
             sendJSONResp(JSON.stringify({
                 error: "Unknown operator: " + opr
             }));
         }
+      } catch (e) {
+        sendJSONResp(JSON.stringify({
+            error: e.name + ": " + e.message
+        }));
+      }
     }else{
         //Invalid request operation
         sendJSONResp(JSON.stringify({

@@ -58,6 +58,17 @@ function findGeneral(spaces) {
     return found;
 }
 
+
+//createSpaceAdvanced throws when the space cannot be made (for example when
+//the administrator turned persistence off); null tells the caller to retry
+function createSpaceOrNull(name, options) {
+    try {
+        return sharedspace.createSpaceAdvanced(name, options);
+    } catch (e) {
+        return null;
+    }
+}
+
 function main() {
     var joined = sharedspace.listJoinedSpaces();
     var publicSpaces = sharedspace.listPublicSpaces();
@@ -75,10 +86,10 @@ function main() {
                 "cs-desc": "This channel is for workspace-wide communication and announcements."
             }
         };
-        general = sharedspace.createSpaceAdvanced("general", options);
+        general = createSpaceOrNull("general", options);
         if (general == null) {
             options.persistent = false;
-            general = sharedspace.createSpaceAdvanced("general", options);
+            general = createSpaceOrNull("general", options);
         }
         publicSpaces = sharedspace.listPublicSpaces();
     }

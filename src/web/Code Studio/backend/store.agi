@@ -1,9 +1,11 @@
 //AGI script for saving and getting data from system core database
 if (opr == "set"){
     if (typeof key !== 'undefined' && typeof value !== 'undefined'){
-        if (!writeDBItem("Code Studio",USERNAME + "/" + key, value)){
+        try {
+            writeDBItem("Code Studio",USERNAME + "/" + key, value);
+        } catch (e) {
             sendJSONResp(JSON.stringify({
-                error: "Failed to write to database"
+                error: "Failed to write to database: " + e.message
             }));
         }
     }

@@ -104,7 +104,13 @@ function readCandidate(vpath, displayName, out, source) {
         skip(out, displayName, "toomany", "Too many files");
         return;
     }
-    var size = filelib.filesize(vpath);
+    var size, content;
+    try {
+        size = filelib.filesize(vpath);
+    } catch (e) {
+        skip(out, displayName, "readfail", "Unable to read file");
+        return;
+    }
     if (size > MAX_FILE) {
         skip(out, displayName, "toolarge", "File is larger than 32 MB");
         return;
@@ -113,8 +119,13 @@ function readCandidate(vpath, displayName, out, source) {
         skip(out, displayName, "projecttoolarge", "Project is larger than 96 MB");
         return;
     }
-    var content = filelib.readFile(vpath);
-    if (content === null || content === false || !looksLikeCAM(content)) {
+    try {
+        content = filelib.readFile(vpath);
+    } catch (e) {
+        skip(out, displayName, "readfail", "Unable to read file");
+        return;
+    }
+    if (!looksLikeCAM(content)) {
         skip(out, displayName, "notcam", "Not a Gerber or drill file");
         return;
     }
@@ -345,7 +356,12 @@ function siblings() {
             continue;
         }
         //Only sniff the head of each file
-        var content = filelib.readFile(e.Filepath);
+        var content = "";
+        try {
+            content = filelib.readFile(e.Filepath);
+        } catch (ex) {
+            continue;
+        }
         if (content && looksLikeCAM(content)) {
             found.push({ name: e.Filename, path: e.Filepath, size: e.Filesize });
         }

@@ -119,7 +119,7 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		p, _ := argString(call, i)
 		p = r.relPath(script, p)
 		if !r.canRead(p) {
-			denied(vm, "Path access denied")
+			r.denied(vm, p)
 		}
 		return p
 	}
@@ -127,7 +127,7 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		p, _ := argString(call, i)
 		p = r.relPath(script, p)
 		if !r.canWrite(p) {
-			denied(vm, "Path access denied")
+			r.denied(vm, p)
 		}
 		return p
 	}
@@ -140,13 +140,11 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		p := read(call, 0)
 		b, err := r.fs.ReadFile(p)
 		if err != nil {
-			r.raise(fsErr("open", p, err))
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", fsErr("open", p, err))
 		}
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		out, _ := vm.ToValue([]int{cfg.Width, cfg.Height})
 		return out
@@ -155,12 +153,10 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		src, dest := read(call, 0), write(call, 1)
 		img, _, err := r.decodeImage(src)
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		if err := r.writeImage(dest, resize(img, intArg(call, 2), intArg(call, 3))); err != nil {
-			r.raise(fsErr("open", dest, err))
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", fsErr("open", dest, err))
 		}
 		return otto.TrueValue()
 	})
@@ -175,13 +171,11 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		}
 		img, _, err := r.decodeImage(src)
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		b, err := encodeImage(resize(img, intArg(call, 1), intArg(call, 2)), format)
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		out, _ := vm.ToValue("data:image/" + format + ";base64," + base64.StdEncoding.EncodeToString(b))
 		return out
@@ -190,26 +184,24 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		src, dest := read(call, 0), write(call, 1)
 		img, _, err := r.decodeImage(src)
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		x, y, w, h := intArg(call, 2), intArg(call, 3), intArg(call, 4), intArg(call, 5)
 		b := img.Bounds()
 		rect := image.Rect(b.Min.X+x, b.Min.Y+y, b.Min.X+x+w, b.Min.Y+y+h).Intersect(b)
 		if rect.Empty() {
-			r.raise(errors.New("crop area is outside the image"))
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", errors.New("crop area is outside the image"))
 		}
 		dst := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
 		draw.Draw(dst, dst.Bounds(), img, rect.Min, draw.Src)
 		if err := r.writeImage(dest, dst); err != nil {
-			r.raise(fsErr("open", dest, err))
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", fsErr("open", dest, err))
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_imagelib_loadThumbString", func(call otto.FunctionCall) otto.Value {
 		p := read(call, 0)
+		//A file without a thumbnail is an answer, not an error: false
 		img, _, err := r.decodeImage(p)
 		if err != nil {
 			return otto.FalseValue()
@@ -223,7 +215,7 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		p := read(call, 0)
 		b, err := r.fs.ReadFile(p)
 		if err != nil {
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", errors.New("File not exists! Given "+p))
 		}
 		return boolValue(bytes.Contains(b[:min(len(b), 65536)], []byte("Exif\x00\x00")))
 	})
@@ -231,8 +223,7 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		p := read(call, 0)
 		img, format, err := r.decodeImage(p)
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ImageLibError", err)
 		}
 		// The playground does not parse EXIF tags; it reports what it knows.
 		info := map[string]interface{}{"ImageWidth": img.Bounds().Dx(), "ImageHeight": img.Bounds().Dy(), "Format": format}
@@ -242,8 +233,7 @@ func (r *run) injectImagelib(vm *otto.Otto, script string) {
 		return out
 	})
 	vm.Set("_imagelib_rawToJPEG", func(call otto.FunctionCall) otto.Value {
-		r.raise(errors.New("imagelib.rawToJPEG needs the server's RAW decoder; it is not available in the playground"))
-		return otto.FalseValue()
+		return r.raise(vm, "ImageLibError", errors.New("imagelib.rawToJPEG needs the server's RAW decoder; it is not available in the playground"))
 	})
 	vm.Set("_imagelib_renderPreview", func(call otto.FunctionCall) otto.Value {
 		src := read(call, 0)

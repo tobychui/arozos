@@ -34,8 +34,15 @@ function resolveData(){
             return "";
         }
         // gunzipped by office.readPayload when the browser compressed it
-        var content = requirelib("office") ? office.readPayload(dataFile) : filelib.readFile(dataFile);
-        filelib.deleteFile(dataFile);
+        var content = "";
+        try {
+            content = requirelib("office") ? office.readPayload(dataFile) : filelib.readFile(dataFile);
+        } catch (e) {
+            //An unreadable upload is reported as missing content
+        }
+        try {
+            filelib.deleteFile(dataFile);
+        } catch (e) {}
         return content;
     }
     return (typeof data === "undefined" || !data) ? "" : data;

@@ -82,8 +82,8 @@ function listVideosInFolder(folderPath) {
 // Return immediate subdirectories only (depth = 1)
 function listSubdirs(folderPath) {
     var ensure = ensureSlash(folderPath);
-    var all    = filelib.walk(ensure, "folder");
-    if (!all) { return []; }
+    var all;
+    try { all = filelib.walk(ensure, "folder"); } catch (e) { return []; }
     var immediate = [];
     for (var i = 0; i < all.length; i++) {
         var rel  = all[i].replace(ensure, "");

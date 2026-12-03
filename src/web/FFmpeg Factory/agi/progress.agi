@@ -15,8 +15,13 @@ if (typeof id === "undefined" || id === "" || id === "undefined") {
     if (!filelib.fileExists(progressVpath)) {
         sendJSONResp(JSON.stringify({ error: "not_found" }));
     } else {
-        var content = filelib.readFile(progressVpath);
-        if (content === false || content === "") {
+        var content = "";
+        try {
+            content = filelib.readFile(progressVpath);
+        } catch (e) {
+            //Removed between the check and the read
+        }
+        if (content === "") {
             sendJSONResp(JSON.stringify({ error: "empty" }));
         } else {
             // The progress file is already valid JSON written by the Go layer

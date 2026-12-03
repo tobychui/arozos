@@ -28,6 +28,17 @@ function isDm(space) {
         space.metadata["cs-kind"] == "dm";
 }
 
+
+//createSpaceAdvanced throws when the space cannot be made (for example when
+//the administrator turned persistence off); null tells the caller to retry
+function createSpaceOrNull(name, options) {
+    try {
+        return sharedspace.createSpaceAdvanced(name, options);
+    } catch (e) {
+        return null;
+    }
+}
+
 function main() {
     if (typeof targets == "undefined" || String(targets) == "") {
         fail("Missing DM targets");
@@ -78,11 +89,11 @@ function main() {
             "cs-members": memberKey
         }
     };
-    var space = sharedspace.createSpaceAdvanced("dm", options);
+    var space = createSpaceOrNull("dm", options);
     if (space == null) {
         //Most likely persistence is disabled by the administrator
         options.persistent = false;
-        space = sharedspace.createSpaceAdvanced("dm", options);
+        space = createSpaceOrNull("dm", options);
     }
     if (space == null) {
         fail("Could not open the conversation");

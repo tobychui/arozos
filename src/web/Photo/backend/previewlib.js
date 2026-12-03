@@ -124,12 +124,18 @@ function previewLookup(dir, filepath) {
     if (!filelib.fileExists(file)) {
         return null;
     }
-    var cacheTime = filelib.mtime(file, true);
-    var photoTime = filelib.mtime(filepath, true);
-    if (cacheTime === false || (photoTime !== false && photoTime > cacheTime)) {
+    var cacheTime, photoTime, dim;
+    try {
+        cacheTime = filelib.mtime(file, true);
+        photoTime = filelib.mtime(filepath, true);
+        dim = imagelib.getImageDimension(file);
+    } catch (e) {
+        //An unreadable preview is drawn again
         return null;
     }
-    var dim = imagelib.getImageDimension(file);
+    if (photoTime > cacheTime) {
+        return null;
+    }
     if (!dim || !dim[0] || !dim[1]) {
         return null;
     }
@@ -149,18 +155,29 @@ function previewRender(dir, filepath) {
         return { error: "unavailable" };
     }
     if (dir === null) {
-        r = imagelib.renderPreview(filepath, "", PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+        try {
+            r = imagelib.renderPreview(filepath, "", PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+        } catch (e) {
+            return { error: "failed" };
+        }
         if (!r || !r.dataURL) {
             return { error: "failed" };
         }
         return { dataURL: r.dataURL, w: r.width, h: r.height };
     }
     var file = previewCacheFile(dir, filepath);
-    r = imagelib.renderPreview(filepath, file, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+    try {
+        r = imagelib.renderPreview(filepath, file, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+    } catch (e) {
+        return { error: "failed" };
+    }
     if (!r || !r.width) {
         return { error: "failed" };
     }
-    var t = filelib.mtime(file, true);
+    var t = 0;
+    try {
+        t = filelib.mtime(file, true);
+    } catch (e) {}
     return { src: file, w: r.width, h: r.height, v: t || Math.floor(Date.now() / 1000) };
 }
 
@@ -216,8 +233,11 @@ function previewCacheClear(dir) {
     var removed = 0;
     var shards = {};
     previewEachCacheFile(dir, function (file) {
-        if (filelib.deleteFile(file)) {
+        try {
+            filelib.deleteFile(file);
             removed++;
+        } catch (e) {
+            //Left in place, counted as not removed
         }
         var parts = ("" + file).split("/");
         parts.pop();
@@ -225,7 +245,9 @@ function previewCacheClear(dir) {
     });
     for (var shard in shards) {
         if (PREVIEW_SHARD_RE.test(shard.split("/").pop()) && previewReadDir(shard).length === 0) {
-            filelib.deleteFile(shard);
+            try {
+                filelib.deleteFile(shard);
+            } catch (e) {}
         }
     }
     return removed;

@@ -81,154 +81,154 @@ func (g *Gateway) injectCNNFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_cnn_classify", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Classify(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.detect(file, options) => image.detection envelope
 	vm.Set("_cnn_detect", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Detect(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.segment(file, options) => image.segmentation envelope
 	vm.Set("_cnn_segment", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Segment(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.pose(file, options) => image.pose envelope
 	vm.Set("_cnn_pose", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Pose(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.oriented(file, options) => image.oriented envelope
 	vm.Set("_cnn_oriented", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Oriented(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.faceDetect(file, options) => face.detection envelope
 	vm.Set("_cnn_faceDetect", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.FaceDetect(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.faceLandmarks(file, options) => face.landmarks envelope
 	vm.Set("_cnn_faceLandmarks", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.FaceLandmarks(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.faceEmbedding(file, options) => face.embedding envelope
 	vm.Set("_cnn_faceEmbedding", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.FaceEmbedding(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.faceAttributes(file, options) => face.gender envelope (see FaceAttributes doc)
 	vm.Set("_cnn_faceAttributes", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNOptions(getOttoStringArg(call, 1))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.FaceAttributes(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.faceCompare(fileA, fileB, options) => face.comparison object (no async support)
 	vm.Set("_cnn_faceCompare", func(call otto.FunctionCall) otto.Value {
 		dataA, mimeA, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		dataB, mimeB, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 1))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		opt := parseCNNComparisonOptions(getOttoStringArg(call, 2))
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, err := client.FaceCompare(dataA, dataB, mimeA, mimeB, opt)
-		return cnnRespond(vm, result, nil, err)
+		return g.cnnRespond(vm, result, nil, err)
 	})
 
 	//cnn.analyze(file, tasks, options) => vision.analysis envelope
@@ -237,12 +237,12 @@ func (g *Gateway) injectCNNFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_cnn_analyze", func(call otto.FunctionCall) otto.Value {
 		data, mimeType, err := g.cnnReadImage(scriptFsh, vm, u, getOttoStringArg(call, 0))
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 
 		var tasks []string
 		if err := json.Unmarshal([]byte(getOttoStringArg(call, 1)), &tasks); err != nil || len(tasks) == 0 {
-			panic(vm.MakeCustomError("CNNError", "no tasks specified"))
+			panic(g.scriptError(vm, "CNNError", "no tasks specified"))
 		}
 
 		raw := map[string]json.RawMessage{}
@@ -261,10 +261,10 @@ func (g *Gateway) injectCNNFunctions(payload *static.AgiLibInjectionPayload) {
 
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		result, job, err := client.Analyze(data, mimeType, opt)
-		return cnnRespond(vm, result, job, err)
+		return g.cnnRespond(vm, result, job, err)
 	})
 
 	//cnn.job(id) => poll an async job submitted with options.async = true
@@ -272,30 +272,30 @@ func (g *Gateway) injectCNNFunctions(payload *static.AgiLibInjectionPayload) {
 		id, _ := call.Argument(0).ToString()
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		job, err := client.GetJob(id)
-		return cnnRespond(vm, job, nil, err)
+		return g.cnnRespond(vm, job, nil, err)
 	})
 
 	//cnn.models() => live model registry from the configured server
 	vm.Set("_cnn_models", func(call otto.FunctionCall) otto.Value {
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		models, err := client.ListModels()
-		return cnnRespond(vm, models, nil, err)
+		return g.cnnRespond(vm, models, nil, err)
 	})
 
 	//cnn.health() => live health/status from the configured server
 	vm.Set("_cnn_health", func(call otto.FunctionCall) otto.Value {
 		client, err := g.cnnClient()
 		if err != nil {
-			panic(vm.MakeCustomError("CNNError", err.Error()))
+			panic(g.scriptError(vm, "CNNError", err.Error()))
 		}
 		health, err := client.Health()
-		return cnnRespond(vm, health, nil, err)
+		return g.cnnRespond(vm, health, nil, err)
 	})
 
 	//Wrap the native functions into a clean cnn class
@@ -395,9 +395,9 @@ func (g *Gateway) cnnReadImage(scriptFsh *filesystem.FileSystemHandler, vm *otto
 // value returned to the script: an error panics, an async submission returns
 // the job object, otherwise the typed result is marshalled back as-is so the
 // script receives the exact server envelope shape.
-func cnnRespond(vm *otto.Otto, result interface{}, job *cnn.Job, err error) otto.Value {
+func (g *Gateway) cnnRespond(vm *otto.Otto, result interface{}, job *cnn.Job, err error) otto.Value {
 	if err != nil {
-		panic(vm.MakeCustomError("CNNError", err.Error()))
+		panic(g.scriptError(vm, "CNNError", err.Error()))
 	}
 	var out []byte
 	if job != nil {

@@ -27,7 +27,12 @@ try {
 if (typeof issuer != "undefined") entryObj.issuer = issuer;
 if (typeof account != "undefined") entryObj.account = account;
 
-var succ = writeDBItem("OTPAuth", key, JSON.stringify(entryObj));
+var succ = false;
+try {
+    succ = writeDBItem("OTPAuth", key, JSON.stringify(entryObj));
+} catch (e) {
+    succ = false;
+}
 if (succ == false) {
     sendJSONResp(JSON.stringify({ "error": "Write to database failed" }));
 } else {

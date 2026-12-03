@@ -111,9 +111,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 			//Get username from function paramter
 			username, err := call.Argument(0).ToString()
 			if err != nil || username == "undefined" {
-				g.RaiseError(errors.New("username is undefined"))
-				reply, _ := vm.ToValue(nil)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("username is undefined"))
 			}
 
 			//Check if user exists
@@ -125,8 +123,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 			}
 
 		} else {
-			g.RaiseError(errors.New("Permission Denied: userExists require admin permission"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("Permission Denied: userExists require admin permission"))
 		}
 
 	})
@@ -139,54 +136,41 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 			//Ok. Create user base on given information
 			username, err := call.Argument(0).ToString()
 			if err != nil || username == "undefined" {
-				g.RaiseError(errors.New("username is undefined"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("username is undefined"))
 			}
 
 			password, err := call.Argument(1).ToString()
 			if err != nil || password == "undefined" {
-				g.RaiseError(errors.New("password is undefined"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("password is undefined"))
 			}
 
 			defaultGroup, err := call.Argument(2).ToString()
 			if err != nil || defaultGroup == "undefined" {
-				g.RaiseError(errors.New("defaultGroup is undefined"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("defaultGroup is undefined"))
 			}
 
 			//Check if username already used
 			userExists := u.Parent().GetAuthAgent().UserExists(username)
 			if userExists {
-				g.RaiseError(errors.New("Username already exists"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("Username already exists"))
 			}
 
 			//Check if the given permission group exists
 			groupExists := u.Parent().GetPermissionHandler().GroupExists(defaultGroup)
 			if !groupExists {
-				g.RaiseError(errors.New(defaultGroup + " user-group not exists"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New(defaultGroup+" user-group not exists"))
 			}
 
 			//Create the user
 			err = u.Parent().GetAuthAgent().CreateUserAccount(username, password, []string{defaultGroup})
 
 			if err != nil {
-				g.RaiseError(errors.New("User creation failed: " + err.Error()))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("User creation failed: "+err.Error()))
 			}
 
 			return otto.TrueValue()
 		} else {
-			g.RaiseError(errors.New("Permission Denied: createUser require admin permission"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("Permission Denied: createUser require admin permission"))
 		}
 
 	})
@@ -195,8 +179,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 		if u.IsAdmin() {
 
 		} else {
-			g.RaiseError(errors.New("Permission Denied: editUser require admin permission"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("Permission Denied: editUser require admin permission"))
 		}
 		//libname, err := call.Argument(0).ToString()
 		return otto.FalseValue()
@@ -210,31 +193,24 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 			//Get username from function paramters
 			username, err := call.Argument(0).ToString()
 			if err != nil || username == "undefined" {
-				g.RaiseError(errors.New("username is undefined"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("username is undefined"))
 			}
 
 			//Check if the user exists
 			userExists := u.Parent().GetAuthAgent().UserExists(username)
 			if !userExists {
-				g.RaiseError(errors.New(username + " not exists"))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New(username+" not exists"))
 			}
 
 			//User exists. Remove it from the system
 			err = u.Parent().GetAuthAgent().UnregisterUser(username)
 			if err != nil {
-				g.RaiseError(errors.New("User removal failed: " + err.Error()))
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, errors.New("User removal failed: "+err.Error()))
 			}
 
 			return otto.TrueValue()
 		} else {
-			g.RaiseError(errors.New("Permission Denied: removeUser require admin permission"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("Permission Denied: removeUser require admin permission"))
 		}
 	})
 
@@ -242,9 +218,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 	vm.Set("requirelib", func(call otto.FunctionCall) otto.Value {
 		libname, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(nil)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
 		//Handle special case on high level libraries
@@ -277,8 +251,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 		//Check if the pkg is already registered
 		scriptName, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
 		//Carry the payload to the forked process if there are any
@@ -286,20 +259,24 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 
 		//Check if the script file exists
 		targetScriptPath := arozfs.ToSlash(filepath.Join(filepath.Dir(scriptPath), scriptName))
+		var scriptContent []byte
 		if fsh != nil {
 			if !fsh.FileSystemAbstraction.FileExists(targetScriptPath) {
-				g.RaiseError(errors.New("[AGI] Target path not exists!"))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, errors.New("execd: script not found: "+scriptName))
 			}
+			scriptContent, err = fsh.FileSystemAbstraction.ReadFile(targetScriptPath)
 		} else {
 			if !filesystem.FileExists(targetScriptPath) {
-				g.RaiseError(errors.New("[AGI] Target path not exists!"))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, errors.New("execd: script not found: "+scriptName))
 			}
+			scriptContent, err = os.ReadFile(targetScriptPath)
+		}
+		if err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
-		//Run the script
-		scriptContent, _ := os.ReadFile(targetScriptPath)
+		//Run the script. It runs on its own goroutine once this call returns, so
+		//its errors are logged and never thrown back to this script
 		go func() {
 			//Create a new VM to execute the script (also for isolation)
 			vm := otto.New()
@@ -310,11 +287,9 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 
 			vm.Set("PARENT_DETACHED", true)
 			vm.Set("PARENT_PAYLOAD", payload)
-			_, err = vm.Run(string(scriptContent))
-			if err != nil {
+			if _, err := vm.Run(string(scriptContent)); err != nil {
 				//Script execution failed
-				logger.PrintAndLog("Agi", fmt.Sprint("Script Execution Failed: ", err.Error()), nil)
-				g.RaiseError(err)
+				logger.PrintAndLog("Agi", fmt.Sprintf("[AGI] Detached script %s (user: %s) failed: %s", targetScriptPath, u.Username, err.Error()), nil)
 			}
 		}()
 

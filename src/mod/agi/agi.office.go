@@ -163,21 +163,19 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_saveDocument", func(call otto.FunctionCall) otto.Value {
 		envelope, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 		app := office.AppForExt(filepath.Ext(destVpath))
 		if app == "" {
-			panic(vm.MakeCustomError("UnsupportedFormat", "Office documents are saved as .docx, .xlsx or .pptx: "+destVpath))
+			panic(g.scriptError(vm, "UnsupportedFormat", "Office documents are saved as .docx, .xlsx or .pptx: "+destVpath))
 		}
 		// a picture whose working copy has gone (the nightly tmp sweep, an
 		// editor left open for days) would be left out of the file without
@@ -192,17 +190,15 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		}
 		data, err := office.BuildNativeFile(app, envelope, read)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		if len(expired) > 0 {
-			panic(vm.MakeCustomError("MediaExpired", fmt.Sprintf(
+			panic(g.scriptError(vm, "MediaExpired", fmt.Sprintf(
 				"%d picture(s) of this document are no longer on the server (their temporary copy expired) - reopen the document before saving, or they would be lost",
 				len(expired))))
 		}
 		if err := writeOut(destVpath, data); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		return otto.TrueValue()
 	})
@@ -213,39 +209,35 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_loadDocument", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		workdirBase, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		workdirBase = strings.TrimSuffix(static.RelativeVpathRewrite(scriptFsh, workdirBase, vm, u), "/")
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 		if !u.CanWrite(workdirBase) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+workdirBase))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+workdirBase))
 		}
 		// the app's own format, or its Office 97-2003 one (converted on read)
 		app := office.AppForFile(filepath.Ext(srcVpath))
 		if app == "" {
-			panic(vm.MakeCustomError("UnsupportedFormat", "not a Word, Excel or PowerPoint file: "+srcVpath))
+			panic(g.scriptError(vm, "UnsupportedFormat", "not a Word, Excel or PowerPoint file: "+srcVpath))
 		}
 		data, err := readIn(srcVpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		h := sha1.Sum([]byte(srcVpath))
 		docDirV := workdirBase + "/" + hex.EncodeToString(h[:])[:12]
 		wdFsh, docDirR, err := static.VirtualPathToRealPath(docDirV, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		sink := func(name string, content []byte) (string, error) {
 			name = filepath.Base(name)
@@ -268,8 +260,7 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		}
 		envelope, err := office.ReadNativeFile(app, data, sink)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		reply, _ := vm.ToValue(envelope)
 		return reply
@@ -281,33 +272,28 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_readPayload", func(call otto.FunctionCall) otto.Value {
 		vp, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		vp = static.RelativeVpathRewrite(scriptFsh, vp, vm, u)
 		if !u.CanRead(vp) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+vp))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+vp))
 		}
 		data, err := readIn(vp)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
 			zr, err := gzip.NewReader(bytes.NewReader(data))
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			plain, err := io.ReadAll(io.LimitReader(zr, officeMaxPayload+1))
 			zr.Close()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			if len(plain) > officeMaxPayload {
-				g.RaiseError(errors.New("payload is too large"))
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, errors.New("payload is too large"))
 			}
 			data = plain
 		}
@@ -319,43 +305,37 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_pptxToPresentation", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 
 		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		// read the whole pptx into memory (zip needs random access)
 		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		pres, err := pptx.Parse(data)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		jsonBody, err := model.PresentationToJSON(pres)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		reply, _ := vm.ToValue(jsonBody)
@@ -366,42 +346,36 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_presentationToPptx", func(call otto.FunctionCall) otto.Value {
 		jsonStr, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		pres, err := model.ParsePresentationJSON(jsonStr)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		// media?file= links (pictures, video, audio) are read here, so their
 		// bytes never ride the JSON payload
 		data, mediaZip, err := pptx.BuildMedia(pres, readVpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		err = destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		u.SetOwnerOfFile(destFsh, destVpath)
 
@@ -411,17 +385,15 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		if len(mediaZip) > 0 {
 			zipVpath := strings.TrimSuffix(destVpath, filepath.Ext(destVpath)) + ".zip"
 			if !u.CanWrite(zipVpath) {
-				panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+zipVpath))
+				panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+zipVpath))
 			}
 			zipFsh, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			err = zipFsh.FileSystemAbstraction.WriteStream(zipRpath, bytes.NewReader(mediaZip), 0755)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			u.SetOwnerOfFile(zipFsh, zipVpath)
 			reply, _ := vm.ToValue(zipVpath)
@@ -436,41 +408,35 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_xlsxToWorkbook", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 
 		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		wb, err := xlsx.Parse(data)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		jsonBody, err := model.WorkbookToJSON(wb)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		reply, _ := vm.ToValue(jsonBody)
@@ -481,40 +447,34 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_workbookToXlsx", func(call otto.FunctionCall) otto.Value {
 		jsonStr, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		wb, err := model.ParseWorkbookJSON(jsonStr)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := xlsx.Build(wb)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		err = destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		u.SetOwnerOfFile(destFsh, destVpath)
 
@@ -526,41 +486,35 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_docxToDocument", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 
 		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		doc, err := docx.Parse(data)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		jsonBody, err := model.DocumentToJSON(doc)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		reply, _ := vm.ToValue(jsonBody)
@@ -571,40 +525,34 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_documentToDocx", func(call otto.FunctionCall) otto.Value {
 		jsonStr, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		doc, err := model.ParseDocumentJSON(jsonStr)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := docx.BuildMedia(doc, readVpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		err = destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		u.SetOwnerOfFile(destFsh, destVpath)
 
@@ -617,36 +565,31 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_packToFile", func(call otto.FunctionCall) otto.Value {
 		envelope, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		// media?file= links inside the document become embedded assets
 		data, err := office.PackEnvelope(envelope, readVpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		err = destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		u.SetOwnerOfFile(destFsh, destVpath)
 
@@ -660,39 +603,34 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_unpackToWorkdir", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		workdirBase, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		workdirBase = strings.TrimSuffix(static.RelativeVpathRewrite(scriptFsh, workdirBase, vm, u), "/")
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 		if !u.CanWrite(workdirBase) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+workdirBase))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+workdirBase))
 		}
 
 		srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		// per-document cache dir keyed by the source path
@@ -700,8 +638,7 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		docDirV := workdirBase + "/" + hex.EncodeToString(h[:])[:12]
 		wdFsh, docDirR, err := static.VirtualPathToRealPath(docDirV, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		envelope, err := office.UnpackEnvelopeToLinks(data,
@@ -716,8 +653,7 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 				return "../../media?file=" + url.QueryEscape(docDirV+"/"+name)
 			})
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 
 		reply, _ := vm.ToValue(envelope)
@@ -733,33 +669,28 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		vm.Set(fnName, func(call otto.FunctionCall) otto.Value {
 			srcVpath, err := call.Argument(0).ToString()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 			if !u.CanRead(srcVpath) {
-				panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+				panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 			}
 			srcFsh, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			f, err := srcFsh.FileSystemAbstraction.ReadStream(srcRpath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			data, err := io.ReadAll(f)
 			f.Close()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			jsonBody, err := convert(data)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.NullValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			reply, _ := vm.ToValue(jsonBody)
 			return reply
@@ -770,32 +701,27 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 		vm.Set(fnName, func(call otto.FunctionCall) otto.Value {
 			jsonStr, err := call.Argument(0).ToString()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			destVpath, err := call.Argument(1).ToString()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 			if !u.CanWrite(destVpath) {
-				panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+				panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 			}
 			data, err := convert(jsonStr)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			err = destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(data), 0755)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameOffice, err)
 			}
 			u.SetOwnerOfFile(destFsh, destVpath)
 			reply, _ := vm.ToValue(true)
@@ -831,43 +757,37 @@ func (g *Gateway) injectOfficeLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_office_convertLegacy", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 		data, err := readIn(srcVpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		app, converted, err := office.ConvertLegacy(data)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		if office.AppForExt(filepath.Ext(destVpath)) != app {
-			panic(vm.MakeCustomError("UnsupportedFormat", "this file converts to "+office.ExtForApp(app)+": "+destVpath))
+			panic(g.scriptError(vm, "UnsupportedFormat", "this file converts to "+office.ExtForApp(app)+": "+destVpath))
 		}
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		if err := destFsh.FileSystemAbstraction.WriteStream(destRpath, bytes.NewReader(converted), 0755); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameOffice, err)
 		}
 		u.SetOwnerOfFile(destFsh, destVpath)
 		return otto.TrueValue()

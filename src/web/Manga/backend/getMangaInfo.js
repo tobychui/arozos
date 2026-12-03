@@ -66,7 +66,12 @@ for (var i = 0; i < rawPages.length; i++) {
     if (ext !== "jpg" && ext !== "png") continue;
     if (nameNoExt.indexOf("-left") > -1 || nameNoExt.indexOf("-right") > -1) continue;
 
-    var dim    = imagelib.getImageDimension(thisPage);
+    var dim;
+    try {
+        dim = imagelib.getImageDimension(thisPage);
+    } catch (e) {
+        continue; //Unreadable page
+    }
     var width  = dim[0];
     var height = dim[1];
 
@@ -76,8 +81,13 @@ for (var i = 0; i < rawPages.length; i++) {
         var tLeft  = dir + "/" + nameNoExt + "-left."  + ext;
         var tRight = dir + "/" + nameNoExt + "-right." + ext;
         if (!filelib.fileExists(tLeft) || !filelib.fileExists(tRight)) {
-            imagelib.cropImage(thisPage, tLeft,  0,         0, width / 2, height);
-            imagelib.cropImage(thisPage, tRight, width / 2, 0, width / 2, height);
+            try {
+                imagelib.cropImage(thisPage, tLeft,  0,         0, width / 2, height);
+                imagelib.cropImage(thisPage, tRight, width / 2, 0, width / 2, height);
+            } catch (e) {
+                validPages.push(thisPage); //Show the spread as one page
+                continue;
+            }
         }
         validPages.push(tRight);
         validPages.push(tLeft);

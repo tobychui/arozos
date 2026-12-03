@@ -64,9 +64,11 @@ function main() {
     var prio = (typeof priority === "undefined" || String(priority) === "") ? "medium" : String(priority);
     var targetList = (typeof targets === "undefined") ? undefined : parseTargets(targets);
 
-    var notified = sharedspace.notifyMembers(String(spaceid), String(title), body, prio, targetList);
-    if (notified < 0) {
-        fail("Could not send notification");
+    var notified = 0;
+    try {
+        notified = sharedspace.notifyMembers(String(spaceid), String(title), body, prio, targetList);
+    } catch (e) {
+        fail("Could not send notification: " + e.message);
         return;
     }
     sendJSONResp(JSON.stringify({ ok: true, notified: notified }));

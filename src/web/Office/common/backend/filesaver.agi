@@ -26,8 +26,15 @@ function resolveContent(){
             return "";
         }
         // gunzipped by office.readPayload when the browser compressed it
-        var loaded = requirelib("office") ? office.readPayload(contentFile) : filelib.readFile(contentFile);
-        filelib.deleteFile(contentFile);
+        var loaded = "";
+        try {
+            loaded = requirelib("office") ? office.readPayload(contentFile) : filelib.readFile(contentFile);
+        } catch (e) {
+            //An unreadable upload is reported as missing content
+        }
+        try {
+            filelib.deleteFile(contentFile);
+        } catch (e) {}
         return loaded;
     }
     return (typeof content === "undefined" || !content) ? "" : content;
@@ -44,9 +51,10 @@ function main(){
         return;
     }
 
-    var ok = filelib.writeFile(filepath, resolveContent());
-    if (!ok){
-        sendJSONResp(JSON.stringify({ error: "unable to write file" }));
+    try {
+        filelib.writeFile(filepath, resolveContent());
+    } catch (e){
+        sendJSONResp(JSON.stringify({ error: "unable to write file: " + e.message }));
         return;
     }
 

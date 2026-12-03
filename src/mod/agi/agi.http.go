@@ -61,7 +61,7 @@ type httpResponse struct {
 	StatusText string              `json:"statusText"` //HTTP status line text
 	Headers    map[string][]string `json:"headers"`    //Response headers
 	Body       string              `json:"body"`       //Response body (text, or base64 when responseType is "base64")
-	Error      string              `json:"error"`      //Non-empty when the request could not be completed
+	Error      string              `json:"error"`      //Why the request could not be completed; thrown, so always "" in a script
 }
 
 func (g *Gateway) HTTPLibRegister() {
@@ -98,8 +98,8 @@ func buildHTTPRequestBody(opt httpRequestOptions) (io.Reader, string, error) {
 }
 
 // doHTTPRequest builds and executes an HTTP request from the given options and
-// returns a populated httpResponse. Any transport-level failure is reported via
-// the Error field rather than as a Go error so scripts always get an object.
+// returns a populated httpResponse. A transport-level failure is reported via
+// the Error field, which _http_request throws to the script.
 func doHTTPRequest(opt httpRequestOptions) httpResponse {
 	if strings.TrimSpace(opt.URL) == "" {
 		return httpResponse{Error: "missing request url"}
@@ -179,48 +179,54 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 	w := payload.Writer
 	//r := payload.Request
 
+	raise := func(err error) otto.Value {
+		return g.RaiseError(vm, errNameHTTP, err)
+	}
+
 	//_http_request(optionsJSON) => response object as JSON string. This is the
-	//curl-like entry point backing http.request and all method helpers.
+	//curl-like entry point backing http.request and all method helpers. A
+	//request that gets no reply (bad options, DNS, refused, timeout) throws; a
+	//reply with any status code is returned
 	vm.Set("_http_request", func(call otto.FunctionCall) otto.Value {
 		opt := httpRequestOptions{}
 		optJSON := getOttoStringArg(call, 0)
 		if s := strings.TrimSpace(optJSON); s != "" && s != "undefined" && s != "null" {
 			if err := json.Unmarshal([]byte(optJSON), &opt); err != nil {
-				out, _ := json.Marshal(httpResponse{Error: "invalid request options: " + err.Error()})
-				rv, _ := vm.ToValue(string(out))
-				return rv
+				return raise(errors.New("invalid request options: " + err.Error()))
 			}
 		}
 
 		resp := doHTTPRequest(opt)
+		if resp.Error != "" {
+			return raise(errors.New(resp.Error))
+		}
 		out, _ := json.Marshal(resp)
 		rv, _ := vm.ToValue(string(out))
 		return rv
 	})
 
-	vm.Set("_http_get", func(call otto.FunctionCall) otto.Value {
-		//Get URL from function variable
+	//getBody GETs a URL and returns the response body
+	getBody := func(call otto.FunctionCall) []byte {
 		url, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			raise(err)
 		}
 
-		//Get respond of the url
 		res, err := http.Get(url)
 		if err != nil {
-			return otto.NullValue()
+			raise(err)
 		}
+		defer res.Body.Close()
 
 		bodyContent, err := io.ReadAll(res.Body)
 		if err != nil {
-			return otto.NullValue()
+			raise(err)
 		}
+		return bodyContent
+	}
 
-		returnValue, err := vm.ToValue(string(bodyContent))
-		if err != nil {
-			return otto.NullValue()
-		}
-
+	vm.Set("_http_get", func(call otto.FunctionCall) otto.Value {
+		returnValue, _ := vm.ToValue(string(getBody(call)))
 		return returnValue
 	})
 
@@ -228,25 +234,17 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//Get URL from function paramter
 		url, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 
-		//Get JSON content from 2nd paramter
-		sendWithPayload := true
-		jsonContent, err := call.Argument(1).ToString()
-		if err != nil {
-			//Disable the payload send
-			sendWithPayload = false
-		}
+		//Get JSON content from 2nd paramter, sent empty when left out
+		jsonContent := getOttoStringArg(call, 1)
 
 		//Create the request
-		var req *http.Request
-		if sendWithPayload {
-			req, _ = http.NewRequest("POST", url, bytes.NewBuffer([]byte(jsonContent)))
-		} else {
-			req, _ = http.NewRequest("POST", url, bytes.NewBuffer([]byte("")))
+		req, err := http.NewRequest("POST", url, bytes.NewBuffer([]byte(jsonContent)))
+		if err != nil {
+			return raise(err)
 		}
-
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", "arozos-http-client/1.1")
 
@@ -254,18 +252,16 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		client := &http.Client{}
 		resp, err := client.Do(req)
 		if err != nil {
-			logger.PrintAndLog("Agi", fmt.Sprint(err), nil)
-			return otto.NullValue()
+			return raise(err)
 		}
 		defer resp.Body.Close()
 
 		bodyContent, err := io.ReadAll(resp.Body)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 
 		returnValue, _ := vm.ToValue(string(bodyContent))
-
 		return returnValue
 	})
 
@@ -273,29 +269,29 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//Get URL from function paramter
 		url, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 
 		//Request the url
 		resp, err := http.Get(url)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
+		resp.Body.Close()
 
-		headerKey, err := call.Argument(1).ToString()
-		if err != nil || headerKey == "undefined" {
+		headerKey := getOttoStringArg(call, 1)
+		if headerKey == "" || headerKey == "undefined" {
 			//No headkey set. Return the whole header as JSON
 			js, _ := json.Marshal(resp.Header)
 			returnValue, _ := vm.ToValue(string(js))
 			return returnValue
-		} else {
-			//headerkey is set. Return if exists
-			possibleValue := resp.Header.Get(headerKey)
-			js, _ := json.Marshal(possibleValue)
-			returnValue, _ := vm.ToValue(string(js))
-			return returnValue
 		}
 
+		//headerkey is set. Return if exists
+		possibleValue := resp.Header.Get(headerKey)
+		js, _ := json.Marshal(possibleValue)
+		returnValue, _ := vm.ToValue(string(js))
+		return returnValue
 	})
 
 	//Get target status code for response
@@ -303,115 +299,91 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//Get URL from function paramter
 		url, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		req, err := http.NewRequest("GET", url, nil)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		payload := ""
 		client := new(http.Client)
 		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			//Redirection. Return the target location as well
-			dest, _ := req.Response.Location()
-			payload = dest.String()
-			return errors.New("Redirect")
+			if dest, err := req.Response.Location(); err == nil {
+				payload = dest.String()
+			}
+			return http.ErrUseLastResponse
 		}
+		defer client.CloseIdleConnections()
 
 		response, err := client.Do(req)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
-		defer client.CloseIdleConnections()
-		vm.Run(`var _location = "` + payload + `";`)
+		response.Body.Close()
+		vm.Set("_location", payload)
 		value, _ := otto.ToValue(response.StatusCode)
 		return value
-
 	})
 
 	vm.Set("_http_download", func(call otto.FunctionCall) otto.Value {
 		//Get URL from function paramter
 		downloadURL, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		decodedURL, _ := url.QueryUnescape(downloadURL)
 
 		//Get download desintation from paramter
 		vpath, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		//Optional: filename paramter
-		filename, err := call.Argument(2).ToString()
-		if err != nil || filename == "undefined" {
+		filename := getOttoStringArg(call, 2)
+		if filename == "" || filename == "undefined" {
 			//Extract the filename from the url instead
 			filename = filepath.Base(decodedURL)
 		}
 
 		//Check user acess permission
 		if !u.CanWrite(vpath) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.raisePermissionDenied(vm, vpath)
 		}
 
 		//Convert the vpath to realpath. Check if it exists
 		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		if !fsh.FileSystemAbstraction.FileExists(rpath) || !fsh.FileSystemAbstraction.IsDir(rpath) {
-			g.RaiseError(errors.New(vpath + " is a file not a directory."))
-			return otto.FalseValue()
+			return raise(errors.New(vpath + " is not a folder"))
 		}
 
-		downloadDest := filepath.Join(rpath, filename)
+		downloadDest := filepath.Join(rpath, filepath.Base(filename))
 
 		//Ok. Download the file
 		resp, err := http.Get(decodedURL)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		defer resp.Body.Close()
 
 		// Create the file
 		err = fsh.FileSystemAbstraction.WriteStream(downloadDest, resp.Body, 0775)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	vm.Set("_http_getb64", func(call otto.FunctionCall) otto.Value {
 		//Get URL from function variable and return bytes as base64
-		url, err := call.Argument(0).ToString()
-		if err != nil {
-			return otto.NullValue()
-		}
-
-		//Get respond of the url
-		res, err := http.Get(url)
-		if err != nil {
-			return otto.NullValue()
-		}
-
-		bodyContent, err := io.ReadAll(res.Body)
-		if err != nil {
-			return otto.NullValue()
-		}
-
-		sEnc := base64.StdEncoding.EncodeToString(bodyContent)
-
-		r, err := otto.ToValue(string(sEnc))
-		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.NullValue()
-		}
+		r, _ := vm.ToValue(base64.StdEncoding.EncodeToString(getBody(call)))
 		return r
 	})
 
@@ -419,7 +391,10 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//Redirect the current request to another url
 		targetUrl, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
+		}
+		if w == nil {
+			return raise(errors.New("redirect needs an HTTP request, this script has none"))
 		}
 
 		statusCode, err := call.Argument(1).ToInteger()
@@ -447,7 +422,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//Classic helpers. http.get / http.post now accept optional headers.
 		http.get = function(url, headers){
 			if (typeof headers == "undefined"){
-				//Backward-compatible fast path: returns body string (or null on error)
+				//Backward-compatible fast path: returns body string
 				return _http_get(url);
 			}
 			return http.request({url: url, method: "GET", headers: headers}).body;

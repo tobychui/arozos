@@ -56,12 +56,14 @@ var cutoff = (Date.now() / 1000) - (7 * 86400);   // 7 days ago in unix seconds
 
 if (filelib.fileExists(tmpDir)) {
     var files = filelib.aglob(tmpDir + "*");
-    if (files) {
-        for (var i = 0; i < files.length; i++) {
-            var mtime = filelib.mtime(files[i]);
-            if (mtime && mtime < cutoff) {
+    for (var i = 0; i < files.length; i++) {
+        // filelib throws on failure; one file that cannot go must not stop the rest
+        try {
+            if (filelib.mtime(files[i], true) < cutoff) {
                 filelib.deleteFile(files[i]);
             }
+        } catch (e) {
+            console.log("[" + EXECUTION_ID + "] could not remove " + files[i] + ": " + e.message);
         }
     }
 }

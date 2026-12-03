@@ -210,14 +210,14 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 	readable := func(call otto.FunctionCall, i int) string {
 		p, _ := argString(call, i)
 		if !r.canRead(p) {
-			denied(vm, "Path access denied: "+p)
+			r.denied(vm, p)
 		}
 		return p
 	}
 	writable := func(call otto.FunctionCall, i int) string {
 		p, _ := argString(call, i)
 		if !r.canWrite(p) {
-			denied(vm, "Path access denied: "+p)
+			r.denied(vm, p)
 		}
 		return p
 	}
@@ -241,7 +241,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		}
 		for _, s := range list {
 			if !r.canRead(s) {
-				denied(vm, "Path access denied: "+s)
+				r.denied(vm, s)
 			}
 		}
 		return list
@@ -252,8 +252,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			out := writable(call, 1)
 			items, err := r.collect(src)
 			if err != nil {
-				r.raise(err)
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", err)
 			}
 			var b []byte
 			switch kind {
@@ -265,14 +264,12 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 				b = gz(buildTar(items))
 			case "gz":
 				if len(items) != 1 || strings.HasSuffix(items[0].name, "/") {
-					r.raise(errors.New("gz compresses a single file"))
-					return otto.FalseValue()
+					return r.raise(vm, "ZipLibError", errors.New("gz compresses a single file"))
 				}
 				b = gz(items[0].data)
 			}
 			if err := r.fs.WriteFile(out, b); err != nil {
-				r.raise(fsErr("open", out, err))
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", fsErr("open", out, err))
 			}
 			return otto.TrueValue()
 		}
@@ -289,28 +286,23 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			src, dest := readable(call, 0), writable(call, 1)
 			kind, b, err := open(src)
 			if err != nil {
-				r.raise(err)
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", err)
 			}
 			if want != "" && kind != want {
-				r.raise(errors.New(src + " is not a " + want + " file"))
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", errors.New(src+" is not a "+want+" file"))
 			}
 			if kind == "7z" {
-				r.raise(errors.New("7z archives need the server; the playground handles zip, tar, tar.gz and gz"))
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", errors.New("7z archives need the server; the playground handles zip, tar, tar.gz and gz"))
 			}
 			if kind == "gz" {
 				data, err := gunzip(b)
 				if err != nil {
-					r.raise(err)
-					return otto.FalseValue()
+					return r.raise(vm, "ZipLibError", err)
 				}
 				r.fs.MkdirAll(dest)
 				name := strings.TrimSuffix(path.Base(Clean(src)), ".gz")
 				if err := r.fs.WriteFile(Clean(dest+"/"+name), data); err != nil {
-					r.raise(err)
-					return otto.FalseValue()
+					return r.raise(vm, "ZipLibError", err)
 				}
 				return otto.TrueValue()
 			}
@@ -319,8 +311,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 				err = r.extract(items, dest, nil)
 			}
 			if err != nil {
-				r.raise(err)
-				return otto.FalseValue()
+				return r.raise(vm, "ZipLibError", err)
 			}
 			return otto.TrueValue()
 		}
@@ -354,8 +345,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			format = "tar.gz"
 		}
 		if format != "zip" && format != "tar" && format != "tar.gz" && format != "gz" {
-			r.raise(errors.New("unsupported format " + format))
-			return otto.FalseValue()
+			return r.raise(vm, "ZipLibError", errors.New("unsupported format "+format))
 		}
 		return create(format)(call)
 	})
@@ -364,14 +354,16 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		return boolValue(err == nil && kind != "" && kind != "7z")
 	})
 	vm.Set("_ziplib_getCompressFileType", func(call otto.FunctionCall) otto.Value {
+		//"unknown" for a file that is no archive, as on ArozOS
 		kind, _, err := open(readable(call, 0))
 		if err != nil || kind == "" {
-			return otto.NullValue()
+			kind = "unknown"
 		}
 		out, _ := vm.ToValue(kind)
 		return out
 	})
-	listing := func(call otto.FunctionCall) ([]archived, bool) {
+	//listing reads a zip file's entries and throws when it cannot
+	listing := func(call otto.FunctionCall) []archived {
 		kind, b, err := open(readable(call, 0))
 		if err == nil && kind != "zip" {
 			err = errors.New("not a zip file")
@@ -381,16 +373,12 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			items, err = readArchive(kind, b)
 		}
 		if err != nil {
-			r.raise(err)
-			return nil, false
+			r.raise(vm, "ZipLibError", err)
 		}
-		return items, true
+		return items
 	}
 	vm.Set("_ziplib_listZipFileContents", func(call otto.FunctionCall) otto.Value {
-		items, ok := listing(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		items := listing(call)
 		type tnode struct {
 			Name     string            `json:"name"`
 			IsDir    bool              `json:"isDir"`
@@ -423,10 +411,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		return out
 	})
 	vm.Set("_ziplib_listZipFileDir", func(call otto.FunctionCall) otto.Value {
-		items, ok := listing(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		items := listing(call)
 		dir, _ := argString(call, 1)
 		dir = strings.Trim(dir, "/")
 		if dir == "undefined" {
@@ -457,10 +442,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		return out
 	})
 	vm.Set("_ziplib_getFileFromZip", func(call otto.FunctionCall) otto.Value {
-		items, ok := listing(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		items := listing(call)
 		want, _ := argString(call, 1)
 		want = strings.TrimPrefix(want, "/")
 		for _, it := range items {
@@ -468,15 +450,13 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 				dest := "tmp:/ziplib/" + path.Base(want)
 				r.fs.MkdirAll("tmp:/ziplib")
 				if err := r.fs.WriteFile(dest, it.data); err != nil {
-					r.raise(err)
-					return otto.NullValue()
+					return r.raise(vm, "ZipLibError", err)
 				}
 				out, _ := vm.ToValue(dest)
 				return out
 			}
 		}
-		r.raise(errors.New("file not found in zip: " + want))
-		return otto.NullValue()
+		return r.raise(vm, "ZipLibError", errors.New("file not found in zip: "+want))
 	})
 	vm.Set("_ziplib_extractPartialZip", func(call otto.FunctionCall) otto.Value {
 		src := readable(call, 0)
@@ -504,8 +484,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			err = r.extract(items, dest, only)
 		}
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ZipLibError", err)
 		}
 		return otto.TrueValue()
 	})
@@ -513,7 +492,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		zipPath := writable(call, 0)
 		src, _ := argString(call, 1)
 		if !r.canRead(src) {
-			denied(vm, "Path access denied: "+src)
+			r.denied(vm, src)
 		}
 		inner, _ := argString(call, 2)
 		kind, b, err := open(zipPath)
@@ -528,8 +507,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			add, err = r.collect([]string{src})
 		}
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ZipLibError", err)
 		}
 		prefix := strings.Trim(inner, "/")
 		if inner == "undefined" {
@@ -542,16 +520,12 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			items = append(items, a)
 		}
 		if err := r.fs.WriteFile(zipPath, buildZip(items)); err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "ZipLibError", err)
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_ziplib_getZipFileInfo", func(call otto.FunctionCall) otto.Value {
-		items, ok := listing(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		items := listing(call)
 		p, _ := argString(call, 0)
 		raw, _ := r.fs.ReadFile(p)
 		info := map[string]interface{}{"fileCount": 0, "dirCount": 0, "totalUncompressedSize": 0, "totalCompressedSize": len(raw)}
@@ -570,8 +544,7 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		return out
 	})
 	no7z := func(call otto.FunctionCall) otto.Value {
-		r.raise(errors.New("7z archives need the server; the playground handles zip, tar, tar.gz and gz"))
-		return otto.FalseValue()
+		return r.raise(vm, "ZipLibError", errors.New("7z archives need the server; the playground handles zip, tar, tar.gz and gz"))
 	}
 	for _, n := range []string{"extract7zFile", "list7zFileDir", "list7zFileContents", "getFileFrom7z", "extractPartial7z", "get7zFileInfo"} {
 		vm.Set("_ziplib_"+n, no7z)

@@ -56,19 +56,16 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_getImageDimension", func(call otto.FunctionCall) otto.Value {
 		imageFileVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		fsh, imagePath, err := static.VirtualPathToRealPath(imageFileVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !fsh.FileSystemAbstraction.FileExists(imagePath) {
-			g.RaiseError(errors.New("File not exists! Given " + imagePath))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("File not exists! Given "+imagePath))
 		}
 
 		openingPath := imagePath
@@ -80,29 +77,25 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			defer closerFunc()
 			c, err := fsh.FileSystemAbstraction.ReadFile(imagePath)
 			if err != nil {
-				g.RaiseError(errors.New("Read from file system failed: " + err.Error()))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, errors.New("Read from file system failed: "+err.Error()))
 			}
 			os.WriteFile(bufferPath, c, 0775)
 			openingPath = bufferPath
 
 			file, err = os.Open(openingPath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		} else {
 			file, err = fsh.FileSystemAbstraction.Open(openingPath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 
 		image, _, err := image.DecodeConfig(file)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		file.Close()
 		rawResults := []int{image.Width, image.Height}
@@ -114,56 +107,47 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_resizeImage", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		vdest, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		width, err := call.Argument(2).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		height, err := call.Argument(3).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Permission Denied"))
 		}
 
 		//Convert the virtual paths to real paths
 		srcfsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		destfsh, rdest, err := static.VirtualPathToRealPath(vdest, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		ext := strings.ToLower(filepath.Ext(rdest))
 		if !utils.StringInArray([]string{".jpg", ".jpeg", ".png"}, ext) {
-			g.RaiseError(errors.New("File extension not supported. Only support .jpg and .png"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("File extension not supported. Only support .jpg and .png"))
 		}
 
 		if destfsh.FileSystemAbstraction.FileExists(rdest) {
 			err := destfsh.FileSystemAbstraction.Remove(rdest)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 
@@ -174,20 +158,17 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		if srcfsh.RequireBuffer {
 			resizeOpeningFile, _, err = g.bufferRemoteResourcesToLocal(srcfsh, u, rsrc)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 
 			srcFile, err = os.Open(resizeOpeningFile)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		} else {
 			srcFile, err = srcfsh.FileSystemAbstraction.Open(resizeOpeningFile)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 		defer srcFile.Close()
@@ -195,20 +176,17 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		if destfsh.RequireBuffer {
 			resizeWritingFile, _, err = g.bufferRemoteResourcesToLocal(destfsh, u, rdest)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 
 			destFile, err = os.OpenFile(resizeWritingFile, os.O_CREATE|os.O_WRONLY, 0775)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		} else {
 			destFile, err = destfsh.FileSystemAbstraction.OpenFile(resizeWritingFile, os.O_CREATE|os.O_WRONLY, 0775)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 		defer destFile.Close()
@@ -218,21 +196,18 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		src, err := imaging.Decode(srcFile)
 		if err != nil {
 			//Opening failed
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		src = imaging.Resize(src, int(width), int(height), imaging.Lanczos)
 		//err = imaging.Save(src, resizeWritingFile)
 		f, err := imaging.FormatFromFilename(resizeWritingFile)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		err = imaging.Encode(destFile, src, f)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if destfsh.RequireBuffer {
@@ -247,20 +222,17 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_resizeImageBase64", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		width, err := call.Argument(1).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		height, err := call.Argument(2).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		format := "jpeg"
@@ -274,8 +246,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		//Convert the virtual path to real path
 		srcfsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		resizeOpeningFile := rsrc
@@ -283,20 +254,17 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		if srcfsh.RequireBuffer {
 			resizeOpeningFile, _, err = g.bufferRemoteResourcesToLocal(srcfsh, u, rsrc)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 
 			srcFile, err = os.Open(resizeOpeningFile)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		} else {
 			srcFile, err = srcfsh.FileSystemAbstraction.Open(resizeOpeningFile)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 		defer srcFile.Close()
@@ -304,8 +272,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		//Decode and resize the image
 		src, err := imaging.Decode(srcFile)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		src = imaging.Resize(src, int(width), int(height), imaging.Lanczos)
 
@@ -317,8 +284,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			err = jpeg.Encode(&buf, src, &jpeg.Options{Quality: 85})
 		}
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		//Convert to base64
@@ -333,14 +299,12 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_cropImage", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		vdest, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		posx, err := call.Argument(2).ToInteger()
@@ -355,47 +319,40 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 
 		width, err := call.Argument(4).ToInteger()
 		if err != nil {
-			g.RaiseError(errors.New("Image width not defined"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Image width not defined"))
 		}
 
 		height, err := call.Argument(5).ToInteger()
 		if err != nil {
-			g.RaiseError(errors.New("Image height not defined"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Image height not defined"))
 		}
 
 		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Permission Denied"))
 		}
 
 		//Convert the virtual paths to realpaths
 
 		srcFsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		srcFshAbs := srcFsh.FileSystemAbstraction
 		destFsh, rdest, err := static.VirtualPathToRealPath(vdest, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		//Try to read the source image
 		imageBytes, err := srcFshAbs.ReadFile(rsrc)
 		if err != nil {
 			fmt.Println(err)
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		img, _, err := image.Decode(bytes.NewReader(imageBytes))
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		//Crop the image
@@ -415,8 +372,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			//Create the new image in buffer file
 			out, err = os.Create(destWritePath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer out.Close()
 
@@ -424,8 +380,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			//Create the target file via FSA
 			out, err = destFsh.FileSystemAbstraction.Create(rdest)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer out.Close()
 		}
@@ -435,8 +390,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		} else if strings.ToLower(filepath.Ext(rdest)) == ".jpg" {
 			jpeg.Encode(out, croppedImg, nil)
 		} else {
-			g.RaiseError(errors.New("Not supported format: Only support jpg or png"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Not supported format: Only support jpg or png"))
 		}
 		out.Close()
 
@@ -455,18 +409,17 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_loadThumbString", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vsrc)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		rpath, _ := fsh.FileSystemAbstraction.VirtualPathToRealPath(vsrc, u.Username)
 
-		//Get the files' thumb base64 string
+		//Get the files' thumb base64 string. A file without a thumbnail (an
+		//unsupported type) is an answer, not an error: false
 		base64String, err := g.Option.FileSystemRender.LoadCache(fsh, rpath, false)
 		if err != nil {
 			return otto.FalseValue()
@@ -480,19 +433,16 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_hasExif", func(call otto.FunctionCall) otto.Value {
 		imageFileVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		fsh, imagePath, err := static.VirtualPathToRealPath(imageFileVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !fsh.FileSystemAbstraction.FileExists(imagePath) {
-			g.RaiseError(errors.New("File not exists! Given " + imagePath))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("File not exists! Given "+imagePath))
 		}
 
 		openingPath := imagePath
@@ -503,8 +453,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			defer closerFunc()
 			c, err := fsh.FileSystemAbstraction.ReadFile(imagePath)
 			if err != nil {
-				g.RaiseError(errors.New("Read from file system failed: " + err.Error()))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, errors.New("Read from file system failed: "+err.Error()))
 			}
 			os.WriteFile(bufferPath, c, 0775)
 			openingPath = bufferPath
@@ -515,18 +464,20 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		if fsh.RequireBuffer {
 			file, err := os.Open(openingPath)
 			if err != nil {
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer file.Close()
 			reader = file
 		} else {
 			file, err := fsh.FileSystemAbstraction.Open(openingPath)
 			if err != nil {
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer file.Close()
 			reader = file
 		}
+
+		//An image without (readable) EXIF data answers false
 		reader, err = exifSource(reader, imagePath)
 		if err != nil {
 			return otto.FalseValue()
@@ -542,19 +493,16 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_getExif", func(call otto.FunctionCall) otto.Value {
 		imageFileVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		fsh, imagePath, err := static.VirtualPathToRealPath(imageFileVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !fsh.FileSystemAbstraction.FileExists(imagePath) {
-			g.RaiseError(errors.New("File not exists! Given " + imagePath))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("File not exists! Given "+imagePath))
 		}
 
 		openingPath := imagePath
@@ -565,8 +513,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 			defer closerFunc()
 			c, err := fsh.FileSystemAbstraction.ReadFile(imagePath)
 			if err != nil {
-				g.RaiseError(errors.New("Read from file system failed: " + err.Error()))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, errors.New("Read from file system failed: "+err.Error()))
 			}
 			os.WriteFile(bufferPath, c, 0775)
 			openingPath = bufferPath
@@ -577,29 +524,25 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		if fsh.RequireBuffer {
 			file, err := os.Open(openingPath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer file.Close()
 			reader = file
 		} else {
 			file, err := fsh.FileSystemAbstraction.Open(openingPath)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			defer file.Close()
 			reader = file
 		}
 		reader, err = exifSource(reader, imagePath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		x, err := exif.Decode(reader)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		exifInfo := make(map[string]interface{})
 		exifString := x.String()
@@ -614,8 +557,7 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 		}
 		jsonBytes, err := json.Marshal(exifInfo)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		result, _ := vm.ToValue(string(jsonBytes))
 		return result
@@ -625,42 +567,35 @@ func (g *Gateway) injectImageLibFunctions(payload *static.AgiLibInjectionPayload
 	vm.Set("_imagelib_rawToJPEG", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		vdest, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !u.CanRead(vsrc) || !u.CanWrite(vdest) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Permission Denied"))
 		}
 
 		//Convert the virtual paths to real paths
 		srcfsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		destfsh, rdest, err := static.VirtualPathToRealPath(vdest, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		if !srcfsh.FileSystemAbstraction.FileExists(rsrc) {
-			g.RaiseError(errors.New("File not exists! Given " + rsrc))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("File not exists! Given "+rsrc))
 		}
 
 		err = convertRawToJPEG(srcfsh, rsrc, destfsh, rdest)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		return otto.TrueValue()

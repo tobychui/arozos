@@ -286,12 +286,15 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 		s, _ := call.Argument(0).ToString()
 		if s = strings.TrimSpace(s); s != "" && s != "undefined" && s != "null" {
 			if err := json.Unmarshal([]byte(s), &opt); err != nil {
-				out, _ := json.Marshal(httpResponse{Error: "invalid request options: " + err.Error()})
-				v, _ := vm.ToValue(string(out))
-				return v
+				return r.raise(vm, "HTTPError", errors.New("invalid request options: "+err.Error()))
 			}
 		}
+		//A request that gets no reply throws; a reply with any status is
+		//returned
 		resp := r.doHTTP("request", opt)
+		if resp.Error != "" {
+			return r.raise(vm, "HTTPError", errors.New(resp.Error))
+		}
 		if resp.Headers == nil {
 			resp.Headers = map[string][]string{}
 		}
@@ -299,40 +302,33 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 		v, _ := vm.ToValue(string(out))
 		return v
 	})
-	simple := func(fn, method string, call otto.FunctionCall) (httpResponse, bool) {
-		u, err := call.Argument(0).ToString()
-		if err != nil {
-			return httpResponse{}, false
-		}
+	//simple sends a request for the one-call helpers and throws when it gets
+	//no reply
+	simple := func(fn, method string, call otto.FunctionCall) httpResponse {
+		u, _ := call.Argument(0).ToString()
 		opt := httpOptions{URL: u, Method: method}
 		if method == "POST" {
-			opt.Body, _ = call.Argument(1).ToString()
+			opt.Body = optString(call, 1)
 			opt.ContentType = "application/json"
 		}
 		resp := r.doHTTP(fn, opt)
-		return resp, resp.Error == ""
+		if resp.Error != "" {
+			r.raise(vm, "HTTPError", errors.New(resp.Error))
+		}
+		return resp
 	}
 	vm.Set("_http_get", func(call otto.FunctionCall) otto.Value {
-		resp, ok := simple("get", "GET", call)
-		if !ok {
-			return otto.NullValue()
-		}
+		resp := simple("get", "GET", call)
 		v, _ := vm.ToValue(string(resp.raw))
 		return v
 	})
 	vm.Set("_http_post", func(call otto.FunctionCall) otto.Value {
-		resp, ok := simple("post", "POST", call)
-		if !ok {
-			return otto.NullValue()
-		}
+		resp := simple("post", "POST", call)
 		v, _ := vm.ToValue(string(resp.raw))
 		return v
 	})
 	vm.Set("_http_head", func(call otto.FunctionCall) otto.Value {
-		resp, ok := simple("head", "GET", call)
-		if !ok {
-			return otto.NullValue()
-		}
+		resp := simple("head", "GET", call)
 		key, err := call.Argument(1).ToString()
 		var b []byte
 		if err != nil || key == "undefined" {
@@ -348,10 +344,7 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 		return v
 	})
 	vm.Set("_http_code", func(call otto.FunctionCall) otto.Value {
-		resp, ok := simple("getCode", "GET", call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		resp := simple("getCode", "GET", call)
 		loc := ""
 		if vs := resp.Headers["Location"]; len(vs) > 0 && resp.Status >= 300 && resp.Status < 400 {
 			loc = vs[0]
@@ -373,35 +366,27 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 			}
 		}
 		if !r.canWrite(dir) {
-			r.raise(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			r.denied(vm, dir)
 		}
 		if !r.fs.IsDir(dir) {
-			r.raise(errors.New(dir + " is a file not a directory."))
-			return otto.FalseValue()
+			return r.raise(vm, "HTTPError", errors.New(dir+" is not a folder"))
 		}
 		resp := r.doHTTP("download", httpOptions{URL: decoded, Method: "GET"})
 		if resp.Error != "" {
-			return otto.FalseValue()
+			return r.raise(vm, "HTTPError", errors.New(resp.Error))
 		}
-		if err := r.fs.WriteFile(Clean(dir+"/"+name), resp.raw); err != nil {
-			return otto.FalseValue()
+		if err := r.fs.WriteFile(Clean(dir+"/"+path.Base(name)), resp.raw); err != nil {
+			return r.raise(vm, "HTTPError", err)
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_http_getb64", func(call otto.FunctionCall) otto.Value {
-		resp, ok := simple("getb64", "GET", call)
-		if !ok {
-			return otto.NullValue()
-		}
+		resp := simple("getb64", "GET", call)
 		v, _ := vm.ToValue(base64.StdEncoding.EncodeToString(resp.raw))
 		return v
 	})
 	vm.Set("_http_redirect", func(call otto.FunctionCall) otto.Value {
-		target, err := call.Argument(0).ToString()
-		if err != nil {
-			return otto.NullValue()
-		}
+		target, _ := call.Argument(0).ToString()
 		code, err := call.Argument(1).ToInteger()
 		if err != nil {
 			code = 307
@@ -559,7 +544,7 @@ func (r *run) llmFileParts(vm *otto.Otto, script string, files []string) []map[s
 	for _, f := range files {
 		p := r.relPath(script, f)
 		if !r.canRead(p) {
-			denied(vm, "Path access denied: "+p)
+			r.denied(vm, p)
 		}
 		b, err := r.fs.ReadFile(p)
 		if err != nil {
@@ -776,7 +761,7 @@ func (r *run) injectCNN(vm *otto.Otto, script string) {
 		p, _ := argString(call, i)
 		p = r.relPath(script, p)
 		if !r.canRead(p) {
-			denied(vm, "Path access denied: "+p)
+			r.denied(vm, p)
 		}
 		if !r.fs.Exists(p) || r.fs.IsDir(p) {
 			panic(vm.MakeCustomError("CNNError", fsErr("open", p, errNotExist).Error()))
@@ -901,7 +886,7 @@ func (r *run) injectSQLite(vm *otto.Otto, script string) {
 		p, _ := argString(call, 0)
 		p = r.relPath(script, p)
 		if !r.canWrite(p) {
-			denied(vm, "Path access denied: "+p)
+			r.denied(vm, p)
 		}
 		if !r.fs.Exists(p) {
 			if err := r.fs.WriteFile(p, []byte("SQLite format 3\x00")); err != nil {

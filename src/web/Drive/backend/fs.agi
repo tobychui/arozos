@@ -50,23 +50,13 @@ function param(__field, __fallback) {
     }
 }
 
-/*
-    Hex encoded binary IO. requirelib("filelib") injects these two functions
-    as globals but does not attach them to the filelib object, so they are
-    looked up both ways.
-*/
+//Hex encoded binary IO; both throw FileLibError on failure
 function readHex(path) {
-    if (typeof _filelib_readBinaryFile === "function") {
-        return _filelib_readBinaryFile(path);
-    }
-    return filelib.readBinaryFile(path);
+    return filelib.readBinaryFile(path, "hex");
 }
 
 function writeHex(path, hex) {
-    if (typeof _filelib_writeBinaryFile === "function") {
-        return _filelib_writeBinaryFile(path, hex);
-    }
-    return filelib.writeBinaryFile(path, hex);
+    return filelib.writeBinaryFile(path, hex, "hex");
 }
 
 function fail(message) {
@@ -168,29 +158,31 @@ function copyFileByContent(src, dest) {
     if (filelib.filesize(src) > COPY_LIMIT) {
         throw "File is too large to copy under a new name in limited mode";
     }
-    var hex = readHex(src);
-    if (hex === null || hex === false) {
-        throw "Unable to read " + basename(src);
-    }
-    writeHex(dest, hex);
+    writeHex(dest, readHex(src));
 }
 
 //Copy src into destDir keeping its name, through a temporary zip
 function copyKeepName(src, destDir) {
     requirelib("ziplib");
     var tmpZip = "tmp:/drive_copy_" + Date.now() + "_" + Math.floor(Math.random() * 100000) + ".zip";
-    //A one item array would be the natural call, but ziplib only accepts an
-    //array whose Go export is []interface{}, and Otto exports string arrays as
-    //[]string, so the single string form is the one that works
-    if (!ziplib.createZipFile(String(src), tmpZip)) {
-        throw "Unable to pack " + basename(src);
+    //The single string form also works on older builds, which rejected
+    //arrays of strings
+    try {
+        ziplib.createZipFile(String(src), tmpZip);
+    } catch (e) {
+        throw "Unable to pack " + basename(src) + ": " + e.message;
     }
-    var ok = ziplib.extractZipFile(tmpZip, destDir);
+    var unpackErr = null;
+    try {
+        ziplib.extractZipFile(tmpZip, destDir);
+    } catch (e) {
+        unpackErr = e;
+    }
     try {
         filelib.deleteFile(tmpZip);
     } catch (e) { }
-    if (!ok) {
-        throw "Unable to unpack " + basename(src);
+    if (unpackErr) {
+        throw "Unable to unpack " + basename(src) + ": " + unpackErr.message;
     }
 }
 
@@ -407,10 +399,14 @@ try {
         requirelib("share");
         var sp = String(param("path", ""));
         if (opr == "share") {
-            var uuid = share.shareFile(sp, 0);
-            if (typeof uuid !== "string" || uuid == "") {
-                fail(uuid && uuid.message ? uuid.message : "Unable to share this item");
-            } else {
+            var uuid = "";
+            try {
+                uuid = share.shareFile(sp, 0);
+            } catch (e) {
+                uuid = "";
+                fail(e.message || "Unable to share this item");
+            }
+            if (uuid !== "") {
                 sendJSONResp({ uuid: uuid });
             }
         } else if (opr == "unshare") {

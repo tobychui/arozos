@@ -159,8 +159,9 @@ function main() {
 
     // Fetch from IMDB search API
     var url  = "https://imdb.iamidiotareyoutoo.com/search?q=" + urlEncode(cleanTitle);
-    var resp = http.get(url);
-    if (!resp || resp === false || resp.length === 0) {
+    var resp = "";
+    try { resp = http.get(url); } catch (e) { resp = ""; }
+    if (!resp || resp.length === 0) {
         sendJSONResp(JSON.stringify({ error: "API unreachable" }));
         return;
     }

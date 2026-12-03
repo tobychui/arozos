@@ -22,7 +22,12 @@ function main() {
     var maxHeight = 1024;
 
     // Get original image dimensions
-    var imgInfo = imagelib.getImageDimension(filepath);
+    var imgInfo = null;
+    try {
+        imgInfo = imagelib.getImageDimension(filepath);
+    } catch (e) {
+        //Not a readable image
+    }
     if (!imgInfo || !imgInfo[0] || !imgInfo[1]) {
         // If we can't get dimensions, return error
         sendJSONResp(JSON.stringify({

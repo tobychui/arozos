@@ -170,8 +170,7 @@ func (g *Gateway) injectImagePreviewFunction(payload *static.AgiLibInjectionPayl
 	vm.Set("_imagelib_renderPreview", func(call otto.FunctionCall) otto.Value {
 		vsrc, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 		vdest := ""
 		if !call.Argument(1).IsUndefined() && !call.Argument(1).IsNull() {
@@ -181,13 +180,11 @@ func (g *Gateway) injectImagePreviewFunction(payload *static.AgiLibInjectionPayl
 		maxHeight, _ := call.Argument(3).ToInteger()
 
 		if !u.CanRead(vsrc) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, errors.New("Permission Denied"))
 		}
 		srcfsh, rsrc, err := static.VirtualPathToRealPath(vsrc, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		format := "jpeg"
@@ -196,24 +193,20 @@ func (g *Gateway) injectImagePreviewFunction(payload *static.AgiLibInjectionPayl
 		if vdest != "" {
 			format, err = previewFormatOf(vdest)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 			if !u.CanWrite(vdest) {
-				g.RaiseError(errors.New("Permission Denied"))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, errors.New("Permission Denied"))
 			}
 			destfsh, rdest, err = static.VirtualPathToRealPath(vdest, u)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 
 		encoded, width, height, err := renderPreview(srcfsh, rsrc, int(maxWidth), int(maxHeight), format)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameImageLib, err)
 		}
 
 		result := map[string]interface{}{
@@ -225,8 +218,7 @@ func (g *Gateway) injectImagePreviewFunction(payload *static.AgiLibInjectionPayl
 		} else {
 			destfsh.FileSystemAbstraction.MkdirAll(filepath.Dir(rdest), 0755)
 			if err := destfsh.FileSystemAbstraction.WriteFile(rdest, encoded, 0775); err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameImageLib, err)
 			}
 		}
 		value, _ := vm.ToValue(result)

@@ -171,7 +171,7 @@ func TestZiplibCreateFromSources(t *testing.T) {
 		name   string
 		call   string // %s is replaced with the output path
 		output string
-		want   []string // nil means the call fails and writes nothing
+		want   []string // nil means the call throws and writes nothing
 	}{
 		{"zip from array", `ziplib.createZipFile(["test:/a.txt", "test:/b.txt"], "%s")`, "out.zip", []string{"a.txt", "b.txt"}},
 		{"zip from array of one", `ziplib.createZipFile(["test:/a.txt"], "%s")`, "out.zip", []string{"a.txt"}},
@@ -191,21 +191,20 @@ func TestZiplibCreateFromSources(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			vm, dir := newZipLibTestVM(t)
 			val, err := vm.Run(strings.Replace(c.call, "%s", "test:/"+c.output, 1))
-			if err != nil {
-				t.Fatalf("%s: %v", c.call, err)
-			}
-			ok, _ := val.ToBoolean()
 			outFile := filepath.Join(dir, c.output)
 			if c.want == nil {
-				if ok {
-					t.Errorf("call returned true, want false")
+				if err == nil || !strings.HasPrefix(err.Error(), "ZipLibError") {
+					t.Errorf("%s: error = %v, want a ZipLibError", c.call, err)
 				}
 				if _, err := os.Stat(outFile); err == nil {
 					t.Errorf("a failed call left %s behind", c.output)
 				}
 				return
 			}
-			if !ok {
+			if err != nil {
+				t.Fatalf("%s: %v", c.call, err)
+			}
+			if ok, _ := val.ToBoolean(); !ok {
 				t.Fatalf("call returned false, want true")
 			}
 			if got := archiveEntries(t, outFile); !reflect.DeepEqual(got, c.want) {

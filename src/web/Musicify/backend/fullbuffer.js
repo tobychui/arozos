@@ -60,11 +60,11 @@ if (typeof(file) === "undefined" || file === "") {
     } else {
         // Convert: source → MP3 at the requested sample rate
         var sampleRateHz = parseInt(sr) * 1000;
-        var ok = ffmpeg.audioConvert(decodedFile, bufferPath, sampleRateHz);
-        if (ok) {
+        try {
+            ffmpeg.audioConvert(decodedFile, bufferPath, sampleRateHz);
             sendJSONResp(JSON.stringify({ path: bufferPath }));
-        } else {
-            sendJSONResp(JSON.stringify({ error: "Transcoding failed" }));
+        } catch (e) {
+            sendJSONResp(JSON.stringify({ error: "Transcoding failed: " + e.message }));
         }
     }
 }

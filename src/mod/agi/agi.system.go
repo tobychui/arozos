@@ -106,11 +106,10 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 
 	vm.Set("addNightlyTask", func(call otto.FunctionCall) otto.Value {
 		scriptPath, _ := call.Argument(0).ToString() //From web directory
-		if static.IsValidAGIScript(scriptPath) {
-			g.NightlyScripts = append(g.NightlyScripts, scriptPath)
-		} else {
-			return otto.FalseValue()
+		if !static.IsValidAGIScript(scriptPath) {
+			return g.RaiseError(vm, errNameAGI, errors.New("not an AGI script: "+scriptPath))
 		}
+		g.NightlyScripts = append(g.NightlyScripts, scriptPath)
 		return otto.TrueValue()
 	})
 
@@ -119,27 +118,22 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	vm.Set("newDBTableIfNotExists", func(call otto.FunctionCall) otto.Value {
 		tableName, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 		//Create the table with given tableName
-		if g.filterDBTable(tableName, false) {
-			sysdb.NewTable(tableName)
-			//Return true
-			reply, _ := vm.ToValue(true)
-			return reply
+		if err := g.checkDBTable(tableName, false); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-		reply, _ := vm.ToValue(false)
-		return reply
+		if err := sysdb.NewTable(tableName); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		return otto.TrueValue()
 	})
 
 	vm.Set("DBTableExists", func(call otto.FunctionCall) otto.Value {
 		tableName, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 		//Create the table with given tableName
 		if sysdb.TableExists(tableName) {
@@ -153,109 +147,98 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	vm.Set("dropDBTable", func(call otto.FunctionCall) otto.Value {
 		tableName, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-		//Create the table with given tableName
-		if g.filterDBTable(tableName, true) {
-			sysdb.DropTable(tableName)
-			reply, _ := vm.ToValue(true)
-			return reply
+		if err := g.checkDBTable(tableName, true); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-
-		//Return true
-		reply, _ := vm.ToValue(false)
-		return reply
+		if err := sysdb.DropTable(tableName); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		return otto.TrueValue()
 	})
 
 	//writeDBItem(tablename, key, value) => return true when suceed
 	vm.Set("writeDBItem", func(call otto.FunctionCall) otto.Value {
 		tableName, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
 		//Check if the tablename is reserved
-		if g.filterDBTable(tableName, true) {
-			keyString, err := call.Argument(1).ToString()
-			if err != nil {
-				g.RaiseError(err)
-				reply, _ := vm.ToValue(false)
-				return reply
-			}
-			valueString, err := call.Argument(2).ToString()
-			if err != nil {
-				g.RaiseError(err)
-				reply, _ := vm.ToValue(false)
-				return reply
-			}
-			sysdb.Write(tableName, keyString, valueString)
-			reply, _ := vm.ToValue(true)
-			return reply
+		if err := g.checkDBTable(tableName, true); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-
-		reply, _ := vm.ToValue(false)
-		return reply
-
+		keyString, err := call.Argument(1).ToString()
+		if err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		valueString, err := call.Argument(2).ToString()
+		if err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		if err := sysdb.Write(tableName, keyString, valueString); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		return otto.TrueValue()
 	})
 
-	//readDBItem(tablename, key) => return value
+	//readDBItem(tablename, key) => value, "" for a key that is not set and
+	//false for a table that does not exist yet (nothing stored), throws for a
+	//reserved table
 	vm.Set("readDBItem", func(call otto.FunctionCall) otto.Value {
 		tableName, _ := call.Argument(0).ToString()
 		keyString, _ := call.Argument(1).ToString()
-		returnValue := ""
-		reply, _ := vm.ToValue(nil)
-		if g.filterDBTable(tableName, true) {
-			sysdb.Read(tableName, keyString, &returnValue)
-			r, _ := vm.ToValue(returnValue)
-			reply = r
-		} else {
-			reply = otto.FalseValue()
+		if err := g.checkDBTable(tableName, false); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
+		if !sysdb.TableExists(tableName) {
+			return otto.FalseValue()
+		}
+		returnValue := ""
+		sysdb.Read(tableName, keyString, &returnValue)
+		reply, _ := vm.ToValue(returnValue)
 		return reply
 	})
 
-	//listDBTable(tablename) => Return key values array
+	//listDBTable(tablename) => {key: value}, false for a table that does not
+	//exist yet, throws for a reserved table
 	vm.Set("listDBTable", func(call otto.FunctionCall) otto.Value {
 		tableName, _ := call.Argument(0).ToString()
-		returnValue := map[string]string{}
-		reply, _ := vm.ToValue(nil)
-		if g.filterDBTable(tableName, true) {
-			entries, _ := sysdb.ListTable(tableName)
-			for _, keypairs := range entries {
-				//Decode the string
-				result := ""
-				json.Unmarshal(keypairs[1], &result)
-				returnValue[string(keypairs[0])] = result
-			}
-			r, err := vm.ToValue(returnValue)
-			if err != nil {
-				return otto.NullValue()
-			}
-			return r
-		} else {
-			reply = otto.FalseValue()
+		if err := g.checkDBTable(tableName, false); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-		return reply
+		if !sysdb.TableExists(tableName) {
+			return otto.FalseValue()
+		}
+		entries, err := sysdb.ListTable(tableName)
+		if err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		returnValue := map[string]string{}
+		for _, keypairs := range entries {
+			//Decode the string
+			result := ""
+			json.Unmarshal(keypairs[1], &result)
+			returnValue[string(keypairs[0])] = result
+		}
+		r, err := vm.ToValue(returnValue)
+		if err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
+		return r
 	})
 
-	//deleteDBItem(tablename, key) => Return true if success, false if failed
+	//deleteDBItem(tablename, key) => true, throws on failure
 	vm.Set("deleteDBItem", func(call otto.FunctionCall) otto.Value {
 		tableName, _ := call.Argument(0).ToString()
 		keyString, _ := call.Argument(1).ToString()
-		if g.filterDBTable(tableName, true) {
-			err := sysdb.Delete(tableName, keyString)
-			if err != nil {
-				return otto.FalseValue()
-			}
-		} else {
-			//Permission denied
-			return otto.FalseValue()
+		if err := g.checkDBTable(tableName, true); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-
+		if err := sysdb.Delete(tableName, keyString); err != nil {
+			return g.RaiseError(vm, errNameAGI, err)
+		}
 		return otto.TrueValue()
 	})
 
@@ -263,18 +246,14 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	vm.Set("registerModule", func(call otto.FunctionCall) otto.Value {
 		jsonModuleConfig, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
 		//Parse the module config JSON to convert relative paths to absolute paths
 		var moduleConfig map[string]interface{}
 		err = json.Unmarshal([]byte(jsonModuleConfig), &moduleConfig)
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 
 		//Get the module directory from the script file path
@@ -301,9 +280,7 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 			//Re-encode the modified config
 			modifiedJSON, err := json.Marshal(moduleConfig)
 			if err != nil {
-				g.RaiseError(err)
-				reply, _ := vm.ToValue(false)
-				return reply
+				return g.RaiseError(vm, errNameAGI, err)
 			}
 			jsonModuleConfig = string(modifiedJSON)
 		}
@@ -311,9 +288,7 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 		//Try to decode it to a module Info
 		err = g.Option.ModuleRegisterParser(sourceFolder, jsonModuleConfig)
 		if err != nil {
-			g.RaiseError(err)
-			reply, _ := vm.ToValue(false)
-			return reply
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 		return otto.Value{}
 	})
@@ -325,11 +300,11 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	vm.Set("registerExtensionIcon", func(call otto.FunctionCall) otto.Value {
 		ext, err := call.Argument(0).ToString()
 		if err != nil || ext == "" {
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("registerExtensionIcon: extension not given"))
 		}
 		iconPath, err := call.Argument(1).ToString()
 		if err != nil || iconPath == "" {
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("registerExtensionIcon: icon path not given"))
 		}
 
 		if scriptFile != "" && scriptScope != "" {
@@ -349,14 +324,12 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	if scriptFile != "" && scriptScope != "" {
 		//Package request --> Install linux package if not exists
 		vm.Set("requirepkg", func(call otto.FunctionCall) otto.Value {
-			g.RaiseError(errors.New("requirepkg has been deprecated in agi v3.0"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("requirepkg has been deprecated in agi v3.0"))
 		})
 
 		//Exec required pkg with permission control
 		vm.Set("execpkg", func(call otto.FunctionCall) otto.Value {
-			g.RaiseError(errors.New("execpkg has been deprecated in agi v3.0"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, errors.New("execpkg has been deprecated in agi v3.0"))
 		})
 
 		//Include another js in runtime
@@ -364,31 +337,29 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 			//Check if the pkg is already registered
 			scriptName, err := call.Argument(0).ToString()
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, err)
 			}
 
 			//Check if it is calling itself
 			if filepath.Base(scriptFile) == filepath.Base(scriptName) {
-				g.RaiseError(errors.New("*AGI* Self calling is not allowed"))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, errors.New("includes: a script cannot include itself"))
 			}
 
 			//Check if the script file exists
 			targetScriptPath := filepath.ToSlash(filepath.Join(filepath.Dir(scriptFile), scriptName))
 			if !utils.FileExists(targetScriptPath) {
-				g.RaiseError(errors.New("*AGI* Target path not exists!"))
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, errors.New("includes: script not found: "+scriptName))
 			}
 
 			//Run the script
-			scriptContent, _ := os.ReadFile(targetScriptPath)
+			scriptContent, err := os.ReadFile(targetScriptPath)
+			if err != nil {
+				return g.RaiseError(vm, errNameAGI, err)
+			}
 			_, err = vm.Run(string(scriptContent))
 			if err != nil {
 				//Script execution failed
-				logger.PrintAndLog("Agi", fmt.Sprint("Script Execution Failed: ", err.Error()), nil)
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAGI, fmt.Errorf("includes: %s failed: %s", scriptName, err.Error()))
 			}
 
 			return otto.TrueValue()
@@ -400,8 +371,7 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	vm.Set("delay", func(call otto.FunctionCall) otto.Value {
 		delayTime, err := call.Argument(0).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAGI, err)
 		}
 		time.Sleep(time.Duration(delayTime) * time.Millisecond)
 		return otto.TrueValue()

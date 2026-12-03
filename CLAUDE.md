@@ -47,10 +47,21 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   sign-in, sanitised reading, drafts, undo / scheduled sending through a
   server-side outbox, contacts, labels and snooze; mail data and the encrypted
   secrets live in their own `system/mail/mail.db`,
-  [`src/mod/email/`](src/mod/email/); the Mail WebApp is its front end), and
+  [`src/mod/email/`](src/mod/email/); the Mail WebApp is its front end),
+  `audio` (tones, alarm presets and WAV / MP3 files on the server's own sound
+  card, or the Linux PC speaker, for physical alarms; administrators only,
+  no CGO, [`src/mod/audio/`](src/mod/audio/)), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.
+- **Errors:** a native function that fails throws a named, catchable error
+  with `return g.RaiseError(vm, errName, err)` (names in
+  [`src/mod/agi/error.go`](src/mod/agi/error.go); `g.raisePermissionDenied`
+  for paths), which also logs the script, line and user. Never return
+  `false` / `null` to signal a failure; those stay for yes/no answers
+  (`fileExists`). Throw only on the goroutine running the VM, never from a
+  background goroutine. `git` and `email` keep their `{success, error}`
+  envelopes and only log.
 - **Execution entry points:**
   - **`init.agi`** — a web app's startup/registration script, scanned at boot
     from `./web/*/init.agi` (`InitiateAllWebAppModules`) and run with **system

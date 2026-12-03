@@ -10,16 +10,14 @@ var succ = requirelib("appdata");
 
 function main(){
     //Get a file from the UnitTest WebApp. This path is relative from the web root
-    var webAppDataFileContent = appdata.readFile("UnitTest/appdata.txt");
-
-    //Check if there are any error for reading the file
-    if (webAppDataFileContent == false){
+    //readFile throws an AppdataError when the file cannot be read
+    try {
+        var webAppDataFileContent = appdata.readFile("UnitTest/appdata.txt");
+        sendResp(webAppDataFileContent);
+    } catch (e) {
         sendJSONResp(JSON.stringify({
-            error: "Unable to get appdata from app folder"
+            error: "Unable to get appdata from app folder: " + e.message
         }));
-    }else{
-        //Success. Return the content of the file
-        sendResp(webAppDataFileContent)
     }
 }
 

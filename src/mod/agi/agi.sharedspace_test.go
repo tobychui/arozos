@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/robertkrimen/otto"
@@ -150,11 +151,16 @@ func TestNotifyMembersIntegration(t *testing.T) {
 		t.Errorf("priority = %d, want high", captured[0].Priority)
 	}
 
-	// A non-member cannot raise notifications for the space.
+	// A non-member cannot raise notifications for the space: it throws.
 	captured = nil
-	v = run("dave", `sharedspace.notifyMembers("`+space.ID+`", "dave", "hi")`)
-	if n, _ := v.ToInteger(); n != -1 {
-		t.Errorf("non-member notified = %d, want -1", n)
+	vm := otto.New()
+	g.injectSharedSpaceFunctions(&static.AgiLibInjectionPayload{
+		VM:         vm,
+		User:       &user.User{Username: "dave"},
+		ScriptPath: "./web/Chatspace/backend/notify.js",
+	})
+	if _, err := vm.Run(`sharedspace.notifyMembers("` + space.ID + `", "dave", "hi")`); err == nil || !strings.HasPrefix(err.Error(), "SharedSpaceError") {
+		t.Errorf("non-member notify error = %v, want a SharedSpaceError", err)
 	}
 	if len(captured) != 0 {
 		t.Errorf("non-member must not send; captured %d notifications", len(captured))

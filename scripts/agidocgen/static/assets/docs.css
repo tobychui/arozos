@@ -319,6 +319,8 @@ a > code, .prose a > code { color: var(--link); }
 .prose table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .prose th, .prose td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
 .prose th { font-weight: 600; color: var(--text-2); background: var(--bg-alt); font-size: 13px; }
+/* anywhere lets a column shrink below its words; break-word keeps them whole */
+.prose td code { overflow-wrap: break-word; }
 .prose tr:last-child td { border-bottom: 0; }
 
 /* ---------- Code blocks ---------- */

@@ -18,9 +18,10 @@ function main(){
         return;
     }
 
-    var ok = filelib.writeFile(filepath, content);
-    if (!ok){
-        sendJSONResp(JSON.stringify({ error: "unable to write file" }));
+    try {
+        filelib.writeFile(filepath, content);
+    } catch (e){
+        sendJSONResp(JSON.stringify({ error: "unable to write file: " + e.message }));
         return;
     }
 

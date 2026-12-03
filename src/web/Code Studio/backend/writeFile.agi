@@ -13,11 +13,12 @@ if (!success){
         }));
     }else{
         //OK. Write to target directory
-        if (filelib.writeFile(filepath, content)){
+        try {
+            filelib.writeFile(filepath, content);
             sendResp("OK");
-        }else{
+        } catch (e) {
             sendJSONResp(JSON.stringify({
-                error: "Unable to write to file: " + filepath
+                error: "Unable to write to file: " + filepath + " (" + e.message + ")"
             }));
         }
     }

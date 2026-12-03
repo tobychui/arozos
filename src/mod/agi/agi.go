@@ -41,7 +41,7 @@ import (
 */
 
 var (
-	AgiVersion string = "3.8" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "4.0" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")
@@ -193,30 +193,16 @@ func (g *Gateway) userCanRunScript(thisuser *user.User, scriptFile string, scrip
 	return static.CheckUserAccessToScript(thisuser, scriptFile, scriptScope, g.Option.ModuleFolderResolver)
 }
 
-func (g *Gateway) RaiseError(err error) {
-	if err == nil {
-		return
-	}
-	logger.PrintAndLog("Agi", "[AGI] Runtime Error "+err.Error(), nil)
-
-	//To be implemented
-}
-
-// Check if this table is restricted table. Return true if the access is valid
-func (g *Gateway) filterDBTable(tablename string, existsCheck bool) bool {
-	//Check if table is restricted
+// checkDBTable tells why a script may not use a database table: it is reserved
+// by the system, or (when mustExist) it does not exist. nil when it may.
+func (g *Gateway) checkDBTable(tablename string, mustExist bool) error {
 	if utils.StringInArray(g.ReservedTables, tablename) {
-		return false
+		return errors.New("database table " + tablename + " is reserved by the system")
 	}
-
-	//Check if table exists
-	if existsCheck {
-		if !g.Option.UserHandler.GetDatabase().TableExists(tablename) {
-			return false
-		}
+	if mustExist && !g.Option.UserHandler.GetDatabase().TableExists(tablename) {
+		return errors.New("database table " + tablename + " does not exist")
 	}
-
-	return true
+	return nil
 }
 
 // Handle request from RESTFUL API

@@ -51,8 +51,10 @@ function main() {
     folder = ensureFolder(folder);
 
     //Resolve the item's stored name (never trust a client-supplied name)
-    var items = sharedspace.listItems(String(spaceid));
-    if (items == null) {
+    var items = null;
+    try {
+        items = sharedspace.listItems(String(spaceid));
+    } catch (e) {
         fail("Conversation not found");
         return;
     }
@@ -70,9 +72,10 @@ function main() {
     var name = found.name;
 
     var destVpath = folder + "/" + name;
-    var ok = sharedspace.saveFileTo(String(spaceid), String(itemid), destVpath);
-    if (!ok) {
-        fail("Could not save the file. Check that the folder exists and you can write to it.");
+    try {
+        sharedspace.saveFileTo(String(spaceid), String(itemid), destVpath);
+    } catch (e) {
+        fail("Could not save the file: " + e.message);
         return;
     }
     sendJSONResp(JSON.stringify({ ok: true, path: destVpath }));

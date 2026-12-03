@@ -215,7 +215,12 @@ function openIndexDB() {
     if (typeof sqlite === "undefined" || !sqlite || typeof sqlite.open !== "function") {
         return null;
     }
-    var db = sqlite.open(INDEX_DB_PATH);
+    var db = null;
+    try {
+        db = sqlite.open(INDEX_DB_PATH);
+    } catch (e) {
+        return null;
+    }
     if (db == null) {
         return null;
     }
@@ -343,13 +348,18 @@ function extractPhotoMeta(filepath, modifiedUnix, filesize) {
     var ext = db_getExt(filename);
 
     if (modifiedUnix === undefined || modifiedUnix === null) {
-        modifiedUnix = filelib.mtime(filepath, true);
-        if (modifiedUnix === false) {
+        try {
+            modifiedUnix = filelib.mtime(filepath, true);
+        } catch (e) {
             modifiedUnix = null;
         }
     }
     if (filesize === undefined || filesize === null) {
-        filesize = filelib.filesize(filepath);
+        try {
+            filesize = filelib.filesize(filepath);
+        } catch (e) {
+            filesize = 0;
+        }
     }
 
     var meta = {

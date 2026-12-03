@@ -43,6 +43,16 @@ function parentOf(p) {
     return i < 0 ? "" : p.substring(0, i);
 }
 
+//Run a write and tell whether it worked (filelib throws on failure)
+function writes(fn) {
+    try {
+        fn();
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
 var opr = param("opr", "");
 var path = String(param("path", ""));
 
@@ -58,7 +68,7 @@ if (path === "" || path.indexOf(":/") < 0 || /(^|\/)\.\.(\/|$)/.test(path)) {
     var content = String(param("content", ""));
     if (content.length > MAX_TEXT) {
         reply({ error: "File too large", code: "toolarge" });
-    } else if (filelib.writeFile(path, content)) {
+    } else if (writes(function () { filelib.writeFile(path, content); })) {
         reply({ ok: true, path: path });
     } else {
         reply({ error: "Unable to write the file", code: "writefail" });
@@ -67,7 +77,7 @@ if (path === "" || path.indexOf(":/") < 0 || /(^|\/)\.\.(\/|$)/.test(path)) {
     var hex = String(param("hex", ""));
     if (hex.length > MAX_HEX || hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex.substring(0, 64))) {
         reply({ error: "Invalid or oversized file data", code: "baddata" });
-    } else if (filelib.writeBinaryFile(path, hex)) {
+    } else if (writes(function () { filelib.writeBinaryFile(path, hex); })) {
         reply({ ok: true, path: path });
     } else {
         reply({ error: "Unable to write the file", code: "writefail" });

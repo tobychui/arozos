@@ -6,12 +6,12 @@ var srcPath = "user:/Desktop/Hello World";
 var loaded = requirelib("filelib");
 if (loaded) {
     //Library loaded. Call to the functions
-    var success = filelib.mkdir(srcPath);
-	if (success){
-		sendResp("OK")
-	}else{
-		sendResp("Failed to mkdir");
-	}
+    try {
+        filelib.mkdir(srcPath);
+        sendResp("OK");
+    } catch (e) {
+        sendResp("Failed to mkdir: " + e.message);
+    }
 } else {
     console.log("Failed to load lib: filelib");
 }

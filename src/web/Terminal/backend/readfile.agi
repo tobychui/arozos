@@ -13,10 +13,9 @@ requirelib("filelib");
 if (!filelib.fileExists(path)) {
     sendResp("__ERROR__File not found: " + path);
 } else {
-    var content = filelib.readFile(path);
-    if (content === false || content === null || content === undefined) {
-        sendResp("__ERROR__Cannot read file: " + path);
-    } else {
-        sendResp(content);
+    try {
+        sendResp(filelib.readFile(path));
+    } catch (e) {
+        sendResp("__ERROR__Cannot read file: " + path + " (" + e.message + ")");
     }
 }

@@ -52,8 +52,10 @@ function main(){
     var imgdir = dirOf(docpath) + "/" + reldir;
 
     // Always make sure the target folder exists (mkdir is recursive).
-    if (!filelib.mkdir(imgdir)){
-        fail("unable to create image folder: " + imgdir);
+    try {
+        filelib.mkdir(imgdir);
+    } catch (e){
+        fail("unable to create image folder: " + imgdir + " (" + e.message + ")");
         return;
     }
 
@@ -82,37 +84,40 @@ function main(){
 
         if (wantCompress && requirelib("imagelib")){
             // Re-encode at (capped) original aspect ratio through imagelib.
-            var dim = imagelib.getImageDimension(src); // [w, h] or false
-            if (dim && dim.length === 2){
+            try {
+                var dim = imagelib.getImageDimension(src); // [w, h]
                 var w = dim[0], h = dim[1];
                 if (maxW > 0 && w > maxW){
                     h = Math.round(h * (maxW / w));
                     w = maxW;
                 }
-                if (imagelib.resizeImage(src, dest, w, h)){
-                    sendJSONResp(JSON.stringify({ ok: true, imgdir: imgdir, rel: reldir + "/" + name }));
-                    return;
-                }
+                imagelib.resizeImage(src, dest, w, h);
+                sendJSONResp(JSON.stringify({ ok: true, imgdir: imgdir, rel: reldir + "/" + name }));
+                return;
+            } catch (e){
+                // not an image imagelib can decode
             }
             // fall through to a plain copy if imagelib could not handle it
         }
 
         // Plain binary copy (no compression, or compression unavailable).
-        if (typeof _filelib_readBinaryFile === "function" &&
-            typeof _filelib_writeBinaryFile === "function"){
-            var hex = _filelib_readBinaryFile(src);
-            if (hex !== null && _filelib_writeBinaryFile(dest, hex)){
-                sendJSONResp(JSON.stringify({ ok: true, imgdir: imgdir, rel: reldir + "/" + name }));
-                return;
-            }
+        try {
+            filelib.writeBinaryFile(dest, filelib.readBinaryFile(src, "base64"), "base64");
+            sendJSONResp(JSON.stringify({ ok: true, imgdir: imgdir, rel: reldir + "/" + name }));
+            return;
+        } catch (e){
+            // try the re-encode below
         }
 
         // Last resort: re-encode through imagelib at original size.
         if (requirelib("imagelib")){
-            var d2 = imagelib.getImageDimension(src);
-            if (d2 && d2.length === 2 && imagelib.resizeImage(src, dest, d2[0], d2[1])){
+            try {
+                var d2 = imagelib.getImageDimension(src);
+                imagelib.resizeImage(src, dest, d2[0], d2[1]);
                 sendJSONResp(JSON.stringify({ ok: true, imgdir: imgdir, rel: reldir + "/" + name }));
                 return;
+            } catch (e){
+                // nothing left to try
             }
         }
 

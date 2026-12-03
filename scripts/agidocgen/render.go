@@ -40,7 +40,7 @@ var libIcons = map[string]string{
 	"sysinfo": "gauge", "ziplib": "layers", "sqlite": "database", "llm": "sparkles",
 	"cnn": "eye", "office": "doc", "ffmpeg": "film", "websocket": "plug",
 	"scheduler": "clock", "sharedspace": "users", "meetroom": "video",
-	"notification": "send", "git": "git", "email": "mail", "cluster": "server",
+	"notification": "send", "audio": "bell", "git": "git", "email": "mail", "cluster": "server",
 }
 
 // builtinRefs are drawn under "Built-in functions" instead of "Libraries".

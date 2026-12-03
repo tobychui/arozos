@@ -77,8 +77,7 @@ func (g *Gateway) injectNotificationLibFunctions(payload *static.AgiLibInjection
 	vm.Set("_notification_send", func(call otto.FunctionCall) otto.Value {
 		title, err := call.Argument(0).ToString()
 		if err != nil || title == "undefined" {
-			g.RaiseError(errors.New("title is undefined"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, errors.New("title is undefined"))
 		}
 		message, _ := call.Argument(1).ToString()
 		if message == "undefined" {
@@ -90,8 +89,7 @@ func (g *Gateway) injectNotificationLibFunctions(payload *static.AgiLibInjection
 		}
 
 		if err := g.buildAndSendNotification(senderLabel, []string{u.Username}, title, message, priority); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, err)
 		}
 		return otto.TrueValue()
 	})
@@ -100,26 +98,22 @@ func (g *Gateway) injectNotificationLibFunctions(payload *static.AgiLibInjection
 	// Sends a notification to another user. Requires admin permission.
 	vm.Set("_notification_sendToUser", func(call otto.FunctionCall) otto.Value {
 		if !u.IsAdmin() {
-			g.RaiseError(errors.New("Permission Denied: sendToUser require admin permission"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, errors.New("Permission Denied: sendToUser require admin permission"))
 		}
 
 		username, err := call.Argument(0).ToString()
 		if err != nil || username == "undefined" {
-			g.RaiseError(errors.New("username is undefined"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, errors.New("username is undefined"))
 		}
 
 		//Validate the target user actually exists.
 		if !g.userExistsForNotification(u, username) {
-			g.RaiseError(errors.New(username + " does not exist"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, errors.New(username+" does not exist"))
 		}
 
 		title, err := call.Argument(1).ToString()
 		if err != nil || title == "undefined" {
-			g.RaiseError(errors.New("title is undefined"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, errors.New("title is undefined"))
 		}
 		message, _ := call.Argument(2).ToString()
 		if message == "undefined" {
@@ -131,8 +125,7 @@ func (g *Gateway) injectNotificationLibFunctions(payload *static.AgiLibInjection
 		}
 
 		if err := g.buildAndSendNotification(senderLabel, []string{username}, title, message, priority); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameNotification, err)
 		}
 		return otto.TrueValue()
 	})

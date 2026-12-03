@@ -317,12 +317,24 @@ func (r *run) log(source, level, text string) {
 	}
 }
 
-// raise is Gateway.RaiseError: ArozOS only logs it, and the function then
-// returns false. The playground shows the log line in the console.
-func (r *run) raise(err error) {
-	if err != nil {
-		r.log("agi", "agi", "[AGI] Runtime Error "+err.Error())
+// raise is Gateway.RaiseError: it logs the error and throws it into the
+// script as an Error named name (FileLibError, ZipLibError, ...), which the
+// script may catch. The playground shows the log line in the console.
+// Call it only from a native function on the VM's own goroutine.
+// locked runs change while holding r.mu and returns its error. Raise only
+// after it returns: raise logs, and logging takes r.mu.
+func (r *run) locked(change func() error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return change()
+}
+
+func (r *run) raise(vm *otto.Otto, name string, err error) otto.Value {
+	if err == nil {
+		err = errors.New("unknown error")
 	}
+	r.log("agi", "agi", "[AGI] "+name+": "+err.Error())
+	panic(vm.MakeCustomError(name, err.Error()))
 }
 
 func (r *run) call(lib, fn, args, result, rule string) {
@@ -450,7 +462,7 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 	vm.Set("addNightlyTask", func(call otto.FunctionCall) otto.Value {
 		p, _ := call.Argument(0).ToString()
 		if ext := path.Ext(p); ext != ".agi" && ext != ".js" {
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("not an AGI script: "+p))
 		}
 		r.log("agi", "agi", "Nightly task registered: "+p+" (ArozOS runs it every night; the playground only records it)")
 		return otto.TrueValue()
@@ -462,8 +474,7 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 		s, _ := call.Argument(0).ToString()
 		var cfg map[string]interface{}
 		if err := json.Unmarshal([]byte(s), &cfg); err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", err)
 		}
 		if webapp {
 			// Relative paths become paths from the web root, as on a server.
@@ -484,8 +495,11 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 	vm.Set("registerExtensionIcon", func(call otto.FunctionCall) otto.Value {
 		ext, _ := call.Argument(0).ToString()
 		icon, _ := call.Argument(1).ToString()
-		if ext == "" || ext == "undefined" || icon == "" || icon == "undefined" {
-			return otto.FalseValue()
+		if ext == "" || ext == "undefined" {
+			return r.raise(vm, "AGIError", errors.New("registerExtensionIcon: extension not given"))
+		}
+		if icon == "" || icon == "undefined" {
+			return r.raise(vm, "AGIError", errors.New("registerExtensionIcon: icon path not given"))
 		}
 		r.log("agi", "agi", "Extension icon registered: "+ext+" -> "+icon)
 		return otto.TrueValue()
@@ -493,33 +507,26 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 
 	if webapp {
 		vm.Set("requirepkg", func(call otto.FunctionCall) otto.Value {
-			r.raise(errors.New("requirepkg has been deprecated in agi v3.0"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("requirepkg has been deprecated in agi v3.0"))
 		})
 		vm.Set("execpkg", func(call otto.FunctionCall) otto.Value {
-			r.raise(errors.New("execpkg has been deprecated in agi v3.0"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("execpkg has been deprecated in agi v3.0"))
 		})
 		vm.Set("includes", func(call otto.FunctionCall) otto.Value {
 			name, err := call.Argument(0).ToString()
 			if err != nil {
-				r.raise(err)
-				return otto.FalseValue()
+				return r.raise(vm, "AGIError", err)
 			}
 			if path.Base(script) == path.Base(name) {
-				r.raise(errors.New("*AGI* Self calling is not allowed"))
-				return otto.FalseValue()
+				return r.raise(vm, "AGIError", errors.New("includes: a script cannot include itself"))
 			}
 			target := Clean(path.Join(path.Dir(script), name))
 			b, err := r.fs.ReadFile(target)
 			if err != nil {
-				r.raise(errors.New("*AGI* Target path not exists!"))
-				return otto.FalseValue()
+				return r.raise(vm, "AGIError", errors.New("includes: script not found: "+name))
 			}
 			if _, err := vm.Run(string(b)); err != nil {
-				r.log("agi", "agi", "Script Execution Failed: "+err.Error())
-				r.raise(err)
-				return otto.FalseValue()
+				return r.raise(vm, "AGIError", fmt.Errorf("includes: %s failed: %s", name, err.Error()))
 			}
 			return otto.TrueValue()
 		})
@@ -528,8 +535,7 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 	vm.Set("delay", func(call otto.FunctionCall) otto.Value {
 		ms, err := call.Argument(0).ToInteger()
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", err)
 		}
 		if r.ws != nil && r.ws.pumps(vm) {
 			r.ws.pump(vm, time.Duration(ms)*time.Millisecond)
@@ -550,28 +556,33 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 // reservedTables are refused by the DB functions, as in src/agi.go.
 var reservedTables = []string{"auth", "permisson", "register", "desktop"}
 
-func (r *run) tableOK(name string, mustExist bool) bool {
+// tableErr is Gateway.checkDBTable: a reserved table, or one that must exist
+// and does not, is an error the DB functions throw
+func (r *run) tableErr(name string, mustExist bool) error {
 	if containsString(reservedTables, name) {
-		return false
+		return errors.New("database table " + name + " is reserved by the system")
 	}
-	if mustExist {
-		r.mu.Lock()
-		_, ok := r.state.DB[name]
-		r.mu.Unlock()
-		return ok
+	if mustExist && !r.tableExists(name) {
+		return errors.New("database table " + name + " does not exist")
 	}
-	return true
+	return nil
+}
+
+func (r *run) tableExists(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.state.DB[name]
+	return ok
 }
 
 func (r *run) injectDB(vm *otto.Otto) {
 	vm.Set("newDBTableIfNotExists", func(call otto.FunctionCall) otto.Value {
 		t, err := call.Argument(0).ToString()
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", err)
 		}
-		if !r.tableOK(t, false) {
-			return otto.FalseValue()
+		if err := r.tableErr(t, false); err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
 		r.mu.Lock()
 		if r.state.DB[t] == nil {
@@ -589,8 +600,8 @@ func (r *run) injectDB(vm *otto.Otto) {
 	})
 	vm.Set("dropDBTable", func(call otto.FunctionCall) otto.Value {
 		t, _ := call.Argument(0).ToString()
-		if !r.tableOK(t, true) {
-			return otto.FalseValue()
+		if err := r.tableErr(t, true); err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
 		r.mu.Lock()
 		delete(r.state.DB, t)
@@ -599,8 +610,8 @@ func (r *run) injectDB(vm *otto.Otto) {
 	})
 	vm.Set("writeDBItem", func(call otto.FunctionCall) otto.Value {
 		t, _ := call.Argument(0).ToString()
-		if !r.tableOK(t, true) {
-			return otto.FalseValue()
+		if err := r.tableErr(t, true); err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
 		k, _ := call.Argument(1).ToString()
 		v, _ := call.Argument(2).ToString()
@@ -612,7 +623,11 @@ func (r *run) injectDB(vm *otto.Otto) {
 	vm.Set("readDBItem", func(call otto.FunctionCall) otto.Value {
 		t, _ := call.Argument(0).ToString()
 		k, _ := call.Argument(1).ToString()
-		if !r.tableOK(t, true) {
+		//A table that does not exist yet holds nothing: false, not an error
+		if err := r.tableErr(t, false); err != nil {
+			return r.raise(vm, "AGIError", err)
+		}
+		if !r.tableExists(t) {
 			return otto.FalseValue()
 		}
 		r.mu.Lock()
@@ -623,7 +638,10 @@ func (r *run) injectDB(vm *otto.Otto) {
 	})
 	vm.Set("listDBTable", func(call otto.FunctionCall) otto.Value {
 		t, _ := call.Argument(0).ToString()
-		if !r.tableOK(t, true) {
+		if err := r.tableErr(t, false); err != nil {
+			return r.raise(vm, "AGIError", err)
+		}
+		if !r.tableExists(t) {
 			return otto.FalseValue()
 		}
 		r.mu.Lock()
@@ -634,15 +652,15 @@ func (r *run) injectDB(vm *otto.Otto) {
 		r.mu.Unlock()
 		out, err := vm.ToValue(cp)
 		if err != nil {
-			return otto.NullValue()
+			return r.raise(vm, "AGIError", err)
 		}
 		return out
 	})
 	vm.Set("deleteDBItem", func(call otto.FunctionCall) otto.Value {
 		t, _ := call.Argument(0).ToString()
 		k, _ := call.Argument(1).ToString()
-		if !r.tableOK(t, true) {
-			return otto.FalseValue()
+		if err := r.tableErr(t, true); err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
 		r.mu.Lock()
 		delete(r.state.DB[t], k)
@@ -711,54 +729,47 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 	})
 	vm.Set("userIsAdmin", func(call otto.FunctionCall) otto.Value { return boolValue(u.Admin) })
 
-	adminOnly := func(name string) bool {
+	//adminOnly throws for a user who is not an administrator
+	adminOnly := func(name string) {
 		if !u.Admin {
-			r.raise(errors.New("Permission Denied: " + name + " require admin permission"))
-			return false
+			r.raise(vm, "AGIError", errors.New("Permission Denied: "+name+" require admin permission"))
 		}
-		return true
 	}
 	vm.Set("userExists", func(call otto.FunctionCall) otto.Value {
-		if !adminOnly("userExists") {
-			return otto.FalseValue()
-		}
+		adminOnly("userExists")
 		name, err := call.Argument(0).ToString()
 		if err != nil || name == "undefined" {
-			r.raise(errors.New("username is undefined"))
-			return otto.NullValue()
+			return r.raise(vm, "AGIError", errors.New("username is undefined"))
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		return boolValue(containsString(r.state.Users, name))
 	})
 	vm.Set("createUser", func(call otto.FunctionCall) otto.Value {
-		if !adminOnly("createUser") {
-			return otto.FalseValue()
-		}
+		adminOnly("createUser")
 		name, _ := call.Argument(0).ToString()
 		pass, _ := call.Argument(1).ToString()
 		group, _ := call.Argument(2).ToString()
 		switch {
 		case name == "undefined" || name == "":
-			r.raise(errors.New("username is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("username is undefined"))
 		case pass == "undefined":
-			r.raise(errors.New("password is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("password is undefined"))
 		case group == "undefined":
-			r.raise(errors.New("defaultGroup is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("defaultGroup is undefined"))
 		case group != "administrator" && group != "user":
-			r.raise(errors.New(group + " user-group not exists"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New(group+" user-group not exists"))
 		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if containsString(r.state.Users, name) {
-			r.raise(errors.New("Username already exists"))
-			return otto.FalseValue()
+		err := r.locked(func() error {
+			if containsString(r.state.Users, name) {
+				return errors.New("Username already exists")
+			}
+			r.state.Users = append(r.state.Users, name)
+			return nil
+		})
+		if err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
-		r.state.Users = append(r.state.Users, name)
 		return otto.TrueValue()
 	})
 	vm.Set("editUser", func(call otto.FunctionCall) otto.Value {
@@ -766,31 +777,30 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 		return otto.FalseValue()
 	})
 	vm.Set("removeUser", func(call otto.FunctionCall) otto.Value {
-		if !adminOnly("removeUser") {
-			return otto.FalseValue()
-		}
+		adminOnly("removeUser")
 		name, err := call.Argument(0).ToString()
 		if err != nil || name == "undefined" {
-			r.raise(errors.New("username is undefined"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("username is undefined"))
 		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		for i, n := range r.state.Users {
-			if n == name {
-				r.state.Users = append(r.state.Users[:i], r.state.Users[i+1:]...)
-				return otto.TrueValue()
+		err = r.locked(func() error {
+			for i, n := range r.state.Users {
+				if n == name {
+					r.state.Users = append(r.state.Users[:i], r.state.Users[i+1:]...)
+					return nil
+				}
 			}
+			return errors.New(name + " not exists")
+		})
+		if err != nil {
+			return r.raise(vm, "AGIError", err)
 		}
-		r.raise(errors.New(name + " not exists"))
-		return otto.FalseValue()
+		return otto.TrueValue()
 	})
 
 	vm.Set("requirelib", func(call otto.FunctionCall) otto.Value {
 		name, err := call.Argument(0).ToString()
 		if err != nil {
-			r.raise(err)
-			return otto.NullValue()
+			return r.raise(vm, "AGIError", err)
 		}
 		if r.loadLib(vm, name, script) {
 			return otto.TrueValue()
@@ -802,15 +812,13 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 	vm.Set("execd", func(call otto.FunctionCall) otto.Value {
 		name, err := call.Argument(0).ToString()
 		if err != nil {
-			r.raise(err)
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", err)
 		}
 		payload, _ := call.Argument(1).ToString()
 		target := Clean(path.Join(path.Dir(script), name))
 		b, err := r.fs.ReadFile(target)
 		if err != nil {
-			r.raise(errors.New("[AGI] Target path not exists!"))
-			return otto.FalseValue()
+			return r.raise(vm, "AGIError", errors.New("execd: script not found: "+name))
 		}
 		r.kids.Add(1)
 		go func() {
@@ -824,9 +832,9 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 					r.log("execd:"+path.Base(target), "error", fmt.Sprint("VM crash: ", caught))
 				}
 			}()
+			//Nothing waits for a detached script, so its error is only logged
 			if _, err := child.Run(string(b)); err != nil {
-				r.log("agi", "agi", "Script Execution Failed: "+err.Error())
-				r.raise(err)
+				r.log("agi", "agi", "[AGI] Detached script "+path.Base(target)+" failed: "+err.Error())
 			}
 		}()
 		return otto.TrueValue()

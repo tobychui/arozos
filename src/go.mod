@@ -58,7 +58,10 @@ require (
 )
 
 require (
+	github.com/ebitengine/oto/v3 v3.5.1
 	github.com/gen2brain/h265 v0.2.7 // indirect
+	github.com/hajimehoshi/go-mp3 v0.3.4
+	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/pion/transport/v5 v5.0.0 // indirect
 )
 

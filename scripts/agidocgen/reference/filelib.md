@@ -4,6 +4,10 @@ section: filelib
 order: 100
 ---
 
+A function that fails throws `FileLibError` (`PermissionDenied` for a path the
+user may not read or write), so wrap calls that may fail in `try` / `catch`.
+`fileExists` and `isDir` answer `false` for a path that does not exist.
+
 ## `filelib.writeFile(vpath, content)`
 ```javascript
 filelib.writeFile("user:/notes.txt", "hello");
@@ -86,21 +90,32 @@ Returns storage root display name.
 var root = filelib.rootName("user:/Desktop/a.txt");
 ```
 
-## `filelib.readBinaryFile(vpath)`
-Returns the file content as a lowercase hex string (two characters per byte), or
-`null` if the file does not exist. The whole file is loaded into memory, so keep
-it to small files.
+## `filelib.readBinaryFile(vpath, encoding)`
+Returns the file's bytes as a string: `encoding` is `"hex"` (the default,
+lowercase, two characters per byte) or `"base64"`. Throws `FileLibError` when
+the file does not exist. The whole file is loaded into memory, so keep it to
+small files.
 
 ```javascript
 var hex = filelib.readBinaryFile("user:/icon.png");
 var firstByte = parseInt(hex.substr(0, 2), 16);
+
+//base64 goes straight into a data URL
+var b64 = filelib.readBinaryFile("user:/icon.png", "base64");
+sendResp("<img src='data:image/png;base64," + b64 + "'>");
 ```
 
-## `filelib.writeBinaryFile(vpath, hexContent)`
-Decodes a hex string (upper or lower case, even length) and writes the bytes to
-the file, replacing it if it exists. Returns `false` if the hex is invalid or the
-write fails.
+## `filelib.writeBinaryFile(vpath, content, encoding)`
+Decodes `content` and writes the bytes to the file, replacing it if it exists.
+`encoding` is `"hex"` (the default; upper or lower case, even length) or
+`"base64"` (a `data:` URL is accepted too). Returns `true`; throws
+`FileLibError` when the content does not decode, the quota is full or the write
+fails.
 
 ```javascript
 filelib.writeBinaryFile("user:/magic.bin", "89504e470d0a1a0a");
+filelib.writeBinaryFile("user:/pixel.gif", "R0lGODlhAQABAAAAACw=", "base64");
+
+//Copy any file byte for byte
+filelib.writeBinaryFile("user:/copy.png", filelib.readBinaryFile("user:/icon.png", "base64"), "base64");
 ```

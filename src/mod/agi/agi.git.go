@@ -93,9 +93,13 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_git_isrepo", func(call otto.FunctionCall) otto.Value {
 		vpath, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameGit, err)
+		}
+		if full := static.RelativeVpathRewrite(scriptFsh, vpath, vm, u); !u.CanRead(full) {
+			return g.raisePermissionDenied(vm, full)
 		}
 
+		//A folder that cannot hold a repository (network drive, git disabled) is not one
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
 			return otto.FalseValue()
@@ -111,10 +115,14 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_git_reporoot", func(call otto.FunctionCall) otto.Value {
 		vpath, err := call.Argument(0).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameGit, err)
 		}
 		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
+		if !u.CanRead(vpath) {
+			return g.raisePermissionDenied(vm, vpath)
+		}
 
+		//A path outside any repository has no root: false
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
 			return otto.FalseValue()
@@ -132,8 +140,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		//the vpath and double it on the next translation.
 		rootVpath, err := repoRootVirtualPath(vpath, rpath, realRoot)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameGit, err)
 		}
 
 		result, _ := vm.ToValue(rootVpath)
@@ -145,11 +152,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		vpath, _ := call.Argument(0).ToString()
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.Init(rpath); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "")
 	})
@@ -162,7 +169,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		username, token := g.resolveGitCredential(u, url, options)
@@ -175,7 +182,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 			Token:    token,
 		})
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		//Remember the credential when the caller asked us to, now that we know
@@ -189,12 +196,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		vpath, _ := call.Argument(0).ToString()
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		status, err := manager.Status(rpath)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		status.Path = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
 
@@ -213,12 +220,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		commits, err := manager.Log(rpath, limit)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, commits)
 	})
@@ -228,12 +235,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		vpath, _ := call.Argument(0).ToString()
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		branches, err := manager.Branches(rpath)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, branches)
 	})
@@ -246,11 +253,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.Checkout(rpath, branch, create); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "switched to "+branch)
 	})
@@ -260,12 +267,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		vpath, _ := call.Argument(0).ToString()
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		remotes, err := manager.Remotes(rpath)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, remotes)
 	})
@@ -278,11 +285,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.AddRemote(rpath, name, url); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "remote "+name+" saved")
 	})
@@ -294,11 +301,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.RemoveRemote(rpath, name); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "remote "+name+" removed")
 	})
@@ -310,11 +317,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.Add(rpath, files); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "")
 	})
@@ -324,11 +331,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 		vpath, _ := call.Argument(0).ToString()
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.AddAll(rpath); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "")
 	})
@@ -340,11 +347,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.Unstage(rpath, files); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "")
 	})
@@ -356,11 +363,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.Discard(rpath, files); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "")
 	})
@@ -372,12 +379,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		added, err := manager.AddIgnoreRules(rpath, patterns)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if len(added) == 0 {
@@ -395,7 +402,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		authorName := optionString(options, "name")
@@ -411,7 +418,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 			All:     optionBool(options, "all"),
 		})
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		return gitJSONValue(vm, git.OperationResult{
@@ -428,12 +435,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		diff, err := manager.Diff(rpath, file)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, diff)
 	})
@@ -446,12 +453,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		diff, err := manager.DiffCommit(rpath, hash, file)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, diff)
 	})
@@ -466,12 +473,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		content, exists, err := manager.FileBlob(rpath, file, revision)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		payload := map[string]interface{}{
@@ -494,12 +501,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, false)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 
 		files, err := manager.CommitFiles(rpath, hash)
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, files)
 	})
@@ -512,10 +519,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.DeleteBranch(rpath, branch, force); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "deleted branch "+branch)
 	})
@@ -528,10 +535,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.RenameBranch(rpath, oldName, newName); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "renamed to "+newName)
 	})
@@ -545,16 +552,16 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		request, err := g.remoteBranchRequest(u, rpath, remote, options)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.DeleteRemoteBranch(rpath, remote, branch, request); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		g.rememberGitCredentialForRemote(u, rpath, remote, options)
 		return gitOperationSuccess(vm, "deleted "+remoteOrOrigin(remote)+"/"+branch)
@@ -570,16 +577,16 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		request, err := g.remoteBranchRequest(u, rpath, remote, options)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := manager.RenameRemoteBranch(rpath, remote, oldName, newName, request); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		g.rememberGitCredentialForRemote(u, rpath, remote, options)
 		return gitOperationSuccess(vm, "renamed to "+remoteOrOrigin(remote)+"/"+newName)
@@ -592,10 +599,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.CheckoutCommit(rpath, hash); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "checked out "+shortHash(hash))
 	})
@@ -608,10 +615,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.ResetToCommit(rpath, hash, mode); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "reset to "+shortHash(hash))
 	})
@@ -624,10 +631,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.CreateBranchAt(rpath, branch, hash); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "created branch "+branch)
 	})
@@ -641,10 +648,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := manager.CreateTag(rpath, tag, hash, message, u.Username, ""); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "created tag "+tag)
 	})
@@ -657,12 +664,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		newHash, err := manager.RevertCommit(rpath, hash, commitRequestFromOptions(u, options))
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitJSONValue(vm, git.OperationResult{Success: true, Hash: newHash, Message: "reverted " + shortHash(hash)})
 	})
@@ -675,12 +682,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		newHash, err := manager.CherryPickCommit(rpath, hash, commitRequestFromOptions(u, options))
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitJSONValue(vm, git.OperationResult{Success: true, Hash: newHash, Message: "cherry-picked " + shortHash(hash)})
 	})
@@ -693,12 +700,12 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		rpath, err := resolveRepo(vpath, true)
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		newHash, err := manager.AmendCommitMessage(rpath, message, commitRequestFromOptions(u, options))
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitJSONValue(vm, git.OperationResult{Success: true, Hash: newHash, Message: "amended commit message"})
 	})
@@ -732,11 +739,11 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		store, err := g.gitCredentialStore()
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 
 		if err := store.Save(u.Username, host, remoteUser, token); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "credential saved")
 	})
@@ -745,7 +752,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_git_listcredentials", func(call otto.FunctionCall) otto.Value {
 		store, err := g.gitCredentialStore()
 		if err != nil {
-			return gitJSONError(vm, err)
+			return g.gitQueryFailed(vm, err)
 		}
 		return gitJSONValue(vm, store.List(u.Username))
 	})
@@ -756,7 +763,7 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		store, err := g.gitCredentialStore()
 		if err != nil {
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameGit, err)
 		}
 		if _, found := store.Get(u.Username, host); found {
 			return otto.TrueValue()
@@ -770,10 +777,10 @@ func (g *Gateway) injectGitLibFunctions(payload *static.AgiLibInjectionPayload) 
 
 		store, err := g.gitCredentialStore()
 		if err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		if err := store.Remove(u.Username, host); err != nil {
-			return gitOperationFailure(vm, err)
+			return g.gitOperationFailed(vm, err)
 		}
 		return gitOperationSuccess(vm, "credential removed")
 	})
@@ -1130,6 +1137,18 @@ func gitJSONError(vm *otto.Otto, err error) otto.Value {
 		return otto.FalseValue()
 	}
 	return result
+}
+
+// gitOperationFailed logs a failed git operation and returns its failure envelope
+func (g *Gateway) gitOperationFailed(vm *otto.Otto, err error) otto.Value {
+	g.logScriptError(vm, errNameGit, err.Error())
+	return gitOperationFailure(vm, err)
+}
+
+// gitQueryFailed logs a failed read-only git call and returns its {error} object
+func (g *Gateway) gitQueryFailed(vm *otto.Otto, err error) otto.Value {
+	g.logScriptError(vm, errNameGit, err.Error())
+	return gitJSONError(vm, err)
 }
 
 // gitOperationSuccess builds the standard success envelope.

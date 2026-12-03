@@ -139,10 +139,14 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 		senderLabel = static.GetScriptRoot(payload.ScriptPath, "./web/")
 	}
 
+	raise := func(err error) otto.Value {
+		return g.RaiseError(vm, errNameSharedSpace, err)
+	}
+
 	jsonReply := func(v interface{}) otto.Value {
 		js, err := json.Marshal(v)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		val, _ := vm.ToValue(string(js))
 		return val
@@ -166,6 +170,25 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 			return nil, false
 		}
 		return space, true
+	}
+
+	//mustSpace is getSpace that throws when the space does not exist
+	mustSpace := func(call otto.FunctionCall) *sharedspace.Space {
+		space, ok := getSpace(call)
+		if !ok {
+			raise(errors.New("space not found: " + call.Argument(0).String()))
+		}
+		return space
+	}
+
+	//mustReadableSpace is getReadableSpace that throws when the space does not
+	//exist or the user may not read it, alike so private spaces stay hidden
+	mustReadableSpace := func(call otto.FunctionCall) *sharedspace.Space {
+		space, ok := getReadableSpace(call)
+		if !ok {
+			raise(errors.New("space not found: " + call.Argument(0).String()))
+		}
+		return space
 	}
 
 	//optionalString reads an argument that may be omitted in the script.
@@ -206,17 +229,16 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 			Metadata:   options.Metadata,
 		})
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return raise(err)
 		}
 		return jsonReply(agiDescribeSpace(space))
 	})
 
 	//Delete a space; owner or space admin only
 	vm.Set("_sharedspace_deleteSpace", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok || !space.CanManage(u.Username) {
-			return otto.FalseValue()
+		space := mustSpace(call)
+		if !space.CanManage(u.Username) {
+			return raise(errors.New("only the owner or an admin of the space can delete it"))
 		}
 		//Give live channel subscribers the shutdown notice first
 		space.Channel().Broadcast([]byte(`{"type":"space-closed"}`), -1)
@@ -270,131 +292,107 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//Self-join a public (or open) space
 	vm.Set("_sharedspace_joinSpace", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		if err := space.JoinPublic(u.Username); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Leave a space
 	vm.Set("_sharedspace_leaveSpace", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		if err := space.RemoveMember(u.Username, u.Username); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Change the access mode; space managers only
 	vm.Set("_sharedspace_setAccess", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		access, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		if err := space.SetAccess(u.Username, access); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Set (or with an empty value delete) a metadata entry; managers only
 	vm.Set("_sharedspace_setMeta", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		key, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		value := optionalString(call, 2)
 		if err := space.SetMeta(u.Username, key, value); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Read the metadata of a space
 	vm.Set("_sharedspace_getMeta", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		return jsonReply(space.Metadata())
 	})
 
 	//Invite a user; managers only
 	vm.Set("_sharedspace_addMember", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		target, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		role := optionalString(call, 2)
 		if role == "" {
 			role = sharedspace.RoleMember
 		}
 		if err := space.AddMember(u.Username, target, role); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Remove a member; managers (or the member themselves)
 	vm.Set("_sharedspace_removeMember", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		target, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		if err := space.RemoveMember(u.Username, target); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//List the members of a space; members and managers only
 	vm.Set("_sharedspace_listMembers", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		if _, isMember := space.Role(u.Username); !isMember && !space.CanManage(u.Username) {
-			return otto.NullValue()
+			return raise(errors.New("only members can list the members of this space"))
 		}
 		return jsonReply(space.Members())
 	})
 
 	//Post a text snippet into a space
 	vm.Set("_sharedspace_addText", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok || !space.CanPost(u.Username) {
-			return otto.NullValue()
+		space := mustSpace(call)
+		if !space.CanPost(u.Username) {
+			return raise(errors.New("you may not post in this space"))
 		}
 		text, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		item, err := space.AddText(u.Username, text, agiOriginTag)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		val, _ := vm.ToValue(item.ID)
 		return val
@@ -406,26 +404,23 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 	//arbitrary users. Members currently connected to the space's realtime
 	//channel are skipped (they already receive the live message). Delivery
 	//per recipient follows that user's own notification preferences (desktop,
-	//Telegram, email, webhook). Returns the number of members notified, or -1
-	//on error.
+	//Telegram, email, webhook). Returns the number of members notified and
+	//throws on error.
 	//  args: (spaceid, title, [message], [priority], [targetsJSON])
 	vm.Set("_sharedspace_notifyMembers", func(call otto.FunctionCall) otto.Value {
 		intReply := func(n int) otto.Value { v, _ := vm.ToValue(n); return v }
 
 		space, ok := getSpace(call)
 		if !ok {
-			g.RaiseError(errors.New("space not found"))
-			return intReply(-1)
+			return raise(errors.New("space not found"))
 		}
 		if _, isMember := space.Role(u.Username); !isMember && !space.CanManage(u.Username) {
-			g.RaiseError(errors.New("permission denied: not a member of this space"))
-			return intReply(-1)
+			return raise(errors.New("permission denied: not a member of this space"))
 		}
 
 		title, err := call.Argument(1).ToString()
 		if err != nil || title == "undefined" || title == "" {
-			g.RaiseError(errors.New("notification title cannot be empty"))
-			return intReply(-1)
+			return raise(errors.New("notification title cannot be empty"))
 		}
 		message := optionalString(call, 2)
 		priority := optionalString(call, 3)
@@ -455,35 +450,32 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 		}
 
 		if err := g.buildAndSendNotification(senderLabel, recipients, title, message, priority); err != nil {
-			g.RaiseError(err)
-			return intReply(-1)
+			return raise(err)
 		}
 		return intReply(len(recipients))
 	})
 
 	//Share a file from the calling user's storage into a space
 	vm.Set("_sharedspace_addFile", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok || !space.CanPost(u.Username) {
-			return otto.NullValue()
+		space := mustSpace(call)
+		if !space.CanPost(u.Username) {
+			return raise(errors.New("you may not post in this space"))
 		}
 		vpath, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
 		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Path access denied: "+vpath))
 		}
 		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return raise(err)
 		}
 		src, err := fsh.FileSystemAbstraction.ReadStream(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return raise(err)
 		}
 		defer src.Close()
 
@@ -494,8 +486,7 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 		}
 		item, err := space.SaveBlob(itemType, name, u.Username, agiOriginTag, src, g.Option.SharedSpaceManager.MaxUpload())
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return raise(err)
 		}
 		val, _ := vm.ToValue(item.ID)
 		return val
@@ -503,10 +494,7 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//List the items in a space
 	vm.Set("_sharedspace_listItems", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		items := space.Items()
 		list := make([]map[string]interface{}, 0, len(items))
 		for _, item := range items {
@@ -517,17 +505,14 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//Read the content of a text item
 	vm.Set("_sharedspace_getText", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		itemID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		item, ok := space.GetItem(itemID)
 		if !ok || item.Type != sharedspace.ItemTypeText {
-			return otto.NullValue()
+			return raise(errors.New("text item not found: " + itemID))
 		}
 		val, _ := vm.ToValue(item.Text)
 		return val
@@ -535,81 +520,66 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//Copy an image / file item into the calling user's storage
 	vm.Set("_sharedspace_saveFileTo", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustReadableSpace(call)
 		itemID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		item, ok := space.GetItem(itemID)
 		if !ok || item.DiskPath == "" {
-			return otto.FalseValue()
+			return raise(errors.New("file item not found: " + itemID))
 		}
 		destVpath, err := call.Argument(2).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Path access denied: "+destVpath))
 		}
 		fsh, rpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 		src, err := os.Open(item.DiskPath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 		defer src.Close()
 		err = fsh.FileSystemAbstraction.WriteStream(rpath, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Remove an item; item uploader, space admin or owner only
 	vm.Set("_sharedspace_removeItem", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		itemID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		if err := space.RemoveItem(itemID, u.Username); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 
 	//Create a collaborative document
 	vm.Set("_sharedspace_createDoc", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustSpace(call)
 		name := optionalString(call, 1)
 		doc, err := space.CreateDoc(u.Username, name)
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		return jsonReply(agiDescribeDoc(doc, true))
 	})
 
 	//List documents (without contents)
 	vm.Set("_sharedspace_listDocs", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		docs := space.ListDocs()
 		list := make([]map[string]interface{}, 0, len(docs))
 		for _, doc := range docs {
@@ -620,34 +590,28 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//Fetch one document with content
 	vm.Set("_sharedspace_getDoc", func(call otto.FunctionCall) otto.Value {
-		space, ok := getReadableSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustReadableSpace(call)
 		docID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		doc, ok := space.GetDoc(docID)
 		if !ok {
-			return otto.NullValue()
+			return raise(errors.New("document not found: " + docID))
 		}
 		return jsonReply(agiDescribeDoc(doc, true))
 	})
 
 	//Compare-and-swap document update
 	vm.Set("_sharedspace_updateDoc", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.NullValue()
-		}
+		space := mustSpace(call)
 		docID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		baseRev, err := call.Argument(2).ToInteger()
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		content, _ := call.Argument(3).ToString()
 
@@ -665,7 +629,7 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 			})
 		}
 		if err != nil {
-			return otto.NullValue()
+			return raise(err)
 		}
 		return jsonReply(map[string]interface{}{
 			"ok":       true,
@@ -675,16 +639,13 @@ func (g *Gateway) injectSharedSpaceFunctions(payload *static.AgiLibInjectionPayl
 
 	//Delete a document; creator or space managers
 	vm.Set("_sharedspace_deleteDoc", func(call otto.FunctionCall) otto.Value {
-		space, ok := getSpace(call)
-		if !ok {
-			return otto.FalseValue()
-		}
+		space := mustSpace(call)
 		docID, err := call.Argument(1).ToString()
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		if err := space.DeleteDoc(u.Username, docID); err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})

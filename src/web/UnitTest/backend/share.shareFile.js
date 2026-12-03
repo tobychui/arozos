@@ -6,7 +6,13 @@ requirelib("share");
 
 function main(){
     //Share the file for 10 seconds
-    var shareUUID = share.shareFile("user:/Desktop/test.pptx", 10);
+    var shareUUID = null;
+    try {
+        shareUUID = share.shareFile("user:/Desktop/test.pptx", 10);
+    } catch (e) {
+        //ShareError, for example when the file does not exist
+        console.log(e.name + ": " + e.message);
+    }
     console.log(shareUUID);
     if (shareUUID == null){
         //Share error

@@ -166,7 +166,7 @@ messages are looked up as `srv/<message>`. The language follows
   `param()` helper's argument names unusual (`eval("name")` once returned the
   argument itself).
 - `sendOK()` replies plain text; the JSON client expects `sendJSONResp`.
-- `filelib` does not expose `readBinaryFile` / `writeBinaryFile`; the injected
-  `_filelib_*` globals are used instead.
-- `ziplib.createZipFile([..])` rejects JS arrays (Otto exports `[]string`, the
-  library only accepts `[]interface{}`); pass a single string.
+- `filelib` functions throw a `FileLibError` on failure instead of returning
+  `false`; the whole request runs in one `try` that replies `{error}`.
+- `ziplib.createZipFile` takes one path or an array of paths; older builds
+  rejected arrays of strings, so the backend passes a single string.

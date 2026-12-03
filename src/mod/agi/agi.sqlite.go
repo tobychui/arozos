@@ -92,38 +92,37 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_open", func(call otto.FunctionCall) otto.Value {
 		vpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameSQLite, err)
 		}
 
 		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
 
 		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Path access denied: "+vpath))
 		}
 
 		_, rpath, err := static.VirtualPathToRealPath(vpath, u)
 		if err != nil {
-			panic(vm.MakeCustomError("IOError", err.Error()))
+			panic(g.scriptError(vm, "IOError", err.Error()))
 		}
 
 		dsn := sqliteBuildDSN(rpath)
 		if u.CanWrite(vpath) {
 			if err := os.MkdirAll(filepath.Dir(rpath), 0755); err != nil {
-				panic(vm.MakeCustomError("IOError", err.Error()))
+				panic(g.scriptError(vm, "IOError", err.Error()))
 			}
 		} else {
 			//The user may only read this drive, so a database that does not
 			//exist cannot be created and an existing one stays as it is
 			if _, err := os.Stat(rpath); err != nil {
-				panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
+				panic(g.scriptError(vm, "PermissionDenied", "Path access denied: "+vpath))
 			}
 			dsn = sqliteBuildReadOnlyDSN(rpath)
 		}
 
 		db, err := sql.Open("sqlite", dsn)
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 
 		// A fresh VM (and therefore a fresh *sql.DB) is created per request, so
@@ -137,7 +136,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 
 		if err := sqlitePing(db, sqliteBusyTimeoutMs*time.Millisecond); err != nil {
 			db.Close()
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 
 		mu.Lock()
@@ -154,7 +153,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_exec", func(call otto.FunctionCall) otto.Value {
 		handle, err := call.Argument(0).ToInteger()
 		if err != nil || handle < 1 {
-			panic(vm.MakeCustomError("InvalidHandle", "Invalid database handle"))
+			panic(g.scriptError(vm, "InvalidHandle", "Invalid database handle"))
 		}
 		sqlStmt, _ := call.Argument(1).ToString()
 		paramsJSON, _ := call.Argument(2).ToString()
@@ -162,12 +161,12 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 
 		db := getDB(int64(handle))
 		if db == nil {
-			panic(vm.MakeCustomError("InvalidHandle", "Database handle not found or already closed"))
+			panic(g.scriptError(vm, "InvalidHandle", "Database handle not found or already closed"))
 		}
 
 		result, err := db.Exec(sqlStmt, params...)
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 		lastID, _ := result.LastInsertId()
 		affected, _ := result.RowsAffected()
@@ -184,7 +183,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_query", func(call otto.FunctionCall) otto.Value {
 		handle, err := call.Argument(0).ToInteger()
 		if err != nil || handle < 1 {
-			panic(vm.MakeCustomError("InvalidHandle", "Invalid database handle"))
+			panic(g.scriptError(vm, "InvalidHandle", "Invalid database handle"))
 		}
 		sqlStmt, _ := call.Argument(1).ToString()
 		paramsJSON, _ := call.Argument(2).ToString()
@@ -192,18 +191,18 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 
 		db := getDB(int64(handle))
 		if db == nil {
-			panic(vm.MakeCustomError("InvalidHandle", "Database handle not found or already closed"))
+			panic(g.scriptError(vm, "InvalidHandle", "Database handle not found or already closed"))
 		}
 
 		rows, err := db.Query(sqlStmt, params...)
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 		defer rows.Close()
 
 		cols, err := rows.Columns()
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 
 		var results []map[string]interface{}
@@ -214,7 +213,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 				ptrs[i] = &vals[i]
 			}
 			if err := rows.Scan(ptrs...); err != nil {
-				panic(vm.MakeCustomError("SQLiteError", err.Error()))
+				panic(g.scriptError(vm, "SQLiteError", err.Error()))
 			}
 			row := make(map[string]interface{}, len(cols))
 			for i, col := range cols {
@@ -228,8 +227,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 
 		out, err := json.Marshal(results)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameSQLite, err)
 		}
 		val, _ := vm.ToValue(string(out))
 		return val
@@ -239,16 +237,16 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_tables", func(call otto.FunctionCall) otto.Value {
 		handle, err := call.Argument(0).ToInteger()
 		if err != nil || handle < 1 {
-			panic(vm.MakeCustomError("InvalidHandle", "Invalid database handle"))
+			panic(g.scriptError(vm, "InvalidHandle", "Invalid database handle"))
 		}
 		db := getDB(int64(handle))
 		if db == nil {
-			panic(vm.MakeCustomError("InvalidHandle", "Database handle not found or already closed"))
+			panic(g.scriptError(vm, "InvalidHandle", "Database handle not found or already closed"))
 		}
 
 		rows, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 		defer rows.Close()
 
@@ -271,17 +269,17 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_schema", func(call otto.FunctionCall) otto.Value {
 		handle, err := call.Argument(0).ToInteger()
 		if err != nil || handle < 1 {
-			panic(vm.MakeCustomError("InvalidHandle", "Invalid database handle"))
+			panic(g.scriptError(vm, "InvalidHandle", "Invalid database handle"))
 		}
 		tableName, _ := call.Argument(1).ToString()
 		db := getDB(int64(handle))
 		if db == nil {
-			panic(vm.MakeCustomError("InvalidHandle", "Database handle not found or already closed"))
+			panic(g.scriptError(vm, "InvalidHandle", "Database handle not found or already closed"))
 		}
 
 		rows, err := db.Query("PRAGMA table_info(" + sqliteQuoteIdent(tableName) + ")")
 		if err != nil {
-			panic(vm.MakeCustomError("SQLiteError", err.Error()))
+			panic(g.scriptError(vm, "SQLiteError", err.Error()))
 		}
 		defer rows.Close()
 
@@ -313,7 +311,7 @@ func (g *Gateway) injectSQLiteLibFunctions(payload *static.AgiLibInjectionPayloa
 	vm.Set("_sqlite_close", func(call otto.FunctionCall) otto.Value {
 		handle, err := call.Argument(0).ToInteger()
 		if err != nil {
-			return otto.FalseValue()
+			panic(g.scriptError(vm, "InvalidHandle", "handle is not a number"))
 		}
 		mu.Lock()
 		db, ok := openDBs[int64(handle)]

@@ -41,20 +41,17 @@ func (g *Gateway) injectAppdataLibFunctions(payload *static.AgiLibInjectionPaylo
 	vm.Set("_appdata_readfile", func(call otto.FunctionCall) otto.Value {
 		relpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, err)
 		}
 
 		//Check if this is path escape
 		escaped, err := static.CheckRootEscape(webRoot, filepath.Join(webRoot, relpath))
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, err)
 		}
 
 		if escaped {
-			g.RaiseError(errors.New("Path escape detected"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, errors.New("Path escape detected"))
 		}
 
 		//Check if file exists
@@ -62,40 +59,34 @@ func (g *Gateway) injectAppdataLibFunctions(payload *static.AgiLibInjectionPaylo
 		if utils.FileExists(targetFile) && !filesystem.IsDir(targetFile) {
 			content, err := os.ReadFile(targetFile)
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAppdata, err)
 			}
 
 			//OK. Return the content of the file
 			result, _ := vm.ToValue(string(content))
 			return result
 		} else if filesystem.IsDir(targetFile) {
-			g.RaiseError(errors.New("Cannot read from directory"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, errors.New("Cannot read from directory"))
 
 		} else {
-			g.RaiseError(errors.New("File not exists"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, errors.New("File not exists"))
 		}
 	})
 
 	vm.Set("_appdata_listdir", func(call otto.FunctionCall) otto.Value {
 		relpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, err)
 		}
 
 		//Check if this is path escape
 		escaped, err := static.CheckRootEscape(webRoot, filepath.Join(webRoot, relpath))
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, err)
 		}
 
 		if escaped {
-			g.RaiseError(errors.New("Path escape detected"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, errors.New("Path escape detected"))
 		}
 
 		//Check if file exists
@@ -104,8 +95,7 @@ func (g *Gateway) injectAppdataLibFunctions(payload *static.AgiLibInjectionPaylo
 			//Glob the directory for filelist
 			files, err := filepath.Glob(filepath.ToSlash(filepath.Clean(targetFolder)) + "/*")
 			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
+				return g.RaiseError(vm, errNameAppdata, err)
 			}
 
 			results := []string{}
@@ -122,8 +112,7 @@ func (g *Gateway) injectAppdataLibFunctions(payload *static.AgiLibInjectionPaylo
 			return result
 
 		} else {
-			g.RaiseError(errors.New("Directory not exists"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameAppdata, errors.New("Directory not exists"))
 		}
 	})
 

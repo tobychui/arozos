@@ -9,16 +9,14 @@ var succ = requirelib("appdata");
 
 function main(){
     //List all files within the UnitTest backend example library
-    var backendExamples = appdata.listDir("UnitTest/backend/");
-
-    //Check if there are any error for reading the file
-    if (backendExamples == false){
-        sendJSONResp(JSON.stringify({
-            error: "Unable to list backend example library"
-        }));
-    }else{
-        //Success. Return the file list of the folder
+    //listDir throws an AppdataError when the folder cannot be listed
+    try {
+        var backendExamples = appdata.listDir("UnitTest/backend/");
         sendJSONResp(backendExamples);
+    } catch (e) {
+        sendJSONResp(JSON.stringify({
+            error: "Unable to list backend example library: " + e.message
+        }));
     }
 }
 

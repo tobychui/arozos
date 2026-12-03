@@ -69,8 +69,11 @@ func TestConsoleAndRaiseError(t *testing.T) {
 	if len(res.Console) < 2 || res.Console[0].Text != "x 1" {
 		t.Fatalf("console: %+v", res.Console)
 	}
-	if !strings.Contains(res.Console[1].Text, "[AGI] Runtime Error") {
+	if !strings.Contains(res.Console[1].Text, "[AGI] FileLibError: ") {
 		t.Errorf("missing RaiseError log: %+v", res.Console[1])
+	}
+	if res.Error == nil || !strings.HasPrefix(res.Error.Message, "FileLibError: ") {
+		t.Errorf("an uncaught failure should end the script with its error: %+v", res.Error)
 	}
 }
 
@@ -85,7 +88,7 @@ func TestFilelib(t *testing.T) {
 	var out = {};
 	out.read = filelib.readFile("user:/Docs/a.txt");
 	out.write = filelib.writeFile("user:/Docs/new.txt", "abc");
-	out.noParent = filelib.writeFile("user:/Nope/new.txt", "abc");
+	try { filelib.writeFile("user:/Nope/new.txt", "abc"); out.noParent = "wrote"; } catch(e) { out.noParent = e.name; }
 	out.glob = filelib.glob("user:/Docs/*.txt");
 	out.smart = filelib.glob("user:/Docs/b*.txt", "smart");
 	out.size = filelib.filesize("user:/Docs/b10.txt");
@@ -99,8 +102,13 @@ func TestFilelib(t *testing.T) {
 	out.del = filelib.deleteFile("user:/Docs/a.txt");
 	out.gone = filelib.fileExists("user:/Docs/a.txt");
 	out.hex = filelib.readBinaryFile("user:/Docs/b2.txt");
+	out.b64 = filelib.readBinaryFile("user:/Docs/b2.txt", "base64");
+	out.writeBin = filelib.writeBinaryFile("user:/Docs/bin.dat", "AAH/", "base64");
+	out.binBack = filelib.readBinaryFile("user:/Docs/bin.dat", "hex");
+	try { filelib.writeBinaryFile("user:/Docs/bad.dat", "zz", "hex"); out.badHex = "wrote"; } catch(e) { out.badHex = e.name; }
 	try { filelib.readFile("web:/Playground/main.agi"); out.web = "read"; } catch(e) { out.web = e.name; }
-	try { filelib.isDir("user:/none"); } catch(e) { out.isDirMissing = e.name; }
+	try { filelib.readFile("user:/missing.txt"); out.missing = "read"; } catch(e) { out.missing = e.name; }
+	out.isDirMissing = filelib.isDir("user:/none");
 	sendJSONResp(out);`
 	res := runCode(t, code, files, nil)
 	if res.Error != nil {
@@ -111,9 +119,10 @@ func TestFilelib(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := map[string]string{
-		"read": "hello", "write": "true", "noParent": "false", "size": "10", "exists": "true",
+		"read": "hello", "write": "true", "noParent": "FileLibError", "size": "10", "exists": "true",
 		"mkdir": "true", "isDir": "true", "md5": "5d41402abc4b2a76b9719d911017c592", "root": "User",
-		"del": "true", "gone": "false", "hex": "3132", "web": "PermissionDenied", "isDirMissing": "File Not Exists",
+		"del": "true", "gone": "false", "hex": "3132", "web": "PermissionDenied", "isDirMissing": "false",
+		"b64": "MTI=", "writeBin": "true", "binBack": "0001ff", "badHex": "FileLibError", "missing": "FileLibError",
 		"glob":    "[user:/Docs/a.txt user:/Docs/b10.txt user:/Docs/b2.txt user:/Docs/new.txt]",
 		"smart":   "[user:/Docs/b2.txt user:/Docs/b10.txt]",
 		"walk":    "[user:/Made user:/Made/Deep]",
@@ -196,10 +205,11 @@ func TestRequestModes(t *testing.T) {
 func TestDatabaseState(t *testing.T) {
 	code := `newDBTableIfNotExists("notes");
 	writeDBItem("notes", "k", "v");
-	var bad = writeDBItem("auth", "k", "v");
+	var bad;
+	try { writeDBItem("auth", "k", "v"); bad = "wrote"; } catch(e) { bad = e.name; }
 	sendJSONResp({v: readDBItem("notes", "k"), all: listDBTable("notes"), bad: bad, missing: readDBItem("none", "k")});`
 	res := runCode(t, code, nil, nil)
-	if res.Response != `{"all":{"k":"v"},"bad":false,"missing":false,"v":"v"}` {
+	if res.Response != `{"all":{"k":"v"},"bad":"AGIError","missing":false,"v":"v"}` {
 		t.Errorf("db: %s", res.Response)
 	}
 	if res.State.DB["notes"]["k"] != "v" {
@@ -241,8 +251,8 @@ func TestUserFunctions(t *testing.T) {
 	if res.Response != "true,true,true,true,false" {
 		t.Errorf("admin: %q", res.Response)
 	}
-	res = runCode(t, `sendResp(createUser("bob","pw","user"))`, nil, nil)
-	if res.Response != "false" {
+	res = runCode(t, `try { createUser("bob","pw","user"); sendResp("created"); } catch(e) { sendResp(e.name + ": " + e.message); }`, nil, nil)
+	if res.Response != "AGIError: Permission Denied: createUser require admin permission" {
 		t.Errorf("non-admin createUser: %q", res.Response)
 	}
 }
@@ -256,12 +266,13 @@ func TestHTTPMock(t *testing.T) {
 	code := `requirelib("http");
 	var a = JSON.parse(http.get("https://api.example.com/users/7")).id;
 	var b = http.request({url: "https://example.com/echo", method: "POST", json: {x: 1}});
-	var c = http.request({url: "https://down.example.com/"});
-	var d = http.get("https://nowhere.example.com/");
+	var c, d;
+	try { http.request({url: "https://down.example.com/"}); } catch(err) { c = err.name + ": " + err.message; }
+	try { http.get("https://nowhere.example.com/"); } catch(err) { d = err.name; }
 	var e = http.getCode("https://api.example.com/users/1");
-	sendJSONResp({a: a, bStatus: b.status, bBody: b.body, cErr: c.error, d: d, e: e});`
+	sendJSONResp({a: a, bStatus: b.status, bBody: b.body, cErr: c, d: d, e: e});`
 	res := runCode(t, code, nil, func(r *Request) { r.Mocks = mocks })
-	want := `{"a":7,"bBody":"got {\"x\":1}","bStatus":201,"cErr":"dial tcp: connection refused","d":null,"e":200}`
+	want := `{"a":7,"bBody":"got {\"x\":1}","bStatus":201,"cErr":"HTTPError: dial tcp: connection refused","d":"HTTPError","e":200}`
 	if res.Response != want {
 		t.Errorf("http:\n got %s\nwant %s", res.Response, want)
 	}
@@ -433,8 +444,8 @@ func TestZipSlipRefused(t *testing.T) {
 	w.Write([]byte("x"))
 	zw.Close()
 	files := []File{{Path: "user:/bad.zip", Data: buf.Bytes()}}
-	res := runCode(t, `requirelib("ziplib"); sendResp(ziplib.extractZipFile("user:/bad.zip", "user:/out"))`, files, nil)
-	if res.Response != "false" {
+	res := runCode(t, `requirelib("ziplib"); try { ziplib.extractZipFile("user:/bad.zip", "user:/out"); sendResp("extracted"); } catch(e) { sendResp(e.name); }`, files, nil)
+	if res.Response != "ZipLibError" {
 		t.Errorf("zip slip extracted: %q", res.Response)
 	}
 	for _, f := range res.Written {
@@ -459,6 +470,51 @@ func TestShareSchedulerNotification(t *testing.T) {
 	}
 	if len(res.State.Shares) != 1 || len(res.State.Tasks) != 1 || len(res.Notifications) != 1 {
 		t.Errorf("state: %+v notifications: %+v", res.State, res.Notifications)
+	}
+}
+
+// TestLibraryErrors checks that each library throws its own named error,
+// which a script can catch, and logs it
+func TestLibraryErrors(t *testing.T) {
+	files := []File{{Path: "user:/a.txt", Data: []byte("x")}, {Path: "web:/Playground/task.agi", Data: []byte("")}}
+	cases := []struct {
+		name, lib, call, want string
+	}{
+		{"appdata escape", "appdata", `appdata.readFile("../../secret")`, "AppdataError: Path escape detected"},
+		{"appdata missing", "appdata", `appdata.readFile("Playground/none.txt")`, "AppdataError: File not exists"},
+		{"appdata no dir", "appdata", `appdata.listDir("Nowhere")`, "AppdataError: Directory not exists"},
+		{"share missing file", "share", `share.shareFile("user:/none.txt", 0)`, "ShareError: share failed: file not exists"},
+		{"share remove unknown", "share", `share.removeShare("nope")`, "ShareError: failed to remove share: share UUID not exists"},
+		{"notification no title", "notification", `notification.send()`, "NotificationError: title is undefined"},
+		{"notification not admin", "notification", `notification.sendToUser("bob", "hi")`, "NotificationError: Permission Denied: sendToUser require admin permission"},
+		{"scheduler no app", "scheduler", `scheduler.register("t1")`, "SchedulerError: app name not given"},
+		{"scheduler no script", "scheduler", `scheduler.register("t1", "Playground", 60, "", "none.agi")`, "SchedulerError: app script not found: web:/Playground/none.agi"},
+		{"scheduler unregister unknown", "scheduler", `scheduler.unregister("nope")`, "SchedulerError: job not found: nope"},
+		{"websocket refused", "websocket", `websocket.upgrade(10)`, "WebSocketError: websocket: the client did not ask for a WebSocket upgrade"},
+	}
+	for _, c := range cases {
+		code := `requirelib("` + c.lib + `"); try { ` + c.call + `; sendResp("no error"); } catch(e) { sendResp(e.name + ": " + e.message); }`
+		res := runCode(t, code, files, func(r *Request) { r.Mocks.WS.Refuse = true })
+		if res.Response != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, res.Response, c.want)
+		}
+		logged := false
+		for _, l := range res.Console {
+			if strings.Contains(l.Text, "[AGI] "+c.want) {
+				logged = true
+			}
+		}
+		if !logged {
+			t.Errorf("%s: error not logged: %+v", c.name, res.Console)
+		}
+	}
+
+	//Answers that are not failures stay values
+	code := `requirelib("share"); requirelib("websocket"); requirelib("imagelib");
+	sendJSONResp([share.getFileShareUUID("user:/a.txt"), share.checkSharePermission("nope"), websocket.send("x"), imagelib.loadThumbString("user:/a.txt")]);`
+	res := runCode(t, code, files, nil)
+	if res.Response != `[null,null,false,false]` {
+		t.Errorf("answers: %s %+v", res.Response, res.Error)
 	}
 }
 

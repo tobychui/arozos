@@ -49,20 +49,17 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		//Get the input and output filepath
 		vinput, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		voutput, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		if voutput == "" {
 			//Output filename not provided. Not sure what format to convert
-			g.RaiseError(errors.New("output filename not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output filename not provided"))
 		}
 
 		compression, err := call.Argument(2).ToInteger()
@@ -75,22 +72,19 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		vinput = static.RelativeVpathRewrite(scriptFsh, vinput, vm, u)
 		voutput = static.RelativeVpathRewrite(scriptFsh, voutput, vm, u)
 		if !u.CanRead(vinput) || !u.CanWrite(voutput) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("Permission Denied"))
 		}
 
 		//Translate the virtual path to realpath for the input file
 		fsh, rinput, err := static.VirtualPathToRealPath(vinput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		//Translate the virtual path to realpath for the output file
 		fsh, routput, err := static.VirtualPathToRealPath(voutput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		//Buffer the file to tmp
@@ -98,8 +92,7 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		//permission is in-scope as well as to avoid locking a file by child-process
 		bufferedFilepath, err := fsh.BufferRemoteToLocal(rinput)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		//fmt.Println(rinput, routput, bufferedFilepath)
@@ -110,19 +103,17 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		err = ffmpegutil.FFmpeg_conv(bufferedFilepath, outputBufferPath, int(compression))
 		if err != nil {
 			//FFmpeg conversion failed
-			g.RaiseError(err)
 
 			//Delete the buffered file
 			os.Remove(bufferedFilepath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		if !utils.FileExists(outputBufferPath) {
 			//Fallback check, to see if the output file actually exists
-			g.RaiseError(errors.New("output file not found. Assume ffmpeg conversion failed"))
 			//Delete the buffered file
 			os.Remove(bufferedFilepath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found. Assume ffmpeg conversion failed"))
 		}
 
 		//Conversion completed
@@ -133,19 +124,17 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		//Upload the converted file to target disk
 		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
 		if err != nil {
-			g.RaiseError(err)
 			//Delete the output buffer if failed
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		defer src.Close()
 
 		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
 			//Delete the output buffer if failed
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		//Upload completed. Remove the remaining buffer file
@@ -160,13 +149,11 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_ffmpeg_audio_conv", func(call otto.FunctionCall) otto.Value {
 		vinput, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		voutput, err := call.Argument(1).ToString()
 		if err != nil || voutput == "" || voutput == "undefined" {
-			g.RaiseError(errors.New("output filename not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output filename not provided"))
 		}
 		sampleRate, err := call.Argument(2).ToInteger()
 		if err != nil || call.Argument(2).IsUndefined() {
@@ -180,19 +167,16 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		vinput = static.RelativeVpathRewrite(scriptFsh, vinput, vm, u)
 		voutput = static.RelativeVpathRewrite(scriptFsh, voutput, vm, u)
 		if !u.CanRead(vinput) || !u.CanWrite(voutput) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("Permission Denied"))
 		}
 
 		fsh, rinput, err := static.VirtualPathToRealPath(vinput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		fsh, routput, err := static.VirtualPathToRealPath(voutput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		rprogressFile := ""
@@ -205,8 +189,7 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 
 		bufferedFilepath, err := fsh.BufferRemoteToLocal(rinput)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		outputTmpFilename := uuid.NewV4().String() + filepath.Ext(routput)
@@ -215,28 +198,24 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		err = ffmpegutil.FFmpeg_audio_conv(bufferedFilepath, outputBufferPath, int(sampleRate), rprogressFile)
 		os.Remove(bufferedFilepath)
 		if err != nil {
-			g.RaiseError(err)
 			//Remove the partial output left behind by a failed or cancelled conversion
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		if !utils.FileExists(outputBufferPath) {
-			g.RaiseError(errors.New("output file not found after audio conversion"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after audio conversion"))
 		}
 
 		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		defer src.Close()
 		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		os.Remove(outputBufferPath)
 		return otto.TrueValue()
@@ -249,13 +228,11 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_ffmpeg_image_conv", func(call otto.FunctionCall) otto.Value {
 		vinput, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		voutput, err := call.Argument(1).ToString()
 		if err != nil || voutput == "" || voutput == "undefined" {
-			g.RaiseError(errors.New("output filename not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output filename not provided"))
 		}
 		scaleFactor, err := call.Argument(2).ToFloat()
 		if err != nil || call.Argument(2).IsUndefined() {
@@ -273,19 +250,16 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		vinput = static.RelativeVpathRewrite(scriptFsh, vinput, vm, u)
 		voutput = static.RelativeVpathRewrite(scriptFsh, voutput, vm, u)
 		if !u.CanRead(vinput) || !u.CanWrite(voutput) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("Permission Denied"))
 		}
 
 		fsh, rinput, err := static.VirtualPathToRealPath(vinput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		fsh, routput, err := static.VirtualPathToRealPath(voutput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		rprogressFile := ""
@@ -298,8 +272,7 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 
 		bufferedFilepath, err := fsh.BufferRemoteToLocal(rinput)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		outputTmpFilename := uuid.NewV4().String() + filepath.Ext(routput)
@@ -308,28 +281,24 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		err = ffmpegutil.FFmpeg_image_conv(bufferedFilepath, outputBufferPath, scaleFactor, int(compressionRate), rprogressFile)
 		os.Remove(bufferedFilepath)
 		if err != nil {
-			g.RaiseError(err)
 			//Remove the partial output left behind by a failed or cancelled conversion
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		if !utils.FileExists(outputBufferPath) {
-			g.RaiseError(errors.New("output file not found after image conversion"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after image conversion"))
 		}
 
 		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		defer src.Close()
 		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		os.Remove(outputBufferPath)
 		return otto.TrueValue()
@@ -343,13 +312,11 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_ffmpeg_video_conv", func(call otto.FunctionCall) otto.Value {
 		vinput, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		voutput, err := call.Argument(1).ToString()
 		if err != nil || voutput == "" || voutput == "undefined" {
-			g.RaiseError(errors.New("output filename not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output filename not provided"))
 		}
 		resolution := ""
 		if !call.Argument(2).IsUndefined() {
@@ -370,19 +337,16 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		vinput = static.RelativeVpathRewrite(scriptFsh, vinput, vm, u)
 		voutput = static.RelativeVpathRewrite(scriptFsh, voutput, vm, u)
 		if !u.CanRead(vinput) || !u.CanWrite(voutput) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("Permission Denied"))
 		}
 
 		fsh, rinput, err := static.VirtualPathToRealPath(vinput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		fsh, routput, err := static.VirtualPathToRealPath(voutput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		rprogressFile := ""
@@ -395,8 +359,7 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 
 		bufferedFilepath, err := fsh.BufferRemoteToLocal(rinput)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		outputTmpFilename := uuid.NewV4().String() + filepath.Ext(routput)
@@ -405,28 +368,24 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		err = ffmpegutil.FFmpeg_video_conv(bufferedFilepath, outputBufferPath, resolution, int(compressionRate), rprogressFile)
 		os.Remove(bufferedFilepath)
 		if err != nil {
-			g.RaiseError(err)
 			//Remove the partial output left behind by a failed or cancelled conversion
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		if !utils.FileExists(outputBufferPath) {
-			g.RaiseError(errors.New("output file not found after video conversion"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after video conversion"))
 		}
 
 		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		defer src.Close()
 		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		os.Remove(outputBufferPath)
 		return otto.TrueValue()
@@ -439,13 +398,11 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_ffmpeg_conv_with_progress", func(call otto.FunctionCall) otto.Value {
 		vinput, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		voutput, err := call.Argument(1).ToString()
 		if err != nil || voutput == "" || voutput == "undefined" {
-			g.RaiseError(errors.New("output filename not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output filename not provided"))
 		}
 		vprogressFile := ""
 		if !call.Argument(2).IsUndefined() {
@@ -455,19 +412,16 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		vinput = static.RelativeVpathRewrite(scriptFsh, vinput, vm, u)
 		voutput = static.RelativeVpathRewrite(scriptFsh, voutput, vm, u)
 		if !u.CanRead(vinput) || !u.CanWrite(voutput) {
-			g.RaiseError(errors.New("Permission Denied"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("Permission Denied"))
 		}
 
 		fsh, rinput, err := static.VirtualPathToRealPath(vinput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		fsh, routput, err := static.VirtualPathToRealPath(voutput, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		rprogressFile := ""
@@ -480,8 +434,7 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 
 		bufferedFilepath, err := fsh.BufferRemoteToLocal(rinput)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		outputTmpFilename := uuid.NewV4().String() + filepath.Ext(routput)
@@ -490,28 +443,24 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		err = ffmpegutil.FFmpeg_conv_with_progress(bufferedFilepath, outputBufferPath, rprogressFile)
 		os.Remove(bufferedFilepath)
 		if err != nil {
-			g.RaiseError(err)
 			//Remove the partial output left behind by a failed or cancelled conversion
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		if !utils.FileExists(outputBufferPath) {
-			g.RaiseError(errors.New("output file not found after conversion"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after conversion"))
 		}
 
 		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		defer src.Close()
 		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
 		if err != nil {
-			g.RaiseError(err)
 			os.Remove(outputBufferPath)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 		os.Remove(outputBufferPath)
 		return otto.TrueValue()
@@ -525,15 +474,13 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 	vm.Set("_ffmpeg_cancel", func(call otto.FunctionCall) otto.Value {
 		vprogressFile, err := call.Argument(0).ToString()
 		if err != nil || vprogressFile == "" || vprogressFile == "undefined" {
-			g.RaiseError(errors.New("progress file not provided"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, errors.New("progress file not provided"))
 		}
 
 		vprogressFile = static.RelativeVpathRewrite(scriptFsh, vprogressFile, vm, u)
 		_, rprogressFile, err := static.VirtualPathToRealPath(vprogressFile, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
 		if !ffmpegutil.CancelConversion(rprogressFile) {

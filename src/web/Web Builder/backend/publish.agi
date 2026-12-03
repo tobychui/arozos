@@ -47,7 +47,11 @@ function main() {
     }
 
     if (!filelib.fileExists(target)) {
-        filelib.mkdir(target);
+        try {
+            filelib.mkdir(target);
+        } catch (e) {
+            //Reported just below
+        }
         if (!filelib.fileExists(target)) {
             sendJSONResp(JSON.stringify({ error: "Could not create " + target }));
             return;
@@ -71,16 +75,20 @@ function main() {
         if (sub != "") {
             var subdir = joinPath(target, sub);
             if (!filelib.fileExists(subdir)) {
-                filelib.mkdir(subdir);
+                try {
+                    filelib.mkdir(subdir);
+                } catch (e) {
+                    //The write below fails and reports it
+                }
             }
         }
 
         var dest = joinPath(target, rel);
-        var ok = filelib.writeFile(dest, String(list[i].content || ""));
-        if (ok === false) {
-            failed.push(rel);
-        } else {
+        try {
+            filelib.writeFile(dest, String(list[i].content || ""));
             written++;
+        } catch (e) {
+            failed.push(rel);
         }
     }
 

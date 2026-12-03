@@ -35,7 +35,14 @@ function deleteFile(){
     }
 
     //OK. Remove the file.
-    filelib.deleteFile(targetFilepath);
+    try {
+        filelib.deleteFile(targetFilepath);
+    } catch (e) {
+        sendJSONResp(JSON.stringify({
+            error: e.message
+        }));
+        return
+    }
     sendJSONResp(JSON.stringify("OK"));
 }
 

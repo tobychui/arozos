@@ -120,9 +120,11 @@ if (!requirelib("filelib")) {
         searchRoot = searchRoot + "/";
     }
 
-    var allFiles = filelib.walk(searchRoot, "file");
-    if (allFiles === false || allFiles === null) {
-        allFiles = [];
+    var allFiles = [];
+    try {
+        allFiles = filelib.walk(searchRoot, "file");
+    } catch (e) {
+        //A root that cannot be walked has nothing to search
     }
 
     var results   = [];
@@ -154,8 +156,13 @@ if (!requirelib("filelib")) {
 
         scanned++;
 
-        var content = filelib.readFile(filepath);
-        if (content === false || content === null || content === "") {
+        var content;
+        try {
+            content = filelib.readFile(filepath);
+        } catch (e) {
+            continue;
+        }
+        if (content === "") {
             continue;
         }
         //A NUL byte means this is not text after all

@@ -27,9 +27,10 @@ function main() {
         return;
     }
 
-    var ok = filelib.writeFile(filepath, content);
-    if (ok === false) {
-        sendJSONResp(JSON.stringify({ error: "Write failed - check the folder permissions and your quota" }));
+    try {
+        filelib.writeFile(filepath, content);
+    } catch (e) {
+        sendJSONResp(JSON.stringify({ error: "Write failed: " + e.message }));
         return;
     }
 

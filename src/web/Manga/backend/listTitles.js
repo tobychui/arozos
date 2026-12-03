@@ -188,8 +188,12 @@ for (var r = 0; r < rootList.length; r++) {
                     if (imgs.length === 0) continue;
                     var cover = imgs[0];
                     for (var idx = 0; idx < imgs.length; idx++) {
-                        var sz = imagelib.getImageDimension(imgs[idx]);
-                        if (sz[0] <= sz[1]) { cover = imgs[idx]; break; }
+                        try {
+                            var sz = imagelib.getImageDimension(imgs[idx]);
+                            if (sz[0] <= sz[1]) { cover = imgs[idx]; break; }
+                        } catch (e) {
+                            //Unreadable image, not a cover
+                        }
                     }
                     entry.cover = cover;
                     break;

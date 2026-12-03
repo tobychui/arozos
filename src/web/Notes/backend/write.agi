@@ -15,7 +15,13 @@ if (safeId.length === 0 || safeId !== noteId) {
     var notePath = notesDir + "/" + safeId + ".txt";
 
     // Write note content to file
-    if (!filelib.writeFile(notePath, noteContent)) {
+    var written = false;
+    try {
+        written = filelib.writeFile(notePath, noteContent);
+    } catch (e) {
+        written = false;
+    }
+    if (!written) {
         sendJSONResp({ error: "Failed to write note" });
     } else {
         // Extract title: first non-empty line of content

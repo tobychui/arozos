@@ -13,19 +13,26 @@ requirelib("http");
 // http.get returns the body as a string.
 var weather = JSON.parse(http.get("https://api.example.com/weather?city=Hong%20Kong"));
 
-// http.request returns status, headers and body, and does not throw.
+// http.request returns status, headers and body for a reply with any
+// status code.
 var res = http.request({
     url: "https://api.example.com/log",
     method: "POST",
     json: { user: USERNAME, temp: weather.temp }
 });
 
-// A URL no rule matches fails like an unreachable host.
-var down = http.request({ url: "https://unknown.example.org/" });
+// A URL no rule matches fails like an unreachable host: a request that gets
+// no reply throws an HTTPError.
+var unreachable = null;
+try {
+    http.request({ url: "https://unknown.example.org/" });
+} catch (e) {
+    unreachable = e.name + ": " + e.message;
+}
 
 sendJSONResp({
     weather: weather,
     logStatus: res.status,
     logBody: JSON.parse(res.body),
-    unreachable: down.error
+    unreachable: unreachable
 });

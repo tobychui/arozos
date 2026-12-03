@@ -45,12 +45,12 @@ List the spaces owned by the calling user (same fields as `createSpace`).
 
 Describe a space by ID. Returns `{ exists: false }` for unknown IDs.
 
-## `sharedspace.addText(spaceid, text)` → string | null
+## `sharedspace.addText(spaceid, text)` → string
 
 Post a text snippet (clipped to 4000 characters) into the space. Returns the
-new item ID, or `null` on failure.
+new item ID; throws a `SharedSpaceError` on failure.
 
-## `sharedspace.addFile(spaceid, vpath)` → string | null
+## `sharedspace.addFile(spaceid, vpath)` → string
 
 Copy a file from the calling user's storage into the space. Files with a
 raster-image extension (png / jpg / jpeg / gif / webp / bmp) are stored as
@@ -76,7 +76,7 @@ Delivery per recipient follows that user's own notification preferences
 and `usernames` are optional. When `usernames` (an array) is omitted every
 other member is notified; when given, the recipients are narrowed to that set
 intersected with the current members. Returns the number of members actually
-notified, or `-1` on error.
+notified; throws a `SharedSpaceError` on error.
 
 ```javascript
 requirelib("sharedspace");
@@ -86,13 +86,13 @@ sharedspace.notifyMembers(spaceid, "New message", "Alice: are we still on?");
 sharedspace.notifyMembers(spaceid, "Alice in #plan", "@bob @carol ping", "high", ["bob", "carol"]);
 ```
 
-## `sharedspace.listItems(spaceid)` → array | null
+## `sharedspace.listItems(spaceid)` → array
 
 Chronological list of items:
 `{ itemid, type, name, text, size, uploader, origin, time }`. `type` is
 `"text"`, `"image"` or `"file"`; `text` is only filled for text items.
 
-## `sharedspace.getText(spaceid, itemid)` → string | null
+## `sharedspace.getText(spaceid, itemid)` → string
 
 Read the content of a text item.
 
@@ -109,12 +109,13 @@ may remove it.
 
 Delete a space and all its items. Space owner or a space admin only.
 
-## `sharedspace.createSpaceAdvanced(name, options)` → object | null
+## `sharedspace.createSpaceAdvanced(name, options)` → object
 
 Create a space with options: `{ access, persistent, metadata }`. Returns the
 space descriptor (`{ spaceid, name, owner, access, persistent, items, docs,
 members, metadata, createdat }` - the same shape every listing below uses),
-or `null` when e.g. persistence is disabled by the administrator.
+or throws a `SharedSpaceError` when e.g. persistence is disabled by the
+administrator.
 
 ```javascript
 requirelib("sharedspace");
@@ -156,25 +157,25 @@ Invite a user with role `"admin"` or `"member"` (default). Managers only.
 
 Remove a member (managers) or leave (self). The owner cannot be removed.
 
-## `sharedspace.listMembers(spaceid)` → object | null
+## `sharedspace.listMembers(spaceid)` → object
 
 Member map `{ username: role, ... }`. Members and managers only.
 
-## `sharedspace.createDoc(spaceid, name)` → object | null
+## `sharedspace.createDoc(spaceid, name)` → object
 
 Create a collaborative document. Returns the document snapshot
 `{ docid, name, creator, revision, content, createdat, updatedat, updatedby }`.
 
-## `sharedspace.listDocs(spaceid)` → array | null
+## `sharedspace.listDocs(spaceid)` → array
 
 Document snapshots without their `content`.
 
-## `sharedspace.getDoc(spaceid, docid)` → object | null
+## `sharedspace.getDoc(spaceid, docid)` → object
 
 One document with its full content - also the recovery path after an update
 conflict.
 
-## `sharedspace.updateDoc(spaceid, docid, baserev, content)` → object | null
+## `sharedspace.updateDoc(spaceid, docid, baserev, content)` → object
 
 Compare-and-swap update: the new `content` replaces the document body only
 when `baserev` matches the document's current revision. Returns
@@ -188,7 +189,7 @@ live WebSocket clients receive each revision as a patch frame.
 requirelib("sharedspace");
 var doc = sharedspace.getDoc(spaceid, docid);
 var result = sharedspace.updateDoc(spaceid, docid, doc.revision, doc.content + "\nAppended by AGI");
-if (result !== null && result.conflict) {
+if (result.conflict) {
     // someone got there first: re-fetch, rebase, retry
 }
 ```

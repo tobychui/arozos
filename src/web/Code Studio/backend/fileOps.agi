@@ -17,6 +17,8 @@ if (!requirelib("filelib")){
         error: "Unable to load filelib"
     }));
 }else{
+  // filelib throws on failure; every failure is answered with {error}
+  try {
     // Get operation type
     var operation = opr;
     
@@ -104,7 +106,7 @@ if (!requirelib("filelib")){
                             }
                         }
                         // Try to delete old folder (will only work if empty now)
-                        filelib.deleteFile(oldpath);
+                        try { filelib.deleteFile(oldpath); } catch (e) { /* nested folders stay behind */ }
                         sendJSONResp(JSON.stringify({
                             success: true,
                             oldpath: oldpath,
@@ -187,8 +189,8 @@ if (!requirelib("filelib")){
                                 }
                             }
                         }
-                        // Try to delete old folder
-                        filelib.deleteFile(sourcepath);
+                        // Try to delete old folder (only works once it is empty)
+                        try { filelib.deleteFile(sourcepath); } catch (e) { /* nested folders stay behind */ }
                         sendJSONResp(JSON.stringify({
                             success: true,
                             sourcepath: sourcepath,
@@ -242,7 +244,7 @@ if (!requirelib("filelib")){
                 }));
             }else{
                 // Recursively delete contents before deleting the target
-                // (filelib.deleteFile ignores errors on non-empty dirs)
+                // (filelib.deleteFile cannot remove a folder that is not empty)
                 function deleteRecursive(path){
                     if (filelib.isDir(path)){
                         var items = filelib.readdir(path);
@@ -312,4 +314,9 @@ if (!requirelib("filelib")){
             error: "Unknown operation: " + operation
         }));
     }
+  } catch (e) {
+    sendJSONResp(JSON.stringify({
+        error: e.message
+    }));
+  }
 }

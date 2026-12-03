@@ -52,7 +52,7 @@ func (g *Gateway) LoadAllFunctionalModules() {
 	g.ShareLibRegister()
 	g.AppdataLibRegister()
 	g.SysinfoLibRegister()
-	//g.AudioLibRegister() //work in progress
+	g.AudioLibRegister()
 	g.ZipLibRegister()
 	g.LLMLibRegister()
 	g.CNNLibRegister()

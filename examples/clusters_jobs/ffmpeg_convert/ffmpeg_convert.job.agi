@@ -34,10 +34,8 @@ function run(job) {
     job.progress(0.05);
 
     var started = Date.now();
-    var ok = ffmpeg.convert(input, output);
-    if (!ok) {
-        throw new Error("ffmpeg could not convert " + input);
-    }
+    //convert throws an FFmpegError when ffmpeg fails, which fails the job
+    ffmpeg.convert(input, output);
 
     job.progress(1);
     job.log("Done");

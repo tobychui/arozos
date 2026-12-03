@@ -135,8 +135,15 @@ function resolveContent(){
         if (!requirelib("filelib")){
             return "";
         }
-        var loaded = requirelib("office") ? office.readPayload(contentFile) : filelib.readFile(contentFile);
-        filelib.deleteFile(contentFile);
+        var loaded = "";
+        try {
+            loaded = requirelib("office") ? office.readPayload(contentFile) : filelib.readFile(contentFile);
+        } catch (e) {
+            //An unreadable upload is reported as missing content
+        }
+        try {
+            filelib.deleteFile(contentFile);
+        } catch (e) {}
         return loaded;
     }
     return (typeof content === "undefined" || !content) ? "" : content;
@@ -162,8 +169,13 @@ function main(){
     }
 
     if (action == "prepare"){
-        if (!ensureWorkdir()){
-            sendJSONResp(JSON.stringify({ error: "filelib unavailable" }));
+        try {
+            if (!ensureWorkdir()){
+                sendJSONResp(JSON.stringify({ error: "filelib unavailable" }));
+                return;
+            }
+        } catch (e) {
+            sendJSONResp(JSON.stringify({ error: "unable to create the working folder: " + e.message }));
             return;
         }
         sweepLeftovers();

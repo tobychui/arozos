@@ -1,6 +1,7 @@
 package agi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -162,8 +163,7 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 
 		c, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
-			logger.PrintAndLog("Agi", fmt.Sprint("*AGI WebSocket* upgrade failed:", err), nil)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameWebSocket, errors.New("upgrade failed: "+err.Error()))
 		}
 
 		wsc := newWsConn(c)
@@ -224,12 +224,14 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 		return otto.TrueValue()
 	})
 
+	// send, read and close answer false once the connection is closed (the
+	// client went away), which a script loop checks; that is not an error
+
 	// ── websocket.send(text) ─────────────────────────────────────────────────
 	vm.Set("_websocket_send", func(call otto.FunctionCall) otto.Value {
 		content, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameWebSocket, err)
 		}
 		connState, connID, wsc := checkWebSocketConnectionUpgradeStatus(vm)
 		if !connState {

@@ -2,6 +2,7 @@ package agi
 
 import (
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,14 +11,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/robertkrimen/otto"
 
 	"imuslab.com/arozos/mod/agi/static"
+	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
 	"imuslab.com/arozos/mod/filesystem/fssort"
 	"imuslab.com/arozos/mod/filesystem/hidden"
 	"imuslab.com/arozos/mod/info/logger"
+	user "imuslab.com/arozos/mod/user"
 )
 
 /*
@@ -37,6 +41,68 @@ func (g *Gateway) FileLibRegister() {
 	}
 }
 
+// writeUserFile writes content to a file for u, replacing it if it exists, and
+// keeps the user's storage quota up to date
+func writeUserFile(u *user.User, fsh *filesystem.FileSystemHandler, vpath string, rpath string, content []byte) error {
+	countsToQuota := fsh.Hierarchy == "user" && u.StorageQuota != nil
+	if countsToQuota && !u.StorageQuota.HaveSpace(int64(len(content))) {
+		return errors.New("storage quota full")
+	}
+
+	//Release the space of the file being replaced
+	if fsh.FileSystemAbstraction.FileExists(rpath) && u.IsOwnerOfFile(fsh, vpath) {
+		u.RemoveOwnershipFromFile(fsh, vpath)
+	}
+
+	if err := fsh.FileSystemAbstraction.WriteFile(rpath, content, 0755); err != nil {
+		return err
+	}
+
+	u.SetOwnerOfFile(fsh, vpath)
+	return nil
+}
+
+// decodeBinaryContent decodes the content of writeBinaryFile: hex (default) or
+// base64, which may carry a data URL prefix ("data:image/png;base64,...")
+func decodeBinaryContent(content string, encoding string) ([]byte, error) {
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "", "hex":
+		data, err := hex.DecodeString(content)
+		if err != nil {
+			return nil, errors.New("content is not valid hex: " + err.Error())
+		}
+		return data, nil
+	case "base64":
+		content = strings.TrimSpace(content)
+		if strings.HasPrefix(content, "data:") {
+			comma := strings.Index(content, ",")
+			if comma < 0 {
+				return nil, errors.New("content is not valid base64: data URL without a comma")
+			}
+			content = content[comma+1:]
+		}
+		data, err := base64.StdEncoding.DecodeString(content)
+		if err != nil {
+			return nil, errors.New("content is not valid base64: " + err.Error())
+		}
+		return data, nil
+	default:
+		return nil, errors.New("unsupported encoding " + encoding + " (use hex or base64)")
+	}
+}
+
+// encodeBinaryContent encodes the content readBinaryFile returns: hex (default) or base64
+func encodeBinaryContent(content []byte, encoding string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "", "hex":
+		return hex.EncodeToString(content), nil
+	case "base64":
+		return base64.StdEncoding.EncodeToString(content), nil
+	default:
+		return "", errors.New("unsupported encoding " + encoding + " (use hex or base64)")
+	}
+}
+
 func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm := payload.VM
 	u := payload.User
@@ -45,136 +111,143 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	//w := payload.Writer
 	//r := payload.Request
 
-	//writeFile(virtualFilepath, content) => return true/false when succeed / failed
-	vm.Set("_filelib_writeFile", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
+	raise := func(err error) otto.Value {
+		return g.RaiseError(vm, errNameFileLib, err)
+	}
+
+	//resolve rewrites a script argument into a full virtual path, checks the
+	//user may read (or write) it and translates it to a real path
+	resolve := func(call otto.FunctionCall, index int, needWrite bool) (string, *filesystem.FileSystemHandler, string) {
+		vpath, err := call.Argument(index).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			raise(err)
 		}
 
 		//Rewrite the vpath if it is relative
 		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
 
 		//Check for permission
-		if !u.CanWrite(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
+		if needWrite {
+			if !u.CanWrite(vpath) {
+				g.raisePermissionDenied(vm, vpath)
+			}
+		} else if !u.CanRead(vpath) {
+			g.raisePermissionDenied(vm, vpath)
 		}
 
+		//Translate the virtual path to realpath
+		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
+		if err != nil {
+			raise(err)
+		}
+		return vpath, fsh, rpath
+	}
+
+	//user sort mode of a folder, "default" when not set or not supported
+	sortModeOf := func(call otto.FunctionCall, index int, vfolder string) string {
+		userSortMode := getOttoStringArg(call, index)
+		if userSortMode == "" || userSortMode == "undefined" {
+			userSortMode = "default"
+		}
+
+		if userSortMode == "user" {
+			//Use user sorting mode.
+			userSortMode = "default"
+			sortPrefKey := u.Username + "/" + arozfs.Clean(vfolder)
+			if g.Option.UserHandler != nil && g.Option.UserHandler.GetDatabase().KeyExists("fs-sortpref", sortPrefKey) {
+				g.Option.UserHandler.GetDatabase().Read("fs-sortpref", sortPrefKey, &userSortMode)
+			}
+		}
+
+		if !fssort.SortModeIsSupported(userSortMode) {
+			logger.PrintAndLog("Agi", "[AGI] Sort mode: "+userSortMode+" not supported. Using default", nil)
+			userSortMode = "default"
+		}
+		return userSortMode
+	}
+
+	//globFiles lists the files matching a pattern in one folder, sorted and
+	//without hidden files, as virtual paths
+	globFiles := func(fsh *filesystem.FileSystemHandler, rrootPath string, pattern string, sortMode string) otto.Value {
+		suitableFiles, err := fsh.FileSystemAbstraction.Glob(filepath.Join(rrootPath, pattern))
+		if err != nil {
+			return raise(err)
+		}
+
+		fileList := []string{}
+		fis := []fs.FileInfo{}
+		for _, thisFile := range suitableFiles {
+			fi, err := fsh.FileSystemAbstraction.Stat(thisFile)
+			if err == nil {
+				fileList = append(fileList, thisFile)
+				fis = append(fis, fi)
+			}
+		}
+
+		//Sort the files
+		newFilelist := fssort.SortFileList(fileList, fis, sortMode)
+
+		//Return the results in virtual paths
+		results := []string{}
+		for _, file := range newFilelist {
+			isHidden, _ := hidden.IsHidden(file, true)
+			if isHidden {
+				//Hidden file. Skip this
+				continue
+			}
+			thisVpath, err := static.RealpathToVirtualpath(fsh, file, u)
+			if err != nil {
+				continue
+			}
+			results = append(results, thisVpath)
+		}
+		reply, _ := vm.ToValue(results)
+		return reply
+	}
+
+	//writeFile(virtualFilepath, content) => true, throws on failure
+	vm.Set("_filelib_writeFile", func(call otto.FunctionCall) otto.Value {
+		vpath, fsh, rpath := resolve(call, 0, true)
 		content, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
-		//Check if there is quota for the given length
-		if !u.StorageQuota.HaveSpace(int64(len(content))) {
-			//User have no remaining storage quota
-			g.RaiseError(errors.New("Storage Quota Fulled"))
-			return otto.FalseValue()
+		if err := writeUserFile(u, fsh, vpath, rpath, []byte(content)); err != nil {
+			return raise(err)
 		}
-
-		//Translate the virtual path to realpath
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Check if file already exists.
-		if fsh.FileSystemAbstraction.FileExists(rpath) {
-			//Check if this user own this file
-			isOwner := u.IsOwnerOfFile(fsh, vpath)
-			if isOwner {
-				//This user own this system. Remove this file from his quota
-				u.RemoveOwnershipFromFile(fsh, vpath)
-			}
-		}
-
-		//Create and write to file using ioutil
-		err = fsh.FileSystemAbstraction.WriteFile(rpath, []byte(content), 0755)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Add the filesize to user quota
-		u.SetOwnerOfFile(fsh, vpath)
-
-		reply, _ := vm.ToValue(true)
-		return reply
+		return otto.TrueValue()
 	})
 
+	//deleteFile(virtualFilepath) => true, throws if the file does not exist
 	vm.Set("_filelib_deleteFile", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+		vpath, fsh, rpath := resolve(call, 0, true)
+		if !fsh.FileSystemAbstraction.FileExists(rpath) {
+			return raise(errors.New("File not exists: " + vpath))
 		}
 
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanWrite(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
-		}
-
-		//Translate the virtual path to realpath
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Check if file already exists.
-		if fsh.FileSystemAbstraction.FileExists(rpath) {
-			//Check if this user own this file
-			isOwner := u.IsOwnerOfFile(fsh, vpath)
-			if isOwner {
-				//This user own this system. Remove this file from his quota
-				u.RemoveOwnershipFromFile(fsh, vpath)
-			}
-		} else {
-			g.RaiseError(errors.New("File not exists"))
-			return otto.FalseValue()
+		//Release the space this file takes in the user's quota
+		isOwner := u.IsOwnerOfFile(fsh, vpath)
+		if isOwner {
+			u.RemoveOwnershipFromFile(fsh, vpath)
 		}
 
 		//Remove the file
-		fsh.FileSystemAbstraction.Remove(rpath)
-
-		reply, _ := vm.ToValue(true)
-		return reply
+		if err := fsh.FileSystemAbstraction.Remove(rpath); err != nil {
+			if isOwner {
+				u.SetOwnerOfFile(fsh, vpath)
+			}
+			return raise(err)
+		}
+		return otto.TrueValue()
 	})
 
 	//readFile(virtualFilepath) => return content in string
 	vm.Set("_filelib_readFile", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
-		}
-
-		//Translate the virtual path to realpath
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Create and write to file using ioUtil
+		_, fsh, rpath := resolve(call, 0, false)
 		content, err := fsh.FileSystemAbstraction.ReadFile(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 		reply, _ := vm.ToValue(string(content))
 		return reply
@@ -185,27 +258,16 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	//filelib.walk("user:/", "folder") => list all folder recursively
 	//filelib.walk("user:/", "file") => list all files recursively
 	vm.Set("_filelib_walk", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-		mode, err := call.Argument(1).ToString()
-		if err != nil {
-			mode = "all"
-		}
+		_, fsh, rpath := resolve(call, 0, false)
+		mode := getOttoStringArg(call, 1)
 
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
 		results := []string{}
-		fsh.FileSystemAbstraction.Walk(rpath, func(path string, info os.FileInfo, err error) error {
+		err := fsh.FileSystemAbstraction.Walk(rpath, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
+				if path == rpath {
+					//The folder to walk cannot be read
+					return err
+				}
 				//Ignore this error file and continue
 				return nil
 			}
@@ -227,6 +289,9 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 
 			return nil
 		})
+		if err != nil {
+			return raise(err)
+		}
 
 		reply, _ := vm.ToValue(results)
 		return reply
@@ -240,13 +305,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	vm.Set("_filelib_glob", func(call otto.FunctionCall) otto.Value {
 		regex, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		userSortMode, err := call.Argument(1).ToString()
-		if err != nil || userSortMode == "" || userSortMode == "undefined" {
-			userSortMode = "default"
+			return raise(err)
 		}
 
 		//Handle when regex = "." or "./" (listroot)
@@ -255,213 +314,67 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 			rootDirs := []string{}
 			fileHandlers := u.GetAllFileSystemHandler()
 			for _, fsh := range fileHandlers {
-				if fsh.Hierarchy == "backup" {
-
-				} else {
+				if fsh.Hierarchy != "backup" {
 					rootDirs = append(rootDirs, fsh.UUID+":/")
 				}
 			}
 
 			reply, _ := vm.ToValue(rootDirs)
 			return reply
-		} else {
-			//Check for permission
-			if !u.CanRead(regex) {
-				panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-			}
-			//This function can only handle wildcard in filename but not in dir name
-			vrootPath := filepath.Dir(regex)
-			regexFilename := filepath.Base(regex)
-
-			//Rewrite and validate the sort mode
-			if userSortMode == "user" {
-				//Use user sorting mode.
-				sortPrefKey := u.Username + "/" + arozfs.Clean(vrootPath)
-				if g.Option.UserHandler.GetDatabase().KeyExists("fs-sortpref", sortPrefKey) {
-					g.Option.UserHandler.GetDatabase().Read("fs-sortpref", sortPrefKey, &userSortMode)
-				} else {
-					userSortMode = "default"
-				}
-			}
-
-			if !fssort.SortModeIsSupported(userSortMode) {
-				logger.PrintAndLog("Agi", "[AGI] Sort mode: "+userSortMode+" not supported. Using default", nil)
-				userSortMode = "default"
-			}
-
-			//Translate the virtual path to realpath
-			fsh, rrootPath, err := static.VirtualPathToRealPath(vrootPath, u)
-			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
-			}
-
-			suitableFiles, err := fsh.FileSystemAbstraction.Glob(filepath.Join(rrootPath, regexFilename))
-			if err != nil {
-				g.RaiseError(err)
-				return otto.FalseValue()
-			}
-
-			fileList := []string{}
-			fis := []fs.FileInfo{}
-			for _, thisFile := range suitableFiles {
-				fi, err := fsh.FileSystemAbstraction.Stat(thisFile)
-				if err == nil {
-					fileList = append(fileList, thisFile)
-					fis = append(fis, fi)
-				}
-			}
-
-			//Sort the files
-			newFilelist := fssort.SortFileList(fileList, fis, userSortMode)
-
-			//Return the results in virtual paths
-			results := []string{}
-			for _, file := range newFilelist {
-				isHidden, _ := hidden.IsHidden(file, true)
-				if isHidden {
-					//Hidden file. Skip this
-					continue
-				}
-				thisVpath, _ := static.RealpathToVirtualpath(fsh, file, u)
-				results = append(results, thisVpath)
-			}
-			reply, _ := vm.ToValue(results)
-			return reply
 		}
+
+		//Check for permission
+		if !u.CanRead(regex) {
+			return g.raisePermissionDenied(vm, regex)
+		}
+		//This function can only handle wildcard in filename but not in dir name
+		vrootPath := filepath.Dir(regex)
+		regexFilename := filepath.Base(regex)
+		userSortMode := sortModeOf(call, 1, vrootPath)
+
+		//Translate the virtual path to realpath
+		fsh, rrootPath, err := static.VirtualPathToRealPath(vrootPath, u)
+		if err != nil {
+			return raise(err)
+		}
+		return globFiles(fsh, rrootPath, regexFilename, userSortMode)
 	})
 
 	//Advance Glob using file system special Glob, cannot use to scan root dirs
 	vm.Set("_filelib_aglob", func(call otto.FunctionCall) otto.Value {
 		regex, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		userSortMode, err := call.Argument(1).ToString()
-		if err != nil || userSortMode == "" || userSortMode == "undefined" {
-			userSortMode = "default"
+			return raise(err)
 		}
 
 		if regex != "/" && !u.CanRead(regex) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
+			return g.raisePermissionDenied(vm, regex)
 		}
 
 		//This function can only handle wildcard in filename but not in dir name
 		vrootPath := filepath.Dir(regex)
 		regexFilename := filepath.Base(regex)
-
-		//Rewrite and validate the sort mode
-		if userSortMode == "user" {
-			//Use user sorting mode.
-			sortPrefKey := u.Username + "/" + arozfs.Clean(vrootPath)
-			if g.Option.UserHandler.GetDatabase().KeyExists("fs-sortpref", sortPrefKey) {
-				g.Option.UserHandler.GetDatabase().Read("fs-sortpref", sortPrefKey, &userSortMode)
-			} else {
-				userSortMode = "default"
-			}
-		}
-
-		if !fssort.SortModeIsSupported(userSortMode) {
-			logger.PrintAndLog("Agi", "[AGI] Sort mode: "+userSortMode+" not supported. Using default", nil)
-			userSortMode = "default"
-		}
+		userSortMode := sortModeOf(call, 1, vrootPath)
 
 		//Translate the virtual path to realpath
 		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vrootPath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
-		fshAbs := fsh.FileSystemAbstraction
-		rrootPath, _ := fshAbs.VirtualPathToRealPath(vrootPath, u.Username)
-		suitableFiles, err := fshAbs.Glob(filepath.Join(rrootPath, regexFilename))
+		rrootPath, err := fsh.FileSystemAbstraction.VirtualPathToRealPath(vrootPath, u.Username)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
-
-		fileList := []string{}
-		fis := []fs.FileInfo{}
-		for _, thisFile := range suitableFiles {
-			fi, err := fsh.FileSystemAbstraction.Stat(thisFile)
-			if err == nil {
-				fileList = append(fileList, thisFile)
-				fis = append(fis, fi)
-			}
-		}
-
-		//Sort the files
-		newFilelist := fssort.SortFileList(fileList, fis, userSortMode)
-
-		//Parse the results (Only extract the filepath)
-		results := []string{}
-		for _, filename := range newFilelist {
-			isHidden, _ := hidden.IsHidden(filename, true)
-			if isHidden {
-				//Hidden file. Skip this
-				continue
-			}
-			thisVpath, _ := static.RealpathToVirtualpath(fsh, filename, u)
-			results = append(results, thisVpath)
-		}
-		reply, _ := vm.ToValue(results)
-		return reply
+		return globFiles(fsh, rrootPath, regexFilename, userSortMode)
 	})
 
 	vm.Set("_filelib_readdir", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
+		vpath, fsh, rpath := resolve(call, 0, false)
+		userSortMode := sortModeOf(call, 1, vpath)
+
+		dirEntry, err := fsh.FileSystemAbstraction.ReadDir(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		userSortMode, err := call.Argument(1).ToString()
-		if err != nil || userSortMode == "" || userSortMode == "undefined" {
-			userSortMode = "default"
-		}
-
-		//Rewrite and validate the sort mode
-		if userSortMode == "user" {
-			//Use user sorting mode.
-			sortPrefKey := u.Username + "/" + arozfs.Clean(vpath)
-			if g.Option.UserHandler.GetDatabase().KeyExists("fs-sortpref", sortPrefKey) {
-				g.Option.UserHandler.GetDatabase().Read("fs-sortpref", sortPrefKey, &userSortMode)
-			} else {
-				userSortMode = "default"
-			}
-		}
-
-		if !fssort.SortModeIsSupported(userSortMode) {
-			logger.PrintAndLog("Agi", "[AGI] Sort mode: "+userSortMode+" not supported. Using default", nil)
-			userSortMode = "default"
-		}
-
-		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-		fshAbs := fsh.FileSystemAbstraction
-		rpath, err := fshAbs.VirtualPathToRealPath(vpath, u.Username)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		dirEntry, err := fshAbs.ReadDir(rpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		type fileInfo struct {
@@ -476,8 +389,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		//Sort the dirEntry by file info, a bit slow :(
 		if userSortMode != "default" {
 			//Prepare the data structure for sorting
-			newDirEntry := fssort.SortDirEntryList(dirEntry, userSortMode)
-			dirEntry = newDirEntry
+			dirEntry = fssort.SortDirEntryList(dirEntry, userSortMode)
 		}
 
 		results := []fileInfo{}
@@ -486,7 +398,11 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 			if isHidden {
 				continue
 			}
-			fstat, _ := de.Info()
+			fstat, err := de.Info()
+			if err != nil {
+				//Removed while listing
+				continue
+			}
 			vpath, _ := static.RealpathToVirtualpath(fsh, filepath.ToSlash(filepath.Join(rpath, de.Name())), u)
 
 			thisInfo := fileInfo{
@@ -508,40 +424,12 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 
 	//filesize("user:/Desktop/test.txt")
 	vm.Set("_filelib_filesize", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
+		_, fsh, rpath := resolve(call, 0, false)
+		info, err := fsh.FileSystemAbstraction.Stat(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-		fshAbs := fsh.FileSystemAbstraction
-		rpath, err := fshAbs.VirtualPathToRealPath(vpath, u.Username)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Get filesize of file
-		rawsize := fshAbs.GetFileSize(rpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		reply, _ := vm.ToValue(rawsize)
+		reply, _ := vm.ToValue(info.Size())
 		return reply
 	})
 
@@ -549,8 +437,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	vm.Set("_filelib_fileExists", func(call otto.FunctionCall) otto.Value {
 		vpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		//Rewrite the vpath if it is relative
@@ -558,131 +445,60 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 
 		//Check for permission
 		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
+			return g.raisePermissionDenied(vm, vpath)
 		}
 
-		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-		fshAbs := fsh.FileSystemAbstraction
-		rpath, err := fshAbs.VirtualPathToRealPath(vpath, u.Username)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		if fshAbs.FileExists(rpath) {
-			return otto.TrueValue()
-		} else {
-			return otto.FalseValue()
-		}
-	})
-
-	//fileExists("user:/Desktop/test.txt") => return true / false
-	vm.Set("_filelib_isDir", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied: "+vpath))
-		}
-
-		//Translate the virtual path to realpath
+		//A path on a drive that is not there is a file that does not exist
 		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
 		if err != nil {
-			g.RaiseError(err)
 			return otto.FalseValue()
 		}
 
-		if _, err := fsh.FileSystemAbstraction.Stat(rpath); os.IsNotExist(err) {
-			//File not exists
-			panic(vm.MakeCustomError("File Not Exists", "Required path not exists"))
+		if fsh.FileSystemAbstraction.FileExists(rpath) {
+			return otto.TrueValue()
+		}
+		return otto.FalseValue()
+	})
+
+	//isDir("user:/Desktop") => true, false for a file or a path that does not exist
+	vm.Set("_filelib_isDir", func(call otto.FunctionCall) otto.Value {
+		_, fsh, rpath := resolve(call, 0, false)
+		if _, err := fsh.FileSystemAbstraction.Stat(rpath); err != nil {
+			if os.IsNotExist(err) {
+				return otto.FalseValue()
+			}
+			return raise(err)
 		}
 
 		if fsh.FileSystemAbstraction.IsDir(rpath) {
 			return otto.TrueValue()
-		} else {
-			return otto.FalseValue()
 		}
+		return otto.FalseValue()
 	})
 
 	//Make directory command
 	vm.Set("_filelib_mkdir", func(call otto.FunctionCall) otto.Value {
-		vdir, err := call.Argument(0).ToString()
-		if err != nil {
-			return otto.FalseValue()
-		}
-
-		//Check for permission
-		if !u.CanWrite(vdir) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		//Translate the path to realpath
-		fsh, rdir, err := static.VirtualPathToRealPath(vdir, u)
-		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.FalseValue()
-		}
+		_, fsh, rdir := resolve(call, 0, true)
 
 		//Create the directory at rdir location
-		err = fsh.FileSystemAbstraction.MkdirAll(rdir, 0755)
-		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.FalseValue()
+		if err := fsh.FileSystemAbstraction.MkdirAll(rdir, 0755); err != nil {
+			return raise(err)
 		}
-
 		return otto.TrueValue()
 	})
 
-	//Get MD5 of the given filepath, not implemented
+	//Get MD5 of the given filepath
 	vm.Set("_filelib_md5", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
+		_, fsh, rpath := resolve(call, 0, false)
+		f, err := fsh.FileSystemAbstraction.ReadStream(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		fsh, err := u.GetFileSystemHandlerFromVirtualPath(vpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-		fshAbs := fsh.FileSystemAbstraction
-		rpath, err := fshAbs.VirtualPathToRealPath(vpath, u.Username)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		f, err := fshAbs.ReadStream(rpath)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
 		defer f.Close()
+
 		h := md5.New()
 		if _, err := io.Copy(h, f); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		md5Sum := hex.EncodeToString(h.Sum(nil))
@@ -695,8 +511,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		//Get virtual path from the function input
 		vpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		//Rewrite the vpath if it is relative
@@ -705,150 +520,76 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		//Get fs handler from the vpath
 		fsHandler, err := u.GetFileSystemHandlerFromVirtualPath(vpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		//Return the name of the fsHandler
 		name, _ := vm.ToValue(fsHandler.Name)
 		return name
-
 	})
 
 	vm.Set("_filelib_mtime", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
+		_, fsh, rpath := resolve(call, 0, false)
 		parseToUnix, err := call.Argument(1).ToBoolean()
 		if err != nil {
 			parseToUnix = false
 		}
 
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.FalseValue()
-		}
-
 		info, err := fsh.FileSystemAbstraction.Stat(rpath)
 		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
 		modTime := info.ModTime()
 		if parseToUnix {
 			result, _ := otto.ToValue(modTime.Unix())
 			return result
-		} else {
-			result, _ := otto.ToValue(modTime.Format("2006-01-02 15:04:05"))
-			return result
 		}
+		result, _ := otto.ToValue(modTime.Format("2006-01-02 15:04:05"))
+		return result
 	})
 
-	//ArozOS v2.0 New features
-	//Reading or writing from hex to target virtual filepath
+	//Binary files, encoded as hex (default) or base64 for the script
 
-	//Write binary from hex string
+	//writeBinaryFile(vpath, content, encoding) => true, throws on failure
 	vm.Set("_filelib_writeBinaryFile", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
+		vpath, fsh, rpath := resolve(call, 0, true)
+		content, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanWrite(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		hexContent, err := call.Argument(1).ToString()
+		data, err := decodeBinaryContent(content, getOttoStringArg(call, 2))
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return raise(err)
 		}
 
-		//Get the target vpath
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			logger.PrintAndLog("Agi", err.Error(), nil)
-			return otto.FalseValue()
+		if err := writeUserFile(u, fsh, vpath, rpath, data); err != nil {
+			return raise(err)
 		}
-
-		//Decode the hex content to bytes
-		hexContentInByte, err := hex.DecodeString(hexContent)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
-		//Write the file to target file
-		err = fsh.FileSystemAbstraction.WriteFile(rpath, hexContentInByte, 0775)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
-		}
-
 		return otto.TrueValue()
-
 	})
 
-	//Read file from external fsh. Small file only
+	//readBinaryFile(vpath, encoding) => file content as hex or base64 string.
+	//The whole file is loaded into memory, small files only
 	vm.Set("_filelib_readBinaryFile", func(call otto.FunctionCall) otto.Value {
-		vpath, err := call.Argument(0).ToString()
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-
-		//Rewrite the vpath if it is relative
-		vpath = static.RelativeVpathRewrite(scriptFsh, vpath, vm, u)
-
-		//Check for permission
-		if !u.CanRead(vpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Path access denied"))
-		}
-
-		//Get the target vpath
-		fsh, rpath, err := static.VirtualPathToRealPath(vpath, u)
-		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
-		}
-
+		vpath, fsh, rpath := resolve(call, 0, false)
 		if !fsh.FileSystemAbstraction.FileExists(rpath) {
-			//Check if the target file exists
-			g.RaiseError(errors.New("File not exists"))
-			return otto.NullValue()
+			return raise(errors.New("File not exists: " + vpath))
 		}
 
 		content, err := fsh.FileSystemAbstraction.ReadFile(rpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return raise(err)
 		}
 
-		hexifiedContent := hex.EncodeToString(content)
-		val, _ := vm.ToValue(hexifiedContent)
+		encoded, err := encodeBinaryContent(content, getOttoStringArg(call, 1))
+		if err != nil {
+			return raise(err)
+		}
+		val, _ := vm.ToValue(encoded)
 		return val
-
 	})
-
-	//Other file operations, wip
 
 	//Wrap all the native code function into an imagelib class
 	vm.Run(`

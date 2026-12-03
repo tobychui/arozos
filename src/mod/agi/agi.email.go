@@ -99,9 +99,19 @@ func (g *Gateway) injectEmailLibFunctions(payload *static.AgiLibInjectionPayload
 		return context.WithTimeout(context.Background(), timeout)
 	}
 
+	//Failures come back as {success: false, error} envelopes the Mail app
+	//reads, and are logged like the errors other libraries throw
 	ok := func(data interface{}) otto.Value { return emailResponse(vm, data, nil) }
-	fail := func(err error) otto.Value { return emailResponse(vm, nil, err) }
-	result := func(data interface{}, err error) otto.Value { return emailResponse(vm, data, err) }
+	fail := func(err error) otto.Value {
+		g.logScriptError(vm, "EmailError", err.Error())
+		return emailResponse(vm, nil, err)
+	}
+	result := func(data interface{}, err error) otto.Value {
+		if err != nil {
+			return fail(err)
+		}
+		return emailResponse(vm, data, nil)
+	}
 
 	argString := func(call otto.FunctionCall, index int) string {
 		value := call.Argument(index)
@@ -203,7 +213,7 @@ func (g *Gateway) injectEmailLibFunctions(payload *static.AgiLibInjectionPayload
 		defer cancel()
 		test := manager.TestAccount(ctx, principal, input)
 		if test.Error != "" {
-			return emailFailureWith(vm, errors.New(test.Error), map[string]interface{}{
+			return g.emailFailed(vm, errors.New(test.Error), map[string]interface{}{
 				"test": test, "authFailed": test.AuthFailed, "hint": test.Hint,
 			})
 		}
@@ -219,7 +229,7 @@ func (g *Gateway) injectEmailLibFunctions(payload *static.AgiLibInjectionPayload
 		defer cancel()
 		info, test, err := manager.AddAccount(ctx, principal, input)
 		if err != nil {
-			return emailFailureWith(vm, err, map[string]interface{}{
+			return g.emailFailed(vm, err, map[string]interface{}{
 				"test": test, "authFailed": test.AuthFailed || email.IsAuthError(err), "hint": test.Hint,
 			})
 		}
@@ -235,7 +245,7 @@ func (g *Gateway) injectEmailLibFunctions(payload *static.AgiLibInjectionPayload
 		defer cancel()
 		info, test, err := manager.UpdateAccount(ctx, principal, argString(call, 0), input)
 		if err != nil {
-			return emailFailureWith(vm, err, map[string]interface{}{
+			return g.emailFailed(vm, err, map[string]interface{}{
 				"test": test, "authFailed": test.AuthFailed || email.IsAuthError(err), "hint": test.Hint,
 			})
 		}
@@ -471,11 +481,11 @@ func (g *Gateway) injectEmailLibFunctions(payload *static.AgiLibInjectionPayload
 		for _, id := range ids {
 			part, err := manager.GetPart(ctx, principal, argString(call, 0), argString(call, 1), argUint(call, 2), id)
 			if err != nil {
-				return emailFailureWith(vm, err, map[string]interface{}{"saved": saved})
+				return g.emailFailed(vm, err, map[string]interface{}{"saved": saved})
 			}
 			path, err := emailWriteUserFile(u, payload.ScriptFsh, vm, argString(call, 4), part.Filename, part.Data)
 			if err != nil {
-				return emailFailureWith(vm, err, map[string]interface{}{"saved": saved})
+				return g.emailFailed(vm, err, map[string]interface{}{"saved": saved})
 			}
 			saved = append(saved, path)
 		}
@@ -826,6 +836,12 @@ func emailResponse(vm *otto.Otto, data interface{}, err error) otto.Value {
 	}
 	value, _ := vm.ToValue(string(encoded))
 	return value
+}
+
+// emailFailed logs a failed mail call and returns its failure envelope
+func (g *Gateway) emailFailed(vm *otto.Otto, err error, extra map[string]interface{}) otto.Value {
+	g.logScriptError(vm, "EmailError", err.Error())
+	return emailFailureWith(vm, err, extra)
 }
 
 // emailFailureWith reports an error, classifying it for the front-end.

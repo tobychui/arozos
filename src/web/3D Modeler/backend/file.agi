@@ -67,6 +67,15 @@ function writeProblem(path) {
     return null;
 }
 
+//Run a file call and return its result, or null when it threw
+function attempt(fn) {
+    try {
+        return fn();
+    } catch (e) {
+        return null;
+    }
+}
+
 var opr = String(param("opr", ""));
 var path = String(param("path", ""));
 
@@ -82,15 +91,15 @@ if (opr === "ping") {
     } else if (filelib.filesize(path) > MAX_SIZE) {
         reply({ error: "The file is too large to open", code: "toolarge" });
     } else if (opr === "read") {
-        var text = filelib.readFile(path);
-        if (text === false || text === undefined || text === null) {
+        var text = attempt(function () { return filelib.readFile(path); });
+        if (text === null) {
             reply({ error: "Unable to read the file", code: "readfail" });
         } else {
             reply({ ok: true, content: String(text) });
         }
     } else {
-        var data = filelib.readBinaryFile(path);
-        if (data === false || data === undefined || data === null) {
+        var data = attempt(function () { return filelib.readBinaryFile(path); });
+        if (data === null) {
             reply({ error: "Unable to read the file", code: "readfail" });
         } else {
             reply({ ok: true, hex: String(data) });
@@ -101,7 +110,7 @@ if (opr === "ping") {
     var problem = content.length > MAX_SIZE ? { error: "The file is too large to save", code: "toolarge" } : writeProblem(path);
     if (problem) {
         reply(problem);
-    } else if (filelib.writeFile(path, content)) {
+    } else if (attempt(function () { return filelib.writeFile(path, content); })) {
         reply({ ok: true, path: path });
     } else {
         reply({ error: "Unable to write the file", code: "writefail" });
@@ -113,7 +122,7 @@ if (opr === "ping") {
             : writeProblem(path);
     if (bad) {
         reply(bad);
-    } else if (filelib.writeBinaryFile(path, hex)) {
+    } else if (attempt(function () { return filelib.writeBinaryFile(path, hex); })) {
         reply({ ok: true, path: path });
     } else {
         reply({ error: "Unable to write the file", code: "writefail" });

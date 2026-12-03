@@ -1,6 +1,7 @@
 package agi
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -99,8 +100,7 @@ func (g *Gateway) injectSchedulerLibFunctions(payload *static.AgiLibInjectionPay
 	vm.Set("_scheduler_registered", func(call otto.FunctionCall) otto.Value {
 		taskName, err := call.Argument(0).ToString()
 		if err != nil || taskName == "undefined" {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("task name not given"))
 		}
 		appName, err := call.Argument(1).ToString()
 		if err != nil || appName == "undefined" {
@@ -124,23 +124,20 @@ func (g *Gateway) injectSchedulerLibFunctions(payload *static.AgiLibInjectionPay
 		- intervalSecs: execution interval in seconds
 		- description: optional human-readable description
 		- scriptName:  script filename inside the app folder, default "cron.agi"
-		Returns true on success, false on error.
+		Returns true on success, throws SchedulerError on error.
 	*/
 	vm.Set("_scheduler_register", func(call otto.FunctionCall) otto.Value {
 		taskName, err := call.Argument(0).ToString()
 		if err != nil || taskName == "undefined" {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("task name not given"))
 		}
 		appName, err := call.Argument(1).ToString()
 		if err != nil || appName == "undefined" || appName == "" {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("app name not given"))
 		}
 		intervalSecs, err := call.Argument(2).ToInteger()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("interval is not a number"))
 		}
 		description, _ := call.Argument(3).ToString()
 		if description == "undefined" {
@@ -152,8 +149,7 @@ func (g *Gateway) injectSchedulerLibFunctions(payload *static.AgiLibInjectionPay
 		}
 
 		if cb == nil || cb.RegisterJob == nil {
-			g.RaiseError(errExitcall)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("the scheduler is not available"))
 		}
 
 		baseTime := time.Now().Unix()
@@ -161,8 +157,7 @@ func (g *Gateway) injectSchedulerLibFunctions(payload *static.AgiLibInjectionPay
 		// because it has no ":" separator and appName is set.
 		regErr := cb.RegisterJob(u.Username, appName, taskName, scriptName, "", description, intervalSecs, baseTime)
 		if regErr != nil {
-			g.RaiseError(regErr)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, regErr)
 		}
 		return otto.TrueValue()
 	})
@@ -170,22 +165,19 @@ func (g *Gateway) injectSchedulerLibFunctions(payload *static.AgiLibInjectionPay
 	/*
 		scheduler.unregister(taskName, appName) => bool
 		Removes a previously registered cron job.
-		Returns true on success, false on error.
+		Returns true on success, throws SchedulerError on error.
 	*/
 	vm.Set("_scheduler_unregister", func(call otto.FunctionCall) otto.Value {
 		taskName, err := call.Argument(0).ToString()
 		if err != nil || taskName == "undefined" {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("task name not given"))
 		}
 		if cb == nil || cb.UnregisterJob == nil {
-			g.RaiseError(errExitcall)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, errors.New("the scheduler is not available"))
 		}
 		unregErr := cb.UnregisterJob(u.Username, taskName)
 		if unregErr != nil {
-			g.RaiseError(unregErr)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameScheduler, unregErr)
 		}
 		return otto.TrueValue()
 	})

@@ -2,6 +2,7 @@ package playground
 
 import (
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -69,8 +70,9 @@ func (r *run) relPath(script, vpath string) string {
 	return Clean(path.Join(path.Dir(script), vpath))
 }
 
-func denied(vm *otto.Otto, msg string) {
-	panic(vm.MakeCustomError("PermissionDenied", msg))
+// denied is Gateway.raisePermissionDenied: it logs and throws PermissionDenied
+func (r *run) denied(vm *otto.Otto, vpath string) {
+	r.raise(vm, "PermissionDenied", errors.New("Path access denied: "+vpath))
 }
 
 func argString(call otto.FunctionCall, i int) (string, bool) {
@@ -82,68 +84,133 @@ func argString(call otto.FunctionCall, i int) (string, bool) {
 	return s, err == nil
 }
 
+// optString is getOttoStringArg: "" for an argument that is missing or null
+func optString(call otto.FunctionCall, i int) string {
+	a := call.Argument(i)
+	if a.IsUndefined() || a.IsNull() {
+		return ""
+	}
+	s, err := a.ToString()
+	if err != nil {
+		return ""
+	}
+	return s
+}
+
+// decodeBinary is decodeBinaryContent: hex (default) or base64, which may
+// carry a data URL prefix
+func decodeBinary(content, encoding string) ([]byte, error) {
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "", "hex":
+		b, err := hex.DecodeString(content)
+		if err != nil {
+			return nil, errors.New("content is not valid hex: " + err.Error())
+		}
+		return b, nil
+	case "base64":
+		content = strings.TrimSpace(content)
+		if strings.HasPrefix(content, "data:") {
+			comma := strings.Index(content, ",")
+			if comma < 0 {
+				return nil, errors.New("content is not valid base64: data URL without a comma")
+			}
+			content = content[comma+1:]
+		}
+		b, err := base64.StdEncoding.DecodeString(content)
+		if err != nil {
+			return nil, errors.New("content is not valid base64: " + err.Error())
+		}
+		return b, nil
+	}
+	return nil, errors.New("unsupported encoding " + encoding + " (use hex or base64)")
+}
+
+// encodeBinary is encodeBinaryContent
+func encodeBinary(b []byte, encoding string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "", "hex":
+		return hex.EncodeToString(b), nil
+	case "base64":
+		return base64.StdEncoding.EncodeToString(b), nil
+	}
+	return "", errors.New("unsupported encoding " + encoding + " (use hex or base64)")
+}
+
+// knownRoot is whether a path is on one of the playground's drives
+func knownRoot(vpath string) bool {
+	c := Clean(vpath)
+	return strings.HasPrefix(c, "user:/") || strings.HasPrefix(c, "tmp:/") || strings.HasPrefix(c, "web:/")
+}
+
 func (r *run) injectFilelib(vm *otto.Otto, script string) {
 	fs := r.fs
-	vm.Set("_filelib_writeFile", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
+	raise := func(err error) otto.Value {
+		return r.raise(vm, "FileLibError", err)
+	}
+	//resolve rewrites a relative path and checks the user may read (or write) it
+	resolve := func(call otto.FunctionCall, i int, write bool) string {
+		p, _ := argString(call, i)
 		p = r.relPath(script, p)
-		if !r.canWrite(p) {
-			denied(vm, "Path access denied: "+p)
+		if (write && !r.canWrite(p)) || (!write && !r.canRead(p)) {
+			r.denied(vm, p)
 		}
+		return p
+	}
+	//writeUser is writeUserFile: the quota counts the file being replaced as free
+	writeUser := func(p string, b []byte) error {
+		if q := r.req.User.QuotaTotal; q >= 0 {
+			used := fs.UsedBytes("user")
+			if _, size, _, err := fs.Stat(p); err == nil {
+				used -= size
+			}
+			if used+int64(len(b)) > q {
+				return errors.New("storage quota full")
+			}
+		}
+		if err := fs.WriteFile(p, b); err != nil {
+			return fsErr("open", p, err)
+		}
+		return nil
+	}
+
+	vm.Set("_filelib_writeFile", func(call otto.FunctionCall) otto.Value {
+		p := resolve(call, 0, true)
 		content, _ := call.Argument(1).ToString()
-		if q := r.req.User.QuotaTotal; q >= 0 && fs.UsedBytes("user")+int64(len(content)) > q {
-			r.raise(errors.New("Storage Quota Fulled"))
-			return otto.FalseValue()
-		}
-		if err := fs.WriteFile(p, []byte(content)); err != nil {
-			r.raise(fsErr("open", p, err))
-			return otto.FalseValue()
+		if err := writeUser(p, []byte(content)); err != nil {
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_filelib_deleteFile", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canWrite(p) {
-			denied(vm, "Path access denied: "+p)
-		}
+		p := resolve(call, 0, true)
 		if !fs.Exists(p) {
-			r.raise(errors.New("File not exists"))
-			return otto.FalseValue()
+			return raise(errors.New("File not exists: " + p))
 		}
-		// os.Remove: a folder that is not empty stays, and the call still
-		// reports true (ArozOS ignores the error).
+		//A folder that is not empty stays, and that is an error
 		if err := fs.Remove(p); err != nil {
-			r.log("agi", "agi", "deleteFile left "+p+" in place: "+err.Error())
+			return raise(fsErr("remove", p, err))
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_filelib_readFile", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied: "+p)
-		}
+		p := resolve(call, 0, false)
 		b, err := fs.ReadFile(p)
 		if err != nil {
-			r.raise(fsErr("open", p, err))
-			return otto.FalseValue()
+			return raise(fsErr("open", p, err))
 		}
 		out, _ := vm.ToValue(string(b))
 		return out
 	})
 	vm.Set("_filelib_walk", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		mode, ok := argString(call, 1)
-		if !ok {
-			mode = "all"
+		p := resolve(call, 0, false)
+		mode := optString(call, 1)
+		if !fs.Exists(p) {
+			return raise(fsErr("lstat", p, errNotExist))
 		}
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			r.raise(errors.New("unable to resolve virtual path " + p))
-			return otto.FalseValue()
+		list, err := fs.Walk(p)
+		if err != nil {
+			return raise(fsErr("lstat", p, err))
 		}
-		list, _ := fs.Walk(p)
 		results := []string{}
 		for _, e := range list {
 			if (mode == "file" && e.Dir) || (mode == "folder" && !e.Dir) {
@@ -157,22 +224,22 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 	glob := func(advanced bool) func(call otto.FunctionCall) otto.Value {
 		return func(call otto.FunctionCall) otto.Value {
 			pattern, _ := argString(call, 0)
-			sortMode, ok := argString(call, 1)
-			if !ok || sortMode == "" {
+			sortMode := optString(call, 1)
+			if sortMode == "" {
 				sortMode = "default"
 			}
 			if !advanced && (path.Clean(pattern) == "/" || path.Clean(pattern) == ".") {
 				out, _ := vm.ToValue([]string{"user:/", "tmp:/"})
 				return out
 			}
-			if !(advanced && pattern == "/") && !r.canRead(pattern) {
-				denied(vm, "Path access denied")
+			pattern = r.relPath(script, pattern)
+			if !r.canRead(pattern) {
+				r.denied(vm, pattern)
 			}
 			sortMode = r.sortMode(sortMode, path.Dir(pattern))
 			list, err := fs.Glob(pattern)
 			if err != nil {
-				r.raise(err)
-				return otto.FalseValue()
+				return raise(err)
 			}
 			list = sortEntries(list, sortMode)
 			results := []string{}
@@ -188,19 +255,15 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 	vm.Set("_filelib_glob", glob(false))
 	vm.Set("_filelib_aglob", glob(true))
 	vm.Set("_filelib_readdir", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
-		sortMode, ok := argString(call, 1)
-		if !ok || sortMode == "" {
+		p := resolve(call, 0, false)
+		sortMode := optString(call, 1)
+		if sortMode == "" {
 			sortMode = "default"
 		}
 		sortMode = r.sortMode(sortMode, p)
 		list, err := fs.ReadDir(p)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(fsErr("open", p, err))
 		}
 		if sortMode != "default" {
 			list = sortEntries(list, sortMode)
@@ -225,57 +288,35 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 		return out
 	})
 	vm.Set("_filelib_filesize", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
+		p := resolve(call, 0, false)
 		_, size, _, err := fs.Stat(p)
 		if err != nil {
-			size = -1 // GetFileSize reports -1 for a file it cannot stat
+			return raise(fsErr("stat", p, err))
 		}
 		out, _ := vm.ToValue(size)
 		return out
 	})
+	//fileExists and isDir answer a question: false is an answer, not a failure
 	vm.Set("_filelib_fileExists", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
-		return boolValue(fs.Exists(p))
+		p := resolve(call, 0, false)
+		return boolValue(knownRoot(p) && fs.Exists(p))
 	})
 	vm.Set("_filelib_isDir", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied: "+p)
-		}
-		if !fs.Exists(p) {
-			panic(vm.MakeCustomError("File Not Exists", "Required path not exists"))
-		}
-		return boolValue(fs.IsDir(p))
+		p := resolve(call, 0, false)
+		return boolValue(fs.Exists(p) && fs.IsDir(p))
 	})
 	vm.Set("_filelib_mkdir", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		if !r.canWrite(p) {
-			denied(vm, "Path access denied")
-		}
+		p := resolve(call, 0, true)
 		if err := fs.MkdirAll(p); err != nil {
-			r.log("agi", "agi", err.Error())
-			return otto.FalseValue()
+			return raise(fsErr("mkdir", p, err))
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_filelib_md5", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
+		p := resolve(call, 0, false)
 		b, err := fs.ReadFile(p)
 		if err != nil {
-			return otto.FalseValue()
+			return raise(fsErr("open", p, err))
 		}
 		sum := md5.Sum(b)
 		out, _ := vm.ToValue(hex.EncodeToString(sum[:]))
@@ -292,19 +333,14 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 			out, _ := vm.ToValue("tmp")
 			return out
 		}
-		return otto.FalseValue()
+		return raise(fsErr("open", p, errNoRoot))
 	})
 	vm.Set("_filelib_mtime", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
+		p := resolve(call, 0, false)
 		unix, _ := call.Argument(1).ToBoolean()
 		_, _, mt, err := fs.Stat(p)
 		if err != nil {
-			r.log("agi", "agi", fsErr("stat", p, err).Error())
-			return otto.FalseValue()
+			return raise(fsErr("stat", p, err))
 		}
 		if unix {
 			out, _ := vm.ToValue(mt.Unix())
@@ -314,36 +350,31 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 		return out
 	})
 	vm.Set("_filelib_writeBinaryFile", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canWrite(p) {
-			denied(vm, "Path access denied")
-		}
-		h, _ := call.Argument(1).ToString()
-		b, err := hex.DecodeString(h)
+		p := resolve(call, 0, true)
+		content, _ := call.Argument(1).ToString()
+		b, err := decodeBinary(content, optString(call, 2))
 		if err != nil {
-			return otto.FalseValue()
+			return raise(err)
 		}
-		if err := fs.WriteFile(p, b); err != nil {
-			return otto.FalseValue()
+		if err := writeUser(p, b); err != nil {
+			return raise(err)
 		}
 		return otto.TrueValue()
 	})
 	vm.Set("_filelib_readBinaryFile", func(call otto.FunctionCall) otto.Value {
-		p, _ := argString(call, 0)
-		p = r.relPath(script, p)
-		if !r.canRead(p) {
-			denied(vm, "Path access denied")
-		}
+		p := resolve(call, 0, false)
 		if !fs.Exists(p) {
-			r.raise(errors.New("File not exists"))
-			return otto.NullValue()
+			return raise(errors.New("File not exists: " + p))
 		}
 		b, err := fs.ReadFile(p)
 		if err != nil {
-			return otto.NullValue()
+			return raise(fsErr("open", p, err))
 		}
-		out, _ := vm.ToValue(hex.EncodeToString(b))
+		encoded, err := encodeBinary(b, optString(call, 1))
+		if err != nil {
+			return raise(err)
+		}
+		out, _ := vm.ToValue(encoded)
 		return out
 	})
 	vm.Run(`

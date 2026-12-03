@@ -15,7 +15,8 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 
 ## AGI Version
 
-- Runtime version: `3.8` (`AgiVersion` in `agi.go`)
+- Runtime version: `4.0` (`AgiVersion` in `agi.go`)
+- 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` library and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`.
 
 ## Quick Start
 
@@ -78,6 +79,56 @@ if (requirelib("filelib")) {
 - Use virtual paths such as `user:/`, `tmp:/`, `extuuid:/...`.
 - Many library functions auto-resolve relative paths against the running script.
 - Permission checks are enforced (`CanRead` / `CanWrite`).
+
+## Errors
+
+A function that fails throws an `Error` the script can catch. Before it throws,
+ArozOS writes one line to the system log with the error name, the script, the
+line and the user:
+
+```
+[AGI] FileLibError in Photo/backend/listFolder.js:12:20 (user: alice): open user:/Photo/x.jpg: no such file or directory
+```
+
+```javascript
+requirelib("filelib");
+try {
+    var text = filelib.readFile("user:/notes.txt");
+} catch (e) {
+    //e.name is "FileLibError", e.message says what went wrong
+    sendJSONResp({error: e.message});
+    exit();
+}
+```
+
+An error nobody catches ends the script, and the front end receives the error
+as the response (HTTP 500), as for any other script error.
+
+Answers to a yes/no question are not failures and stay plain values:
+`filelib.fileExists` and `filelib.isDir` return `false` for a path that does not
+exist, `readDBItem` returns `false` for a missing key, `share.fileIsShared`,
+`share.getFileShareUUID` (`null`), `imagelib.hasExif`, `imagelib.loadThumbString`
+(`false` when there is no thumbnail), `ziplib.isValidZipFile`, `scheduler.registered`,
+`websocket.read` (`null` on timeout, `false` once closed), `websocket.send` (`false`
+once closed), `ffmpeg.cancel` and `git.isRepo` / `git.repoRoot`.
+
+| Error name | Thrown by |
+|---|---|
+| `PermissionDenied` | Any function given a path the user may not read or write (`Path access denied: <vpath>`), and admin-only libraries called by other users |
+| `AGIError` | Core functions: database, users, `includes`, `execd`, `registerModule`, ... |
+| `FileLibError`, `ImageLibError`, `ZipLibError`, `HTTPError`, `AppdataError`, `ShareError` | `filelib`, `imagelib`, `ziplib` (7z included), `http`, `appdata`, `share` |
+| `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError` | `sqlite`, `office`, `ffmpeg`, `audio` |
+| `SharedSpaceError`, `MeetRoomError`, `NotificationError`, `SchedulerError`, `WebSocketError` | `sharedspace`, `meetroom`, `notification`, `scheduler`, `websocket` |
+| `LLMError`, `CNNError`, `ClusterError` | `llm`, `cnn`, `cluster` |
+
+`git` and `email` keep their result objects (`{success: false, error}`), which
+the GitApp and Mail apps read; a failure there is logged as `GitError` or
+`EmailError` but not thrown. A path the user may not use still throws
+`PermissionDenied`.
+
+Errors thrown by a background task (`execd`, `websocket.onMessage`, a sound
+played with `wait: false`) cannot reach the script that started it; they are
+only logged.
 
 ## Core AGI Functions
 
@@ -250,7 +301,7 @@ removeUser("alice");
 ```
 
 #### `editUser(...)`
-Currently stubbed and always returns false.
+Currently stubbed and always returns false (non-admins get an `AGIError`).
 
 ## Loading Libraries
 
@@ -278,6 +329,7 @@ Registered library IDs:
 - `notification` (raise notifications to users via the core notification system, with priority - requires the host to wire in a notification sender)
 - `git` (version control for folders in the user's file system: clone / status / stage / commit / branch / diff / fetch / pull / push, with encrypted per-user HTTPS credentials — requires the host to wire in a git manager)
 - `email` (IMAP / SMTP mail client: accounts with password or OAuth sign-in, folders, search, reading sanitised mail, drafts, sending with undo / scheduling, address book, labels, snooze — requires the host to wire in an email manager)
+- `audio` (play tones, alarm presets and WAV / MP3 files on the server's own sound card or PC speaker - administrators only)
 - `ffmpeg` (only when ffmpeg exists on host)
 
 Special case:
@@ -291,6 +343,10 @@ Load:
 ```javascript
 requirelib("filelib");
 ```
+
+A function that fails throws `FileLibError` (`PermissionDenied` for a path the
+user may not read or write), so wrap calls that may fail in `try` / `catch`.
+`fileExists` and `isDir` answer `false` for a path that does not exist.
 
 ### `filelib.writeFile(vpath, content)`
 ```javascript
@@ -374,23 +430,34 @@ Returns storage root display name.
 var root = filelib.rootName("user:/Desktop/a.txt");
 ```
 
-### `filelib.readBinaryFile(vpath)`
-Returns the file content as a lowercase hex string (two characters per byte), or
-`null` if the file does not exist. The whole file is loaded into memory, so keep
-it to small files.
+### `filelib.readBinaryFile(vpath, encoding)`
+Returns the file's bytes as a string: `encoding` is `"hex"` (the default,
+lowercase, two characters per byte) or `"base64"`. Throws `FileLibError` when
+the file does not exist. The whole file is loaded into memory, so keep it to
+small files.
 
 ```javascript
 var hex = filelib.readBinaryFile("user:/icon.png");
 var firstByte = parseInt(hex.substr(0, 2), 16);
+
+//base64 goes straight into a data URL
+var b64 = filelib.readBinaryFile("user:/icon.png", "base64");
+sendResp("<img src='data:image/png;base64," + b64 + "'>");
 ```
 
-### `filelib.writeBinaryFile(vpath, hexContent)`
-Decodes a hex string (upper or lower case, even length) and writes the bytes to
-the file, replacing it if it exists. Returns `false` if the hex is invalid or the
-write fails.
+### `filelib.writeBinaryFile(vpath, content, encoding)`
+Decodes `content` and writes the bytes to the file, replacing it if it exists.
+`encoding` is `"hex"` (the default; upper or lower case, even length) or
+`"base64"` (a `data:` URL is accepted too). Returns `true`; throws
+`FileLibError` when the content does not decode, the quota is full or the write
+fails.
 
 ```javascript
 filelib.writeBinaryFile("user:/magic.bin", "89504e470d0a1a0a");
+filelib.writeBinaryFile("user:/pixel.gif", "R0lGODlhAQABAAAAACw=", "base64");
+
+//Copy any file byte for byte
+filelib.writeBinaryFile("user:/copy.png", filelib.readBinaryFile("user:/icon.png", "base64"), "base64");
 ```
 
 ## imagelib API
@@ -470,9 +537,10 @@ requirelib("http");
 
 ### `http.request(options)`
 Curl-like request giving full control over the method, headers and body. Returns
-a response object `{ok, status, statusText, headers, body, error}` (`error` is a
-non-empty string when the request could not be completed; `body` is base64 when
-`responseType` is `"base64"`).
+a response object `{ok, status, statusText, headers, body}` for a reply with any
+status code (`ok` is true for 2xx; `body` is base64 when `responseType` is
+`"base64"`). A request that gets no reply (bad options, DNS, refused, timeout)
+throws `HTTPError`.
 
 Supported `options`:
 
@@ -513,8 +581,8 @@ Convenience helpers built on `http.request` (all return the response object):
 `http.postJSON(url, object, headers)`.
 
 ### `http.get(url, headers)`
-`headers` is optional. Without it, returns the body string (or `null` on error)
-for backward compatibility; with it, returns the response body string.
+`headers` is optional. Returns the response body string; throws `HTTPError`
+when the request gets no reply (bad URL, DNS, refused, timeout).
 ```javascript
 var body = http.get("https://example.com");
 var body2 = http.get("https://example.com", {"Authorization": "Bearer x"});
@@ -1645,8 +1713,8 @@ ffmpeg.convertWithProgress("user:/in.mp4", "user:/out.gif", "tmp:/conv_progress.
 Stops a conversion that is still running, identified by the progress file it was
 started with. Returns `true` when a running conversion was found and terminated,
 `false` when it already finished or was started without a progress file. The
-conversion call itself then returns `false` like any other failed conversion, so
-the caller decides how a cancelled job is recorded.
+conversion call itself then throws an `FFmpegError` like any other failed
+conversion, so the caller decides how a cancelled job is recorded.
 
 Because the conversion runs in its own request, the cancel call is made from a
 *separate* script execution while the conversion request is still open.
@@ -1686,11 +1754,12 @@ Upgrades the HTTP connection to WebSocket and starts the background frame reader
 The connection is closed automatically after `timeoutSec` seconds of idle time
 (default `300`). Also installs the message-pumping `delay()` override.
 
-Returns `false` if the upgrade fails.
+Throws a `WebSocketError` if the upgrade fails (for example when the client did
+not ask for a WebSocket).
 
 ```javascript
 requirelib("websocket");
-if (!websocket.upgrade(120)) exit();
+websocket.upgrade(120);
 ```
 
 ---
@@ -2042,12 +2111,12 @@ List the spaces owned by the calling user (same fields as `createSpace`).
 
 Describe a space by ID. Returns `{ exists: false }` for unknown IDs.
 
-### `sharedspace.addText(spaceid, text)` → string | null
+### `sharedspace.addText(spaceid, text)` → string
 
 Post a text snippet (clipped to 4000 characters) into the space. Returns the
-new item ID, or `null` on failure.
+new item ID; throws a `SharedSpaceError` on failure.
 
-### `sharedspace.addFile(spaceid, vpath)` → string | null
+### `sharedspace.addFile(spaceid, vpath)` → string
 
 Copy a file from the calling user's storage into the space. Files with a
 raster-image extension (png / jpg / jpeg / gif / webp / bmp) are stored as
@@ -2073,7 +2142,7 @@ Delivery per recipient follows that user's own notification preferences
 and `usernames` are optional. When `usernames` (an array) is omitted every
 other member is notified; when given, the recipients are narrowed to that set
 intersected with the current members. Returns the number of members actually
-notified, or `-1` on error.
+notified; throws a `SharedSpaceError` on error.
 
 ```javascript
 requirelib("sharedspace");
@@ -2083,13 +2152,13 @@ sharedspace.notifyMembers(spaceid, "New message", "Alice: are we still on?");
 sharedspace.notifyMembers(spaceid, "Alice in #plan", "@bob @carol ping", "high", ["bob", "carol"]);
 ```
 
-### `sharedspace.listItems(spaceid)` → array | null
+### `sharedspace.listItems(spaceid)` → array
 
 Chronological list of items:
 `{ itemid, type, name, text, size, uploader, origin, time }`. `type` is
 `"text"`, `"image"` or `"file"`; `text` is only filled for text items.
 
-### `sharedspace.getText(spaceid, itemid)` → string | null
+### `sharedspace.getText(spaceid, itemid)` → string
 
 Read the content of a text item.
 
@@ -2106,12 +2175,13 @@ may remove it.
 
 Delete a space and all its items. Space owner or a space admin only.
 
-### `sharedspace.createSpaceAdvanced(name, options)` → object | null
+### `sharedspace.createSpaceAdvanced(name, options)` → object
 
 Create a space with options: `{ access, persistent, metadata }`. Returns the
 space descriptor (`{ spaceid, name, owner, access, persistent, items, docs,
 members, metadata, createdat }` - the same shape every listing below uses),
-or `null` when e.g. persistence is disabled by the administrator.
+or throws a `SharedSpaceError` when e.g. persistence is disabled by the
+administrator.
 
 ```javascript
 requirelib("sharedspace");
@@ -2153,25 +2223,25 @@ Invite a user with role `"admin"` or `"member"` (default). Managers only.
 
 Remove a member (managers) or leave (self). The owner cannot be removed.
 
-### `sharedspace.listMembers(spaceid)` → object | null
+### `sharedspace.listMembers(spaceid)` → object
 
 Member map `{ username: role, ... }`. Members and managers only.
 
-### `sharedspace.createDoc(spaceid, name)` → object | null
+### `sharedspace.createDoc(spaceid, name)` → object
 
 Create a collaborative document. Returns the document snapshot
 `{ docid, name, creator, revision, content, createdat, updatedat, updatedby }`.
 
-### `sharedspace.listDocs(spaceid)` → array | null
+### `sharedspace.listDocs(spaceid)` → array
 
 Document snapshots without their `content`.
 
-### `sharedspace.getDoc(spaceid, docid)` → object | null
+### `sharedspace.getDoc(spaceid, docid)` → object
 
 One document with its full content - also the recovery path after an update
 conflict.
 
-### `sharedspace.updateDoc(spaceid, docid, baserev, content)` → object | null
+### `sharedspace.updateDoc(spaceid, docid, baserev, content)` → object
 
 Compare-and-swap update: the new `content` replaces the document body only
 when `baserev` matches the document's current revision. Returns
@@ -2185,7 +2255,7 @@ live WebSocket clients receive each revision as a patch frame.
 requirelib("sharedspace");
 var doc = sharedspace.getDoc(spaceid, docid);
 var result = sharedspace.updateDoc(spaceid, docid, doc.revision, doc.content + "\nAppended by AGI");
-if (result !== null && result.conflict) {
+if (result.conflict) {
     // someone got there first: re-fetch, rebase, retry
 }
 ```
@@ -2310,6 +2380,151 @@ Send a notification to another user. **Requires admin permission.** Returns
 ```javascript
 requirelib("notification");
 notification.sendToUser("bob", "Hi Bob", "A message for you", "low");
+```
+
+---
+
+## audio API
+
+Load:
+
+```javascript
+requirelib("audio");
+```
+
+Play sounds on the server itself, so a script can sound a physical alarm when
+a disk reports SMART errors, a RAID array degrades or a UPS goes on battery.
+Sound goes to the sound card (PulseAudio or ALSA on Linux, Core Audio on macOS,
+WASAPI on Windows; no CGO, nothing to install). On Linux, tones fall back to the
+PC speaker when there is no sound card, which is what most rack servers have:
+that needs ArozOS to run as root and the `pcspkr` kernel module to be loaded.
+Linux builds for MIPS have no sound card support and use the PC speaker only.
+
+**Administrators only:** a sound reaches everyone near the machine, so every
+function except `presets()` throws `PermissionDenied` for other users. Run alarm
+scripts as an administrator, for example as a scheduled task.
+
+The play functions take an optional `options` object:
+
+| Field | Description |
+|---|---|
+| `volume` | `0` to `1`, default `0.8` (`0` also means the default). The PC speaker has no volume |
+| `repeat` | Play the sound this many times, `1` to `100` (default `1`) |
+| `wave` | Tone waveform: `"sine"`, `"square"`, `"triangle"` or `"sawtooth"` |
+| `output` | `"auto"` (default: sound card, else PC speaker), `"card"` or `"pcspeaker"` |
+| `wait` | `true` (default) returns when the sound ends; `false` returns at once and lets it play on after the script ends |
+
+A play call returns `true` when the sound played to the end (or started, with
+`wait: false`) and `false` when `audio.stop()` ended it. It throws an
+`AudioError` when there is no output, a note or option is out of range, the
+sound would play longer than 5 minutes (repeats included), or 4 sounds are
+already playing. A sound started with `wait: false` that fails later is only
+logged. Every sound played is written to the system log with the user who
+played it.
+
+Limits: frequencies 20 to 20000 Hz (`0` is a rest), notes up to 10 seconds,
+patterns up to 256 notes.
+
+### `audio.isAvailable()` → `bool`
+
+`true` when a sound card or PC speaker works on this server.
+
+```javascript
+requirelib("audio");
+if (!audio.isAvailable()) {
+    sendResp("This server cannot make a sound");
+}
+```
+
+### `audio.status()` → object
+
+What the server can play on: `{soundCard, pcSpeaker, playing, cardError, speakerError}`.
+`playing` counts the sounds playing now; the two error fields say why an output
+is missing. The sound card is started on first use, and only once per run of
+ArozOS: if it fails, restart ArozOS after fixing it.
+
+```javascript
+requirelib("audio");
+var st = audio.status();
+//{soundCard: true, pcSpeaker: false, playing: 0, cardError: "", speakerError: "..."}
+```
+
+### `audio.presets()` → `string[]`
+
+Names `audio.alarm()` accepts: `beep`, `chime`, `success`, `error`, `warning`,
+`alarm`, `siren` and `critical`. Open to every user.
+
+```javascript
+requirelib("audio");
+sendJSONResp(audio.presets());
+```
+
+### `audio.beep(freq, ms, options)` → `bool`
+
+One tone: `freq` Hz (default `880`) for `ms` milliseconds (default `200`), as a
+square wave unless `options.wave` says otherwise.
+
+```javascript
+requirelib("audio");
+audio.beep();
+audio.beep(1200, 500, {volume: 0.5});
+```
+
+### `audio.playPattern(notes, options)` → `bool`
+
+A sequence of notes, as a sine wave unless `options.wave` says otherwise. Each
+note is `{freq, ms}` or `[freq, ms]`; `freq` `0` is a rest, and `to` (`{freq, ms,
+to}` or `[freq, ms, to]`) slides the pitch to that frequency during the note.
+
+```javascript
+requirelib("audio");
+//Morse SOS, three times
+var s = [[1000, 120], [0, 120], [1000, 120], [0, 120], [1000, 120], [0, 360]];
+var o = [[1000, 360], [0, 120], [1000, 360], [0, 120], [1000, 360], [0, 360]];
+audio.playPattern(s.concat(o, s, [[0, 800]]), {repeat: 3, wave: "square"});
+
+//A rising sweep
+audio.playPattern([{freq: 400, to: 1600, ms: 1500}]);
+```
+
+### `audio.alarm(name, options)` → `bool`
+
+Play a preset (default `"alarm"`, a two tone fire alarm). `beep`, `chime` and
+`success` suit good news; `error`, `warning`, `alarm`, `siren` and `critical`
+are increasingly urgent.
+
+```javascript
+requirelib("audio");
+requirelib("sysinfo");
+var disks = sysinfo.getDiskInfo();
+for (var i = 0; i < disks.length; i++) {
+    if (disks[i].UsedPercent > 95) {
+        audio.alarm("critical", {repeat: 5});
+        break;
+    }
+}
+```
+
+### `audio.playFile(vpath, options)` → `bool`
+
+Play a WAV (8 to 32 bit PCM or float, mono to 8 channels) or MP3 file from the
+user's storage, up to 64 MB. Sound card only: the PC speaker only plays tones.
+
+```javascript
+requirelib("audio");
+audio.playFile("user:/Sounds/raid-degraded.mp3", {volume: 0.6, wait: false});
+```
+
+### `audio.stop()` → `number`
+
+Stop every sound that is playing, including sounds other scripts started with
+`wait: false`. Returns how many it stopped; their play calls return `false`.
+
+```javascript
+requirelib("audio");
+audio.alarm("siren", {repeat: 50, wait: false});
+//... later, from another request
+audio.stop();
 ```
 
 ---
@@ -3048,7 +3263,7 @@ setInterval(checkStatus, 30000);
 This documentation covers all available AGI APIs with practical examples. For more advanced usage, refer to the existing module implementations in the system.
 ## Notes and Caveats
 
-- `requirelib("audio")` is registered in code but currently has no callable functions.
-- `filelib` currently does not expose `writeBinaryFile` / `readBinaryFile` on the public `filelib` object. `office.writeBinaryFile(base64, destVpath)` covers the write half for anything the web client renders itself.
-- Most APIs return `false` or `null` on failure; many also raise AGI runtime errors.
-- For admin-only APIs (`userExists`, `createUser`, `removeUser`), check `userIsAdmin()` first.
+- A function that fails throws a named error and logs it (see [Errors](#errors)); yes/no answers such as `filelib.fileExists` still return `false`. Scripts written for AGI 3.x that test a result for `false` or `null` to detect failure must catch the error instead.
+- `git` and `email` report failures in their result objects (`{success: false, error}`) and log them, rather than throwing.
+- Admin-only APIs (`userExists`, `createUser`, `removeUser`, `audio`) throw for other users; check `userIsAdmin()` first when a script serves both.
+- Errors from background work (`execd`, `websocket.onMessage`, `audio` with `wait: false`) are only logged: there is no script left to catch them.

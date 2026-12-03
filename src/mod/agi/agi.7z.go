@@ -36,8 +36,7 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_list7zFileDir", func(call otto.FunctionCall) otto.Value {
 		zipVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		dirPath, err := call.Argument(1).ToString()
 		if err != nil {
@@ -46,19 +45,17 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 
 		zipVpath = static.RelativeVpathRewrite(scriptFsh, zipVpath, vm, u)
 		if !u.CanRead(zipVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+zipVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+zipVpath))
 		}
 
 		_, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		filelist, err := szListDir(zipRpath, dirPath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		reply, _ := vm.ToValue(filelist)
 		return reply
@@ -69,25 +66,22 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_list7zFileContents", func(call otto.FunctionCall) otto.Value {
 		zipVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		zipVpath = static.RelativeVpathRewrite(scriptFsh, zipVpath, vm, u)
 		if !u.CanRead(zipVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+zipVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+zipVpath))
 		}
 
 		_, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		jsonStr, err := sz7zListContentsJSON(zipRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		reply, _ := vm.ToValue(jsonStr)
 		return reply
@@ -98,30 +92,26 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_getFileFrom7z", func(call otto.FunctionCall) otto.Value {
 		zipVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		fileIn7z, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		zipVpath = static.RelativeVpathRewrite(scriptFsh, zipVpath, vm, u)
 		if !u.CanRead(zipVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+zipVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+zipVpath))
 		}
 
 		_, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		r, err := sevenzip.OpenReader(zipRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		defer r.Close()
 
@@ -133,14 +123,12 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 			}
 		}
 		if target == nil {
-			g.RaiseError(errors.New("File not found in archive: " + fileIn7z))
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, errors.New("File not found in archive: "+fileIn7z))
 		}
 
 		tmpFsh, err := u.GetFileSystemHandlerFromVirtualPath("tmp:/")
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		tmpFilename := arozfs.Base(fileIn7z)
@@ -149,14 +137,12 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 
 		rc, err := target.Open()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		defer rc.Close()
 
 		if err = tmpFsh.FileSystemAbstraction.WriteStream(tmpRpath, rc, 0755); err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		u.SetOwnerOfFile(tmpFsh, tmpVpath)
 		reply, _ := vm.ToValue(tmpVpath)
@@ -168,39 +154,34 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_extract7zFile", func(call otto.FunctionCall) otto.Value {
 		srcVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		destVpath, err := call.Argument(1).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		srcVpath = static.RelativeVpathRewrite(scriptFsh, srcVpath, vm, u)
 		destVpath = static.RelativeVpathRewrite(scriptFsh, destVpath, vm, u)
 
 		if !u.CanRead(srcVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+srcVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+srcVpath))
 		}
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		_, srcRpath, err := static.VirtualPathToRealPath(srcVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		if err = sz7zExtractAll(srcRpath, destFsh, destRpath); err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
@@ -224,18 +205,15 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_extractPartial7z", func(call otto.FunctionCall) otto.Value {
 		zipVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		pathsObj, err := call.Argument(1).Export()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		destVpath, err := call.Argument(2).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		zipVpath = static.RelativeVpathRewrite(scriptFsh, zipVpath, vm, u)
@@ -243,32 +221,28 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 
 		targetPaths := szParsePathsArg(pathsObj)
 		if targetPaths == nil {
-			g.RaiseError(errors.New("invalid paths format"))
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, errors.New("invalid paths format"))
 		}
 
 		if !u.CanRead(zipVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+zipVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+zipVpath))
 		}
 		if !u.CanWrite(destVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Write access denied: "+destVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Write access denied: "+destVpath))
 		}
 
 		_, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		destFsh, destRpath, err := static.VirtualPathToRealPath(destVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		r, err := sevenzip.OpenReader(zipRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.FalseValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		defer r.Close()
 
@@ -306,25 +280,22 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_ziplib_get7zFileInfo", func(call otto.FunctionCall) otto.Value {
 		zipVpath, err := call.Argument(0).ToString()
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		zipVpath = static.RelativeVpathRewrite(scriptFsh, zipVpath, vm, u)
 		if !u.CanRead(zipVpath) {
-			panic(vm.MakeCustomError("PermissionDenied", "Read access denied: "+zipVpath))
+			panic(g.scriptError(vm, "PermissionDenied", "Read access denied: "+zipVpath))
 		}
 
 		_, zipRpath, err := static.VirtualPathToRealPath(zipVpath, u)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
 		jsonStr, err := sz7zGetFileInfo(zipRpath)
 		if err != nil {
-			g.RaiseError(err)
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
 		reply, _ := vm.ToValue(jsonStr)
 		return reply

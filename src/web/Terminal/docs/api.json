@@ -5,7 +5,7 @@
     {
       "id": "core",
       "name": "Core",
-      "desc": "Built-in functions always available without requirelib()",
+      "desc": "Built-in functions always available without requirelib(). A function that fails (in any library) throws a named error such as AGIError, FileLibError or PermissionDenied, which a script can catch with try/catch, and logs it with the script and user; yes/no answers such as filelib.fileExists still return false.",
       "functions": [
         {
           "name": "sendResp",
@@ -187,7 +187,7 @@
     {
       "id": "filelib",
       "name": "filelib",
-      "desc": "Virtual filesystem read, write, and metadata operations.",
+      "desc": "Virtual filesystem read, write, and metadata operations. Failures throw FileLibError (PermissionDenied for paths the user may not use); fileExists and isDir answer false for a missing path.",
       "load": "requirelib(\"filelib\");",
       "functions": [
         {
@@ -200,8 +200,8 @@
         {
           "name": "filelib.readFile",
           "sig": "filelib.readFile(vpath)",
-          "desc": "Read text content from a virtual path.",
-          "ret": "string | false",
+          "desc": "Read text content from a virtual path. Throws FileLibError when the file cannot be read.",
+          "ret": "string",
           "example": "requirelib(\"filelib\");\nvar text = filelib.readFile(\"user:/notes.txt\");"
         },
         {
@@ -290,17 +290,17 @@
         },
         {
           "name": "filelib.readBinaryFile",
-          "sig": "filelib.readBinaryFile(vpath)",
-          "desc": "Read a file as a lowercase hex string (two characters per byte). The whole file is loaded into memory, so keep it to small files. Returns null if the file does not exist.",
-          "ret": "string | null",
-          "example": "requirelib(\"filelib\");\nvar hex = filelib.readBinaryFile(\"user:/icon.png\");\nvar firstByte = parseInt(hex.substr(0, 2), 16);"
+          "sig": "filelib.readBinaryFile(vpath, encoding)",
+          "desc": "Read a file's bytes as a string. encoding is \"hex\" (default, lowercase, two characters per byte) or \"base64\". The whole file is loaded into memory, so keep it to small files. Throws FileLibError when the file does not exist.",
+          "ret": "string",
+          "example": "requirelib(\"filelib\");\nvar hex = filelib.readBinaryFile(\"user:/icon.png\");\nvar firstByte = parseInt(hex.substr(0, 2), 16);\nvar b64 = filelib.readBinaryFile(\"user:/icon.png\", \"base64\");"
         },
         {
           "name": "filelib.writeBinaryFile",
-          "sig": "filelib.writeBinaryFile(vpath, hexContent)",
-          "desc": "Decode a hex string (upper or lower case, even length) and write the bytes to a file, replacing it if it exists. Returns false if the hex is invalid or the write fails.",
+          "sig": "filelib.writeBinaryFile(vpath, content, encoding)",
+          "desc": "Decode content and write the bytes to a file, replacing it if it exists. encoding is \"hex\" (default; upper or lower case, even length) or \"base64\" (a data: URL is accepted too). Returns true; throws FileLibError when the content does not decode, the quota is full or the write fails.",
           "ret": "bool",
-          "example": "requirelib(\"filelib\");\nfilelib.writeBinaryFile(\"user:/magic.bin\", \"89504e470d0a1a0a\");"
+          "example": "requirelib(\"filelib\");\nfilelib.writeBinaryFile(\"user:/magic.bin\", \"89504e470d0a1a0a\");\nfilelib.writeBinaryFile(\"user:/copy.png\", filelib.readBinaryFile(\"user:/icon.png\", \"base64\"), \"base64\");"
         }
       ]
     },
@@ -377,14 +377,14 @@
         {
           "name": "http.request",
           "sig": "http.request(options)",
-          "desc": "Curl-like request. options: {url, method, headers, body, json, form, bodyBase64, contentType, username, password, timeout, followRedirect, responseType}. Returns a response object {ok, status, statusText, headers, body, error}. Body precedence: bodyBase64 > form > json > body; responseType 'base64' returns a binary body base64 encoded.",
+          "desc": "Curl-like request. options: {url, method, headers, body, json, form, bodyBase64, contentType, username, password, timeout, followRedirect, responseType}. Returns a response object {ok, status, statusText, headers, body} for a reply with any status code; a request that gets no reply (bad options, DNS, refused, timeout) throws HTTPError. Body precedence: bodyBase64 > form > json > body; responseType 'base64' returns a binary body base64 encoded.",
           "ret": "object",
           "example": "requirelib(\"http\");\nvar resp = http.request({url:\"https://example.com/api\", method:\"POST\", headers:{\"Authorization\":\"Bearer x\"}, json:{a:1}});\nif (resp.ok){ console.log(resp.status, resp.body); }"
         },
         {
           "name": "http.get",
           "sig": "http.get(url, headers)",
-          "desc": "Perform an HTTP GET and return the response body as a string. headers is optional.",
+          "desc": "Perform an HTTP GET and return the response body as a string. headers is optional. Throws HTTPError when the request gets no reply.",
           "ret": "string",
           "example": "requirelib(\"http\");\nvar body = http.get(\"https://example.com/api\");"
         },
@@ -483,8 +483,8 @@
         {
           "name": "share.getFileShareUUID",
           "sig": "share.getFileShareUUID(vpath)",
-          "desc": "Return the share UUID for the given file, or false if not shared.",
-          "ret": "string | false",
+          "desc": "Return the share UUID for the given file, or null if it is not shared.",
+          "ret": "string | null",
           "example": "requirelib(\"share\");\nvar sid = share.getFileShareUUID(\"user:/report.pdf\");"
         }
       ]
@@ -498,8 +498,8 @@
         {
           "name": "appdata.readFile",
           "sig": "appdata.readFile(relativePathFromWebRoot)",
-          "desc": "Read a file relative to ./web/. Returns false on error.",
-          "ret": "string | false",
+          "desc": "Read a file relative to ./web/. Throws AppdataError when the path escapes the web root, is a folder or does not exist.",
+          "ret": "string",
           "example": "requirelib(\"appdata\");\nvar conf = appdata.readFile(\"MyApp/config.json\");"
         },
         {
@@ -1086,7 +1086,7 @@
         {
           "name": "websocket.upgrade",
           "sig": "websocket.upgrade(timeoutSec)",
-          "desc": "Upgrade to WebSocket. Also overrides delay() with a message-pumping version. Returns false on failure.",
+          "desc": "Upgrade to WebSocket. Also overrides delay() with a message-pumping version. Throws WebSocketError when the upgrade fails.",
           "ret": "bool",
           "example": "requirelib(\"websocket\");\nif (!websocket.upgrade(120)) exit();\nwebsocket.send(\"Connected!\");"
         },
@@ -1214,7 +1214,7 @@
         {
           "name": "ffmpeg.cancel",
           "sig": "ffmpeg.cancel(progressFile)",
-          "desc": "Stop a running conversion, identified by the progress file it was started with. Returns true if a running conversion was terminated, false if it already finished. Call it from a separate request while the conversion request is still open.",
+          "desc": "Stop a running conversion, identified by the progress file it was started with. Returns true if a running conversion was terminated, false if it already finished; the cancelled conversion call throws FFmpegError. Call it from a separate request while the conversion request is still open.",
           "ret": "bool",
           "example": "requirelib(\"ffmpeg\");\nvar stopped = ffmpeg.cancel(\"tmp:/job42.progress.json\");"
         }
@@ -1246,6 +1246,70 @@
           "desc": "Convenience string constants (\"low\", \"medium\", \"high\") for the priority argument.",
           "ret": "string",
           "example": "requirelib(\"notification\");\nnotification.send(\"Urgent\", \"Something needs attention\", notification.PRIORITY_HIGH);"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "name": "audio",
+      "desc": "Play tones, alarm presets and WAV / MP3 files on the server's own sound card or PC speaker, e.g. when a disk fails. Administrators only; failures throw AudioError.",
+      "load": "requirelib(\"audio\");",
+      "functions": [
+        {
+          "name": "audio.isAvailable",
+          "sig": "audio.isAvailable()",
+          "desc": "True when a sound card or PC speaker works on this server.",
+          "ret": "bool",
+          "example": "requirelib(\"audio\");\nif (!audio.isAvailable()) sendResp(\"no audio output\");"
+        },
+        {
+          "name": "audio.status",
+          "sig": "audio.status()",
+          "desc": "What the server can play on: {soundCard, pcSpeaker, playing, cardError, speakerError}.",
+          "ret": "object",
+          "example": "requirelib(\"audio\");\nsendJSONResp(audio.status());"
+        },
+        {
+          "name": "audio.presets",
+          "sig": "audio.presets()",
+          "desc": "Preset names alarm() accepts: beep, chime, success, error, warning, alarm, siren, critical.",
+          "ret": "string[]",
+          "example": "requirelib(\"audio\");\nsendJSONResp(audio.presets());"
+        },
+        {
+          "name": "audio.beep",
+          "sig": "audio.beep(freq, ms, options)",
+          "desc": "Play one tone: freq Hz (default 880) for ms milliseconds (default 200), as a square wave unless options.wave says otherwise. options and return value as in playPattern.",
+          "ret": "bool",
+          "example": "requirelib(\"audio\");\naudio.beep(1200, 500, {volume: 0.5});"
+        },
+        {
+          "name": "audio.playPattern",
+          "sig": "audio.playPattern(notes, options)",
+          "desc": "Play a sequence of notes, each {freq, ms, to} or [freq, ms, to]; freq 0 is a rest and to slides the pitch. Sine wave unless options.wave says otherwise. Up to 256 notes of up to 10 s; 5 minutes in all. options: {volume 0-1 (default 0.8), repeat 1-100, wave sine|square|triangle|sawtooth, output auto|card|pcspeaker, wait (default true; false returns at once and lets the sound play on)}. Returns true when played, false when audio.stop() ended it.",
+          "ret": "bool",
+          "example": "requirelib(\"audio\");\naudio.playPattern([[1000, 150], [0, 100], [1000, 150]], {repeat: 3, wave: \"square\"});"
+        },
+        {
+          "name": "audio.alarm",
+          "sig": "audio.alarm(name, options)",
+          "desc": "Play a preset sound (default \"alarm\", a two tone fire alarm). options and return value as in playPattern.",
+          "ret": "bool",
+          "example": "requirelib(\"audio\");\naudio.alarm(\"siren\", {repeat: 3});"
+        },
+        {
+          "name": "audio.playFile",
+          "sig": "audio.playFile(vpath, options)",
+          "desc": "Play a WAV or MP3 file (up to 64 MB) on the sound card. options and return value as in playPattern.",
+          "ret": "bool",
+          "example": "requirelib(\"audio\");\naudio.playFile(\"user:/Sounds/alert.mp3\", {volume: 0.6, wait: false});"
+        },
+        {
+          "name": "audio.stop",
+          "sig": "audio.stop()",
+          "desc": "Stop every sound that is playing, including sounds started with wait: false. Returns how many it stopped.",
+          "ret": "number",
+          "example": "requirelib(\"audio\");\naudio.stop();"
         }
       ]
     },

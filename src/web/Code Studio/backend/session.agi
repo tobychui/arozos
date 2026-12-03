@@ -38,16 +38,12 @@ if (!requirelib("filelib")) {
         if (!filelib.fileExists(sessionFile)) {
             sendJSONResp({ success: true, session: null });
         } else {
-            var content = filelib.readFile(sessionFile);
-            if (content === false || content === "") {
+            try {
+                var content = filelib.readFile(sessionFile);
+                sendJSONResp({ success: true, session: content === "" ? null : JSON.parse(content) });
+            } catch (e) {
+                //An unreadable or corrupted state file should never block opening a folder
                 sendJSONResp({ success: true, session: null });
-            } else {
-                try {
-                    sendJSONResp({ success: true, session: JSON.parse(content) });
-                } catch (e) {
-                    //A corrupted state file should never block opening a folder
-                    sendJSONResp({ success: true, session: null });
-                }
             }
         }
 
@@ -58,10 +54,11 @@ if (!requirelib("filelib")) {
             //mkdir is a no-op when the folder is already there
             try { filelib.mkdir(metaFolder); } catch (e) { }
 
-            if (filelib.writeFile(sessionFile, data)) {
+            try {
+                filelib.writeFile(sessionFile, data);
                 sendJSONResp({ success: true });
-            } else {
-                sendJSONResp({ success: false, error: "Unable to write " + sessionFile });
+            } catch (e) {
+                sendJSONResp({ success: false, error: "Unable to write " + sessionFile + ": " + e.message });
             }
         }
 

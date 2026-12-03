@@ -18,6 +18,8 @@ import (
 
 func (g *Gateway) injectServerlessFunctions(vm *otto.Otto, scriptFile string, scriptScope string, u *user.User, r *http.Request) {
 	vm.Set("REQ_METHOD", r.Method)
+
+	//getPara / postPara(key) => the parameter, null when the request did not send it
 	vm.Set("getPara", func(call otto.FunctionCall) otto.Value {
 		key, _ := call.Argument(0).ToString()
 		if key == "" {
@@ -52,6 +54,7 @@ func (g *Gateway) injectServerlessFunctions(vm *otto.Otto, scriptFile string, sc
 
 		return r
 	})
+	//readBody() => the request body, null for a request without one
 	vm.Set("readBody", func(call otto.FunctionCall) otto.Value {
 		if r.Body == nil {
 			return otto.NullValue()
@@ -59,12 +62,9 @@ func (g *Gateway) injectServerlessFunctions(vm *otto.Otto, scriptFile string, sc
 
 		bodyContent, err := io.ReadAll(r.Body)
 		if err != nil {
-			return otto.NullValue()
+			return g.RaiseError(vm, errNameAGI, err)
 		}
-		r, err := vm.ToValue(string(bodyContent))
-		if err != nil {
-			return otto.NullValue()
-		}
+		r, _ := vm.ToValue(string(bodyContent))
 		return r
 	})
 }

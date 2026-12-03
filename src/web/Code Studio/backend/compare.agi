@@ -53,8 +53,11 @@ function scanTree(rootPath, recursive, maxDepth) {
     while (queue.length > 0) {
         var current = queue.shift();
         var absPath = joinVpath(rootPath, current.rel);
-        var entries = filelib.readdir(absPath);
-        if (entries === false || entries === null) {
+        //A folder that cannot be listed is skipped
+        var entries;
+        try {
+            entries = filelib.readdir(absPath);
+        } catch (e) {
             continue;
         }
 
@@ -93,13 +96,15 @@ function removeRecursive(target) {
     }
     if (filelib.isDir(target)) {
         var children = filelib.readdir(target);
-        if (children !== false && children !== null) {
-            for (var i = 0; i < children.length; i++) {
-                removeRecursive(children[i].Filepath);
-            }
+        for (var i = 0; i < children.length; i++) {
+            removeRecursive(children[i].Filepath);
         }
     }
-    filelib.deleteFile(target);
+    try {
+        filelib.deleteFile(target);
+    } catch (e) {
+        return false;
+    }
     return !filelib.fileExists(target);
 }
 
@@ -172,8 +177,11 @@ if (!requirelib("filelib")) {
                 hashes[hashTarget] = "";
                 continue;
             }
-            var sum = filelib.md5(hashTarget);
-            hashes[hashTarget] = (sum === false) ? "" : sum;
+            try {
+                hashes[hashTarget] = filelib.md5(hashTarget);
+            } catch (e) {
+                hashes[hashTarget] = "";
+            }
         }
         sendJSONResp(JSON.stringify({ hashes: hashes }));
     }
@@ -190,10 +198,13 @@ if (!requirelib("filelib")) {
             size: filelib.filesize(path)
         }));
     } else {
-        var fileContent = filelib.readFile(path);
-        if (fileContent === false || fileContent === null) {
-            respondError("Unable to read " + path);
-        } else {
+        var fileContent = null;
+        try {
+            fileContent = filelib.readFile(path);
+        } catch (e) {
+            respondError("Unable to read " + path + ": " + e.message);
+        }
+        if (fileContent !== null) {
             sendJSONResp(JSON.stringify({
                 content: fileContent,
                 binary: looksBinary(fileContent),

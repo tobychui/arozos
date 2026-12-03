@@ -79,7 +79,7 @@ func (g *Gateway) injectClusterLibFunctions(payload *static.AgiLibInjectionPaylo
 	}
 	isAdmin := func() bool { return u != nil && u.IsAdmin() }
 	fail := func(err error) otto.Value {
-		panic(vm.MakeCustomError("ClusterError", err.Error()))
+		panic(g.scriptError(vm, "ClusterError", err.Error()))
 	}
 	toJSON := func(v interface{}) otto.Value {
 		js, err := json.Marshal(v)

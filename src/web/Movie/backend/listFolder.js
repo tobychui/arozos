@@ -45,8 +45,8 @@ function shouldSkipRoot(rootPath) {
 // Return the filepath of the first video file directly inside folderPath, or null.
 function firstVideoIn(folderPath) {
     var ensure = ensureSlash(folderPath);
-    var items = filelib.readdir(ensure, "default");
-    if (!items) { return null; }
+    var items;
+    try { items = filelib.readdir(ensure, "default"); } catch (e) { return null; }
     for (var i = 0; i < items.length; i++) {
         var item = items[i];
         if (item.IsDir) { continue; }
