@@ -25,6 +25,7 @@ import (
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/meetroom"
 	notification "imuslab.com/arozos/mod/notification"
+	"imuslab.com/arozos/mod/ocr"
 	"imuslab.com/arozos/mod/share"
 	"imuslab.com/arozos/mod/sharedspace"
 	"imuslab.com/arozos/mod/time/nightly"
@@ -80,6 +81,7 @@ type AgiSysInfo struct {
 	GitManager            *git.Manager         //Version control backend for the git lib (nil disables the lib)
 	EmailManager          *email.Manager       //IMAP / SMTP mail client backend for the email lib (nil disables the lib)
 	ClusterProvider       ClusterProvider      //Cluster namespace / events for the cluster lib (nil disables the lib)
+	OCREngine             *ocr.Engine          //Text recognition engine for the ocr lib (nil disables the lib)
 
 	//NotificationSender routes a notification raised by an AGI script into the
 	//ArozOS core notification system (nil disables the notification lib).

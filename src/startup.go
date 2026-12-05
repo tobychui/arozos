@@ -132,6 +132,7 @@ func RunStartup() {
 	SharedSpaceInit()  //Shared collaboration space manager, must start before MeetRoom and AGI
 	MeetRoomInit()     //MeetRoom video conferencing signaling backend, before AGI so the meetroom lib can bind
 	notificationInit() //Notification system core + agents, must start before AGI so the notification lib can bind
+	OCREngineInit()    //Text recognition engine, before AGI so the ocr lib can bind
 	AGIInit()          //ArOZ Javascript Gateway Interface, must start after fs
 	SchedulerInit()    //Start System Scheudler
 	SubserviceInit()   //Subservice Handler
@@ -148,6 +149,7 @@ func RunStartup() {
 	AdvanceSettingInit()      //System Advance Settings
 	AIModelSettingInit()      //AI Model (OpenAI / Anthropic) config, pricing, quota & usage metrics
 	CNNInferenceSettingInit() //CXNNAIO vision-inference server config & connectivity test
+	OCRSettingInit()          //Text recognition languages (download / upload) & test reading
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)

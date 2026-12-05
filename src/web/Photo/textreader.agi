@@ -1,0 +1,307 @@
+/*
+    textreader.agi
+
+    Reads the text in photos for "Find text in photos" (Photo settings, off
+    by default) with the AGI ocr library, and keeps it in the photo_text
+    table of the per-user index, where the search finds it.
+
+    Two ways in:
+      - The app: backend/readText.js and backend/photoSettings.js set
+        PHOTO_TEXT_LIBRARY and load this file with
+        includes("../textreader.agi"); readText.js reads a few photos per
+        request while Photo is open.
+      - The user's scheduled task ("Keep reading new photos at night"): the
+        scheduler runs this file on its own every hour. It reads for about
+        four minutes when the server's clock says 1:00 to 6:00 and does
+        nothing at other hours. Scheduled scripts are stopped after five
+        minutes.
+
+    Keep this file self contained: scripts the scheduler runs cannot use
+    includes(). The photo_text table is also created by ensureSchema() in
+    backend/imagedb.js, because the search joins it; keep the two in step.
+
+    Settings (index_meta of the index database):
+      text_enabled  "1" when reading is on
+      text_langs    Tesseract codes joined with "+", e.g. "eng+chi_tra"
+
+    ES5 only (Otto VM).
+*/
+
+// Load a library unless the including script already did: loading sqlite a
+// second time would orphan the database handles it opened
+if (typeof sqlite === "undefined") {
+    requirelib("sqlite");
+}
+if (typeof filelib === "undefined") {
+    requirelib("filelib");
+}
+var PTX_HAS_OCR = (typeof ocr !== "undefined") || (requirelib("ocr") === true && typeof ocr !== "undefined");
+
+var PTX_DB_PATH = "user:/.appdata/photo/photoindex.db";
+var PTX_APP = "Photo";
+var PTX_SCRIPT = "textreader.agi";
+var PTX_NIGHT_FROM = 1;          // local hour the nightly reading starts
+var PTX_NIGHT_TO = 6;            // and the hour it stops
+var PTX_NIGHT_INTERVAL = 3600;   // seconds between scheduled runs
+var PTX_NIGHT_BUDGET = 240;      // seconds one scheduled run reads
+var PTX_PHOTO_TIMEOUT = 40;      // seconds one photo may take
+var PTX_MIN_CONFIDENCE = 60;     // words below this (0-100) are dropped
+var PTX_MAX_LANGS = 4;
+var PTX_LANG_RE = /^[a-z]{3}(_[a-z]{3,4})?(_vert|_old|_cyrl|_latn|_latf)?$/;
+
+/* ------------------------------------------------------------------ *
+ *  Database
+ * ------------------------------------------------------------------ */
+
+function ptxEnsureSchema(db) {
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS photo_text (" +
+        "filepath TEXT PRIMARY KEY NOT NULL," +  // virtual path, as in photos
+        "text_mtime INTEGER," +                  // modified_date of the photo when it was read
+        "text_langs TEXT," +                     // languages it was read with, e.g. eng+chi_tra
+        "text_state INTEGER," +                  // 0 read, 1 the picture could not be opened
+        "text_body TEXT," +                      // the text, one line per line
+        "text_lc TEXT," +                        // lower case, white space folded: what search matches
+        "text_conf REAL," +                      // mean word confidence 0-100
+        "text_read_at INTEGER" +                 // unix sec it was read
+        ")"
+    );
+    db.exec("CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT)");
+}
+
+// The index database with the text table, or null
+function ptxOpen() {
+    var db = null;
+    try {
+        db = sqlite.open(PTX_DB_PATH);
+    } catch (e) {
+        return null;
+    }
+    if (db == null) {
+        return null;
+    }
+    ptxEnsureSchema(db);
+    return db;
+}
+
+function ptxMeta(db, key, fallback) {
+    var row = db.queryRow("SELECT value FROM index_meta WHERE key = ?", [key]);
+    if (row && row.value !== undefined && row.value !== null) {
+        return "" + row.value;
+    }
+    return fallback;
+}
+
+function ptxMetaSet(db, key, value) {
+    db.exec(
+        "INSERT INTO index_meta (key, value) VALUES (?, ?) " +
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, "" + value]
+    );
+}
+
+/* ------------------------------------------------------------------ *
+ *  Settings
+ * ------------------------------------------------------------------ */
+
+// Language codes from "eng+chi_tra" or an array: valid, unique, at most 4
+function ptxParseLangs(v) {
+    var list = Array.isArray(v) ? v : ("" + (v || "")).split("+");
+    var out = [];
+    for (var i = 0; i < list.length && out.length < PTX_MAX_LANGS; i++) {
+        var code = ("" + list[i]).trim();
+        if (PTX_LANG_RE.test(code) && out.indexOf(code) < 0) {
+            out.push(code);
+        }
+    }
+    return out;
+}
+
+// {enabled, langs, missing}: missing are chosen languages the server no
+// longer has; nothing is read until the user chooses again
+function ptxSettings(db) {
+    var langs = ptxParseLangs(ptxMeta(db, "text_langs", ""));
+    if (langs.length === 0) {
+        langs = ["eng"];
+    }
+    var missing = [];
+    for (var i = 0; i < langs.length; i++) {
+        if (!PTX_HAS_OCR || !ocr.hasLanguage(langs[i])) {
+            missing.push(langs[i]);
+        }
+    }
+    return {
+        enabled: ptxMeta(db, "text_enabled", "0") === "1",
+        langs: langs,
+        missing: missing
+    };
+}
+
+// Name of the user's scheduled task: unique across users, at most 32 bytes
+function ptxTaskName(username) {
+    username = "" + username;
+    var name = "PhotoText_" + username;
+    if (name.length <= 32 && /^[A-Za-z0-9_.\-]+$/.test(username)) {
+        return name;
+    }
+    var h = 0;
+    for (var i = 0; i < username.length; i++) {
+        h = ((h << 5) - h + username.charCodeAt(i)) | 0;
+    }
+    var hex = (h >>> 0).toString(16);
+    while (hex.length < 8) {
+        hex = "0" + hex;
+    }
+    return "PhotoText_" + hex;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Reading
+ * ------------------------------------------------------------------ */
+
+// Photos without text read with the current languages (new, changed since,
+// or read with other languages)
+var PTX_PENDING_SQL = " FROM photos LEFT JOIN photo_text ON photo_text.filepath = photos.filepath" +
+    " WHERE photo_text.filepath IS NULL" +
+    " OR IFNULL(photo_text.text_mtime, -1) <> IFNULL(photos.modified_date, -1)" +
+    " OR IFNULL(photo_text.text_langs, '') <> ?";
+
+// {total, pending, read, withText} of the user's library
+function ptxCounts(db, langsKey) {
+    var out = { total: 0, pending: 0, read: 0, withText: 0 };
+    try {
+        var t = db.queryRow("SELECT COUNT(*) AS c FROM photos");
+        var p = db.queryRow("SELECT COUNT(*) AS c" + PTX_PENDING_SQL, [langsKey]);
+        var w = db.queryRow("SELECT COUNT(*) AS c FROM photo_text JOIN photos ON photos.filepath = photo_text.filepath" +
+            " WHERE photo_text.text_lc <> ''");
+        out.total = t ? t.c : 0;
+        out.pending = p ? p.c : 0;
+        out.withText = w ? w.c : 0;
+        out.read = out.total - out.pending;
+    } catch (e) {
+        /* no photos table yet: nothing indexed */
+    }
+    return out;
+}
+
+// The text worth keeping: lone Latin letters and lines left empty are dropped
+function ptxCleanText(text) {
+    var lines = ("" + (text || "")).split("\n");
+    var kept = [];
+    for (var i = 0; i < lines.length; i++) {
+        var words = lines[i].split(" ");
+        var good = [];
+        for (var j = 0; j < words.length; j++) {
+            var w = words[j];
+            if (w.length === 0 || /^[A-Za-z]$/.test(w)) {
+                continue;
+            }
+            good.push(w);
+        }
+        if (good.length) {
+            kept.push(good.join(" "));
+        }
+    }
+    return kept.join("\n");
+}
+
+function ptxStore(db, filepath, mtime, langsKey, state, body, conf) {
+    var lc = ("" + body).toLowerCase().replace(/\s+/g, " ").trim();
+    db.exec(
+        "INSERT INTO photo_text (filepath, text_mtime, text_langs, text_state, text_body, text_lc, text_conf, text_read_at)" +
+        " VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(filepath) DO UPDATE SET" +
+        " text_mtime = excluded.text_mtime, text_langs = excluded.text_langs, text_state = excluded.text_state," +
+        " text_body = excluded.text_body, text_lc = excluded.text_lc, text_conf = excluded.text_conf," +
+        " text_read_at = excluded.text_read_at",
+        [filepath, mtime, langsKey, state, body, lc, conf, Math.floor(Date.now() / 1000)]
+    );
+}
+
+// Read photos without text, newest first, until budgetSec has passed or
+// maxPhotos were read. Returns {read, failed, error}: error is set when the
+// reading had to stop (no engine, a language gone), not for a bad photo.
+function ptxReadSome(db, st, budgetSec, maxPhotos) {
+    var out = { read: 0, failed: 0, error: "" };
+    if (!PTX_HAS_OCR) {
+        out.error = "text recognition unavailable";
+        return out;
+    }
+    if (st.missing.length) {
+        out.error = "language missing";
+        return out;
+    }
+    var langsKey = st.langs.join("+");
+    var started = Date.now();
+    var rows;
+    try {
+        rows = db.query("SELECT photos.filepath AS filepath, photos.modified_date AS mtime" + PTX_PENDING_SQL +
+            " ORDER BY photos.taken_date DESC LIMIT ?", [langsKey, maxPhotos]);
+    } catch (e) {
+        return out;
+    }
+
+    for (var i = 0; i < rows.length; i++) {
+        var left = budgetSec - (Date.now() - started) / 1000;
+        if (left < 1) {
+            break;
+        }
+        var fp = rows[i].filepath;
+        var res = null;
+        try {
+            res = ocr.recognize(fp, {
+                languages: langsKey,
+                minConfidence: PTX_MIN_CONFIDENCE,
+                timeout: Math.max(5, Math.min(PTX_PHOTO_TIMEOUT, left)),
+                lines: false
+            });
+        } catch (e) {
+            if (e.name === "PermissionDenied" || ("" + e.message).indexOf("cannot open picture") === 0) {
+                // This photo cannot be read; try again when it changes
+                ptxStore(db, fp, rows[i].mtime, langsKey, 1, "", 0);
+                out.failed++;
+                continue;
+            }
+            out.error = "" + e.message;
+            break;
+        }
+        ptxStore(db, fp, rows[i].mtime, langsKey, 0, ptxCleanText(res.text), res.confidence || 0);
+        out.read++;
+    }
+    return out;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Scheduled run
+ * ------------------------------------------------------------------ */
+
+function ptxNightly() {
+    var hour = new Date().getHours();
+    if (hour < PTX_NIGHT_FROM || hour >= PTX_NIGHT_TO) {
+        sendResp("Photo text: waiting for the night");
+        return;
+    }
+    if (!PTX_HAS_OCR) {
+        sendResp("Photo text: text recognition is not available");
+        return;
+    }
+    var db = ptxOpen();
+    if (db == null) {
+        sendResp("Photo text: index unavailable");
+        return;
+    }
+    var st = ptxSettings(db);
+    if (!st.enabled) {
+        db.close();
+        sendResp("Photo text: reading is off");
+        return;
+    }
+    var r = ptxReadSome(db, st, PTX_NIGHT_BUDGET, 100000);
+    var counts = ptxCounts(db, st.langs.join("+"));
+    db.close();
+    sendResp("Photo text: read " + r.read + " photos, " + r.failed + " unreadable, " + counts.pending + " to go" +
+        (r.error ? " (" + r.error + ")" : ""));
+}
+
+if (typeof PHOTO_TEXT_LIBRARY === "undefined") {
+    ptxNightly();
+}

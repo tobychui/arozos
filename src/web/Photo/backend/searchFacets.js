@@ -10,7 +10,7 @@
         the same as searchPhotos.js (that folder and every folder below it)
     Response (JSON):
       { available, total, cameras: [{v, make, c}], lenses: [{v, c}],
-        exts: [{v, c}], ratings: {0: c, 1: c, ...},
+        exts: [{v, c}], ratings: {0: c, 1: c, ...}, withText,
         ranges: { iso, aperture, focal, taken, megapixels, filesize } each {min, max} }
 */
 
@@ -35,7 +35,7 @@ function main() {
         filter.folder.push("" + payload.folder);
     }
     var w = buildWhere(filter);
-    var from = " FROM photos LEFT JOIN photo_ratings ON photo_ratings.filepath = photos.filepath WHERE " + w.clause;
+    var from = " " + PHOTO_FROM + " WHERE " + w.clause;
 
     var cameras = db.query("SELECT camera_model AS v, MAX(camera_make) AS make, COUNT(*) AS c" + from +
         " AND camera_model IS NOT NULL AND camera_model <> '' GROUP BY camera_model ORDER BY c DESC LIMIT 60", w.args);
@@ -51,7 +51,8 @@ function main() {
         " MIN(focal_length) AS focalMin, MAX(focal_length) AS focalMax," +
         " MIN(taken_date) AS takenMin, MAX(taken_date) AS takenMax," +
         " MIN(megapixels) AS mpMin, MAX(megapixels) AS mpMax," +
-        " MIN(filesize) AS sizeMin, MAX(filesize) AS sizeMax" + from, w.args) || {};
+        " MIN(filesize) AS sizeMin, MAX(filesize) AS sizeMax," +
+        " SUM(CASE WHEN IFNULL(photo_text.text_lc,'') <> '' THEN 1 ELSE 0 END) AS withText" + from, w.args) || {};
     db.close();
 
     var ratings = {};
@@ -70,6 +71,7 @@ function main() {
         lenses: lenses,
         exts: exts,
         ratings: ratings,
+        withText: agg.withText || 0,
         ranges: {
             iso: range(agg.isoMin, agg.isoMax),
             aperture: range(agg.fMin, agg.fMax),

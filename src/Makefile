@@ -4,6 +4,12 @@ temp = $(subst /, ,$@)
 os = $(word 1, $(temp))
 arch = $(word 2, $(temp))
 
+# The OCR engine (Tesseract compiled to WebAssembly) that mod/ocr embeds.
+# When it is missing, scripts/tesseract builds it (or reuses its dist/) and
+# install.sh copies it in; see scripts/tesseract/README.md.
+OCR_ENGINE := mod/ocr/engine/tesseract.wasm.gz
+OCR_SCRIPTS := ../scripts/tesseract
+
 all:  web.tar.gz $(PLATFORMS) fixwindows arozos_file_checksum.sha1
 
 binary: $(PLATFORMS)
@@ -16,7 +22,19 @@ clean:
 	rm -f arozos_*_*
 	rm -f web.tar.gz
 
-$(PLATFORMS):
+ocr-engine: $(OCR_ENGINE)
+
+$(OCR_ENGINE):
+	@echo "OCR engine $(OCR_ENGINE) not found"
+	@if [ -s $(OCR_SCRIPTS)/dist/tesseract.wasm.gz ]; then \
+		echo "Using the engine already built in $(OCR_SCRIPTS)/dist"; \
+	else \
+		echo "Building it with $(OCR_SCRIPTS)/build.sh (downloads the pinned sources and wasi-sdk)"; \
+		sh $(OCR_SCRIPTS)/build.sh; \
+	fi
+	bash $(OCR_SCRIPTS)/install.sh
+
+$(PLATFORMS): $(OCR_ENGINE)
 	@echo "Building $(os)/$(arch)"
 #	GOROOT_FINAL=Git/ GOOS=$(os) GOARCH=$(arch) GOARM=6 go build -o './dist/arozos_$(os)_$(arch)'  -ldflags "-s -w" -trimpath
 	GOROOT_FINAL=Git/ GOOS=$(os) GOARCH=$(arch) $(if $(filter linux/arm,$(os)/$(arch)),GOARM=6,) go build -o './dist/arozos_$(os)_$(arch)'  -ldflags "-s -w" -trimpath

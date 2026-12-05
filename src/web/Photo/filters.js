@@ -20,6 +20,7 @@ function photoEmptyPanel() {
         camera: '', lens: '',
         types: [],          // extensions
         orient: [],         // landscape / portrait / square
+        hasText: false,     // only photos with text read in them
         isoMin: '', isoMax: '',
         fMin: '', fMax: '',
         focalMin: '', focalMax: '',
@@ -163,6 +164,7 @@ function photoPanelChips(pf) {
     for (var o = 0; o < pf.orient.length; o++) {
         add('orient:' + pf.orient[o], 'filter', photoOrientationLabel(pf.orient[o]), pf.orient[o]);
     }
+    if (pf.hasText) add('hastext', 'text', T('filter/hasText', 'Contains text'), 'has:text');
     add('iso', 'filter', 'ISO ' + photoRangeLabel(pf.isoMin, pf.isoMax), photoRangeToken('iso', pf.isoMin, pf.isoMax));
     add('aperture', 'filter', photoRangeLabel(pf.fMin, pf.fMax, function (v) { return 'f/' + v; }),
         photoRangeToken('aperture', pf.fMin, pf.fMax));
@@ -185,6 +187,7 @@ function photoClearPanelSlot(pf, slot) {
         case 'lens': pf.lens = ''; break;
         case 'type': pf.types = pf.types.filter(function (t) { return t !== k[1]; }); break;
         case 'orient': pf.orient = pf.orient.filter(function (t) { return t !== k[1]; }); break;
+        case 'hastext': pf.hasText = false; break;
         case 'iso': pf.isoMin = ''; pf.isoMax = ''; break;
         case 'aperture': pf.fMin = ''; pf.fMax = ''; break;
         case 'focal': pf.focalMin = ''; pf.focalMax = ''; break;

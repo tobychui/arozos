@@ -50,7 +50,14 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   [`src/mod/email/`](src/mod/email/); the Mail WebApp is its front end),
   `audio` (tones, alarm presets and WAV / MP3 files on the server's own sound
   card, or the Linux PC speaker, for physical alarms; administrators only,
-  no CGO, [`src/mod/audio/`](src/mod/audio/)), and
+  no CGO, [`src/mod/audio/`](src/mod/audio/)), `ocr` (reads the text in
+  pictures with Tesseract compiled to WebAssembly and run by wazero, so
+  nothing is installed on the host; `eng`, `chi_tra`, `jpn` and `deu` are
+  embedded and admins add other languages in System Settings > AI
+  Integration > Text Recognition, [`src/mod/ocr/`](src/mod/ocr/), read its
+  `README.md`; the embedded engine file is built by
+  [`scripts/tesseract/`](scripts/tesseract/), which `make` in `src/` runs
+  when the file is missing; the Photo app's text search uses it), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.

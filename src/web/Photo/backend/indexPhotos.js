@@ -128,6 +128,7 @@ function main() {
         for (var key in existing) {
             if (!present[key]) {
                 db.exec("DELETE FROM photos WHERE filepath = ?", [key]);
+                db.exec("DELETE FROM photo_text WHERE filepath = ?", [key]);
                 removed++;
             }
         }

@@ -128,6 +128,48 @@ function photoSettingsError(code){
     }
 }
 
+// "Find text in photos" settings before photoSettings.js answered
+function photoEmptyTextSettings() {
+    return {
+        available: false, enabled: false, langs: [], langsSaved: false, missing: [], installed: [],
+        total: 0, pending: 0, read: 0, withText: 0,
+        task: { name: '', app: 'Photo', script: 'textreader.agi', interval: 3600, registered: false, canSchedule: false }
+    };
+}
+
+// Languages to read the first time: English and the language of the page,
+// when the server has it (Simplified Chinese falls back to Traditional)
+function photoDefaultTextLangs(installed) {
+    const have = code => (installed || []).some(l => l.code === code);
+    const tag = (localeTag() || navigator.language || '').toLowerCase();
+    const wanted = [];
+    if (tag.indexOf('zh') === 0) {
+        wanted.push(/^zh-(cn|sg|hans)/.test(tag) && have('chi_sim') ? 'chi_sim' : 'chi_tra');
+    } else if (tag.indexOf('ja') === 0) {
+        wanted.push('jpn');
+    } else if (tag.indexOf('ko') === 0) {
+        wanted.push('kor');
+    } else if (tag.indexOf('de') === 0) {
+        wanted.push('deu');
+    }
+    return ['eng'].concat(wanted.filter(have));
+}
+
+// Tesseract model codes that are not plain ISO 639 codes
+const PHOTO_TEXT_LANG_TAGS = { chi_tra: 'zh-Hant', chi_sim: 'zh-Hans', chi_tra_vert: 'zh-Hant', chi_sim_vert: 'zh-Hans' };
+
+// A language name in the page's language, else the server's English name
+function photoTextLangName(code, fallback) {
+    try {
+        const base = PHOTO_TEXT_LANG_TAGS[code] || code.split('_')[0];
+        const name = new Intl.DisplayNames([localeTag() || navigator.language || 'en'], { type: 'language' }).of(base);
+        if (name && name.toLowerCase() !== base.toLowerCase()) {
+            return /_vert$/.test(code) ? name + ' (' + T('settings/textVertical', 'vertical') + ')' : name;
+        }
+    } catch (e) { /* old browser or unknown code */ }
+    return fallback || code;
+}
+
 function photoListObject() {
     const prefs = photoLoadPrefs();
     return {
@@ -172,6 +214,7 @@ function photoListObject() {
         searchTotal: 0,
         indexing: false,
         indexStatusText: '',
+        textReading: false,     // reading the text in photos (after indexing)
         _suggestTimer: null,
         _searchTimer: null,
         _searchSeq: 0,
@@ -182,7 +225,8 @@ function photoListObject() {
         settings: {
             loaded: false, mode: 'realtime', path: '', dir: '', defaultDir: '',
             stats: null, statsLoading: false, error: '', busy: false,
-            total: 0, lastIndexed: 0, exclude: [], excludeInput: ''
+            total: 0, lastIndexed: 0, exclude: [], excludeInput: '',
+            text: photoEmptyTextSettings()
         },
 
         // init
@@ -932,6 +976,7 @@ function photoListObject() {
             s.total = d.index.total;
             s.lastIndexed = d.index.lastIndexed;
             s.exclude = d.exclude || [];
+            s.text = Object.assign(photoEmptyTextSettings(), d.text || {});
             s.loaded = true;
             this.loadCacheStats();
         },
@@ -1024,6 +1069,116 @@ function photoListObject() {
             return new Date(t * 1000).toLocaleString(localeTag() || undefined);
         },
 
+        // ── Find text in photos ───────────────────────────────────────────────
+        // The settings live in the index (photoSettings.js); the reading is in
+        // textreader.agi, run a few photos per request by readText.js.
+
+        saveTextSettings(enabled, langs) {
+            const s = this.settings;
+            s.busy = true;
+            const payload = { action: 'setText', enabled: enabled };
+            if (langs) payload.langs = langs;
+            return aoPhotoBackend('Photo/backend/photoSettings.js', payload).then(d => {
+                s.busy = false;
+                this.applySettingsReply(d);
+                this.facets = null;
+                if (enabled) this.startTextReading();
+            }).catch(() => { s.busy = false; });
+        },
+
+        setTextEnabled(on) {
+            const t = this.settings.text;
+            // The first time, read the languages of the page and English
+            const langs = on && !t.langsSaved ? photoDefaultTextLangs(t.installed) : null;
+            this.saveTextSettings(on, langs);
+        },
+
+        toggleTextLang(code) {
+            const t = this.settings.text;
+            let langs = t.langs.filter(c => !t.missing.includes(c));
+            if (langs.includes(code)) {
+                if (langs.length === 1) return;  // at least one language
+                langs = langs.filter(c => c !== code);
+            } else {
+                if (langs.length >= 4) return;
+                langs = langs.concat([code]);
+            }
+            this.saveTextSettings(t.enabled, langs);
+        },
+
+        textLangName(code) {
+            const t = this.settings.text;
+            const lang = t.installed.find(l => l.code === code);
+            return photoTextLangName(code, lang ? lang.name : code);
+        },
+
+        textStatusText() {
+            const t = this.settings.text;
+            if (!t.total) return T('settings/textNothing', 'No photos indexed yet.');
+            return T('settings/textStatus', '{read} of {total} photos read, {n} with text', { read: t.read, total: t.total, n: t.withText });
+        },
+
+        // Nightly reading is the user's scheduled task; the permission dialog
+        // of the scheduler registers it
+        setTextNightly(on) {
+            const task = this.settings.text.task;
+            if (!on) {
+                aoPhotoBackend('Photo/backend/photoSettings.js', { action: 'nightlyOff' }).then(d => this.applySettingsReply(d));
+                return;
+            }
+            ao_module_requestSchedulerPermission({
+                appName: task.app,
+                appIcon: 'Photo/img/module_icon.png',
+                taskName: task.name,
+                scriptName: task.script,
+                interval: task.interval,
+                description: T('settings/textTaskDesc', 'Photo: read the text in new photos between 1:00 and 6:00')
+            }, () => this.loadSettings());
+        },
+
+        clearText() {
+            if (!confirm(T('settings/textClearConfirm', 'Forget the text read in your photos? While reading is on, it is read again.'))) return;
+            aoPhotoBackend('Photo/backend/photoSettings.js', { action: 'clearText' }).then(d => {
+                this.applySettingsReply(d);
+                this.facets = null;
+                if (this.settings.text.enabled) this.startTextReading();
+            });
+        },
+
+        // Read the text in photos a few per request, after indexing. Shows its
+        // progress in the index chip; stops when nothing is left, reading is
+        // turned off or cannot go on.
+        startTextReading() {
+            if (this.textReading || this.indexing) return;
+            this.textReading = true;
+            let readThisRun = 0;
+            const finish = () => {
+                this.textReading = false;
+                if (readThisRun > 0) {
+                    this.indexStatusText = T('text/done', 'Text read in {n} photos', { n: readThisRun });
+                    this.facets = null;
+                    setTimeout(() => { if (!this.indexing && !this.textReading) this.indexStatusText = ''; }, 4000);
+                } else if (!this.indexing) {
+                    this.indexStatusText = '';
+                }
+                if (this.settingsOpen) this.loadSettings();
+            };
+            const step = (first) => {
+                aoPhotoBackend('Photo/backend/readText.js', { action: first ? 'status' : 'read' }).then(d => {
+                    if (!d || !d.enabled || !d.available || d.missing.length) { finish(); return; }
+                    readThisRun += (d.read || 0) + (d.failed || 0);
+                    if (d.pending > 0 && !d.error) {
+                        this.indexStatusText = T('text/progress', 'Reading text… {n} photos to go', { n: d.pending });
+                        if (this.settingsOpen) Object.assign(this.settings.text, { pending: d.pending, read: d.total - d.pending, withText: d.withText });
+                        setTimeout(() => step(false), 50);
+                    } else {
+                        finish();
+                    }
+                }).catch(finish);
+            };
+            step(true);
+        },
+
         // ── Auto indexing ─────────────────────────────────────────────────────
         // Loops indexPhotos.js in the background until the whole library is
         // indexed. Incremental, so steady-state runs finish in a single pass.
@@ -1049,7 +1204,8 @@ function photoListObject() {
                             this.reloadView();
                         }
                         if (this.settingsOpen) this.loadSettings();
-                        setTimeout(() => { if (!this.indexing) this.indexStatusText = ''; }, 4000);
+                        setTimeout(() => { if (!this.indexing && !this.textReading) this.indexStatusText = ''; }, 4000);
+                        this.startTextReading();
                     }
                 }).catch(() => { this.indexing = false; this.indexStatusText = ''; });
             };
@@ -1076,7 +1232,8 @@ function photoListObject() {
                         this.facets = null;
                         if (this.settingsOpen) this.loadSettings();
                         this.reloadView();
-                        setTimeout(() => { if (!this.indexing) this.indexStatusText = ''; }, 4000);
+                        setTimeout(() => { if (!this.indexing && !this.textReading) this.indexStatusText = ''; }, 4000);
+                        this.startTextReading();
                     }
                 }).catch(() => { this.indexing = false; this.indexStatusText = ''; });
             };
@@ -1122,6 +1279,7 @@ function closeViewer(){
         $('#technical-params-section').hide();
         $('#no-exif-message').hide();
         $('.ui.divider').hide();
+        renderPhotoText(null);
 
         // Clear histogram canvas
         const canvas = document.getElementById('histogram-canvas');
@@ -1154,6 +1312,7 @@ function showImage(object){
     _currentCastFilepath = fd.filepath;
     currentPhotoFilepath = fd.filepath;
     fetchPhotoRating(fd.filepath);
+    fetchPhotoText(fd.filepath);
     if (_photoCastConnected()) _photoCastSendPhoto(fd.filepath);
     $("#info-dimensions").text(T('info/calculating', 'Calculating...'));
     // Check if we should use compression (only for JPG/PNG > 5MB)
@@ -1368,6 +1527,81 @@ function fetchPhotoRating(filepath) {
         if (filepath !== currentPhotoFilepath) return; // raced past this photo
         renderPhotoRating(data && data.rating ? data.rating : 0);
     }).catch(function () { renderPhotoRating(0); });
+}
+
+// Lines of read text shown as labels before a "+N more" button
+var PHOTO_TEXT_LABEL_LIMIT = 30;
+
+// Show the text read in the open photo ("Find text in photos") as labels at
+// the bottom of the info panel. data is the reply of getText.js, or null to
+// hide the section.
+function renderPhotoText(data) {
+    var section = document.getElementById('photo-text-section');
+    if (!section) return;
+    var labels = document.getElementById('photo-text-labels');
+    var langs = document.getElementById('photo-text-langs');
+    var note = document.getElementById('photo-text-note');
+    labels.textContent = '';
+    langs.textContent = '';
+    note.textContent = '';
+    if (!data || data.state === 'none') {
+        section.style.display = 'none';
+        return;
+    }
+    section.style.display = '';
+
+    var lines = Array.isArray(data.lines) ? data.lines : [];
+    var addLabel = function (text) {
+        var span = document.createElement('span');
+        span.className = 'photo-text-label';
+        span.textContent = text;
+        labels.appendChild(span);
+    };
+    var shown = Math.min(lines.length, PHOTO_TEXT_LABEL_LIMIT);
+    for (var i = 0; i < shown; i++) addLabel(lines[i]);
+    if (lines.length > shown) {
+        var more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'photo-text-label more';
+        more.textContent = T('info/textMore', '+{n} more', { n: lines.length - shown });
+        more.addEventListener('click', function () {
+            more.remove();
+            for (var j = shown; j < lines.length; j++) addLabel(lines[j]);
+        });
+        labels.appendChild(more);
+    }
+
+    if (lines.length && Array.isArray(data.langs) && data.langs.length) {
+        var names = data.langs.map(function (c) { return photoTextLangName(c, c); });
+        var list = names.join(', ');
+        try {
+            list = new Intl.ListFormat(localeTag() || navigator.language || 'en', { type: 'conjunction' }).format(names);
+        } catch (e) { /* old browser: keep the commas */ }
+        langs.textContent = T('info/textLangs', 'Read in {langs}', { langs: list });
+    }
+    if (data.state === 'unreadable') {
+        note.textContent = T('info/textUnreadable', 'This photo could not be read.');
+    } else if (data.state === 'pending') {
+        note.textContent = lines.length ?
+            T('info/textAgain', 'The photo or the languages changed since this was read; it will be read again.') :
+            T('info/textPending', 'Not read yet. Photos are read in the background while Photo is open.');
+    } else if (!lines.length) {
+        note.textContent = T('info/textNone', 'No text found.');
+    }
+}
+
+// Load the text read in a freshly-opened photo.
+function fetchPhotoText(filepath) {
+    renderPhotoText(null);
+    fetch(ao_root + "system/ajgi/interface?script=Photo/backend/getText.js", {
+        method: 'POST',
+        cache: 'no-cache',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filepath: filepath })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+        if (filepath !== currentPhotoFilepath) return; // raced past this photo
+        renderPhotoText(data);
+    }).catch(function () { renderPhotoText(null); });
 }
 
 // Wire click + hover-preview on the star widget once.

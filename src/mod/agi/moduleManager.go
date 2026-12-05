@@ -79,6 +79,9 @@ func (g *Gateway) LoadAllFunctionalModules() {
 	if g.Option.ClusterProvider != nil {
 		g.ClusterLibRegister()
 	}
+	if g.Option.OCREngine != nil {
+		g.OCRLibRegister()
+	}
 
 	//Only register ffmpeg lib if host OS have ffmpeg installed
 	ffmpegExists, _ := apt.PackageExists("ffmpeg")

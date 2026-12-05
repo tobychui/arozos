@@ -50,6 +50,8 @@ function photoSuggestIcon(type) {
             return 'hdd outline';
         case 'time':
             return 'clock outline';
+        case 'text':
+            return 'font';
         default:
             return 'search';
     }
@@ -132,7 +134,7 @@ function photoLocalizeSuggestion(s) {
         label = T('suggest/andUp', '{n}★ & up', { n: m[1] });
     } else if (s.type === 'date' && (m = /month:(\d+)$/.exec(s.value))) {
         label = photoMonthName(parseInt(m[1], 10));
-    } else if (s.type === 'shutter' || s.type === 'size' || s.type === 'time') {
+    } else if (s.type === 'shutter' || s.type === 'size' || s.type === 'time' || s.type === 'text') {
         label = photoParseTagToken(s.value.split(' ').pop().replace(/^-/, '')).label;
     }
     if (/(^|\s)-\S/.test(s.value) && s.type !== 'file') {
@@ -221,6 +223,10 @@ function photoParseTagToken(token) {
                 return { label: fv.split('/').pop() || fv, value: token, type: 'folder' };
             }
             case 'name': case 'filename': return { label: unq(val), value: token, type: 'file' };
+            case 'text': return { label: T('tag/text', 'Text: “{v}”', { v: unq(val) }), value: token, type: 'text' };
+            case 'has':
+                if (unq(val).toLowerCase() === 'text') return { label: T('filter/hasText', 'Contains text'), value: token, type: 'text' };
+                return { label: token, value: token, type: 'search' };
             case 'orientation': return { label: photoOrientationLabel(unq(val)), value: token, type: 'filter' };
             case 'month':
                 var ms = ('' + val).split(',').map(function (x) { var n = photoMonthNameToNum(x); return n ? photoMonthName(n) : x; });

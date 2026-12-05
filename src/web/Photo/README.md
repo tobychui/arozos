@@ -15,7 +15,7 @@ see `embedded/README.md`).
 
 The top right of the gallery has two buttons: **Sort & filter** (sort order,
 "Look in" this folder or all photos, rating, date range, camera, lens, file
-type, orientation, and under *Camera settings & file details* ISO, aperture,
+type, orientation, "Contains text" once text has been read, and under *Camera settings & file details* ISO, aperture,
 focal length, megapixels, shutter speed, time of day, file size), **View**
 (timeline Off / Day / Month / Year, layout Grid / Waterfall, a 5 step zoom;
 Ctrl / ⌘ + wheel zooms too). **Settings** is the button at the bottom of the
@@ -60,16 +60,71 @@ showing the square thumbnail until each arrives. The card shape comes from
 the index (`width` / `height`, which follow the EXIF orientation since index
 schema 2) and is corrected when a preview reports its real size.
 
+## Text in photos
+
+"Find text in photos" in the Settings dialog (off by default) reads the
+words in photos with the AGI `ocr` library (`mod/ocr`, see its README) so
+the search finds signs, screenshots, receipts and documents.
+
+- **Settings** (in `index_meta`): `text_enabled` and `text_langs`, the
+  languages to read with (at most four, `eng+chi_tra`). The first time it is
+  turned on, the front end picks English plus the page's language when the
+  server has it (`photoDefaultTextLangs`). Only languages the server has can
+  be chosen; when an administrator removes one, reading stops and the dialog
+  asks the user to choose again.
+- **The text** is kept in the `photo_text` table of the index, one row per
+  photo: the text (`text_body`), a lower case copy with white space folded
+  that the search matches (`text_lc`), the confidence, and the `modified_date`
+  and languages it was read with. A photo is read again when it changes or
+  the languages change. Words under 60 % confidence and lone Latin letters
+  are dropped (`ptxCleanText`). A photo that cannot be opened is stored with
+  `text_state` 1 and no text, so it is not retried until it changes.
+  "Forget the text" empties the table; an index rebuild keeps it, and the
+  index prunes rows of photos that are gone.
+- **While Photo is open**, after indexing, the front end calls
+  `backend/readText.js` again and again; each call reads newest first for
+  about 12 seconds (at most 24 photos). The index chip shows "Reading text…
+  N photos to go".
+- **At night**, if the user ticks "Keep reading new photos at night", the
+  front end registers a scheduled task through the scheduler permission
+  dialog (`ao_module_requestSchedulerPermission`). It runs `textreader.agi`
+  every hour as the user; between 1:00 and 6:00 by the server's clock it
+  reads for four minutes (scheduled scripts are stopped after five), at
+  other hours it does nothing. The task is named `PhotoText_<username>`
+  (task names are unique across users and at most 32 bytes, so long or
+  non-ASCII names use a hash), and turning reading off removes it.
+- **`textreader.agi`** holds all of the reading and sits in the app folder,
+  not in `backend/`, because the scheduler only runs a plain file name inside
+  the app folder. Scripts the scheduler runs cannot use `includes()`, so it
+  is self contained: `readText.js` and `photoSettings.js` set
+  `PHOTO_TEXT_LIBRARY` and include it as a library, and run on their own it
+  does the nightly reading. `photo_text` is also created by
+  `ensureSchema()` in `imagedb.js`, because every search joins it: keep the
+  two definitions in step.
+- **In the viewer**, the bottom of the info panel lists the text read in
+  the open photo, one label per line (the first 30, then a "+N more"
+  button), with the languages it was read in, from `backend/getText.js`.
+  It says so when no text was found, the photo could not be read, or it was
+  not read yet; the section is hidden while reading is off and nothing was
+  read.
+- **Search**: plain words match the text as well as file names, cameras,
+  lenses and folders. `text:"exit 3"` matches only the text (several
+  `text:` chips must all match), `has:text` keeps photos with text and
+  `-has:text` those without. Typing suggests a `text:"…"` chip with its photo count (two
+  letters, or one CJK character).
+
 ## Backend scripts (`backend/`)
 
 | Script | Purpose |
 |--------|---------|
-| `imagedb.js` | Shared: index schema, metadata extraction, query parser + SQL builder, exclude list |
+| `imagedb.js` | Shared: index schema (`photo_text` included), metadata extraction, query parser + SQL builder, exclude list |
 | `indexPhotos.js` / `indexStatus.js` | Incremental indexing (also drops excluded and deleted photos) |
 | `listFolder.js` | Folder listing with dates and upright sizes from the index |
 | `searchPhotos.js` / `searchSuggest.js` / `searchFacets.js` | Search, autocomplete, the choices of the filter panel |
 | `previewlib.js` / `previews.js` | Waterfall previews |
-| `photoSettings.js` | Settings dialog: preview storage, cache size / clear, excluded folders |
+| `photoSettings.js` | Settings dialog: preview storage, cache size / clear, excluded folders, "Find text in photos" |
+| `readText.js` | Reads the text in a few photos per call while Photo is open (the reading itself is `../textreader.agi`) |
+| `getText.js` | The text read in one photo, for the viewer's info panel |
 | `getRating.js` / `setRating.js` | Star ratings (kept in their own table) |
 
 All backend scripts are ES5 (Otto VM).

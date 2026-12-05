@@ -15,9 +15,71 @@
           dir defaults to the cache folder in use; another folder is only
           accepted when it is the default or the saved custom folder.
       { action: "setExclude", folders: ["Screenshots", ...] }  => same as get
+      { action: "setText", enabled: true, langs: ["eng", "chi_tra"] }
+          => same as get. Turning reading off also removes the nightly task.
+      { action: "nightlyOff" }  => same as get, the nightly task removed
+      { action: "clearText" }   => same as get, the text read so far forgotten
+
+    The get reply also carries text: { available, enabled, langs, langsSaved, missing,
+    installed: [{code, name}], total, pending, read, withText,
+    task: {name, app, script, interval, registered, canSchedule} }. The
+    nightly task is registered by the front end through the scheduler
+    permission dialog (ao_module_requestSchedulerPermission).
 */
 
 includes("previewlib.js");
+var PHOTO_TEXT_LIBRARY = true;
+includes("../textreader.agi");
+// The scheduler library is only there for requests from a page
+var HAS_SCHEDULER = requirelib("scheduler") === true && typeof scheduler !== "undefined";
+
+// "Find text in photos" settings and progress
+function textSettings(db) {
+    var st = ptxSettings(db);
+    var counts = ptxCounts(db, st.langs.join("+"));
+    var installed = [];
+    if (PTX_HAS_OCR) {
+        var langs = ocr.languages();
+        for (var i = 0; i < langs.length; i++) {
+            if (langs[i].installed) {
+                installed.push({ code: langs[i].code, name: langs[i].name });
+            }
+        }
+    }
+    var task = ptxTaskName(USERNAME);
+    return {
+        available: PTX_HAS_OCR,
+        enabled: st.enabled,
+        langs: st.langs,
+        langsSaved: metaGet(db, "text_langs", "") !== "",
+        missing: st.missing,
+        installed: installed,
+        total: counts.total,
+        pending: counts.pending,
+        read: counts.read,
+        withText: counts.withText,
+        task: {
+            name: task,
+            app: PTX_APP,
+            script: PTX_SCRIPT,
+            interval: PTX_NIGHT_INTERVAL,
+            registered: HAS_SCHEDULER && scheduler.registered(task, PTX_APP),
+            canSchedule: HAS_SCHEDULER && scheduler.hasPermission()
+        }
+    };
+}
+
+function removeNightlyTask() {
+    var task = ptxTaskName(USERNAME);
+    if (!HAS_SCHEDULER || !scheduler.registered(task, PTX_APP)) {
+        return;
+    }
+    try {
+        scheduler.unregister(task);
+    } catch (e) {
+        /* already gone */
+    }
+}
 
 function settingsReply(db) {
     var st = previewSettings(db);
@@ -28,7 +90,8 @@ function settingsReply(db) {
             total: totalRow ? totalRow.c : 0,
             lastIndexed: parseInt(metaGet(db, "last_indexed", "0")) || 0
         },
-        exclude: parseExcludeList(metaGet(db, "exclude_folders", "[]"))
+        exclude: parseExcludeList(metaGet(db, "exclude_folders", "[]")),
+        text: textSettings(db)
     };
 }
 
@@ -117,6 +180,29 @@ function main() {
             }
         }
         metaSet(db, "exclude_folders", JSON.stringify(clean));
+        reply = settingsReply(db);
+    } else if (action === "setText") {
+        var enabled = payload.enabled === true;
+        metaSet(db, "text_enabled", enabled ? "1" : "0");
+        if (payload.langs !== undefined) {
+            var chosen = ptxParseLangs(payload.langs);
+            var usable = [];
+            for (var li = 0; li < chosen.length; li++) {
+                if (PTX_HAS_OCR && ocr.hasLanguage(chosen[li])) {
+                    usable.push(chosen[li]);
+                }
+            }
+            metaSet(db, "text_langs", (usable.length ? usable : ["eng"]).join("+"));
+        }
+        if (!enabled) {
+            removeNightlyTask();
+        }
+        reply = settingsReply(db);
+    } else if (action === "nightlyOff") {
+        removeNightlyTask();
+        reply = settingsReply(db);
+    } else if (action === "clearText") {
+        db.exec("DELETE FROM photo_text");
         reply = settingsReply(db);
     } else {
         reply = settingsReply(db);

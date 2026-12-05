@@ -56,6 +56,9 @@ func executeShutdownSequence() {
 		mailBackend.Close()
 	}
 
+	//Stop the text recognition engine (frees its WebAssembly workers)
+	OCRClose()
+
 	//Shutdown all storage pools
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down storage pools", nil)
 	closeAllStoragePools()

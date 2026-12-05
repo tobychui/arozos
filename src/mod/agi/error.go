@@ -41,6 +41,7 @@ const (
 	errNameWebSocket    = "WebSocketError"
 	errNameScheduler    = "SchedulerError"
 	errNameAudio        = "AudioError"
+	errNameOCR          = "OCRError"
 )
 
 // RaiseError logs err with the script, line and user it came from, then throws

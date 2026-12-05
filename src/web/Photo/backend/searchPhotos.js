@@ -5,7 +5,8 @@
     a structured filter object, and returns matching photos. Search covers — but
     is not limited to — file name, folder, resolution, shooting parameters
     (camera, lens, ISO, aperture, shutter, focal length), the date and hour a
-    photo was taken, its file size and its file modification date.
+    photo was taken, its file size, its file modification date and the text
+    read in it ("Find text in photos", see ../textreader.agi).
 
     Request body (JSON, all optional):
       {
@@ -26,6 +27,9 @@
     Free-text query tokens (combine freely, all AND-ed together; several values
     of one filter, like two cameras, are OR-ed):
       canon              free text -> file name / camera / lens / make / folder
+                         and the text read in the photo
+      text:"exit 3"      only the text read in the photo (each text: must match)
+      has:text           photos with text read in them (-has:text: without)
       name:beach         file name contains
       model:"EOS R5"     camera model
       make:sony          camera make
@@ -93,10 +97,9 @@ function main() {
     var w = buildWhere(filter);
     var orderBy = buildOrderBy(sort);
 
-    // LEFT JOIN the per-user ratings so a `rating:` filter resolves and every
-    // result carries its star rating (0 = unrated). `filepath` exists in both
-    // tables, so it must be qualified.
-    var from = "FROM photos LEFT JOIN photo_ratings ON photo_ratings.filepath = photos.filepath";
+    // The ratings (a `rating:` filter, and every result carries its stars, 0 =
+    // unrated) and the text read in the photos are LEFT JOINed (PHOTO_FROM).
+    var from = PHOTO_FROM;
 
     var countRow = db.queryRow("SELECT COUNT(*) AS c " + from + " WHERE " + w.clause, w.args);
     var total = countRow ? countRow.c : 0;

@@ -637,6 +637,47 @@
             display: none;
         }
 
+        /* Text read in the photo: one label per line */
+        #photo-text-section {
+            margin-top: 1.2em;
+            padding-top: 0.2em;
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .photo-text-labels {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35em;
+            margin: 0.5em 0;
+        }
+
+        .photo-text-label {
+            display: inline-block;
+            max-width: 100%;
+            padding: 0.2em 0.55em;
+            border-radius: 0.35em;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #f2f2f2;
+            font-size: 0.92em;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+            user-select: text;
+        }
+
+        button.photo-text-label.more {
+            cursor: pointer;
+            font-family: inherit;
+            background: transparent;
+            border-style: dashed;
+            color: #f76c5d;
+        }
+
+        .photo-text-muted {
+            font-size: 0.88em;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
         #shooting-params-section .column {
             padding: 0.1em !important;
         }
@@ -1269,6 +1310,8 @@
         .search-tag.tag-time > i.icon, .search-tag.tag-time .tag-remove { color: #a98be0; }
         .search-tag.tag-size { background: rgba(80, 180, 170, 0.15); border-color: rgba(80, 180, 170, 0.42); color: #9fdcd4; }
         .search-tag.tag-size > i.icon, .search-tag.tag-size .tag-remove { color: #5fbfb3; }
+        .search-tag.tag-text { background: rgba(230, 140, 70, 0.15); border-color: rgba(230, 140, 70, 0.42); color: #f0c49c; }
+        .search-tag.tag-text > i.icon, .search-tag.tag-text .tag-remove { color: #e8955a; }
         .search-tag.neg { background: rgba(214, 72, 72, 0.16); border-color: rgba(214, 72, 72, 0.45); color: #f2a5a5; }
         .search-tag.neg > i.icon, .search-tag.neg .tag-remove { color: #e06a6a; }
 
@@ -1387,6 +1430,11 @@
         .pd-tag i.icon { margin: 0; cursor: pointer; color: #999; font-size: 0.85em; }
         .pd-tag i.icon:hover { color: #f76c5d; }
         .pd-add { display: flex; gap: 0.5em; }
+        .pd-check { display: flex; align-items: center; gap: 0.55em; font-size: 0.92em; cursor: pointer; margin: 0.3em 0 0.2em 0; }
+        .pd-check input { width: 15px; height: 15px; margin: 0; accent-color: #f76c5d; cursor: pointer; }
+        .pd-check input:disabled { cursor: default; }
+        .pd-indent { margin-left: calc(15px + 0.55em); margin-top: 0.2em; }
+        .pd-body .pf-chips { margin-bottom: 0.4em; }
         .pd-add .pf-input { flex: 1; }
 
         @media (max-width: 600px) {
@@ -1628,6 +1676,15 @@
                                         </div>
                                     </div>
 
+                                    <div class="pop-field" x-show="pf.hasText || (facets && facets.withText > 0)">
+                                        <span class="pop-label" locale="filter/text">Text</span>
+                                        <div class="pf-chips">
+                                            <button type="button" class="pf-chip" :class="{ 'on': pf.hasText }"
+                                                x-on:click="pf.hasText = !pf.hasText; applyPanel()" locale="filter/hasText"
+                                                :title="facets && facets.withText ? T('suggest/photos', '{n} photos', { n: facets.withText }) : ''">Contains text</button>
+                                        </div>
+                                    </div>
+
                                     <a class="pf-more" :class="{ 'open': showAdvanced }" x-on:click="showAdvanced = !showAdvanced">
                                         <svg class="pf-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                                         <span locale="filter/more">Camera settings &amp; file details</span>
@@ -1754,9 +1811,9 @@
 
                     <!-- Indexing status: floats over the gallery, so it never moves it -->
                     <span id="index-chip" x-show="indexStatusText.length > 0" x-transition.opacity.duration.200ms>
-                        <i class="loading spinner icon" x-show="indexing"></i>
+                        <i class="loading spinner icon" x-show="indexing || textReading"></i>
                         <span x-text="indexStatusText"></span>
-                        <a class="reindex-link" x-show="!indexing" x-on:click="rebuildIndex()"
+                        <a class="reindex-link" x-show="!indexing && !textReading" x-on:click="rebuildIndex()"
                             title="Rebuild the search index" locale="search/rebuild">Rebuild</a>
                     </span>
                 </div>
@@ -1885,6 +1942,48 @@
                             <input type="text" class="pf-input" x-model="settings.excludeInput" x-on:keydown.enter.prevent="addExclude()"
                                 :placeholder="T('settings/excludePlaceholder', 'Folder name, e.g. Screenshots')">
                             <button type="button" class="pd-btn" x-on:click="addExclude()" locale="settings/add">Add</button>
+                        </div>
+                    </div>
+
+                    <div class="pd-section">
+                        <div class="pd-title" locale="settings/text">Find text in photos</div>
+                        <div class="pd-desc" locale="settings/textDesc">Reads the words in your photos, such as signs, screenshots, receipts and documents, so the search finds them. The server reads each photo once, which takes a moment per photo.</div>
+                        <div class="pd-muted" x-show="settings.loaded && !settings.text.available" locale="settings/textUnavailable">Text recognition is not available on this server.</div>
+                        <div x-show="settings.text.available">
+                            <label class="pd-check">
+                                <input type="checkbox" :checked="settings.text.enabled" :disabled="settings.busy"
+                                    x-on:change="setTextEnabled($event.target.checked)">
+                                <span locale="settings/textOn">Read the text in my photos</span>
+                            </label>
+                            <div x-show="settings.text.enabled">
+                                <div class="pd-subtitle" locale="settings/textLangs">Languages</div>
+                                <div class="pd-desc" locale="settings/textLangsDesc">The languages written in your photos. Each one makes reading slower, and changing them reads every photo again. An administrator can add languages in System Settings.</div>
+                                <div class="pf-chips">
+                                    <template x-for="l in settings.text.installed" :key="l.code">
+                                        <button type="button" class="pf-chip" :class="{ 'on': settings.text.langs.includes(l.code) }"
+                                            :disabled="settings.busy" x-on:click="toggleTextLang(l.code)" x-text="textLangName(l.code)"></button>
+                                    </template>
+                                </div>
+                                <div class="pd-error" x-show="settings.text.missing.length"
+                                    x-text="T('settings/textMissing', 'These languages were removed from the server: {langs}. Choose your languages again to go on reading.', { langs: settings.text.missing.join(', ') })"></div>
+                                <div class="pd-row">
+                                    <span class="pd-muted" x-text="textStatusText()"></span>
+                                </div>
+                                <label class="pd-check" style="margin-top: 0.8em;">
+                                    <input type="checkbox" :checked="settings.text.task.registered" :disabled="!settings.text.task.canSchedule && !settings.text.task.registered"
+                                        x-on:change="setTextNightly($event.target.checked)">
+                                    <span locale="settings/textNightly">Keep reading new photos at night</span>
+                                </label>
+                                <div class="pd-desc pd-indent" x-show="settings.text.task.canSchedule || settings.text.task.registered" locale="settings/textNightlyDesc">Reads between 1:00 and 6:00 by the server's clock, also while Photo is closed. You are asked to allow it as a scheduled task.</div>
+                                <div class="pd-desc pd-indent" x-show="!settings.text.task.canSchedule && !settings.text.task.registered" locale="settings/textNoSchedule">Your account may not schedule tasks. Ask an administrator for that permission.</div>
+                            </div>
+                            <div class="pd-row" x-show="settings.text.read > 0 && !settings.text.enabled">
+                                <span class="pd-muted" x-text="textStatusText()"></span>
+                            </div>
+                            <div class="pd-row" x-show="settings.text.read > 0 || settings.text.withText > 0">
+                                <span class="pd-muted" locale="settings/textClearDesc">The text read so far stays searchable until you forget it.</span>
+                                <button type="button" class="pd-btn" x-on:click="clearText()" :disabled="settings.busy" locale="settings/textClear">Forget the text</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2078,6 +2177,14 @@
                         <div id="no-exif-message" style="display: none;">
                             <p locale="exif/none">No EXIF data available</p>
                         </div>
+                    </div>
+
+                    <!-- Text read in the photo ("Find text in photos"), filled by fetchPhotoText -->
+                    <div id="photo-text-section" style="display: none;">
+                        <h4 locale="info/text">Text in this photo</h4>
+                        <div id="photo-text-langs" class="photo-text-muted"></div>
+                        <div id="photo-text-labels" class="photo-text-labels"></div>
+                        <div id="photo-text-note" class="photo-text-muted"></div>
                     </div>
                 </div>
             </div>

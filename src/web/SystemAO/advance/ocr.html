@@ -1,0 +1,341 @@
+<style>
+#ocr-root {
+    color: var(--ss-text);
+    font-family: var(--ss-font, 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+    font-size: 13px;
+}
+#ocr-root * { box-sizing: border-box; }
+.ocr-sub { font-size: 12px; color: var(--ss-text-3); margin: 0 0 14px; line-height: 1.5; }
+.ocr-card {
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius);
+    background: var(--ss-surface);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+.ocr-card-title { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+.ocr-card-desc { font-size: 11.5px; color: var(--ss-text-3); margin-bottom: 12px; line-height: 1.5; }
+#ocr-root code { background: var(--ss-surface-2); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+
+.ocr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ocr-table th { text-align: left; font-size: 11px; color: var(--ss-text-3); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--ss-border); }
+.ocr-table td { padding: 7px 8px; border-bottom: 1px solid var(--ss-border); vertical-align: middle; }
+.ocr-table tr:last-child td { border-bottom: none; }
+.ocr-table .num { text-align: right; white-space: nowrap; color: var(--ss-text-3); }
+.ocr-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--ss-surface-2); color: var(--ss-text-3); white-space: nowrap; }
+.ocr-tag.added { color: var(--ss-accent); }
+
+#ocr-root input[type=text], #ocr-root select {
+    background: var(--ss-surface);
+    border: 1px solid var(--ss-border);
+    color: var(--ss-text);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+}
+#ocr-root input[type=text]:focus, #ocr-root select:focus { border-color: var(--ss-accent); }
+#ocr-root input[type=file] { font-size: 12px; max-width: 100%; }
+
+.ocr-btn {
+    border: 1px solid var(--ss-border);
+    background: var(--ss-surface);
+    color: var(--ss-text);
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    font-family: inherit;
+}
+.ocr-btn:hover { background: var(--ss-surface-2); }
+.ocr-btn.primary { background: var(--ss-accent); color: #fff; border-color: var(--ss-accent); }
+.ocr-btn.primary:hover { filter: brightness(1.06); }
+.ocr-btn.danger { color: var(--ss-danger); }
+.ocr-btn[disabled] { opacity: .55; cursor: default; filter: none; }
+.ocr-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ocr-row + .ocr-row { margin-top: 10px; }
+.ocr-label { font-size: 12px; font-weight: 600; color: var(--ss-text-3); }
+.ocr-status { font-size: 12px; color: var(--ss-text-3); }
+.ocr-status.error { color: var(--ss-danger); }
+
+#ocr-catalog-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--ss-border); border-radius: 8px; margin-top: 10px; }
+#ocr-catalog-list .ocr-table td { padding: 5px 8px; }
+#ocr-catalog-filter { width: 260px; max-width: 100%; }
+.ocr-divider { border-top: 1px solid var(--ss-border); margin: 14px 0 12px; }
+
+.ocr-langs { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ocr-langs label { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; cursor: pointer; }
+#ocr-test-text {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    background: var(--ss-surface-2);
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 260px;
+    overflow: auto;
+    display: none;
+}
+</style>
+
+<div id="ocr-root">
+    <p class="ocr-sub">
+        <span locale="ocr/subtitle">Read the text in pictures with the built-in Tesseract engine. Photo uses it to find text in photos, and AGI scripts call it with</span>
+        <code>requirelib("ocr")</code>. <span id="ocr-version"></span>
+    </p>
+
+    <!-- Installed languages -->
+    <div class="ocr-card">
+        <div class="ocr-card-title" locale="ocr/installed/title">Installed languages</div>
+        <div class="ocr-card-desc" locale="ocr/installed/desc">English, Traditional Chinese, Japanese and German come with ArozOS. Languages you add are kept in the system folder and can be removed again.</div>
+        <table class="ocr-table">
+            <thead><tr>
+                <th locale="ocr/col/language">Language</th>
+                <th locale="ocr/col/code">Code</th>
+                <th locale="ocr/col/source">Source</th>
+                <th class="num" locale="ocr/col/size">Size</th>
+                <th style="width:90px;"></th>
+            </tr></thead>
+            <tbody id="ocr-installed"><tr><td colspan="5" class="ocr-status" locale="ocr/loading">Loading...</td></tr></tbody>
+        </table>
+    </div>
+
+    <!-- Add a language -->
+    <div class="ocr-card">
+        <div class="ocr-card-title" locale="ocr/add/title">Add a language</div>
+        <div class="ocr-card-desc" locale="ocr/add/desc">Download a language from the Tesseract tessdata_fast collection on GitHub. The server needs internet access for this.</div>
+        <div class="ocr-row">
+            <input type="text" id="ocr-catalog-filter" locale-placeholder="ocr/add/filter" placeholder="Filter languages">
+            <span class="ocr-status" id="ocr-download-status"></span>
+        </div>
+        <div id="ocr-catalog-list">
+            <table class="ocr-table"><tbody id="ocr-catalog"></tbody></table>
+        </div>
+
+        <div class="ocr-divider"></div>
+        <div class="ocr-card-title" locale="ocr/upload/title">Upload a model</div>
+        <div class="ocr-card-desc" locale="ocr/upload/desc">For a server without internet access, or a model of your own: upload a .traineddata file from tessdata_fast or tessdata_best. Models without an LSTM network (legacy only) are refused. Uploading a built-in language replaces it until you remove the upload.</div>
+        <div class="ocr-row">
+            <input type="file" id="ocr-upload-file" accept=".traineddata">
+            <span class="ocr-label" locale="ocr/upload/code">Code</span>
+            <input type="text" id="ocr-upload-code" placeholder="fra" style="width:110px;">
+            <button class="ocr-btn primary" id="ocr-upload-btn" locale="ocr/upload/button">Upload</button>
+            <span class="ocr-status" id="ocr-upload-status"></span>
+        </div>
+    </div>
+
+    <!-- Try it -->
+    <div class="ocr-card">
+        <div class="ocr-card-title" locale="ocr/test/title">Try it</div>
+        <div class="ocr-card-desc" locale="ocr/test/desc">Read a picture from this computer to check a language. The picture is not kept.</div>
+        <div class="ocr-row">
+            <span class="ocr-label" locale="ocr/test/languages">Languages</span>
+            <div class="ocr-langs" id="ocr-test-langs"></div>
+        </div>
+        <div class="ocr-row">
+            <input type="file" id="ocr-test-file" accept="image/*">
+            <select id="ocr-test-mode">
+                <option value="auto" locale="ocr/mode/auto">Whole page</option>
+                <option value="sparse" locale="ocr/mode/sparse">Scattered text (signs, photos)</option>
+                <option value="block" locale="ocr/mode/block">One block of text</option>
+                <option value="line" locale="ocr/mode/line">One line</option>
+            </select>
+            <button class="ocr-btn primary" id="ocr-test-btn" locale="ocr/test/button">Read text</button>
+            <span class="ocr-status" id="ocr-test-status"></span>
+        </div>
+        <pre id="ocr-test-text"></pre>
+    </div>
+</div>
+
+<script>
+(function () {
+    var API = "../../system/ocr/";
+    var loc = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+    var installed = [];
+    var catalog = [];
+    var busy = false;
+
+    function el(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function tr(key, fallback, vars) {
+        var s = (loc && loc.getString) ? loc.getString(key, fallback) : fallback;
+        if (vars) {
+            Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+        }
+        return s;
+    }
+    function fmtSize(n) {
+        n = Number(n || 0);
+        if (n <= 0) return "";
+        if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+        return (n / 1024 / 1024).toFixed(1) + " MB";
+    }
+    function setStatus(id, text, isError) {
+        var s = el(id);
+        s.textContent = text || "";
+        s.className = "ocr-status" + (isError ? " error" : "");
+    }
+    function errorOf(r) {
+        if (r && r.error) return r.error;
+        return null;
+    }
+
+    /* Lists */
+    function load() {
+        $.get(API + "languages", function (d) {
+            if (errorOf(d)) {
+                el("ocr-installed").innerHTML = '<tr><td colspan="5" class="ocr-status error">' + esc(d.error) + '</td></tr>';
+                return;
+            }
+            installed = d.installed || [];
+            catalog = d.catalog || [];
+            el("ocr-version").textContent = tr("ocr/version", "Engine: Tesseract {v}", { v: d.version || "" });
+            renderInstalled();
+            renderCatalog();
+            renderTestLanguages();
+        }).fail(function () {
+            el("ocr-installed").innerHTML = '<tr><td colspan="5" class="ocr-status error">' + esc(tr("ocr/error/load", "Could not load the languages (administrators only).")) + '</td></tr>';
+        });
+    }
+
+    function renderInstalled() {
+        el("ocr-installed").innerHTML = installed.map(function (l) {
+            var source = l.builtin && !l.added ? tr("ocr/source/builtin", "Built in")
+                : (l.builtin ? tr("ocr/source/replaced", "Uploaded, replaces built in") : tr("ocr/source/added", "Added"));
+            var action = l.added
+                ? '<button class="ocr-btn danger" data-remove="' + esc(l.code) + '">' + esc(tr("ocr/remove", "Remove")) + '</button>'
+                : "";
+            return '<tr><td>' + esc(l.name) + '</td><td><code>' + esc(l.code) + '</code></td>'
+                + '<td><span class="ocr-tag' + (l.added ? ' added' : '') + '">' + esc(source) + '</span></td>'
+                + '<td class="num">' + fmtSize(l.size) + '</td><td style="text-align:right;">' + action + '</td></tr>';
+        }).join("");
+    }
+
+    function renderCatalog() {
+        var q = el("ocr-catalog-filter").value.trim().toLowerCase();
+        var rows = catalog.filter(function (l) {
+            if (l.installed) return false;
+            return !q || l.name.toLowerCase().indexOf(q) >= 0 || l.code.indexOf(q) >= 0;
+        });
+        if (rows.length === 0) {
+            el("ocr-catalog").innerHTML = '<tr><td class="ocr-status">' + esc(tr("ocr/add/none", "No language matches.")) + '</td></tr>';
+            return;
+        }
+        el("ocr-catalog").innerHTML = rows.map(function (l) {
+            return '<tr><td>' + esc(l.name) + '</td><td><code>' + esc(l.code) + '</code></td>'
+                + '<td class="num">' + fmtSize(l.size) + '</td>'
+                + '<td style="text-align:right; width:110px;"><button class="ocr-btn" data-download="' + esc(l.code) + '"' + (busy ? ' disabled' : '') + '>'
+                + esc(tr("ocr/download", "Download")) + '</button></td></tr>';
+        }).join("");
+    }
+
+    function renderTestLanguages() {
+        var checked = {};
+        $("#ocr-test-langs input:checked").each(function () { checked[this.value] = true; });
+        if (Object.keys(checked).length === 0) checked.eng = true;
+        el("ocr-test-langs").innerHTML = installed.map(function (l) {
+            return '<label><input type="checkbox" value="' + esc(l.code) + '"' + (checked[l.code] ? ' checked' : '') + '> ' + esc(l.name) + '</label>';
+        }).join("");
+    }
+
+    /* Actions */
+    function download(code) {
+        if (busy) return;
+        busy = true;
+        renderCatalog();
+        setStatus("ocr-download-status", tr("ocr/downloading", "Downloading {code}...", { code: code }));
+        $.post(API + "download", { code: code }, function (r) {
+            busy = false;
+            if (errorOf(r)) { setStatus("ocr-download-status", r.error, true); renderCatalog(); return; }
+            setStatus("ocr-download-status", tr("ocr/downloaded", "{code} is ready.", { code: code }));
+            load();
+        }).fail(function () {
+            busy = false;
+            setStatus("ocr-download-status", tr("ocr/error/request", "The request failed."), true);
+            renderCatalog();
+        });
+    }
+
+    function remove(code) {
+        if (!confirm(tr("ocr/remove/confirm", "Remove the language {code}?", { code: code }))) return;
+        $.post(API + "remove", { code: code }, function (r) {
+            if (errorOf(r)) { alert(r.error); return; }
+            load();
+        });
+    }
+
+    function upload() {
+        var file = el("ocr-upload-file").files[0];
+        if (!file) { setStatus("ocr-upload-status", tr("ocr/upload/nofile", "Choose a .traineddata file first."), true); return; }
+        var code = el("ocr-upload-code").value.trim() || file.name.replace(/\.traineddata$/, "");
+        var fd = new FormData();
+        fd.append("code", code);
+        fd.append("file", file);
+        el("ocr-upload-btn").disabled = true;
+        setStatus("ocr-upload-status", tr("ocr/uploading", "Uploading..."));
+        $.ajax({ url: API + "upload", type: "POST", data: fd, processData: false, contentType: false })
+            .done(function (r) {
+                if (errorOf(r)) { setStatus("ocr-upload-status", r.error, true); return; }
+                setStatus("ocr-upload-status", tr("ocr/downloaded", "{code} is ready.", { code: code }));
+                el("ocr-upload-file").value = "";
+                el("ocr-upload-code").value = "";
+                load();
+            })
+            .fail(function () { setStatus("ocr-upload-status", tr("ocr/error/request", "The request failed."), true); })
+            .always(function () { el("ocr-upload-btn").disabled = false; });
+    }
+
+    function testRead() {
+        var file = el("ocr-test-file").files[0];
+        if (!file) { setStatus("ocr-test-status", tr("ocr/test/nofile", "Choose a picture first."), true); return; }
+        var langs = [];
+        $("#ocr-test-langs input:checked").each(function () { langs.push(this.value); });
+        var fd = new FormData();
+        fd.append("file", file);
+        fd.append("languages", langs.join("+"));
+        fd.append("mode", el("ocr-test-mode").value);
+        el("ocr-test-btn").disabled = true;
+        el("ocr-test-text").style.display = "none";
+        setStatus("ocr-test-status", tr("ocr/test/reading", "Reading..."));
+        $.ajax({ url: API + "test", type: "POST", data: fd, processData: false, contentType: false })
+            .done(function (r) {
+                if (errorOf(r)) { setStatus("ocr-test-status", r.error, true); return; }
+                setStatus("ocr-test-status", tr("ocr/test/result", "{lines} lines, confidence {conf}%, {secs} s", {
+                    lines: r.lines, conf: Math.round(r.confidence || 0), secs: ((r.duration || 0) / 1000).toFixed(1)
+                }));
+                var pre = el("ocr-test-text");
+                pre.textContent = r.text || tr("ocr/test/notext", "No text found.");
+                pre.style.display = "block";
+            })
+            .fail(function () { setStatus("ocr-test-status", tr("ocr/error/request", "The request failed."), true); })
+            .always(function () { el("ocr-test-btn").disabled = false; });
+    }
+
+    /* Bind */
+    $("#ocr-root").on("click", "[data-download]", function () { download(this.getAttribute("data-download")); });
+    $("#ocr-root").on("click", "[data-remove]", function () { remove(this.getAttribute("data-remove")); });
+    el("ocr-catalog-filter").addEventListener("input", renderCatalog);
+    el("ocr-upload-btn").addEventListener("click", upload);
+    el("ocr-test-btn").addEventListener("click", testRead);
+
+    function start() {
+        if (loc) {
+            loc.translate();
+            $("#ocr-root [locale-placeholder]").each(function () {
+                this.placeholder = loc.getString(this.getAttribute("locale-placeholder"), this.placeholder);
+            });
+        }
+        load();
+    }
+    if (loc) {
+        loc.init("../locale/system_settings/ocr.json", start, start);
+    } else {
+        start();
+    }
+})();
+</script>

@@ -117,12 +117,13 @@ func previewFormatOf(dest string) (string, error) {
 	return "", errors.New("preview must be saved as .jpg or .png")
 }
 
-// renderPreview reads the photo at rpath and returns it upright, scaled to
-// fit maxWidth x maxHeight and encoded in format, with its new size
-func renderPreview(fsh *filesystem.FileSystemHandler, rpath string, maxWidth int, maxHeight int, format string) ([]byte, int, int, error) {
+// loadUprightImage reads the photo at rpath and decodes it upright: RAW
+// files through their embedded JPEG, HEIC with its container rotation,
+// others with their EXIF orientation. The OCR library reads photos with it.
+func loadUprightImage(fsh *filesystem.FileSystemHandler, rpath string) (image.Image, error) {
 	fshAbs := fsh.FileSystemAbstraction
 	if !fshAbs.FileExists(rpath) || fshAbs.IsDir(rpath) {
-		return nil, 0, 0, errors.New("source not exists")
+		return nil, errors.New("source not exists")
 	}
 
 	var data []byte
@@ -131,22 +132,27 @@ func renderPreview(fsh *filesystem.FileSystemHandler, rpath string, maxWidth int
 		//The embedded full size JPEG, as the viewer shows it
 		jpegData, err := metadata.RenderRAWImage(fsh, rpath)
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, err
 		}
 		data = jpegData
 		ext = ".jpg"
 	} else {
 		if fshAbs.GetFileSize(rpath) > previewMaxFileSize {
-			return nil, 0, 0, errors.New("image file too large to preview")
+			return nil, errors.New("image file too large to preview")
 		}
 		fileData, err := fshAbs.ReadFile(rpath)
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, err
 		}
 		data = fileData
 	}
+	return decodePreviewSource(data, ext)
+}
 
-	img, err := decodePreviewSource(data, ext)
+// renderPreview reads the photo at rpath and returns it upright, scaled to
+// fit maxWidth x maxHeight and encoded in format, with its new size
+func renderPreview(fsh *filesystem.FileSystemHandler, rpath string, maxWidth int, maxHeight int, format string) ([]byte, int, int, error) {
+	img, err := loadUprightImage(fsh, rpath)
 	if err != nil {
 		return nil, 0, 0, err
 	}

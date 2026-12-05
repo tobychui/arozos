@@ -139,7 +139,30 @@ function ensureSchema(db) {
         "updated_at INTEGER" +                // unix sec the rating was last set
         ")"
     );
+
+    // Text read in the photos ("Find text in photos"), also kept apart so a
+    // rebuild does not read every photo again. Written by ../textreader.agi,
+    // which creates the same table itself (the scheduler runs it on its own):
+    // keep the two in step.
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS photo_text (" +
+        "filepath TEXT PRIMARY KEY NOT NULL," +
+        "text_mtime INTEGER," +               // modified_date of the photo when it was read
+        "text_langs TEXT," +                  // languages it was read with, e.g. eng+chi_tra
+        "text_state INTEGER," +               // 0 read, 1 the picture could not be opened
+        "text_body TEXT," +                   // the text, one line per line
+        "text_lc TEXT," +                     // lower case, white space folded: what search matches
+        "text_conf REAL," +                   // mean word confidence 0-100
+        "text_read_at INTEGER" +              // unix sec it was read
+        ")"
+    );
 }
+
+// The tables a search reads: the index with the user's ratings and the text
+// read in the photos. filepath is in all three, so it must be qualified.
+var PHOTO_FROM = "FROM photos" +
+    " LEFT JOIN photo_ratings ON photo_ratings.filepath = photos.filepath" +
+    " LEFT JOIN photo_text ON photo_text.filepath = photos.filepath";
 
 /* ------------------------------------------------------------------ *
  *  User-assigned star ratings
@@ -764,8 +787,9 @@ function pushMonth(filter, mnum) {
 }
 
 // Every category is a list. Within a category the values are OR-ed; across
-// categories they are AND-ed (see buildWhere). Free-text terms are the one
-// exception: each term must match (they narrow the search like the chips do).
+// categories they are AND-ed (see buildWhere). Free-text terms and text:
+// terms are the exception: each term must match (they narrow the search like
+// the chips do).
 // `raw` is a boolean shorthand that expands into the RAW extensions, and
 // `nots` holds one filter per "-token", each of which must NOT match.
 function newFilter() {
@@ -774,6 +798,7 @@ function newFilter() {
         model: [], make: [], lens: [], orientation: [], month: [],
         iso: [], aperture: [], focal: [], shutter: [], mp: [], width: [], height: [],
         size: [], hour: [], taken: [], modified: [], rating: [],
+        ocr: [], hasText: false,
         nots: []
     };
 }
@@ -924,6 +949,19 @@ function classifyToken(filter, token) {
             case "filename":
                 filter.filename.push(val);
                 return;
+            case "text":
+                // Only the text read in the photos
+                if (val.trim().length) {
+                    filter.ocr.push(val.trim());
+                }
+                return;
+            case "has":
+                if (val.toLowerCase() === "text") {
+                    filter.hasText = true;
+                    return;
+                }
+                filter.text.push(token);
+                return;
             case "folder":
             case "in":
                 filter.folder.push(val);
@@ -997,6 +1035,10 @@ function applyExplicitFilters(filter, f) {
     pushStrings("model", f.model);
     pushStrings("make", f.make);
     pushStrings("lens", f.lens);
+    pushStrings("ocr", f.text);
+    if (f.hasText) {
+        filter.hasText = true;
+    }
     if (f.orientation) {
         var orients = Array.isArray(f.orientation) ? f.orientation : [f.orientation];
         for (var o = 0; o < orients.length; o++) {
@@ -1167,15 +1209,28 @@ function addHourGroup(clauses, args, list) {
 function addFilterClauses(clauses, args, filter) {
     var i;
 
-    // Free text: every term must match one of the descriptive columns.
+    // Free text: every term must match one of the descriptive columns or the
+    // text read in the photo (PHOTO_FROM joins photo_text).
     if (filter.text && filter.text.length) {
         for (i = 0; i < filter.text.length; i++) {
             var term = "%" + filter.text[i].toLowerCase() + "%";
             clauses.push("(filename_lc LIKE ? OR LOWER(IFNULL(camera_model,'')) LIKE ?" +
                 " OR LOWER(IFNULL(lens_model,'')) LIKE ? OR LOWER(IFNULL(camera_make,'')) LIKE ?" +
-                " OR " + FOLDER_PATH_SQL + " LIKE ?)");
-            args.push(term, term, term, term, term);
+                " OR " + FOLDER_PATH_SQL + " LIKE ? OR IFNULL(photo_text.text_lc,'') LIKE ?)");
+            args.push(term, term, term, term, term, term);
         }
+    }
+
+    // text: terms match only the text read in the photo, each must match.
+    // Its white space is folded to single spaces, so a phrase may span lines.
+    if (filter.ocr && filter.ocr.length) {
+        for (i = 0; i < filter.ocr.length; i++) {
+            clauses.push("IFNULL(photo_text.text_lc,'') LIKE ?");
+            args.push("%" + ("" + filter.ocr[i]).toLowerCase().replace(/\s+/g, " ") + "%");
+        }
+    }
+    if (filter.hasText) {
+        clauses.push("IFNULL(photo_text.text_lc,'') <> ''");
     }
 
     addLikeGroup(clauses, args, "filename_lc", filter.filename);

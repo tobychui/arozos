@@ -38,7 +38,7 @@ var libIcons = map[string]string{
 	"core": "terminal", "db": "database", "user": "users", "filelib": "folder",
 	"imagelib": "image", "http": "globe", "share": "share", "appdata": "box",
 	"sysinfo": "gauge", "ziplib": "layers", "sqlite": "database", "llm": "sparkles",
-	"cnn": "eye", "office": "doc", "ffmpeg": "film", "websocket": "plug",
+	"cnn": "eye", "ocr": "search", "office": "doc", "ffmpeg": "film", "websocket": "plug",
 	"scheduler": "clock", "sharedspace": "users", "meetroom": "video",
 	"notification": "send", "audio": "bell", "git": "git", "email": "mail", "cluster": "server",
 }

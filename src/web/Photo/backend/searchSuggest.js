@@ -7,7 +7,8 @@
 
       - When the box is empty: popular facets (top cameras, recent years,
         orientation, common file types) so there is always something to tap.
-      - While typing: completions for the active (last) token — matching camera
+      - While typing: completions for the active (last) token — text read in
+        the photos (as a text:"..." chip), matching camera
         models, lenses, folders, file names, years, file types, plus smart filter
         tokens (iso:..., f/..., shutter / size / time of day presets) when the
         user starts typing a known filter keyword. A leading "-" asks for the
@@ -15,7 +16,7 @@
 
     Each suggestion: { type, label, value, hint }
       type  -> drives the icon on the front-end
-               (camera/lens/date/type/file/folder/filter/rating/shutter/size/time)
+               (camera/lens/date/type/file/folder/filter/rating/shutter/size/time/text)
       label -> what is shown to the user (the front-end translates the
                labels that are not data)
       value -> text inserted into the query box when picked
@@ -88,6 +89,13 @@ function buildSuggestions(db, q) {
         if (topRated && topRated.c > 0) {
             add("rating", "4★ & up", "rating:>=4", topRated.c + " photos");
         }
+
+        // Photos with text in them, once some text has been read
+        var withText = db.queryRow("SELECT COUNT(*) AS c FROM photo_text JOIN photos ON photos.filepath = photo_text.filepath" +
+            " WHERE photo_text.text_lc <> ''");
+        if (withText && withText.c > 0) {
+            add("text", "Contains text", "has:text", withText.c + " photos");
+        }
         return out;
     }
 
@@ -109,6 +117,25 @@ function buildSuggestions(db, q) {
 
     var like = "%" + lastToken + "%";
     var a, list;
+
+    // Text read in the photos: offered as a text:"..." chip first, since a
+    // plain word may also hit file names and cameras. One CJK character is
+    // already a word; Latin text needs two letters.
+    var textTerm = lastToken.replace(/^text:/, "").replace(/"/g, "");
+    if (textTerm.length >= 2 || (textTerm.length === 1 && textTerm.charCodeAt(0) > 0x2e7f)) {
+        var tc = db.queryRow("SELECT COUNT(*) AS c FROM photo_text JOIN photos ON photos.filepath = photo_text.filepath" +
+            " WHERE photo_text.text_lc LIKE ?", ["%" + textTerm + "%"]);
+        if (tc && tc.c > 0) {
+            add("text", textTerm, withPrefix("text:\"" + textTerm + "\""), tc.c + " photos");
+        }
+    }
+    if (lastToken.length >= 2 && ("has:text".indexOf(lastToken) === 0 || "text".indexOf(lastToken) === 0)) {
+        var ht = db.queryRow("SELECT COUNT(*) AS c FROM photo_text JOIN photos ON photos.filepath = photo_text.filepath" +
+            " WHERE photo_text.text_lc <> ''");
+        if (ht && ht.c > 0) {
+            add("text", "Contains text", withPrefix("has:text"), ht.c + " photos");
+        }
+    }
 
     // Smart filter-keyword completions.
     if (lastToken.indexOf("iso") === 0) {

@@ -888,6 +888,42 @@
       ]
     },
     {
+      "id": "ocr",
+      "name": "ocr",
+      "desc": "Read the text in pictures with the embedded Tesseract engine (WebAssembly inside ArozOS, nothing to install on the host). English, Traditional Chinese, Japanese and German ship with ArozOS; administrators add other languages in System Settings > AI Integration > Text Recognition. Reading takes about half a second to a few seconds per picture and the server reads one or two at a time, so read in the background or a few per request. Failures throw OCRError (PermissionDenied for paths the user may not read).",
+      "load": "requirelib(\"ocr\");",
+      "functions": [
+        {
+          "name": "ocr.recognize",
+          "sig": "ocr.recognize(file, options)",
+          "desc": "Read the text in a picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC or a camera RAW file's preview), turned upright by its EXIF orientation. options: languages (\"eng+chi_tra\" or an array, default \"eng\", at most 6, each installed), mode (auto, sparse for busy photos, column, block, line, word), minConfidence (0-100, words below it are left out; 60 drops most noise), maxSide (pixels, default 2400), timeout (seconds, default 120, at most 600; the text read so far comes back with partial: true), lines (false leaves out the lines). Returns {text, confidence, lines: [{text, confidence, block, box: {x, y, w, h}, words: [{text, confidence, box}]}], width, height, languages, partial, duration (ms)}. A picture without text gives text \"\".",
+          "ret": "object",
+          "example": "requirelib(\"ocr\");\nvar r = ocr.recognize(\"user:/Photo/receipt.jpg\", { languages: \"eng+chi_tra\", minConfidence: 60, lines: false });\nsendJSONResp({ text: r.text, confidence: r.confidence });"
+        },
+        {
+          "name": "ocr.languages",
+          "sig": "ocr.languages()",
+          "desc": "The languages that can be used now: [{code, name, builtin, added, installed, size}]. name is in English; added is true for models an administrator downloaded or uploaded (an added model replaces a built-in one of the same code); size is in bytes.",
+          "ret": "array",
+          "example": "requirelib(\"ocr\");\nvar codes = ocr.languages().map(function (l) { return l.code; });\nsendJSONResp(codes);"
+        },
+        {
+          "name": "ocr.hasLanguage",
+          "sig": "ocr.hasLanguage(code)",
+          "desc": "true when the language can be used now. Check a language a user chose earlier before reading with it: an administrator may have removed it since.",
+          "ret": "boolean",
+          "example": "requirelib(\"ocr\");\nvar langs = ocr.hasLanguage(\"jpn\") ? \"eng+jpn\" : \"eng\";\nvar r = ocr.recognize(\"user:/Photo/sign.jpg\", { languages: langs });"
+        },
+        {
+          "name": "ocr.version",
+          "sig": "ocr.version",
+          "desc": "The Tesseract version of the engine, e.g. \"5.5.5\".",
+          "ret": "string",
+          "example": "requirelib(\"ocr\");\nsendResp(ocr.version);"
+        }
+      ]
+    },
+    {
       "id": "office",
       "name": "office",
       "desc": "The ArozOS Office suite's documents (.docx / .xlsx / .pptx with the editor's own copy embedded) and converters between its webapps and common office formats, plus import of the Office 97-2003 .doc / .xls / .ppt files. Backed by mod/office.",
