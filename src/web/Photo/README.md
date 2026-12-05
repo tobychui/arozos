@@ -13,12 +13,15 @@ see `embedded/README.md`).
 | `search.js` | Chip parsing and labels, suggestion icons, `aoPhotoBackend()` |
 | `i18n.js`, `locale/photo.json` | `T()` and the six languages |
 
-The top right of the gallery has three buttons: **Sort & filter** (sort order,
+The top right of the gallery has two buttons: **Sort & filter** (sort order,
 "Look in" this folder or all photos, rating, date range, camera, lens, file
 type, orientation, and under *Camera settings & file details* ISO, aperture,
 focal length, megapixels, shutter speed, time of day, file size), **View**
 (timeline Off / Day / Month / Year, layout Grid / Waterfall, a 5 step zoom;
-Ctrl / ⌘ + wheel zooms too) and **Settings**. View choices are kept in
+Ctrl / ⌘ + wheel zooms too). **Settings** is the button at the bottom of the
+sidebar. The sidebar is resized by dragging its right edge (160 to 420 px,
+never more than 45 % of the window; double click or Enter restores 210 px,
+arrow keys step it). View choices and the sidebar width are kept in
 `localStorage` (`ao-photo-view`).
 
 - The search chips are the single description of a search. A panel control

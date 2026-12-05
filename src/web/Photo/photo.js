@@ -96,6 +96,23 @@ function photoLoadPrefs(){
     }
 }
 
+// Sidebar width in px: dragged by its right edge, kept with the view choices.
+// CSS also caps it at 45vw, so a narrow window always keeps room for photos.
+const PHOTO_SIDEBAR_MIN = 160;
+const PHOTO_SIDEBAR_MAX = 420;
+const PHOTO_SIDEBAR_DEFAULT = 210;
+
+function photoClampSidebar(w){
+    w = Math.round(Number(w));
+    if (!isFinite(w)) return PHOTO_SIDEBAR_DEFAULT;
+    return Math.max(PHOTO_SIDEBAR_MIN, Math.min(PHOTO_SIDEBAR_MAX, w));
+}
+
+// Widest the sidebar may be dragged in the current window (matches the CSS cap)
+function photoSidebarFit(w){
+    return photoClampSidebar(Math.min(w, Math.floor(window.innerWidth * 0.45)));
+}
+
 // Ratios the index knows for the photos on show (not reactive)
 let photoIndexRatios = {};
 
@@ -125,6 +142,8 @@ function photoListObject() {
         hasMoreImages: false,
         isLoadingMore: false, // guard: blocks new batch until DOM has updated
         sidebarOpen: !isMobile,  // start hidden on mobile, visible on desktop
+        sidebarWidth: prefs.sidebarWidth === undefined ? PHOTO_SIDEBAR_DEFAULT : photoClampSidebar(prefs.sidebarWidth),
+        sidebarDragging: false,
 
         // view (top right "view" menu), kept in localStorage
         sortOrder: PHOTO_SORT_OPTIONS.some(o => o.v === prefs.sortOrder) ? prefs.sortOrder : 'smart',
@@ -207,9 +226,62 @@ function photoListObject() {
             try {
                 localStorage.setItem(PHOTO_PREFS_KEY, JSON.stringify({
                     sortOrder: this.sortOrder, timeline: this.timeline, layout: this.layout,
-                    zoomLevel: this.zoomLevel, scope: this.scope
+                    zoomLevel: this.zoomLevel, scope: this.scope, sidebarWidth: this.sidebarWidth
                 }));
             } catch (e) { /* private mode: keep for this visit only */ }
+        },
+
+        // ── Sidebar width (drag handle on its right edge) ─────────────────────
+        // The gallery's ResizeObserver reflows the photos as the width changes.
+
+        startSidebarResize(e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            const handle = e.currentTarget;
+            const sidebar = document.getElementById('sidebar');
+            // Start from the drawn width, which the 45vw cap may have narrowed
+            const startW = sidebar ? sidebar.getBoundingClientRect().width : this.sidebarWidth;
+            const startX = e.clientX;
+            try { handle.setPointerCapture(e.pointerId); } catch (err) { /* old browsers: window listeners still work */ }
+            this.sidebarDragging = true;
+            document.body.classList.add('photo-resizing');
+
+            const move = (ev) => {
+                this.sidebarWidth = photoSidebarFit(startW + ev.clientX - startX);
+            };
+            const end = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', end);
+                window.removeEventListener('pointercancel', end);
+                this.sidebarDragging = false;
+                document.body.classList.remove('photo-resizing');
+                this.savePrefs();
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', end);
+            window.addEventListener('pointercancel', end);
+        },
+
+        sidebarResizeKey(e) {
+            const step = e.shiftKey ? 48 : 16;
+            const sidebar = document.getElementById('sidebar');
+            let w = sidebar ? Math.round(sidebar.getBoundingClientRect().width) : this.sidebarWidth;
+            switch (e.key) {
+                case 'ArrowLeft': w -= step; break;
+                case 'ArrowRight': w += step; break;
+                case 'Home': w = PHOTO_SIDEBAR_MIN; break;
+                case 'End': w = PHOTO_SIDEBAR_MAX; break;
+                case 'Enter': w = PHOTO_SIDEBAR_DEFAULT; break;
+                default: return;
+            }
+            e.preventDefault();
+            this.sidebarWidth = photoSidebarFit(w);
+            this.savePrefs();
+        },
+
+        resetSidebarWidth() {
+            this.sidebarWidth = PHOTO_SIDEBAR_DEFAULT;
+            this.savePrefs();
         },
 
         updateRenderingPath(newPath, callback = null){
