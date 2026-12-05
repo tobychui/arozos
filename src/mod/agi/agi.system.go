@@ -58,6 +58,12 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 	})
 	vm.Run(`var console = { log: _agi_console_log, warn: _agi_console_log, error: _agi_console_log, info: _agi_console_log };`) //nolint:errcheck
 
+	// Make indexOf / lastIndexOf with a start position and search() count
+	// characters on non-ASCII text, as they do on ASCII (agi.strings.go)
+	if err := installStringFixes(vm); err != nil {
+		logger.PrintAndLog("Agi", "could not install the string position fixes", err)
+	}
+
 	//Response related
 	vm.Set("sendResp", func(call otto.FunctionCall) otto.Value {
 		argString, _ := call.Argument(0).ToString()

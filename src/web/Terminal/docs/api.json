@@ -2212,8 +2212,8 @@
         },
         {
           "name": "cluster.jobs.mapreduce",
-          "sig": "cluster.jobs.mapreduce({name, script, dataset, partitionMax, features, timeout})",
-          "desc": "Queue a map/reduce job. The script must define mapper(files, emit) and reducer(key, values). dataset is a glob over the cluster namespace (* within a folder, ** across folders, ?); its files are grouped by the node that holds them and processed there, then the emitted pairs are grouped by key and reduced. Returns the parent job id; its output is the reducer result.",
+          "sig": "cluster.jobs.mapreduce({name, script, dataset, args, partitionMax, features, timeout})",
+          "desc": "Queue a map/reduce job. The script must define mapper(files, emit) and reducer(key, values). dataset is a glob over the cluster namespace (* within a folder, ** across folders, ?); its files are grouped by the node that holds them and processed there, then the emitted pairs are grouped by key and reduced. Returns the parent job id; its output is the reducer result. files are namespace paths (/photos/a.jpg; prefix cluster: to open them) and the job object is the global JOB, whose args are the submitted args in every map task. All emitted pairs together must fit in 8 MB.",
           "ret": "string (job id)",
           "example": "var id = cluster.jobs.mapreduce({name: \"Count types\", script: \"user:/jobs/count.agi\", dataset: \"cluster:/photos/**/*.jpg\", partitionMax: 50});"
         }

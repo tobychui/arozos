@@ -16,7 +16,7 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 ## AGI Version
 
 - Runtime version: `4.0` (`AgiVersion` in `agi.go`)
-- 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` library and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`.
+- 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` library and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, and made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text (see [Strings](#strings)).
 
 ## Quick Start
 
@@ -129,6 +129,20 @@ the GitApp and Mail apps read; a failure there is logged as `GitError` or
 Errors thrown by a background task (`execd`, `websocket.onMessage`, a sound
 played with `wait: false`) cannot reach the script that started it; they are
 only logged.
+
+## Strings
+
+String positions count UTF-16 code units, as in any JavaScript engine.
+Otto counted bytes in `indexOf` / `lastIndexOf` with a start position and in
+`search`, which gave wrong positions on text with accents or CJK characters;
+every VM now gets corrected versions (`agi.strings.go`). Still different from
+a browser: `substring`, `slice` and `substr` count an emoji (any character
+outside the Basic Multilingual Plane) as one position instead of two, and a
+global RegExp's `lastIndex` counts bytes (`m.index` from `exec` is right).
+
+Each call on a string value scans the whole string in Otto, so loops of
+`charAt` / `indexOf` / `substring` over a large text get slow. Split it once
+(`text.split("\n")`) and work on the pieces.
 
 ## Core AGI Functions
 
@@ -3208,7 +3222,7 @@ The job record: `spec` and `state` (status, node, progress, log, output, error).
 Blocks (in Go, not in JavaScript) until the job reaches a terminal state.
 
 ### `cluster.jobs.mapreduce(spec)` → string
-Queue a map/reduce job: `{name, script, dataset, partitionMax, features, timeout}`.
+Queue a map/reduce job: `{name, script, dataset, args, partitionMax, features, timeout}`.
 `dataset` is a glob over the cluster namespace (`*` within a folder, `**`
 across folders, `?` one character). The matching files are grouped by the node
 that already holds them, split into partitions of `partitionMax` files
@@ -3223,6 +3237,12 @@ function mapper(files, emit) {   // files = the paths of this partition
 }
 function reducer(key, values) { return values.length; }
 ```
+
+`files` are namespace paths such as `/photos/a.jpg`: put `cluster:` in front to
+open one with `filelib`. Inside `mapper` and `reducer` the job object is the
+global `JOB` (`JOB.args` holds the submitted `args` in every map task,
+`JOB.log`, `JOB.progress`, `JOB.abortIfCancelled`). Everything the mappers emit
+must fit in 8 MB.
 
 A job script looks like this:
 
