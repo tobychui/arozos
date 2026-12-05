@@ -639,9 +639,35 @@
 
         /* Text read in the photo: one label per line */
         #photo-text-section {
-            margin-top: 1.2em;
-            padding-top: 0.2em;
+            margin-top: 1em;
+            padding-top: 0.5em;
             border-top: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .photo-text-toggle {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.2em 0;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.6);
+            font-family: inherit;
+            font-size: 0.88em;
+            cursor: pointer;
+        }
+
+        .photo-text-toggle:hover,
+        .photo-text-toggle:focus-visible {
+            color: #f2f2f2;
+        }
+
+        .photo-text-toggle .icon {
+            margin: 0 0.2em 0 0;
+            transition: transform 0.15s ease;
+        }
+
+        .photo-text-toggle[aria-expanded="true"] .icon {
+            transform: rotate(90deg);
         }
 
         .photo-text-labels {
@@ -2180,10 +2206,15 @@
                     </div>
 
                     <!-- Text read in the photo ("Find text in photos"), filled by fetchPhotoText -->
+                    <!-- Collapsed until the user asks: recognition is often rough -->
                     <div id="photo-text-section" style="display: none;">
-                        <h4 locale="info/text">Text in this photo</h4>
-                        <div id="photo-text-langs" class="photo-text-muted"></div>
-                        <div id="photo-text-labels" class="photo-text-labels"></div>
+                        <button type="button" id="photo-text-toggle" class="photo-text-toggle" aria-expanded="false" aria-controls="photo-text-body">
+                            <i class="caret right icon"></i><span id="photo-text-toggle-label"></span>
+                        </button>
+                        <div id="photo-text-body" hidden>
+                            <div id="photo-text-langs" class="photo-text-muted"></div>
+                            <div id="photo-text-labels" class="photo-text-labels"></div>
+                        </div>
                         <div id="photo-text-note" class="photo-text-muted"></div>
                     </div>
                 </div>

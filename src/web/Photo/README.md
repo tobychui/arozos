@@ -101,9 +101,12 @@ the search finds signs, screenshots, receipts and documents.
   does the nightly reading. `photo_text` is also created by
   `ensureSchema()` in `imagedb.js`, because every search joins it: keep the
   two definitions in step.
-- **In the viewer**, the bottom of the info panel lists the text read in
-  the open photo, one label per line (the first 30, then a "+N more"
-  button), with the languages it was read in, from `backend/getText.js`.
+- **In the viewer**, the bottom of the info panel has a small "Show the
+  text read in this photo (N)" toggle, folded by default because the
+  recognition is often rough. Unfolded, it lists the text one label per
+  line (the first 30, then a "+N more" button) with the languages it was
+  read in, from `backend/getText.js`; it stays unfolded while browsing
+  until the user folds it, but is not saved.
   It says so when no text was found, the photo could not be read, or it was
   not read yet; the section is hidden while reading is off and nothing was
   read.

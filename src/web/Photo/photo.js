@@ -1532,6 +1532,29 @@ function fetchPhotoRating(filepath) {
 // Lines of read text shown as labels before a "+N more" button
 var PHOTO_TEXT_LABEL_LIMIT = 30;
 
+// Whether the read text is unfolded; kept while browsing photos, not saved
+var photoTextOpen = false;
+
+function setPhotoTextOpen(open) {
+    var toggle = document.getElementById('photo-text-toggle');
+    var body = document.getElementById('photo-text-body');
+    if (!toggle || !body) return;
+    var n = +toggle.dataset.count || 0;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.hidden = !open;
+    document.getElementById('photo-text-toggle-label').textContent = open ?
+        T('info/textHide', 'Hide the text read in this photo') :
+        T('info/textShow', 'Show the text read in this photo ({n})', { n: n });
+}
+
+// Delegated: photo.js runs before the info panel exists
+document.addEventListener('click', function (e) {
+    var toggle = e.target.closest && e.target.closest('#photo-text-toggle');
+    if (!toggle) return;
+    photoTextOpen = toggle.getAttribute('aria-expanded') !== 'true';
+    setPhotoTextOpen(photoTextOpen);
+});
+
 // Show the text read in the open photo ("Find text in photos") as labels at
 // the bottom of the info panel. data is the reply of getText.js, or null to
 // hide the section.
@@ -1541,6 +1564,7 @@ function renderPhotoText(data) {
     var labels = document.getElementById('photo-text-labels');
     var langs = document.getElementById('photo-text-langs');
     var note = document.getElementById('photo-text-note');
+    var toggle = document.getElementById('photo-text-toggle');
     labels.textContent = '';
     langs.textContent = '';
     note.textContent = '';
@@ -1551,6 +1575,11 @@ function renderPhotoText(data) {
     section.style.display = '';
 
     var lines = Array.isArray(data.lines) ? data.lines : [];
+    // The labels stay folded behind a small toggle; it is only there when
+    // something was read
+    toggle.style.display = lines.length ? '' : 'none';
+    toggle.dataset.count = lines.length;
+    setPhotoTextOpen(photoTextOpen && lines.length > 0);
     var addLabel = function (text) {
         var span = document.createElement('span');
         span.className = 'photo-text-label';
