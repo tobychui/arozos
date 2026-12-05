@@ -1,0 +1,220 @@
+/*
+    Text search - the launcher
+
+    Searches one large text file on cluster:/ (a log, a CSV export, a dump)
+    with every node of the cluster at once. The file is cut into one part
+    per node, each node scans its part in parallel (text_search.job.agi),
+    and this script merges the answers into one list of matching lines with
+    their line numbers in the whole file.
+
+    Parameters, in the URL query or a form body:
+        q          the text to look for (required)
+        file       default cluster:/logs/big.log
+        regex      "true": q is a regular expression (RE2 syntax, as in Go)
+        case       "true": case sensitive
+        parts      how many parts, default one per online node. More parts
+                   than nodes put several parts on one node; they run side
+                   by side on its CPU cores, but each one loads the file.
+        max        most matching lines to return, default 100 (all are counted)
+        wait       seconds to wait for the parts, default 300
+
+    Nodes that hold a copy of the file get the first parts, because they
+    read it from their own disk. A node without a copy pulls the file over
+    the network first; an administrator can give the file more copies with
+    cluster.setReplicas() so more nodes search it locally.
+
+    Keep text_search.job.agi in the same folder as this file.
+*/
+
+requirelib("cluster");
+
+//Read a request parameter. A script run as a Serverless endpoint gets the
+//request through getPara() (URL query) and postPara() (form body); a WebApp
+//backend script gets its POST fields as global variables instead.
+function requestParam(name) {
+    var v = null;
+    if (typeof getPara === "function") {
+        v = getPara(name);
+    }
+    if ((v === null || v === "") && typeof postPara === "function") {
+        v = postPara(name);
+    }
+    if (v === null || v === "") {
+        var globalScope = (function () { return this; })();
+        v = (typeof globalScope[name] === "string") ? globalScope[name] : "";
+    }
+    return v === null ? "" : String(v);
+}
+
+function intParam(name, def, min, max) {
+    var v = parseInt(requestParam(name), 10);
+    if (isNaN(v)) {
+        v = def;
+    }
+    return Math.max(min, Math.min(max, v));
+}
+
+function main() {
+    if (!cluster.inCluster()) {
+        return { error: "This node is not part of a cluster. Create or join one in System Settings > Cluster Settings." };
+    }
+
+    var file = requestParam("file") || "cluster:/logs/big.log";
+    var query = requestParam("q");
+    var useRegex = requestParam("regex") === "true";
+    var caseSensitive = requestParam("case") === "true";
+    var maxMatches = intParam("max", 100, 1, 1000);
+    var waitSeconds = intParam("wait", 300, 1, 3600);
+
+    if (query === "") {
+        return { error: "Give the text to look for in q." };
+    }
+    if (useRegex) {
+        try {
+            new RegExp(query);
+        } catch (e) {
+            return { error: "q is not a valid regular expression: " + e.message };
+        }
+    }
+    //Every node has to open the file, so it must be on the cluster drive
+    if (file.indexOf("cluster:/") !== 0) {
+        return { error: "file must be on cluster:/" };
+    }
+    var rec;
+    try {
+        rec = cluster.stat(file);
+    } catch (e) {
+        return { error: "file not found: " + file };
+    }
+    if (rec.isDir) {
+        return { error: file + " is a folder" };
+    }
+
+    //Nodes holding a readable copy of the file
+    var holds = {};
+    (rec.locations || []).forEach(function (l) {
+        if (l.state === "committed" || l.state === "verified") {
+            holds[l.nodeId] = true;
+        }
+    });
+
+    //Nodes that can take work now, those with a copy first
+    var nodes = cluster.nodes().filter(function (n) {
+        return n.state === "ONLINE" || n.state === "DEGRADED";
+    });
+    nodes.sort(function (x, y) {
+        return (holds[y.id] ? 1 : 0) - (holds[x.id] ? 1 : 0);
+    });
+    if (nodes.length === 0) {
+        return { error: "no node is online" };
+    }
+    var parts = intParam("parts", nodes.length, 1, 64);
+
+    //One pinned job per part, so the parts really run on different machines.
+    //Without "nodes" the scheduler would send most of them to the node that
+    //holds the file, since data locality weighs most in its score.
+    var started = Date.now();
+    var jobs = [];
+    for (var i = 0; i < parts; i++) {
+        var node = nodes[i % nodes.length];
+        jobs.push({
+            part: i + 1,
+            node: node.name,
+            localCopy: !!holds[node.id],
+            id: cluster.jobs.submit({
+                name: "Search " + file.split("/").pop() + " part " + (i + 1) + "/" + parts,
+                script: "text_search.job.agi",
+                args: {
+                    file: file, query: query, regex: useRegex, caseSensitive: caseSensitive,
+                    part: i, parts: parts, maxMatches: maxMatches
+                },
+                nodes: [node.id],
+                timeout: 3600
+            })
+        });
+    }
+
+    //Collect the parts against one deadline. wait() throws when a part is
+    //not done in time, and treats 0 seconds as its default of 60, so a part
+    //checked after the deadline gets status() instead.
+    var deadline = Date.now() + waitSeconds * 1000;
+    var outputs = [];
+    var complete = true;
+    for (var j = 0; j < jobs.length; j++) {
+        var job;
+        var left = Math.ceil((deadline - Date.now()) / 1000);
+        try {
+            job = left > 0 ? cluster.jobs.wait(jobs[j].id, left) : cluster.jobs.status(jobs[j].id);
+        } catch (e) {
+            job = cluster.jobs.status(jobs[j].id);
+        }
+        jobs[j].status = job.state.status;
+        if (job.state.status === "succeeded") {
+            var out = job.state.output;
+            outputs.push(out);
+            jobs[j].firstLine = out.firstLine;
+            jobs[j].lines = out.lines;
+            jobs[j].matches = out.matchCount;
+            jobs[j].readSeconds = out.readSeconds;
+            jobs[j].seconds = out.seconds;
+        } else {
+            complete = false;
+            jobs[j].error = job.state.error || job.state.reason || "";
+        }
+    }
+
+    if (!complete) {
+        //Stop the parts still running: nobody would collect their answer
+        jobs.forEach(function (p) {
+            if (p.status !== "succeeded" && p.status !== "failed" && p.status !== "cancelled") {
+                try {
+                    cluster.jobs.cancel(p.id);
+                    p.status = "cancelled";
+                } catch (e) {
+                    //it finished in the meantime
+                }
+            }
+        });
+    }
+
+    //Merge the finished parts. Their line numbers are already those of the
+    //whole file and outputs is in part order, so the list stays sorted.
+    var totalMatches = 0;
+    var totalLines = 0;
+    var busySeconds = 0;
+    var matches = [];
+    for (var k = 0; k < outputs.length; k++) {
+        var o = outputs[k];
+        for (var m = 0; m < o.matches.length && matches.length < maxMatches; m++) {
+            matches.push(o.matches[m]);
+        }
+        totalLines = o.totalLines;
+        totalMatches += o.matchCount;
+        busySeconds += o.seconds;
+    }
+
+    var reply = {
+        file: file,
+        sizeBytes: rec.size,
+        query: query,
+        regex: useRegex,
+        caseSensitive: caseSensitive,
+        complete: complete,
+        totalLines: totalLines,
+        totalMatches: totalMatches,
+        shown: matches.length,
+        truncated: totalMatches > matches.length,
+        matches: matches,
+        //The wall clock time of the whole search, and the time of every
+        //part added up (each part's time includes its own read of the file)
+        seconds: Math.round((Date.now() - started) / 100) / 10,
+        busySeconds: Math.round(busySeconds * 10) / 10,
+        parts: jobs
+    };
+    if (!complete) {
+        reply.note = "Not every part finished: the matches and counts cover only the parts marked succeeded. Try a longer wait.";
+    }
+    return reply;
+}
+
+sendJSONResp(JSON.stringify(main()));

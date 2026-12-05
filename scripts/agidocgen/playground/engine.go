@@ -431,6 +431,10 @@ func (r *run) injectStandard(vm *otto.Otto, script, source string) {
 		return otto.UndefinedValue()
 	})
 	vm.Run(`var console = { log: _agi_console_log, warn: _agi_console_log, error: _agi_console_log, info: _agi_console_log };`)
+	// Count string positions on non-ASCII text as ArozOS does (strings.go)
+	if err := installStringFixes(vm); err != nil {
+		r.log(source, "error", "could not install the string position fixes: "+err.Error())
+	}
 
 	vm.Set("sendResp", func(call otto.FunctionCall) otto.Value {
 		s, _ := call.Argument(0).ToString()

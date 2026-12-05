@@ -42,7 +42,11 @@ and holds most of `inputs`. `nodes` is an optional list of node ids (from
 `cluster.nodes()`) that limits where the job may run; pass one id to send a
 job to a specific node, for example to run something on every member. A job
 whose nodes are all unavailable stays queued. Returns the job id. Worked
-examples live in `examples/clusters_jobs/`.
+examples live in `examples/clusters_jobs/`; the guides
+[Running work on a cluster](cluster-jobs.html),
+[Convert videos on every node](cluster-ffmpeg-batch.html),
+[Search one large text file](cluster-text-search.html) and
+[Search many files with map/reduce](cluster-log-search.html) walk through them.
 ## `cluster.jobs.status(id)` → object
 The job record: `spec` and `state` (status, node, progress, log, output, error).
 ## `cluster.jobs.list()` → array
@@ -51,7 +55,7 @@ The job record: `spec` and `state` (status, node, progress, log, output, error).
 Blocks (in Go, not in JavaScript) until the job reaches a terminal state.
 
 ## `cluster.jobs.mapreduce(spec)` → string
-Queue a map/reduce job: `{name, script, dataset, partitionMax, features, timeout}`.
+Queue a map/reduce job: `{name, script, dataset, args, partitionMax, features, timeout}`.
 `dataset` is a glob over the cluster namespace (`*` within a folder, `**`
 across folders, `?` one character). The matching files are grouped by the node
 that already holds them, split into partitions of `partitionMax` files
@@ -66,6 +70,12 @@ function mapper(files, emit) {   // files = the paths of this partition
 }
 function reducer(key, values) { return values.length; }
 ```
+
+`files` are namespace paths such as `/photos/a.jpg`: put `cluster:` in front to
+open one with `filelib`. Inside `mapper` and `reducer` the job object is the
+global `JOB` (`JOB.args` holds the submitted `args` in every map task,
+`JOB.log`, `JOB.progress`, `JOB.abortIfCancelled`). Everything the mappers emit
+must fit in 8 MB.
 
 A job script looks like this:
 

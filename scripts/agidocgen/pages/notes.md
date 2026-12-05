@@ -47,6 +47,53 @@ when there is no thumbnail, `websocket.read` returns `null` on timeout and
 `false` once the connection is closed, and `websocket.send` returns `false` once
 it is closed.
 
+## Strings with non-ASCII characters
+
+JavaScript counts string positions in UTF-16 code units, and so does AGI:
+`length`, `charAt`, `indexOf`, `lastIndexOf`, `search` and the `index` of a
+RegExp match agree on text with accents or CJK characters. Older ArozOS
+builds got three of them wrong on such text, because Otto, the interpreter
+behind AGI, counted bytes there: `indexOf` and `lastIndexOf` with a start
+position, and `search`. A script that must also run on those builds can
+split the text instead of walking it with `indexOf`:
+
+```javascript
+// Wrong on older builds: on "café\nnaïve\nend\n" this yielded "café", "", "aïve\n", "", "d\n"
+var pos = 0, nl;
+while ((nl = text.indexOf("\n", pos)) >= 0) { lines.push(text.substring(pos, nl)); pos = nl + 1; }
+
+// Right everywhere, and faster on large text (see below)
+var lines = text.split("\n");
+```
+
+Two differences from a browser remain:
+
+- `substring`, `slice` and `substr` count a character outside the Basic
+  Multilingual Plane (most emoji, rare CJK characters) as one position, where
+  everything else counts it as two. After such a character, a position from
+  `indexOf` is one too high for them.
+- The `lastIndex` of a global RegExp counts bytes. A
+  `while ((m = re.exec(text)) !== null)` loop still finds every match and
+  `m.index` is right; just don't use `lastIndex` itself as a position in
+  non-ASCII text.
+
+## Large strings
+
+Every call on a string value (`text.length`, `text.charAt(i)`,
+`text.indexOf(...)`, ...) makes Otto scan the whole string, and
+`substring` and `slice` also copy all of it. On a 1.6 MB string one such call
+takes about 0.4 ms, so a loop that calls them once per line or per character
+gets slow fast: an `indexOf` loop over the lines of that string takes about
+9 seconds. Split the text once and work on the short pieces:
+
+```javascript
+requirelib("filelib");
+var lines = filelib.readFile("user:/logs/big.log").split("\n");   // one pass
+for (var i = 0; i < lines.length; i++) {
+    // lines[i] is short, so calls on it are cheap
+}
+```
+
 ## Conventions
 
 - `git` and `email` report failures in their result objects

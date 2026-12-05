@@ -1,0 +1,55 @@
+/*
+    FFmpeg batch - the job half
+
+    Converts one video. The launcher submits one of these per file, so a
+    folder of videos is converted by every node with ffmpeg at the same
+    time. Each job lists its video as an input, which makes the scheduler
+    prefer a node that already stores that video: the file is read from the
+    local disk instead of crossing the network.
+
+    args:
+        input       cluster:/ path of the video
+        output      cluster:/ path to write (the extension picks the format)
+        resolution  "" keeps the size; "480p", "720p", "1080p", ... scale it
+        quality     0-100, 0 = the encoder's default, higher = smaller file
+*/
+
+requirelib("filelib");
+
+function run(job) {
+    var a = job.args || {};
+    if (!a.input || !a.output) {
+        throw new Error("args.input and args.output are required");
+    }
+
+    //The scheduler only sends this job to nodes with ffmpeg, but a node can
+    //lose it between the capability report and the start of the job
+    if (!requirelib("ffmpeg")) {
+        throw new Error("ffmpeg is not available on this node");
+    }
+    if (!filelib.fileExists(a.input)) {
+        throw new Error("input file not found: " + a.input);
+    }
+
+    job.log("Converting " + a.input + " on node " + job.node);
+    job.progress(0.05);
+
+    var started = Date.now();
+    //videoConvert lets ffmpeg pick the codecs from the output extension.
+    //It writes the result only when ffmpeg succeeds, so a failed job never
+    //leaves a half written file behind; a failure throws and fails the job.
+    ffmpeg.videoConvert(a.input, a.output, a.resolution || "", a.quality || 0);
+
+    job.progress(1);
+    var seconds = Math.round((Date.now() - started) / 100) / 10;
+    job.log("Done in " + seconds + " s");
+
+    return {
+        input: a.input,
+        output: a.output,
+        inputBytes: filelib.filesize(a.input),
+        outputBytes: filelib.filesize(a.output),
+        node: job.node,
+        seconds: seconds
+    };
+}

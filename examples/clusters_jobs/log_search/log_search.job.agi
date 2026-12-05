@@ -1,0 +1,125 @@
+/*
+    Log search - the map/reduce script
+
+    A map/reduce script defines two functions instead of run(job):
+
+    mapper(files, emit)
+        Runs once per partition, on the node that already stores those
+        files. files are namespace paths such as "/logs/2026/app-01.log";
+        put "cluster:" in front to open them with filelib. Each call of
+        emit(key, value) adds one pair to the result.
+
+    reducer(key, values)
+        Runs once per key on a single node, after every mapper finished,
+        with every value emitted under that key. What it returns becomes
+        that key's entry in the job output.
+
+    The job object is the global JOB here (JOB.args, JOB.log, JOB.progress,
+    JOB.abortIfCancelled): mapper and reducer are not handed one.
+
+    This script emits one pair per file that matched (key = the file) and
+    one "#totals" pair per partition, which the reducer adds up.
+
+    JOB.args:
+        query          what to look for
+        regex          true: query is a regular expression
+        caseSensitive  true: match upper and lower case exactly
+        perFile        matching lines to keep per file, default 10
+*/
+
+requirelib("filelib");
+
+//All mappers together may emit at most 8 MB, so keep the samples short
+var MAX_LINE_CHARS = 200;
+
+function buildMatcher(a) {
+    if (a.regex) {
+        var re = new RegExp(a.query, a.caseSensitive ? "" : "i");
+        return function (line) { return re.test(line); };
+    }
+    if (a.caseSensitive) {
+        return function (line) { return line.indexOf(a.query) >= 0; };
+    }
+    var needle = a.query.toLowerCase();
+    return function (line) { return line.toLowerCase().indexOf(needle) >= 0; };
+}
+
+function mapper(files, emit) {
+    var a = JOB.args || {};
+    if (!a.query) {
+        throw new Error("JOB.args.query is required");
+    }
+    var test = buildMatcher(a);
+    var perFile = (typeof a.perFile === "number" && a.perFile >= 0) ? a.perFile : 10;
+    var totals = { files: 0, lines: 0, matches: 0, matchingFiles: 0 };
+
+    for (var i = 0; i < files.length; i++) {
+        JOB.abortIfCancelled();
+        JOB.progress(i / files.length);
+
+        var path = "cluster:" + files[i];
+        var text;
+        try {
+            text = filelib.readFile(path);
+        } catch (e) {
+            //One unreadable file should not fail the whole search
+            emit("#errors", { file: path, error: String(e) });
+            continue;
+        }
+
+        //split() is one fast pass over the text. A loop of indexOf("\n", pos)
+        //makes the runtime rescan the whole text on every call, and before
+        //ArozOS fixed it, gave wrong positions on non-ASCII text
+        var lines = text === "" ? [] : text.split("\n");
+        text = null;
+        if (lines.length > 0 && lines[lines.length - 1] === "") {
+            lines.pop();    //the piece after a final "\n" is not a line
+        }
+
+        var count = 0;
+        var samples = [];
+        for (var n = 0; n < lines.length; n++) {
+            var line = lines[n];
+            if (line.charAt(line.length - 1) === "\r") {
+                line = line.substring(0, line.length - 1);
+            }
+            if (test(line)) {
+                count++;
+                if (samples.length < perFile) {
+                    samples.push({
+                        line: n + 1,
+                        text: line.length > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS) + "..." : line
+                    });
+                }
+            }
+        }
+
+        totals.files++;
+        totals.lines += lines.length;
+        totals.matches += count;
+        if (count > 0) {
+            totals.matchingFiles++;
+            emit(path, { matches: count, lines: lines.length, samples: samples });
+        }
+    }
+    JOB.log("Searched " + totals.files + " file(s), " + totals.matches + " match(es)");
+    emit("#totals", totals);
+}
+
+function reducer(key, values) {
+    if (key === "#totals") {
+        var sum = { files: 0, lines: 0, matches: 0, matchingFiles: 0 };
+        values.forEach(function (t) {
+            sum.files += t.files;
+            sum.lines += t.lines;
+            sum.matches += t.matches;
+            sum.matchingFiles += t.matchingFiles;
+        });
+        return sum;
+    }
+    if (key === "#errors") {
+        return values;
+    }
+    //Every file belongs to exactly one partition, so it has one value
+    return values[0];
+}

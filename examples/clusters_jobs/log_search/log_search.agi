@@ -1,0 +1,145 @@
+/*
+    Log search - the launcher
+
+    Searches many text files on cluster:/ with one map/reduce job, for
+    example a folder of daily logs. The cluster groups the files by the node
+    that stores them and searches each group on that node, so no log
+    crosses the network. The result lists every file that matched, with
+    its match count and the first matching lines.
+
+    Use this when the data is many files; for one big file, see
+    text_search/, which cuts the file into parts instead.
+
+    Parameters, in the URL query or a form body:
+        q          the text to look for (required)
+        dataset    a glob over the cluster drive, default every .log file in
+                   cluster:/logs and its subfolders (see DEFAULT_DATASET).
+                   * stays in one folder, ** crosses folders, ? is one character.
+        regex      "true": q is a regular expression (RE2 syntax, as in Go)
+        case       "true": case sensitive
+        perFile    matching lines to show per file, default 10
+        partition  most files one map task takes, default 20. Smaller
+                   partitions spread a node's files over more of its CPU cores.
+        wait       seconds to wait for the result, default 300
+
+    Keep log_search.job.agi in the same folder as this file.
+*/
+
+requirelib("cluster");
+
+var DEFAULT_DATASET = "cluster:/logs/**/*.log";
+
+//Read a request parameter. A script run as a Serverless endpoint gets the
+//request through getPara() (URL query) and postPara() (form body); a WebApp
+//backend script gets its POST fields as global variables instead.
+function requestParam(name) {
+    var v = null;
+    if (typeof getPara === "function") {
+        v = getPara(name);
+    }
+    if ((v === null || v === "") && typeof postPara === "function") {
+        v = postPara(name);
+    }
+    if (v === null || v === "") {
+        var globalScope = (function () { return this; })();
+        v = (typeof globalScope[name] === "string") ? globalScope[name] : "";
+    }
+    return v === null ? "" : String(v);
+}
+
+function intParam(name, def, min, max) {
+    var v = parseInt(requestParam(name), 10);
+    if (isNaN(v)) {
+        v = def;
+    }
+    return Math.max(min, Math.min(max, v));
+}
+
+function main() {
+    if (!cluster.inCluster()) {
+        return { error: "This node is not part of a cluster. Create or join one in System Settings > Cluster Settings." };
+    }
+
+    var query = requestParam("q");
+    var dataset = requestParam("dataset") || DEFAULT_DATASET;
+    var useRegex = requestParam("regex") === "true";
+    var caseSensitive = requestParam("case") === "true";
+    var perFile = intParam("perFile", 10, 0, 100);
+    var partition = intParam("partition", 20, 1, 500);
+    var waitSeconds = intParam("wait", 300, 1, 3600);
+
+    if (query === "") {
+        return { error: "Give the text to look for in q." };
+    }
+    if (useRegex) {
+        try {
+            new RegExp(query);
+        } catch (e) {
+            return { error: "q is not a valid regular expression: " + e.message };
+        }
+    }
+
+    var started = Date.now();
+    var id = cluster.jobs.mapreduce({
+        name: "Search " + dataset + " for " + query,
+        script: "log_search.job.agi",
+        dataset: dataset,
+        args: { query: query, regex: useRegex, caseSensitive: caseSensitive, perFile: perFile },
+        partitionMax: partition,
+        timeout: 3600
+    });
+
+    var rec;
+    try {
+        rec = cluster.jobs.wait(id, waitSeconds);
+    } catch (e) {
+        rec = cluster.jobs.status(id);
+        return {
+            job: id,
+            status: rec.state.status,
+            progress: rec.state.progress,
+            note: "Still searching. Follow it on System Settings > Cluster Jobs, where the parent job shows the result when it is done."
+        };
+    }
+    if (rec.state.status !== "succeeded") {
+        //A file with no reachable copy fails the job and is named here
+        return { job: id, status: rec.state.status, error: rec.state.error || "" };
+    }
+
+    //The output has one entry per key the mappers emitted
+    var out = rec.state.output || {};
+    var totals = out["#totals"] || { files: 0, lines: 0, matches: 0, matchingFiles: 0 };
+    var files = [];
+    for (var key in out) {
+        if (key !== "#totals" && key !== "#errors") {
+            files.push({ file: key, matches: out[key].matches, lines: out[key].lines, samples: out[key].samples });
+        }
+    }
+    files.sort(function (x, y) { return y.matches - x.matches; });
+
+    //Where the map tasks ran: the children of the job, by node
+    var nodeNames = {};
+    cluster.nodes().forEach(function (n) { nodeNames[n.id] = n.name; });
+    var mapTasksByNode = {};
+    cluster.jobs.list().forEach(function (j) {
+        if (j.spec.parentId === id && j.spec.kind === "map") {
+            var name = nodeNames[j.state.node] || j.state.node || "?";
+            mapTasksByNode[name] = (mapTasksByNode[name] || 0) + 1;
+        }
+    });
+
+    return {
+        dataset: dataset,
+        query: query,
+        regex: useRegex,
+        caseSensitive: caseSensitive,
+        totals: totals,
+        files: files,
+        errors: out["#errors"] || [],
+        mapTasksByNode: mapTasksByNode,
+        seconds: Math.round((Date.now() - started) / 100) / 10,
+        job: id
+    };
+}
+
+sendJSONResp(JSON.stringify(main()));

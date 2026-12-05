@@ -559,3 +559,17 @@ func TestDelay(t *testing.T) {
 		t.Errorf("delay did not wait")
 	}
 }
+
+// TestStringPositionsOnNonASCIIText checks that every playground VM gets the
+// string position fixes, as ArozOS's VMs do (strings.go)
+func TestStringPositionsOnNonASCIIText(t *testing.T) {
+	code := `var t = "café\nnaïve\nend\n";
+		sendResp([t.indexOf("\n", 5), t.lastIndexOf("\n", 9), t.search(/end/)].join(","))`
+	res := runCode(t, code, nil, nil)
+	if res.Error != nil {
+		t.Fatalf("error: %+v", res.Error)
+	}
+	if res.Response != "10,4,11" {
+		t.Errorf("indexOf, lastIndexOf, search = %s, want 10,4,11", res.Response)
+	}
+}

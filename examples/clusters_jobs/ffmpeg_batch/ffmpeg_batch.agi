@@ -1,0 +1,236 @@
+/*
+    FFmpeg batch - the launcher
+
+    Converts every video in a cluster:/ folder, one cluster job per file.
+    The jobs run at the same time on every node that has ffmpeg, and each
+    one goes preferably to a node that already stores its video, so ten
+    videos on a three node cluster are converted roughly three times faster
+    than on one machine, without copying the videos around first.
+
+    Optional parameters, in the URL query or a form body:
+        folder      folder to convert, default cluster:/videos
+        format      output extension, default mp4 (webm, mkv, gif, ...)
+        resolution  "" keeps the size; 480p, 720p, 1080p, ... scale it
+        quality     0-100, 0 = the encoder's default, higher = smaller file
+        output      folder for the results, default <folder>/converted
+        wait        seconds to wait for the batch before answering, default 30
+
+    A file whose output already exists is skipped, so running this again
+    only converts what is new. Jobs still running when the wait is over keep
+    running; follow them on System Settings > Cluster Jobs.
+
+    Keep ffmpeg_batch.job.agi in the same folder as this file.
+*/
+
+requirelib("cluster");
+requirelib("filelib");
+
+var VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "3gp"];
+
+//Read a request parameter. A script run as a Serverless endpoint gets the
+//request through getPara() (URL query) and postPara() (form body); a WebApp
+//backend script gets its POST fields as global variables instead.
+function requestParam(name) {
+    var v = null;
+    if (typeof getPara === "function") {
+        v = getPara(name);
+    }
+    if ((v === null || v === "") && typeof postPara === "function") {
+        v = postPara(name);
+    }
+    if (v === null || v === "") {
+        var globalScope = (function () { return this; })();
+        v = (typeof globalScope[name] === "string") ? globalScope[name] : "";
+    }
+    return v === null ? "" : String(v);
+}
+
+function extensionOf(path) {
+    var name = path.split("/").pop();
+    var dot = name.lastIndexOf(".");
+    return dot <= 0 ? "" : name.substring(dot + 1).toLowerCase();
+}
+
+function nameWithoutExtension(path) {
+    var name = path.split("/").pop();
+    var dot = name.lastIndexOf(".");
+    return dot <= 0 ? name : name.substring(0, dot);
+}
+
+function trimTrailingSlash(path) {
+    while (path.length > "cluster:/".length && path.charAt(path.length - 1) === "/") {
+        path = path.substring(0, path.length - 1);
+    }
+    return path;
+}
+
+//A copy of a file can be read when it is committed or verified
+function healthyHolders(rec) {
+    var out = [];
+    var locs = rec.locations || [];
+    for (var i = 0; i < locs.length; i++) {
+        if (locs[i].state === "committed" || locs[i].state === "verified") {
+            out.push(locs[i].nodeId);
+        }
+    }
+    return out;
+}
+
+function main() {
+    if (!cluster.inCluster()) {
+        return { error: "This node is not part of a cluster. Create or join one in System Settings > Cluster Settings." };
+    }
+
+    var folder = trimTrailingSlash(requestParam("folder") || "cluster:/videos");
+    var format = (requestParam("format") || "mp4").replace(/^\./, "").toLowerCase();
+    var resolution = requestParam("resolution");
+    var quality = parseInt(requestParam("quality"), 10) || 0;
+    var outFolder = trimTrailingSlash(requestParam("output") || folder + "/converted");
+    var waitSeconds = parseInt(requestParam("wait"), 10);
+    if (isNaN(waitSeconds) || waitSeconds < 0) {
+        waitSeconds = 30;
+    }
+
+    //Every node must be able to read the inputs and write the outputs, so
+    //both have to be on the cluster drive: user:/ is local to each node.
+    if (folder.indexOf("cluster:/") !== 0 || outFolder.indexOf("cluster:/") !== 0) {
+        return { error: "folder and output must both be on cluster:/" };
+    }
+    if (!filelib.isDir(folder)) {
+        return { error: "folder not found: " + folder };
+    }
+
+    //Names for the reply, and a check that some node can take the work at all
+    var nodeNames = {};
+    var converters = [];
+    var nodes = cluster.nodes();
+    for (var n = 0; n < nodes.length; n++) {
+        nodeNames[nodes[n].id] = nodes[n].name;
+        var features = (nodes[n].capabilities || {}).features || {};
+        if ((nodes[n].state === "ONLINE" || nodes[n].state === "DEGRADED") && features.ffmpeg) {
+            converters.push(nodes[n].name);
+        }
+    }
+    if (converters.length === 0) {
+        return { error: "No online node has ffmpeg. Install ffmpeg on at least one member and wait for its next capability report." };
+    }
+
+    if (!filelib.isDir(outFolder)) {
+        //Create it once here, not in every job at the same time
+        filelib.mkdir(outFolder);
+    }
+
+    //Conversions an earlier run started that are not finished yet, by output
+    //path, so running this again picks them up instead of converting twice.
+    //list() returns everyone's jobs to an administrator, hence the owner test.
+    var inFlight = {};
+    var mine = cluster.jobs.list();
+    for (var m = 0; m < mine.length; m++) {
+        var s = mine[m].state.status;
+        var a = mine[m].spec.args || {};
+        if (mine[m].spec.owner === USERNAME && a.output && (s === "queued" || s === "scheduled" || s === "running")) {
+            inFlight[a.output] = mine[m].spec.id;
+        }
+    }
+
+    //One job per video. cluster.list gives the namespace records, which also
+    //say which nodes hold a copy of each file.
+    var files = [];
+    var records = cluster.list(folder);
+    for (var r = 0; r < records.length; r++) {
+        var rec = records[r];
+        if (rec.isDir || VIDEO_EXTENSIONS.indexOf(extensionOf(rec.path)) < 0) {
+            continue;
+        }
+        var src = "cluster:" + rec.path;
+        var dst = outFolder + "/" + nameWithoutExtension(rec.path) + "." + format;
+        var storedOn = healthyHolders(rec).map(function (id) { return nodeNames[id] || id; });
+        var entry = { file: src, output: dst, sizeBytes: rec.size, storedOn: storedOn };
+
+        if (dst === src) {
+            entry.status = "skipped";
+            entry.reason = "the output would overwrite the input; choose another output folder or format";
+        } else if (filelib.fileExists(dst)) {
+            entry.status = "skipped";
+            entry.reason = "output already exists";
+        } else if (inFlight[dst]) {
+            entry.job = inFlight[dst];
+            entry.status = "queued";
+            entry.reason = "started by an earlier run";
+        } else {
+            entry.job = cluster.jobs.submit({
+                name: "Convert " + src.split("/").pop() + " to " + format.toUpperCase(),
+                script: "ffmpeg_batch.job.agi",
+                args: { input: src, output: dst, resolution: resolution, quality: quality },
+                inputs: [src],          //prefer a node that already stores this video
+                features: ["ffmpeg"],   //only nodes with ffmpeg may take it
+                timeout: 6 * 3600
+            });
+            entry.status = "queued";
+        }
+        files.push(entry);
+    }
+
+    //The jobs run in parallel; collect them against one shared deadline.
+    //wait() throws when a job is not done in time, and treats 0 seconds as
+    //its default of 60, so a job checked after the deadline gets status().
+    var deadline = Date.now() + waitSeconds * 1000;
+    var summary = { videos: files.length, jobs: 0, skipped: 0, succeeded: 0, failed: 0, unfinished: 0, convertedBy: {} };
+    for (var f = 0; f < files.length; f++) {
+        var e = files[f];
+        if (!e.job) {
+            summary.skipped++;
+            continue;
+        }
+        summary.jobs++;
+
+        var job;
+        var left = Math.ceil((deadline - Date.now()) / 1000);
+        if (left > 0) {
+            try {
+                job = cluster.jobs.wait(e.job, left);
+            } catch (err) {
+                job = cluster.jobs.status(e.job);
+            }
+        } else {
+            job = cluster.jobs.status(e.job);
+        }
+
+        e.status = job.state.status;
+        if (job.state.node) {
+            e.node = nodeNames[job.state.node] || job.state.node;
+        }
+        if (e.status === "succeeded") {
+            summary.succeeded++;
+            e.outputBytes = job.state.output.outputBytes;
+            e.seconds = job.state.output.seconds;
+            summary.convertedBy[e.node] = (summary.convertedBy[e.node] || 0) + 1;
+        } else if (e.status === "failed" || e.status === "cancelled") {
+            summary.failed++;
+            e.error = job.state.error || "";
+        } else {
+            summary.unfinished++;
+            e.progress = job.state.progress;
+            //A job that no node can take yet says why, for example that
+            //every node with ffmpeg is offline
+            if (job.state.reason) {
+                e.reason = job.state.reason;
+            }
+        }
+    }
+
+    var reply = {
+        folder: folder,
+        output: outFolder,
+        format: format,
+        nodesWithFfmpeg: converters,
+        summary: summary,
+        files: files
+    };
+    if (summary.unfinished > 0) {
+        reply.note = summary.unfinished + " conversion(s) still running. Follow them on System Settings > Cluster Jobs, or run this again later: finished files are skipped.";
+    }
+    return reply;
+}
+
+sendJSONResp(JSON.stringify(main()));

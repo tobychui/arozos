@@ -20,6 +20,12 @@ cluster (System Settings > Cluster Settings).
 | [`hello_world/`](hello_world/) | Sends one job to every usable node with the `nodes` option; each node answers "Hello World" with its own name, platform, capabilities and health |
 | [`list_files/`](list_files/) | One job walks `cluster:/` with `filelib` and returns every file with its size and extension, plus totals per extension |
 | [`ffmpeg_convert/`](ffmpeg_convert/) | Converts `cluster:/demo.mp4` to `cluster:/demo.webm`; the job asks for the `ffmpeg` capability and names its input, so it runs on a node with ffmpeg, preferably one that already holds the video |
+| [`ffmpeg_batch/`](ffmpeg_batch/) | Converts every video in a `cluster:/` folder, one job per video, so all nodes with ffmpeg convert at the same time, each preferably on the node that stores the video. Skips finished files and picks up conversions an earlier run started |
+| [`text_search/`](text_search/) | Searches one large text file: cuts it into one part per node at line boundaries, pins a part to each node, and merges the matches with line numbers of the whole file |
+| [`log_search/`](log_search/) | Searches many files with one `cluster.jobs.mapreduce` job: the files are searched on the nodes that store them and the reducer combines the counts and sample lines |
+
+The last three are explained step by step in the AGI developer documentation
+(Cluster examples), built from [`scripts/agidocgen/`](../../scripts/agidocgen/).
 
 ## The job contract
 

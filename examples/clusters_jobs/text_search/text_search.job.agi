@@ -1,0 +1,108 @@
+/*
+    Text search - the job half
+
+    Searches one part of a large text file. The launcher cuts the file into
+    as many parts as it has nodes and sends one of these jobs to each node,
+    so every node scans only its share of the lines and the search finishes
+    in roughly 1/N of the time one machine would take.
+
+    How a part is cut: the file is split into lines, and part i of N takes
+    the lines from L*i/N to L*(i+1)/N (L = the number of lines). Every line
+    belongs to exactly one part, and the line numbers in the output are
+    those of the whole file.
+
+    Why split() first: it is one fast pass over the text. In the AGI runtime
+    most other calls on a string (charAt, substring, length, indexOf, ...)
+    rescan or copy the whole string every time, so a loop of them over a
+    file of hundreds of megabytes would never finish.
+
+    args:
+        file           cluster:/ path of the text file
+        query          what to look for
+        regex          true: query is a regular expression
+        caseSensitive  true: match upper and lower case exactly
+        part, parts    this part's index (0 based) and the number of parts
+        maxMatches     most matching lines to return; the count goes on
+*/
+
+requirelib("filelib");
+
+//Longest piece of a matching line that goes into the reply. Job output is
+//kept in the cluster's replicated job record, so it should stay small.
+var MAX_LINE_CHARS = 300;
+
+//One test function for the three kinds of search, built once per job
+function buildMatcher(a) {
+    if (a.regex) {
+        //No "g" flag: test() then keeps no state between lines
+        var re = new RegExp(a.query, a.caseSensitive ? "" : "i");
+        return function (line) { return re.test(line); };
+    }
+    if (a.caseSensitive) {
+        return function (line) { return line.indexOf(a.query) >= 0; };
+    }
+    var needle = a.query.toLowerCase();
+    return function (line) { return line.toLowerCase().indexOf(needle) >= 0; };
+}
+
+function run(job) {
+    var a = job.args || {};
+    if (!a.file || !a.query || !(a.parts > 0)) {
+        throw new Error("args.file, args.query and args.parts are required");
+    }
+    var part = a.part || 0;
+    var maxMatches = a.maxMatches > 0 ? a.maxMatches : 100;
+    var test = buildMatcher(a);
+
+    //Every part reads the whole file: filelib has no partial read. A node
+    //that holds a copy reads it from its own disk; any other node pulls it
+    //from a member that has one.
+    var started = Date.now();
+    var lines = filelib.readFile(a.file).split("\n");
+    if (lines[lines.length - 1] === "") {
+        lines.pop();    //the piece after a final "\n" is not a line
+    }
+    var readSeconds = (Date.now() - started) / 1000;
+
+    var first = Math.floor(lines.length * part / a.parts);
+    var last = Math.floor(lines.length * (part + 1) / a.parts);
+    job.log("Read " + lines.length + " lines in " + readSeconds.toFixed(1) + " s; searching lines " + (first + 1) + " to " + last);
+
+    var matchCount = 0;
+    var matches = [];
+    for (var i = first; i < last; i++) {
+        var line = lines[i];
+        if (line.charAt(line.length - 1) === "\r") {
+            line = line.substring(0, line.length - 1);   //Windows line ends
+        }
+
+        if (test(line)) {
+            matchCount++;
+            if (matches.length < maxMatches) {
+                matches.push({
+                    line: i + 1,
+                    text: line.length > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS) + "..." : line
+                });
+            }
+        }
+
+        if ((i - first) % 20000 === 0) {
+            job.progress((i - first) / Math.max(1, last - first));
+            job.abortIfCancelled();
+        }
+    }
+
+    var seconds = Math.round((Date.now() - started) / 100) / 10;
+    job.log("Found " + matchCount + " matching line(s)");
+    return {
+        part: part,
+        node: job.node,
+        firstLine: first + 1,
+        lines: last - first,
+        totalLines: lines.length,
+        matchCount: matchCount,
+        matches: matches,
+        readSeconds: Math.round(readSeconds * 10) / 10,
+        seconds: seconds
+    };
+}
