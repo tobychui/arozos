@@ -31,6 +31,9 @@ type Request struct {
 	// Catalog lists the functions of libraries the playground cannot run,
 	// from api.json ("git" -> ["git.status", ...]); they become mocks.
 	Catalog map[string][]string `json:"catalog"`
+	// Properties are the entries of those libraries that are values, not
+	// functions ("ocr" -> ["ocr.version"]): they hold the Services answer.
+	Properties map[string][]string `json:"properties"`
 	// Live receives WebSocket frames typed in the page while the script runs.
 	Live <-chan WSIn `json:"-"`
 }

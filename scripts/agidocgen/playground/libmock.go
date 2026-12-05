@@ -930,8 +930,9 @@ func (r *run) injectSQLite(vm *otto.Otto, script string) {
 
 // injectGeneric builds a library from its api.json function names; every
 // function returns the JSON set for it in the Services window (null when
-// none) and is recorded.
-func (r *run) injectGeneric(vm *otto.Otto, lib string, fns []string) {
+// none) and is recorded. props are entries that are values (ocr.version):
+// they hold the Services answer from the start and are not recorded.
+func (r *run) injectGeneric(vm *otto.Otto, lib string, fns []string, props []string) {
 	vm.Set("_mock_call", func(call otto.FunctionCall) otto.Value {
 		name, _ := call.Argument(0).ToString()
 		args, _ := call.Argument(1).ToString()
@@ -960,6 +961,16 @@ func (r *run) injectGeneric(vm *otto.Otto, lib string, fns []string) {
 		}
 		b, _ := json.Marshal(full)
 		fmt.Fprintf(&js, "%s = function(){ return JSON.parse(_mock_call(%s, JSON.stringify(Array.prototype.slice.call(arguments)))); };\n", full, b)
+	}
+	for _, full := range props {
+		if !strings.HasPrefix(full, lib+".") || strings.Count(full, ".") != 1 {
+			continue
+		}
+		ans := strings.TrimSpace(r.req.Mocks.Generic[full])
+		if ans == "" || !json.Valid([]byte(ans)) {
+			ans = "null"
+		}
+		fmt.Fprintf(&js, "%s = %s;\n", full, ans)
 	}
 	if _, err := vm.Run(js.String()); err != nil {
 		r.log("agi", "error", "could not build the "+lib+" mock: "+err.Error())

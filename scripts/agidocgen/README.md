@@ -72,8 +72,10 @@ How the engine matches ArozOS:
 - **Mocked, answered from the tool windows:** `http` (rules by method and URL),
   `llm` (fixed, echo or rules; streaming chunks), `cnn` (one JSON envelope per
   function), `sqlite` and `sysinfo` (Services window), and every other library
-  in api.json (`git`, `email`, `office`, ...), whose functions return the JSON
-  set in the Services window. Every mocked call is listed in the output's
+  in api.json (`git`, `email`, `office`, `ocr`, ...), whose functions return
+  the JSON set in the Services window. An api.json entry whose `sig` has no
+  parentheses (`ocr.version`) is a value, not a function: it holds the
+  Services answer, or `null`. Every mocked call is listed in the output's
   Services tab with the rule that answered it.
 - `render.go` (`playModes`) decides the "Runs in the playground" or "Mocked in
   the playground" pill of each reference page; keep it in step with

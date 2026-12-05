@@ -336,6 +336,32 @@ func TestSQLiteAndGenericMocks(t *testing.T) {
 	}
 }
 
+func TestGenericMockProperties(t *testing.T) {
+	code := `requirelib("ocr");
+	var r = ocr.recognize("user:/sign.jpg", {languages: "eng"});
+	sendJSONResp({text: r.text, version: ocr.version, has: ocr.hasLanguage("jpn"), kind: typeof ocr.recognize});`
+	res := runCode(t, code, nil, func(r *Request) {
+		r.Mocks = Mocks{Generic: map[string]string{
+			"ocr.recognize": `{"text":"EXIT 3","confidence":91}`,
+			"ocr.version":   `"5.5.5"`,
+		}}
+		r.Catalog = map[string][]string{"ocr": {"ocr.recognize", "ocr.languages", "ocr.hasLanguage"}}
+		r.Properties = map[string][]string{"ocr": {"ocr.version"}}
+	})
+	if res.Response != `{"has":null,"kind":"function","text":"EXIT 3","version":"5.5.5"}` {
+		t.Errorf("ocr mock: %s (%+v)", res.Response, res.Error)
+	}
+
+	//A value with no answer set is null, not a function
+	res = runCode(t, `requirelib("ocr"); sendJSONResp({v: ocr.version});`, nil, func(r *Request) {
+		r.Catalog = map[string][]string{"ocr": {"ocr.recognize"}}
+		r.Properties = map[string][]string{"ocr": {"ocr.version"}}
+	})
+	if res.Response != `{"v":null}` {
+		t.Errorf("unset value: %s (%+v)", res.Response, res.Error)
+	}
+}
+
 func TestWebsocket(t *testing.T) {
 	mocks := Mocks{WS: WSMock{Script: []WSScripted{{AfterMs: 10, Text: "ping"}, {AfterMs: 10, Text: "bye"}}, CloseAfterMs: 10}}
 	code := `requirelib("websocket");

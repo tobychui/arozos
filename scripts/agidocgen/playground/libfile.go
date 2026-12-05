@@ -48,7 +48,7 @@ func (r *run) loadLib(vm *otto.Otto, name, script string) bool {
 		if !ok {
 			return false
 		}
-		r.injectGeneric(vm, name, fns)
+		r.injectGeneric(vm, name, fns, r.req.Properties[name])
 	}
 	return true
 }

@@ -339,8 +339,33 @@
     CATALOG.forEach((lib) => {
       if (lib.play === "Services" && lib.load && lib.id !== "sqlite" && lib.id !== "sysinfo") {
         const names = [];
-        lib.fns.forEach((f) => f.names.forEach((n) => { if (n.indexOf(lib.id + ".") === 0) names.push(n); }));
+        lib.fns.forEach((f) => {
+          if (isProperty(f)) return;
+          f.names.forEach((n) => { if (n.indexOf(lib.id + ".") === 0) names.push(n); });
+        });
         out[lib.id] = names;
+      }
+    });
+    return out;
+  }
+
+  // An api.json entry whose signature has no parentheses is a value
+  // (ocr.version), not a function
+  function isProperty(f) {
+    return !!f.sig && f.sig.indexOf("(") < 0;
+  }
+
+  // The values of the generic mocks, as genericCatalog lists their functions
+  function genericProperties() {
+    const out = {};
+    CATALOG.forEach((lib) => {
+      if (lib.play === "Services" && lib.load && lib.id !== "sqlite" && lib.id !== "sysinfo") {
+        const names = [];
+        lib.fns.forEach((f) => {
+          if (!isProperty(f)) return;
+          f.names.forEach((n) => { if (n.indexOf(lib.id + ".") === 0) names.push(n); });
+        });
+        if (names.length) out[lib.id] = names;
       }
     });
     return out;
@@ -409,7 +434,8 @@
       state: S.state || {},
       mocks: buildMocks(),
       timeoutSec: +r.timeoutSec || 30,
-      catalog: genericCatalog()
+      catalog: genericCatalog(),
+      properties: genericProperties()
     };
     const files = [];
     Object.keys(FILES).forEach((p) => {
@@ -1317,13 +1343,20 @@
 
   // Services window: answers of generic mocks
   const genSel = $("#pg-gen-fn"), genText = $("#pg-gen-json");
+  // "* git.status()" for a function with an answer, "ocr.version" for a value
+  function genLabel(n) {
+    const props = genericProperties();
+    const isValue = Object.keys(props).some((lib) => props[lib].indexOf(n) >= 0);
+    return (S.mocks.generic[n] ? "* " : "") + n + (isValue ? "" : "()");
+  }
   function renderGeneric() {
     const cur = genSel.value;
     genSel.innerHTML = "";
-    const cat = genericCatalog();
+    const cat = genericCatalog(), props = genericProperties();
     Object.keys(cat).sort().forEach((lib) => {
       const og = el("optgroup", { label: lib });
-      cat[lib].forEach((n) => og.append(el("option", { value: n, text: (S.mocks.generic[n] ? "* " : "") + n + "()" })));
+      cat[lib].forEach((n) => og.append(el("option", { value: n, text: genLabel(n) })));
+      (props[lib] || []).forEach((n) => og.append(el("option", { value: n, text: genLabel(n) })));
       genSel.append(og);
     });
     if (cur) genSel.value = cur;
@@ -1336,7 +1369,7 @@
     else delete S.mocks.generic[genSel.value];
     jsonState(genText, $("#pg-gen-state"), genText.value ? "" : "Returns null");
     const o = genSel.selectedOptions[0];
-    if (o) o.textContent = (S.mocks.generic[genSel.value] ? "* " : "") + genSel.value + "()";
+    if (o) o.textContent = genLabel(genSel.value);
     persist();
   });
 
