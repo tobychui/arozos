@@ -34,13 +34,13 @@ import (
 
 // installStringFixes swaps the faulty String.prototype functions of a VM
 // for UTF-16 correct ones. The properties keep their attributes, so they
-// stay non-enumerable like the originals.
-func installStringFixes(vm *otto.Otto) error {
+// stay non-enumerable like the originals. c is the VM's position cache,
+// which the polyfills share (installJSExtensions in agi.polyfill.go).
+func installStringFixes(vm *otto.Otto, c *stringPosCache) error {
 	proto, err := vm.Object("String.prototype")
 	if err != nil {
 		return err
 	}
-	c := &stringPosCache{}
 	if err := proto.Set("indexOf", func(call otto.FunctionCall) otto.Value {
 		return stringIndexOf(call, c)
 	}); err != nil {
@@ -51,7 +51,11 @@ func installStringFixes(vm *otto.Otto) error {
 	}); err != nil {
 		return err
 	}
-	helper, err := vm.Run(searchHelper)
+	script, err := searchHelperScript()
+	if err != nil {
+		return err
+	}
+	helper, err := vm.Run(script)
 	if err != nil {
 		return err
 	}
@@ -82,6 +86,20 @@ const searchHelper = `(function (s, regexp) {
 		return { error: e };
 	}
 })`
+
+var searchHelperCompiled struct {
+	once   sync.Once
+	script *otto.Script
+	err    error
+}
+
+// searchHelperScript compiles searchHelper once for every VM
+func searchHelperScript() (*otto.Script, error) {
+	searchHelperCompiled.once.Do(func() {
+		searchHelperCompiled.script, searchHelperCompiled.err = otto.New().Compile("searchHelper", searchHelper)
+	})
+	return searchHelperCompiled.script, searchHelperCompiled.err
+}
 
 // stringSearch is String.prototype.search(regexp). It is native so that it
 // can refuse null and undefined: Otto hands a JavaScript function the

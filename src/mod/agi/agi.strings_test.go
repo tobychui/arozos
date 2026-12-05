@@ -14,7 +14,7 @@ import (
 func newStringFixVM(t *testing.T) *otto.Otto {
 	t.Helper()
 	vm := otto.New()
-	if err := installStringFixes(vm); err != nil {
+	if err := installStringFixes(vm, &stringPosCache{}); err != nil {
 		t.Fatalf("installStringFixes: %v", err)
 	}
 	return vm
@@ -79,21 +79,26 @@ func equal16(a, b []uint16) bool {
 	return true
 }
 
-// jsString quotes s for a script, escaping everything outside ASCII
+// jsString quotes s for a script. Characters outside the Basic Multilingual
+// Plane go in as raw UTF-8: Otto's parser turns a surrogate pair written as
+// two \u escapes into two U+FFFD, not into the character. Other non-ASCII
+// characters, and invalid bytes (as U+FFFD), are escaped.
 func jsString(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
-	for _, u := range utf16.Encode([]rune(s)) {
+	for _, r := range s {
 		switch {
-		case u == '"' || u == '\\':
+		case r == '"' || r == '\\':
 			b.WriteByte('\\')
-			b.WriteByte(byte(u))
-		case u == '\n':
+			b.WriteRune(r)
+		case r == '\n':
 			b.WriteString(`\n`)
-		case u >= 0x20 && u < 0x7f:
-			b.WriteByte(byte(u))
+		case r >= 0x20 && r < 0x7f:
+			b.WriteRune(r)
+		case r >= 0x10000:
+			b.WriteRune(r)
 		default:
-			fmt.Fprintf(&b, `\u%04X`, u)
+			fmt.Fprintf(&b, `\u%04X`, r)
 		}
 	}
 	b.WriteByte('"')

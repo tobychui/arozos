@@ -30,6 +30,15 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   `registerModule`, `requirelib`, `includes`, `execd`, the `…DBItem` DB helpers,
   …) are injected per VM by `injectStandardLibs` / `injectUserFunctions`
   ([`src/mod/agi/agi.user.go`](src/mod/agi/agi.user.go)).
+- **JavaScript level:** Otto parses ECMAScript 5 only. Every VM also gets
+  the ES2015+ built-ins that need no new syntax (`Map`, `Set`, `Array.from`,
+  `Object.assign`, `padStart`, a stable `sort`, ...) from
+  [`agi.polyfill.js`](src/mod/agi/agi.polyfill.js), and UTF-16 correct
+  string positions from [`agi.strings.go`](src/mod/agi/agi.strings.go), both
+  installed by `installJSExtensions`. The docs playground keeps copies of
+  these files (`scripts/agidocgen/playground/`, checked by
+  `TestCopiesMatchAGI`): change both. Keep the polyfills ES5 and cheap to
+  install, since they run for every request.
 - **Loadable libraries** — pulled in on demand with `requirelib("name")`;
   registered in `LoadAllFunctionalModules`
   ([`src/mod/agi/moduleManager.go`](src/mod/agi/moduleManager.go)): `filelib`,

@@ -35,6 +35,11 @@ functions with `function`: `let`, `const`, `class`, arrow functions and
 template literals are syntax errors. Regular expressions use Go's RE2 syntax,
 so lookahead and backreferences are not available.
 
+The built-in functions and objects of later editions that need no new syntax
+are there all the same: `Map`, `Set`, `Array.from`, `includes`, `find`,
+`Object.assign`, `Object.entries`, `padStart`, `replaceAll` and more. See
+[Notes and caveats](notes.html#javascript-built-ins) for the full list.
+
 ## Quick Start
 
 ```javascript

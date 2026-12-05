@@ -47,6 +47,53 @@ when there is no thumbnail, `websocket.read` returns `null` on timeout and
 `false` once the connection is closed, and `websocket.send` returns `false` once
 it is closed.
 
+## JavaScript built-ins
+
+AGI scripts are ECMAScript 5 for their syntax, but every script also gets
+the built-ins of later editions that need no new syntax:
+
+- `Array.from`, `Array.of`, and on arrays `includes`, `find`, `findIndex`,
+  `findLast`, `findLastIndex`, `fill`, `copyWithin`, `flat`, `flatMap`, `at`,
+  `keys`, `values`, `entries`, `toSorted`, `toReversed`, `toSpliced`, `with`
+- `Object.assign`, `entries`, `values`, `fromEntries`, `is`, `hasOwn`,
+  `getOwnPropertyDescriptors`, `groupBy`
+- on strings `includes`, `startsWith`, `endsWith`, `repeat`, `padStart`,
+  `padEnd`, `at`, `codePointAt`, `normalize`, `replaceAll`, `matchAll`, and
+  `String.fromCodePoint`
+- `Number.isInteger`, `isSafeInteger`, `isFinite`, `isNaN`, `parseInt`,
+  `parseFloat`, `EPSILON`, `MAX_SAFE_INTEGER`, `MIN_SAFE_INTEGER`
+- `Math.sign`, `hypot`, `fround`, `clz32`, `imul` (Otto already has `trunc`,
+  `log2`, `log10`, `cbrt` and the hyperbolic functions)
+- `Map`, `Set`, `WeakMap`, `WeakSet` and `globalThis`. The weak ones hold
+  their keys until the script ends, which in AGI is soon.
+
+They also fix four Otto built-ins: `sort` is stable (items the compare
+function calls equal keep their order), `startsWith` honours its position,
+`Number.isNaN("x")` is `false` and `Math.log10(1e15)` is `15`.
+
+```javascript
+var files = ["a.jpg", "b.png", "c.JPG", "notes.txt"];
+var byType = new Map();
+files.forEach(function (f) {
+    var ext = f.split(".").pop().toLowerCase();
+    if (!byType.has(ext)) {
+        byType.set(ext, []);
+    }
+    byType.get(ext).push(f);
+});
+var labels = Array.from(byType.keys()).map(function (ext) {
+    return ext.padEnd(4) + byType.get(ext).length;
+});
+sendJSONResp({ groups: Object.fromEntries(byType), labels: labels });
+// {"groups": {"jpg": ["a.jpg", "c.JPG"], "png": ["b.png"], "txt": ["notes.txt"]},
+//  "labels": ["jpg 2", "png 1", "txt 1"]}
+```
+
+Not available: `Promise`, `Symbol`, `Proxy`, `Reflect` and typed arrays.
+Without `Symbol` there is no `for...of`; use `forEach`, or `Array.from` to
+turn a `Map`, a `Set` or an iterator into an array. `JSON.stringify` writes
+object keys in alphabetical order.
+
 ## Strings with non-ASCII characters
 
 JavaScript counts string positions in UTF-16 code units, and so does AGI:
@@ -66,10 +113,14 @@ while ((nl = text.indexOf("\n", pos)) >= 0) { lines.push(text.substring(pos, nl)
 var lines = text.split("\n");
 ```
 
-Two differences from a browser remain:
+Three differences from a browser remain:
 
-- `substring`, `slice` and `substr` count a character outside the Basic
-  Multilingual Plane (most emoji, rare CJK characters) as one position, where
+- A surrogate pair written as escapes in a string literal (`"\uD83D\uDE00"`)
+  becomes two U+FFFD characters. Write the character itself, or
+  `String.fromCodePoint(0x1F600)`. `JSON.parse` reads escaped pairs right.
+
+- `substring`, `slice`, `substr` and `split("")` count a character outside
+  the Basic Multilingual Plane (most emoji, rare CJK characters) as one position, where
   everything else counts it as two. After such a character, a position from
   `indexOf` is one too high for them.
 - The `lastIndex` of a global RegExp counts bytes. A

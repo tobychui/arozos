@@ -16,7 +16,7 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 ## AGI Version
 
 - Runtime version: `4.0` (`AgiVersion` in `agi.go`)
-- 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` library and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, and made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text (see [Strings](#strings)).
+- 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` library and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text, and added the built-ins of newer JavaScript, such as `Map`, `Set`, `Array.from` and `padStart` (see [JavaScript language](#javascript-language)).
 
 ## Quick Start
 
@@ -130,15 +130,52 @@ Errors thrown by a background task (`execd`, `websocket.onMessage`, a sound
 played with `wait: false`) cannot reach the script that started it; they are
 only logged.
 
-## Strings
+## JavaScript language
 
-String positions count UTF-16 code units, as in any JavaScript engine.
-Otto counted bytes in `indexOf` / `lastIndexOf` with a start position and in
-`search`, which gave wrong positions on text with accents or CJK characters;
-every VM now gets corrected versions (`agi.strings.go`). Still different from
-a browser: `substring`, `slice` and `substr` count an emoji (any character
-outside the Basic Multilingual Plane) as one position instead of two, and a
-global RegExp's `lastIndex` counts bytes (`m.index` from `exec` is right).
+Otto parses ECMAScript 5: declare variables with `var` and functions with
+`function`. `let`, `const`, `class`, arrow functions, template literals,
+destructuring, spread, `for...of` and `async` / `await` are syntax errors.
+
+Every VM also gets the built-ins of later editions that need no new syntax
+(`agi.polyfill.js`, installed with the string fixes by `installJSExtensions`
+in `agi.polyfill.go`):
+
+- `Array.from`, `Array.of`, and on arrays `includes`, `find`, `findIndex`,
+  `findLast`, `findLastIndex`, `fill`, `copyWithin`, `flat`, `flatMap`, `at`,
+  `keys`, `values`, `entries`, `toSorted`, `toReversed`, `toSpliced`, `with`
+- `Object.assign`, `entries`, `values`, `fromEntries`, `is`, `hasOwn`,
+  `getOwnPropertyDescriptors`, `groupBy`
+- on strings `includes`, `startsWith`, `endsWith`, `repeat`, `padStart`,
+  `padEnd`, `at`, `codePointAt`, `normalize`, `replaceAll`, `matchAll`, and
+  `String.fromCodePoint`
+- `Number.isInteger`, `isSafeInteger`, `isFinite`, `isNaN`, `parseInt`,
+  `parseFloat`, `EPSILON`, `MAX_SAFE_INTEGER`, `MIN_SAFE_INTEGER`
+- `Math.sign`, `hypot`, `fround`, `clz32`, `imul` (Otto already has `trunc`,
+  `log2`, `log10`, `cbrt` and the hyperbolic functions)
+- `Map`, `Set`, `WeakMap`, `WeakSet` and `globalThis`. The weak ones hold
+  their keys until the script ends, which in AGI is soon.
+
+They also replace Otto built-ins that gave wrong answers: `sort` is stable,
+`startsWith` honours its position, `Number.isNaN` no longer converts its
+argument and `Math.log10` is exact for powers of ten. Not available:
+`Promise`, `Symbol`, `Proxy`, `Reflect`, typed arrays. Without `Symbol`,
+iterable objects keep their iterator under the key `"@@iterator"`, which
+`Array.from`, `Object.fromEntries` and the `Map` / `Set` constructors use.
+
+Other differences from a browser:
+
+- String positions count UTF-16 code units, as in any JavaScript engine.
+  Otto counted bytes in `indexOf` / `lastIndexOf` with a start position and
+  in `search`; `agi.strings.go` corrects them. Still different: `substring`,
+  `slice`, `substr` and `split("")` count an emoji (any character outside
+  the Basic Multilingual Plane) as one position instead of two, and a global
+  RegExp's `lastIndex` counts bytes (`m.index` from `exec` is right).
+- A surrogate pair written as escapes in a string literal (`"\uD83D\uDE00"`)
+  becomes two U+FFFD. Write the character itself or
+  `String.fromCodePoint(0x1F600)`; `JSON.parse` decodes escaped pairs right.
+- `JSON.stringify` writes object keys in alphabetical order.
+- Regular expressions use Go's RE2: no lookahead, lookbehind or
+  backreferences, and matches have no `groups`.
 
 Each call on a string value scans the whole string in Otto, so loops of
 `charAt` / `indexOf` / `substring` over a large text get slow. Split it once

@@ -573,3 +573,14 @@ func TestStringPositionsOnNonASCIIText(t *testing.T) {
 		t.Errorf("indexOf, lastIndexOf, search = %s, want 10,4,11", res.Response)
 	}
 }
+
+func TestPolyfillsInThePlayground(t *testing.T) {
+	code := `sendResp([[1, 2].includes(2), "5".padStart(3, "0"), new Map([["a", 1]]).get("a"), Object.entries({b: 2})[0][0]].join(","))`
+	res := runCode(t, code, nil, nil)
+	if res.Error != nil {
+		t.Fatalf("error: %+v", res.Error)
+	}
+	if res.Response != "true,005,1,b" {
+		t.Errorf("polyfills = %s, want true,005,1,b", res.Response)
+	}
+}
