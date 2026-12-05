@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tsBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#36d6b2"/>
+      <stop offset="1" stop-color="#2b6de6"/>
+    </linearGradient>
+    <linearGradient id="tsInk" x1="40" y1="56" x2="74" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1dbb9a"/>
+      <stop offset="1" stop-color="#2b6de6"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#tsBg)"/>
+  <rect x="22" y="32" width="70" height="64" rx="11" fill="#ffffff"/>
+  <rect x="22" y="46" width="70" height="3" fill="#e2ecf6"/>
+  <rect x="36" y="24" width="7" height="16" rx="3.5" fill="#1c5fc9"/>
+  <rect x="71" y="24" width="7" height="16" rx="3.5" fill="#1c5fc9"/>
+  <path d="M39 70l10 10 21-21" fill="none" stroke="url(#tsInk)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="90" cy="92" r="18" fill="#17b596" stroke="#ffffff" stroke-width="5"/>
+  <path d="M90 83v18M81 92h18" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+</svg>

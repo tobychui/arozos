@@ -8,7 +8,7 @@ var moduleLaunchInfo = {
 	Name: "Orbital Claim",
 	Desc: "Build an orbital defence network, manage power and survive enemy waves",
 	Group: "Games",
-	IconPath: "Orbital Claim/img/module_icon.png",
+	IconPath: "Orbital Claim/img/module_icon.svg",
 	Version: "1.0.0",
 	StartDir: "Orbital Claim/index.html",
 	SupportFW: true,

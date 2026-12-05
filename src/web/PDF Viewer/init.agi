@@ -14,7 +14,7 @@ var moduleLaunchInfo = {
     Name: "PDF Viewer",
 	Desc: "Possibly the best PDF viewer on the web",
 	Group: "Utilities",
-	IconPath: "PDF Viewer/icons/module_icon.png",
+	IconPath: "PDF Viewer/icons/module_icon.svg",
 	Version: "3.0.0",
 	StartDir: "",
 	SupportFW: false,

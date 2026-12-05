@@ -12,7 +12,7 @@ var moduleLaunchInfo = {
     Name: "NotepadA",
 	Desc: "The legacy NotepadA from ArOZ Online Beta",
 	Group: "Office",
-	IconPath: "NotepadA/img/small_icon.png",
+	IconPath: "NotepadA/img/module_icon.svg",
 	Version: "2.0",
 	StartDir: "NotepadA/index.html",
 	SupportFW: true,

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="pvBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f25a50"/>
+      <stop offset="1" stop-color="#c8272f"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#pvBg)"/>
+  <path d="M38 22h34l20 20v58a6 6 0 0 1-6 6H38a6 6 0 0 1-6-6V28a6 6 0 0 1 6-6z" fill="#ffffff"/>
+  <path d="M72 22v14a6 6 0 0 0 6 6h14z" fill="#f6b4b0"/>
+  <g fill="#f2a29d">
+    <rect x="41" y="44" width="26" height="4" rx="2"/>
+    <rect x="41" y="53" width="42" height="4" rx="2"/>
+    <rect x="41" y="62" width="34" height="4" rx="2"/>
+  </g>
+  <g fill="none" stroke="#d7342e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 96V78h6a5 5 0 0 1 0 10h-6"/>
+    <path d="M58 78v18h3a9 9 0 0 0 0-18z"/>
+    <path d="M85 78h-9v18M76 87h7"/>
+  </g>
+</svg>

@@ -10,7 +10,7 @@ var moduleLaunchInfo = {
     Name: "Memo",
 	Desc: "A simple Memo App for ArozOS",
 	Group: "Office",
-	IconPath: "Memo/img/small_icon.png",
+	IconPath: "Memo/img/module_icon.svg",
 	Version: "0.1.0",
 	StartDir: "Memo/index.html",
 	SupportFW: true,

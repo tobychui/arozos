@@ -14,7 +14,7 @@ var moduleLaunchInfo = {
     Name: "Code Studio",
 	Desc: "The best code editor on ArozOS",
 	Group: "Development",
-	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.png",
+	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.svg",
 	Version: "2.0",
 	StartDir: _MODULE_ROOT_DIR + "/index.html",
 	SupportFW: true,

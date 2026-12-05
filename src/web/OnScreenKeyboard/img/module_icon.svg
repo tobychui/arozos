@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="okBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5f6b82"/>
+      <stop offset="1" stop-color="#343b4b"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#okBg)"/>
+  <rect x="18" y="40" width="92" height="48" rx="10" fill="#ffffff"/>
+  <g fill="#5f6b82">
+    <rect x="27" y="48" width="8" height="8" rx="2"/>
+    <rect x="38" y="48" width="8" height="8" rx="2"/>
+    <rect x="49" y="48" width="8" height="8" rx="2"/>
+    <rect x="60" y="48" width="8" height="8" rx="2"/>
+    <rect x="71" y="48" width="8" height="8" rx="2"/>
+    <rect x="82" y="48" width="8" height="8" rx="2"/>
+    <rect x="93" y="48" width="8" height="8" rx="2"/>
+    <rect x="32.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="43.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="54.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="65.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="76.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="87.5" y="60" width="8" height="8" rx="2"/>
+    <rect x="27" y="72" width="11" height="8" rx="2"/>
+    <rect x="41" y="72" width="46" height="8" rx="2"/>
+    <rect x="90" y="72" width="11" height="8" rx="2"/>
+  </g>
+</svg>

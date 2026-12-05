@@ -9,7 +9,7 @@ var moduleLaunchInfo = {
 	Name: "Zip File Manager",
 	Desc: "Browse and manage zip archives",
 	Group: "Utilities",
-	IconPath: "Zip File Manager/img/module_icon.png",
+	IconPath: "Zip File Manager/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "Zip File Manager/index.html",
 	SupportFW: true,

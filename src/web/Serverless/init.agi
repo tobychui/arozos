@@ -7,7 +7,7 @@
 var moduleLaunchInfo = {
     Name: "Serverless",
 	Group: "System Tools",
-	IconPath: "Serverless/img/small_icon.png",
+	IconPath: "Serverless/img/module_icon.svg",
 	Version: "0.1",
 	StartDir: "Serverless/index.html",
 	SupportFW: true,

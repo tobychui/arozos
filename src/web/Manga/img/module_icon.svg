@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="mnBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a9a"/>
+      <stop offset="1" stop-color="#e0335d"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#mnBg)"/>
+  <path d="M64 38c-10-6-24-8-40-6v58c16-2 30 0 40 7z" fill="#ffffff"/>
+  <path d="M64 38c10-6 24-8 40-6v58c-16-2-30 0-40 7z" fill="#ffeef3"/>
+  <g fill="#f7a3b8">
+    <path d="M30 40h28v19H30z"/>
+    <path d="M30 63h12v23H30z"/>
+    <path d="M46 63h12v25H46z"/>
+    <path d="M70 41h28v14H70z"/>
+    <path d="M70 59h28v29H70z"/>
+  </g>
+  <path d="M80 67c0-3 3-5 8-5s8 2 8 5-3 5-8 5l-4 4v-4.4c-2.4-.9-4-2.6-4-4.6z" fill="#ffffff"/>
+</svg>

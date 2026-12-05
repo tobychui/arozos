@@ -7,7 +7,7 @@ var moduleLaunchInfo = {
     Name: "Browser",
 	Desc: "A simple web browser like bookmarking app",
 	Group: "Internet",
-	IconPath: "Browser/img/module_icon.png",
+	IconPath: "Browser/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "Browser/index.html",
 	SupportFW: true,

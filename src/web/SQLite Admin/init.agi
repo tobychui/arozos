@@ -1,7 +1,7 @@
 var moduleLaunchInfo = {
     Name: "SQLite Admin",
     Group: "Development",
-    IconPath: "SQLite Admin/img/small_icon.png",
+    IconPath: "SQLite Admin/img/module_icon.svg",
     Version: "1.0",
     StartDir: "SQLite Admin/index.html",
     SupportFW: true,

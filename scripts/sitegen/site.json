@@ -91,14 +91,14 @@
     "docs": { "name": "Docs", "icon": "Office/docs/docs.png" },
     "sheets": { "name": "Sheets", "icon": "Office/sheets/sheets.png" },
     "slides": { "name": "Slides", "icon": "Office/slides/slides.png" },
-    "pdfviewer": { "name": "PDF Viewer", "icon": "PDF Viewer/icons/module_icon.png" },
+    "pdfviewer": { "name": "PDF Viewer", "icon": "PDF Viewer/icons/module_icon.svg" },
     "pdfeditor": { "name": "PDF Editor", "icon": "PDF Editor/img/module_icon.svg" },
     "mail": { "name": "Mail", "icon": "Mail/img/icon.svg" },
     "calendar": { "name": "Calendar", "icon": "Calendar/img/module_icon.png" },
     "reminders": { "name": "Reminders", "icon": "Reminders/img/icon.svg" },
     "notes": { "name": "Notes", "icon": "Notes/img/module_icon.png" },
     "text": { "name": "Text", "icon": "Text/img/module_icon.png" },
-    "webbuilder": { "name": "Web Builder", "icon": "Web Builder/img/module_icon.png" },
+    "webbuilder": { "name": "Web Builder", "icon": "Web Builder/img/module_icon.svg" },
     "chatspace": { "name": "Chatspace", "icon": "Chatspace/img/module_icon.svg" },
     "meetroom": { "name": "MeetRoom", "icon": "MeetRoom/img/module_icon.svg" },
 
@@ -110,8 +110,8 @@
     "cinestudio": { "name": "Cine Studio", "icon": "Cine Studio/img/module_icon.png" },
     "pixelstudio": { "name": "Pixel Studio", "icon": "Pixel Studio/img/module_icon.png" },
     "camera": { "name": "Camera", "icon": "Camera/img/module_icon.png" },
-    "ffmpeg": { "name": "FFmpeg Factory", "icon": "FFmpeg Factory/img/module_icon.png" },
-    "manga": { "name": "Manga", "icon": "Manga/img/small_icon.png" },
+    "ffmpeg": { "name": "FFmpeg Factory", "icon": "FFmpeg Factory/img/module_icon.svg" },
+    "manga": { "name": "Manga", "icon": "Manga/img/module_icon.svg" },
     "paint": { "name": "Paint", "icon": "Paint/img/module_icon.svg" },
 
     "aichat": { "name": "AI Chat", "icon": "AIChat/img/icon.svg" },
@@ -120,7 +120,7 @@
     "modeler": { "name": "3D Modeler", "icon": "3D Modeler/img/module_icon.svg" },
     "viewer3d": { "name": "3D Viewer", "icon": "3D Viewer/img/module_icon.svg" },
     "gerber": { "name": "Gerber Viewer", "icon": "Gerber Viewer/img/module_icon.svg" },
-    "codestudio": { "name": "Code Studio", "icon": "Code Studio/img/module_icon.png" },
+    "codestudio": { "name": "Code Studio", "icon": "Code Studio/img/module_icon.svg" },
     "gitapp": { "name": "GitApp", "icon": "GitApp/img/icon.svg" },
     "terminal": { "name": "Terminal", "icon": "Terminal/img/module_icon.png" },
 
@@ -131,7 +131,7 @@
     "clock": { "name": "Clock", "icon": "Clock/img/module_icon.png" },
     "calculator": { "name": "Calculator", "icon": "Calculator/img/module_icon.png" },
     "otp": { "name": "OTP Authenticator", "icon": "OTPAuth/img/module_icon.png" },
-    "browser": { "name": "Browser", "icon": "Browser/img/module_icon.png" },
+    "browser": { "name": "Browser", "icon": "Browser/img/module_icon.svg" },
     "blocky": { "name": "Blocky", "icon": "Blocky/img/module_icon.svg" }
   }
 }

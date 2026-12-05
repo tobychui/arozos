@@ -11,7 +11,7 @@ var moduleLaunchInfo = {
 	Name: "Management Gateway",
 	Desc: "System Management Interface for changing users, groups, services and toggle of system functions.",
 	Group: "Interface Module",
-	IconPath: "Management Gateway/img/small_icon.png",
+	IconPath: "Management Gateway/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "Management Gateway/index.html",
 	SupportFW: true,

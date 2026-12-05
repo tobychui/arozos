@@ -2,7 +2,7 @@
 var moduleLaunchInfo = {
     Name: "Web Downloader",
 	Group: "Internet",
-	IconPath: "Web Downloader/img/small_icon.png",
+	IconPath: "Web Downloader/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "Web Downloader/index.html",
 	SupportFW: true,

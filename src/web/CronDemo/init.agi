@@ -11,7 +11,7 @@ var moduleLaunchInfo = {
 	Name: "CronDemo",
 	Desc: "Demo app showing how to register a background scheduler task",
 	Group: "Development",
-	IconPath: "CronDemo/img/module_icon.png",
+	IconPath: "CronDemo/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "CronDemo/index.html",
 	SupportFW: true,

@@ -8,7 +8,7 @@
 var moduleLaunchInfo = {
     Name: "Unit Tester",
 	Group: "Development",
-	IconPath: "UnitTest/img/small_icon.png",
+	IconPath: "UnitTest/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "UnitTest/index.html"
 }

@@ -38,7 +38,7 @@ func SystemSettingInit() {
 		Name:        "System Setting",
 		Desc:        "Cutomize your systems to fit your needs",
 		Group:       "System Settings",
-		IconPath:    "SystemAO/system_setting/img/small_icon.png",
+		IconPath:    "SystemAO/system_setting/img/module_icon.svg",
 		Version:     "1.0",
 		StartDir:    "SystemAO/system_setting/index.html",
 		SupportFW:   true,

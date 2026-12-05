@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="cdBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fd6c0"/>
+      <stop offset="1" stop-color="#10958a"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#cdBg)"/>
+  <rect x="22" y="32" width="70" height="64" rx="10" fill="#ffffff"/>
+  <path d="M22 42a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v8H22z" fill="#ff6b5e"/>
+  <rect x="36" y="24" width="7" height="16" rx="3.5" fill="#ffffff"/>
+  <rect x="71" y="24" width="7" height="16" rx="3.5" fill="#ffffff"/>
+  <g fill="#b8ebe3">
+    <rect x="32" y="58" width="9" height="9" rx="2"/>
+    <rect x="46" y="58" width="9" height="9" rx="2"/>
+    <rect x="60" y="58" width="9" height="9" rx="2"/>
+    <rect x="32" y="72" width="9" height="9" rx="2"/>
+    <rect x="46" y="72" width="9" height="9" rx="2"/>
+  </g>
+  <circle cx="88" cy="88" r="21" fill="#ffffff" stroke="#10958a" stroke-width="5"/>
+  <path d="M88 76v12l8 5" fill="none" stroke="#10958a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

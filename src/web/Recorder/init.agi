@@ -10,7 +10,7 @@ var moduleLaunchInfo = {
     Name: "Recorder",
 	Desc: "A basic audio recorder",
 	Group: "Utilities",
-	IconPath: "Recorder/img/small_icon.png",
+	IconPath: "Recorder/img/module_icon.svg",
 	Version: "1.0",
 	StartDir: "Recorder/index.html",
 	SupportFW: true,

@@ -67,7 +67,7 @@ func SchedulerInit() {
 	moduleHandler.RegisterModule(module.ModuleInfo{
 		Name:        "Tasks Scheduler",
 		Group:       "System Tools",
-		IconPath:    "SystemAO/arsm/img/scheduler.png",
+		IconPath:    "SystemAO/arsm/img/scheduler.svg",
 		Version:     "1.2",
 		StartDir:    "SystemAO/arsm/scheduler.html",
 		SupportFW:   true,

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="ocBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2858"/>
+      <stop offset="1" stop-color="#0b1026"/>
+    </linearGradient>
+    <linearGradient id="ocPlanet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd28a"/>
+      <stop offset="1" stop-color="#e0622c"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#ocBg)"/>
+  <g fill="#ffffff">
+    <circle cx="28" cy="30" r="1.8"/>
+    <circle cx="98" cy="24" r="1.4"/>
+    <circle cx="104" cy="98" r="1.6"/>
+    <circle cx="24" cy="100" r="1.2"/>
+    <circle cx="58" cy="20" r="1.1"/>
+  </g>
+  <g transform="rotate(-18 64 66)">
+    <path d="M16 66a48 15 0 0 1 96 0" fill="none" stroke="#7fb4ff" stroke-opacity="0.5" stroke-width="4"/>
+  </g>
+  <circle cx="64" cy="66" r="25" fill="url(#ocPlanet)"/>
+  <path d="M42 56c10 5 26 5 43-2M40 72c12 4 28 3 47-4" fill="none" stroke="#c75223" stroke-opacity="0.45" stroke-width="4" stroke-linecap="round"/>
+  <g transform="rotate(-18 64 66)">
+    <path d="M112 66a48 15 0 0 1-96 0" fill="none" stroke="#a8ccff" stroke-width="4"/>
+    <g transform="translate(101 75.6)">
+      <rect x="-13" y="-3" width="8" height="6" rx="1" fill="#4da3ff"/>
+      <rect x="5" y="-3" width="8" height="6" rx="1" fill="#4da3ff"/>
+      <rect x="-5" y="-4.5" width="10" height="9" rx="2" fill="#eef3fb"/>
+    </g>
+  </g>
+</svg>

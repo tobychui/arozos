@@ -50,17 +50,63 @@
             overflow: hidden;
         }
 
+        /* Width comes from --photo-sidebar-w, set while dragging the edge
+           (photo.js, PHOTO_SIDEBAR_*); the list scrolls, the footer stays */
         #sidebar {
-            width: 210px;
-            min-width: 210px;
+            width: var(--photo-sidebar-w, 210px);
+            max-width: 45vw;
             background: #1e1e1e;
             border-right: 1px solid #333;
-            overflow-y: auto;
-            overflow-x: hidden;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
             flex-shrink: 0;
             padding-top: 3em;
+        }
+
+        .sidebar-scroll {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        /* Drag handle on the right edge of the sidebar: no width of its own,
+           an 8px hit area across the border and a line that lights up */
+        #sidebar-resizer {
+            position: relative;
+            flex: 0 0 0;
+            width: 0;
+            z-index: 20;
+            outline: none;
+        }
+        #sidebar-resizer::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: -4px;
+            width: 8px;
+            cursor: col-resize;
+        }
+        #sidebar-resizer::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: -1px;
+            width: 2px;
+            background: transparent;
+            pointer-events: none;
+            transition: background 0.15s;
+        }
+        #sidebar-resizer:hover::after { background: #555; transition-delay: 0.15s; }
+        #sidebar-resizer.dragging::after,
+        #sidebar-resizer:focus-visible::after { background: #f76c5d; transition-delay: 0s; }
+        body.photo-resizing,
+        body.photo-resizing * {
+            cursor: col-resize !important;
+            user-select: none !important;
         }
 
         /* Hide the top menu bar on desktop — only needed for mobile toggle */
@@ -125,17 +171,36 @@
             text-align: center;
         }
 
-        .sidebar-banner {
-            margin-top: auto;
-            padding: 1em 0.8em;
-            border-top: 1px solid #2a2a2a;
+        .sidebar-foot {
             flex-shrink: 0;
+            padding: 0.5em;
+            border-top: 1px solid #2a2a2a;
         }
 
-        .sidebar-banner img {
-            max-width: 100%;
-            max-height: 42px;
-            opacity: 1;
+        .sidebar-settings {
+            display: flex;
+            align-items: center;
+            gap: 0.65em;
+            width: 100%;
+            padding: 0.6em 0.75em;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #aaa;
+            font: inherit;
+            font-size: 0.9em;
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+        .sidebar-settings:hover { background: #2a2a2a; color: #fff; }
+        .sidebar-settings:focus-visible { outline: 2px solid #f76c5d; outline-offset: -2px; }
+        .sidebar-settings svg { width: 17px; height: 17px; flex-shrink: 0; }
+        .sidebar-settings span {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .sidebar-divider {
@@ -160,12 +225,17 @@
                 left: 0;
                 height: 100%;
                 z-index: 200;
+                width: 210px;
+                max-width: 85vw;
                 transform: translateX(-100%);
                 transition: transform 0.25s ease;
                 box-shadow: 3px 0 12px rgba(0,0,0,0.6);
             }
             #sidebar.open {
                 transform: translateX(0);
+            }
+            #sidebar-resizer {
+                display: none;
             }
             #sidebar-toggle-btn {
                 display: flex !important;
@@ -1350,7 +1420,8 @@
 
         <div id="content-area">
             <!-- Sidebar folder tree -->
-            <div id="sidebar" :class="{ 'open': sidebarOpen }">
+            <div id="sidebar" :class="{ 'open': sidebarOpen }" :style="{ '--photo-sidebar-w': sidebarWidth + 'px' }">
+              <div class="sidebar-scroll">
 
                 <div class="sidebar-section">
                     <div class="sidebar-section-title" locale="sidebar/library">Library</div>
@@ -1390,12 +1461,27 @@
                     </div>
                 </div>
 
-                <!-- Banner pinned to bottom of sidebar -->
-                <div class="sidebar-banner">
-                    <img src="img/banner.png" alt="Photo">
+              </div><!-- /.sidebar-scroll -->
+
+                <!-- Settings, pinned to the bottom of the sidebar -->
+                <div class="sidebar-foot">
+                    <button type="button" class="sidebar-settings" x-on:click="openSettings()"
+                        :title="T('toolbar/settings', 'Settings')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.8"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        <span locale="toolbar/settings">Settings</span>
+                    </button>
                 </div>
 
             </div><!-- /#sidebar -->
+
+            <!-- Drag to resize the sidebar; double click restores the default width -->
+            <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0"
+                :class="{ 'dragging': sidebarDragging }"
+                :aria-valuenow="sidebarWidth" :aria-valuemin="PHOTO_SIDEBAR_MIN" :aria-valuemax="PHOTO_SIDEBAR_MAX"
+                :aria-label="T('sidebar/resize', 'Resize sidebar')" :title="T('sidebar/resize', 'Resize sidebar')"
+                x-on:pointerdown="startSidebarResize($event)"
+                x-on:dblclick="resetSidebarWidth()"
+                x-on:keydown="sidebarResizeKey($event)"></div>
 
             <div id="display">
                 <!-- Search bar (iOS-style tags input with autocomplete) -->
@@ -1440,7 +1526,7 @@
                         </div>
                     </div>
 
-                    <!-- Top right: sort & filter, view, settings -->
+                    <!-- Top right: sort & filter, view (settings is at the bottom of the sidebar) -->
                     <div class="photo-toolbar">
                         <div class="tb-anchor" x-on:click.outside="closeMenu('filter')">
                             <button type="button" class="tb-btn"
@@ -1656,11 +1742,6 @@
                                 <div class="pop-hint" x-text="T('grid/perRow', '{n} per row', { n: columnCount() }) + ' · ' + T('view/zoomHint', 'Hold Ctrl / ⌘ and scroll to resize photos')"></div>
                             </div>
                         </div>
-
-                        <button type="button" class="tb-btn" x-on:click="openSettings()"
-                            :title="T('toolbar/settings', 'Settings')" :aria-label="T('toolbar/settings', 'Settings')">
-                            <svg class="tb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.8"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        </button>
                     </div>
                     </div>
 
@@ -1737,7 +1818,7 @@
 
         </div><!-- /#content-area -->
 
-        <!-- Settings (gear, top right) -->
+        <!-- Settings (gear, bottom of the sidebar) -->
         <div class="photo-modal" x-show="settingsOpen" x-transition.opacity.duration.120ms x-on:click.self="settingsOpen = false">
             <div class="photo-dialog" role="dialog" aria-modal="true" :aria-label="T('settings/title', 'Photo settings')">
                 <div class="pd-head">

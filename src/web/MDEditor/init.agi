@@ -12,7 +12,7 @@ var moduleLaunchInfo = {
     Name: "MDEditor",
 	Desc: "Basic Text Editor",
 	Group: "Utilities",
-	IconPath: "MDEditor/img/notebook.png",
+	IconPath: "MDEditor/img/module_icon.svg",
 	Version: "3.0",
 	StartDir: "MDEditor/mde.html",
 	SupportFW: true,
