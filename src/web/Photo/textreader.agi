@@ -81,6 +81,7 @@ function ptxOpen() {
         return null;
     }
     ptxEnsureSchema(db);
+    ptxRefilter(db);
     return db;
 }
 
@@ -184,29 +185,92 @@ function ptxCounts(db, langsKey) {
     return out;
 }
 
-// The text worth keeping: lone Latin letters and lines left empty are dropped
+// Bump when ptxCleanText changes: ptxOpen then cleans the stored text again
+var PTX_FILTER_VERSION = "2";
+
+// Punctuation, symbols, box drawing, fullwidth and CJK punctuation: a word
+// made only of these is noise (a frame border read as "|", a speech bubble
+// tail read as "…")
+var PTX_SYMBOLS_RE = /^[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e -¿×÷ -⯿　-〿・︰-﹏！-／：-＠［-｀｛-･]+$/;
+// Characters that are a word on their own: Chinese, Japanese, Korean
+var PTX_CJK_RE = /[ᄀ-ᇿ぀-ヺー-ヿ㐀-䶿一-鿿가-힯豈-﫿]/g;
+// Runs of two or more letters of an alphabet (Latin, Greek, Cyrillic,
+// Hebrew, Arabic, Indic, Thai)
+var PTX_ALPHA_RUN_RE = /[A-Za-zÀ-ÖØ-öø-ɏͰ-ϿЀ-ӿ֐-ۿऀ-෿฀-໿]{2,}/g;
+var PTX_MIN_ALPHA = 3;           // letters in alphabet words a photo needs
+var PTX_MIN_CJK = 2;             // or CJK characters
+
+// True when the cleaned text reads like words rather than OCR noise: at
+// least 3 letters in alphabet words ("EXIT", "Go to") or 2 CJK characters.
+// Numbers alone (a page number "175") and single letters do not count.
+function ptxLooksLikeText(text) {
+    var cjk = text.match(PTX_CJK_RE);
+    if (cjk && cjk.length >= PTX_MIN_CJK) {
+        return true;
+    }
+    var runs = text.match(PTX_ALPHA_RUN_RE);
+    var letters = 0;
+    for (var i = 0; runs && i < runs.length; i++) {
+        letters += runs[i].length;
+    }
+    return letters >= PTX_MIN_ALPHA;
+}
+
+// The text worth keeping. Words made only of symbols, lone Latin letters,
+// lines left with one character that is not CJK and empty lines are dropped;
+// when what is left does not read like words the photo has no text ("").
 function ptxCleanText(text) {
     var lines = ("" + (text || "")).split("\n");
     var kept = [];
     for (var i = 0; i < lines.length; i++) {
-        var words = lines[i].split(" ");
+        var words = lines[i].split(/\s+/);
         var good = [];
         for (var j = 0; j < words.length; j++) {
             var w = words[j];
-            if (w.length === 0 || /^[A-Za-z]$/.test(w)) {
+            if (w.length === 0 || /^[A-Za-z]$/.test(w) || PTX_SYMBOLS_RE.test(w)) {
                 continue;
             }
             good.push(w);
         }
-        if (good.length) {
-            kept.push(good.join(" "));
+        var line = good.join(" ");
+        if (line.length === 0 || (line.length === 1 && !line.match(PTX_CJK_RE))) {
+            continue;
         }
+        kept.push(line);
     }
-    return kept.join("\n");
+    var out = kept.join("\n");
+    return ptxLooksLikeText(out) ? out : "";
+}
+
+// Clean the text read with an older ptxCleanText, once per filter version
+function ptxRefilter(db) {
+    if (ptxMeta(db, "text_filter", "") === PTX_FILTER_VERSION) {
+        return;
+    }
+    try {
+        var rows = db.query("SELECT filepath, text_body FROM photo_text WHERE IFNULL(text_body, '') <> ''");
+        db.transaction(function (tx) {
+            for (var i = 0; i < rows.length; i++) {
+                var body = ptxCleanText(rows[i].text_body);
+                if (body !== rows[i].text_body) {
+                    tx.exec("UPDATE photo_text SET text_body = ?, text_lc = ? WHERE filepath = ?",
+                        [body, ptxFold(body), rows[i].filepath]);
+                }
+            }
+        });
+        ptxMetaSet(db, "text_filter", PTX_FILTER_VERSION);
+    } catch (e) {
+        /* try again next time */
+    }
+}
+
+// What the search matches: lower case, white space folded
+function ptxFold(body) {
+    return ("" + body).toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function ptxStore(db, filepath, mtime, langsKey, state, body, conf) {
-    var lc = ("" + body).toLowerCase().replace(/\s+/g, " ").trim();
+    var lc = ptxFold(body);
     db.exec(
         "INSERT INTO photo_text (filepath, text_mtime, text_langs, text_state, text_body, text_lc, text_conf, text_read_at)" +
         " VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(filepath) DO UPDATE SET" +

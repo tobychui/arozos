@@ -76,8 +76,14 @@ the search finds signs, screenshots, receipts and documents.
   photo: the text (`text_body`), a lower case copy with white space folded
   that the search matches (`text_lc`), the confidence, and the `modified_date`
   and languages it was read with. A photo is read again when it changes or
-  the languages change. Words under 60 % confidence and lone Latin letters
-  are dropped (`ptxCleanText`). A photo that cannot be opened is stored with
+  the languages change. Words under 60 % confidence, lone Latin letters,
+  words made only of symbols (`|`, `…`) and lines left with one non CJK
+  character are dropped (`ptxCleanText`). When what is left does not read
+  like words (fewer than 3 letters in alphabet words and fewer than 2 CJK
+  characters, so a lone page number "175" too) the photo gets no text and
+  counts as "no text found". Changing the filter means bumping
+  `PTX_FILTER_VERSION`: `ptxOpen` then cleans the stored text again once,
+  without reading the photos. A photo that cannot be opened is stored with
   `text_state` 1 and no text, so it is not retried until it changes.
   "Forget the text" empties the table; an index rebuild keeps it, and the
   index prunes rows of photos that are gone.
