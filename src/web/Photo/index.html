@@ -20,6 +20,7 @@
     <script src="filters.js"></script>
     <script src="search.js"></script>
     <script src="photo.js"></script>
+    <script src="viewer.js"></script>
     <style>
         /* Nothing shows until Alpine has started (see the end of the page) */
         [x-cloak] { visibility: hidden; }
@@ -493,50 +494,139 @@
             position: relative;
         }
 
+        /* The photo area: the stage (photo, arrows) above the thumbnail
+           strip. Placement, zoom and the strip are in viewer.js. */
         .viewer-left {
             flex: 1;
+            min-width: 0;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
+            flex-direction: column;
             overflow: hidden;
-            cursor: grab;
             position: relative;
         }
 
-        .viewer-left img {
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-            transition: transform 0.1s ease-out;
-            cursor: auto;
+        .viewer-stage {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-user-select: none;
             user-select: none;
         }
+        .viewer-stage.zoomed { cursor: grab; }
+        .viewer-stage.zoomed.dragging { cursor: grabbing; }
 
+        /* Holds the placeholder and the photo, so a swipe moves both */
+        .viewer-layer {
+            position: absolute;
+            inset: 0;
+        }
+        .viewer-layer.slide {
+            transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.28s;
+        }
+
+        /* Thumbnail or compressed preview until the photo is in, laid out
+           in the box the photo will take */
         #compressedImage {
             position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
             opacity: 1;
             transition: opacity 0.3s ease-out;
-            z-index: 2;
+            -webkit-user-drag: none;
         }
-
+        #compressedImage:not([src]),
+        #compressedImage[src=""] {
+            visibility: hidden;
+        }
         #compressedImage.hidden {
             opacity: 0;
-            pointer-events: none;
         }
 
-        .viewer-left img.zoomed {
+        #fullImage {
+            position: absolute;
+            left: 0;
+            top: 0;
             max-width: none;
             max-height: none;
-            cursor: grab;
+            transform-origin: 0 0;
+            image-orientation: from-image;
+            visibility: hidden;
+            will-change: transform;
+            -webkit-user-drag: none;
+        }
+        #fullImage.ready { visibility: visible; }
+        #fullImage.animate { transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1); }
+
+        /* Previous / next: round buttons shown while the mouse is over the
+           photo; touch screens swipe or use the strip */
+        .viewer-nav {
+            position: absolute;
+            top: 50%;
+            width: 44px;
+            height: 44px;
+            margin-top: -22px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(40, 40, 42, 0.7);
+            -webkit-backdrop-filter: blur(20px);
+            backdrop-filter: blur(20px);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s, background 0.2s;
+            z-index: 3;
+        }
+        .viewer-nav.left { left: 14px; }
+        .viewer-nav.right { right: 14px; }
+        .viewer-nav svg { width: 22px; height: 22px; display: block; }
+        .viewer-nav:hover { background: rgba(60, 60, 64, 0.85); }
+        .viewer-nav:focus-visible { opacity: 0.9; outline: 2px solid #f76c5d; outline-offset: 2px; }
+        .viewer-nav:disabled { visibility: hidden; }
+        @media (hover: hover) {
+            .viewer-stage:hover .viewer-nav:not(:disabled) { opacity: 0.9; }
+        }
+        @media (hover: none) {
+            .viewer-nav { display: none; }
         }
 
-        .viewer-left img.dragging {
-            cursor: grabbing;
+        /* The photos of the list, the open one wider and kept in the middle */
+        .viewer-strip-bar {
+            flex: 0 0 auto;
+            background: rgba(22, 22, 24, 0.82);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+            backdrop-filter: saturate(180%) blur(20px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
         }
+        .viewer-left.noStrip .viewer-strip-bar { display: none; }
+        .viewer-strip {
+            height: 46px;
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding: 4px 50%;
+            scrollbar-width: none;
+        }
+        .viewer-strip::-webkit-scrollbar { display: none; }
+        .viewer-thumb {
+            flex: 0 0 auto;
+            width: 26px;
+            height: 38px;
+            background: #2c2c2e center / cover no-repeat;
+            transition: width 0.2s, margin 0.2s;
+            cursor: pointer;
+        }
+        .viewer-thumb.current { width: 52px; margin: 0 6px; }
 
         .viewer-right {
             width: 350px;
@@ -595,7 +685,7 @@
             word-break: break-all;
         }
 
-        /* Top-right toolbar: keeps close / info / cast / download evenly spaced */
+        /* Top-right toolbar of the photo: close, and info on small screens */
         .viewer-toolbar {
             position: absolute;
             top: 1em;
@@ -609,12 +699,45 @@
 
         /* Inside the toolbar, layout is handled by flex, not per-button offsets */
         .viewer-toolbar .close-btn,
-        .viewer-toolbar .show-info-btn,
-        .viewer-toolbar .cast-photo-btn,
-        .viewer-toolbar .download-photo-btn {
+        .viewer-toolbar .show-info-btn {
             position: static;
             top: auto;
             right: auto;
+        }
+
+        /* Download and cast, at the top of the info panel */
+        .viewer-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 1.2em 0;
+        }
+        .viewer-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 32px;
+            padding: 0 12px 0 10px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #f2f2f2;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .viewer-action:hover { background: rgba(255, 255, 255, 0.18); }
+        .viewer-action:focus-visible { outline: 2px solid #f76c5d; outline-offset: 2px; }
+        .viewer-action svg { width: 18px; height: 18px; flex: 0 0 auto; }
+        .viewer-action.casting { background: #c0392b; color: #fff; }
+        .viewer-action.casting:hover { background: #d64535; }
+        .viewer-actions .info-panel-close {
+            position: static;
+            margin-left: auto;
+            flex: 0 0 auto;
         }
 
         .close-btn {
@@ -736,26 +859,6 @@
             display:none;
         }
 
-        .cast-photo-btn {
-            position: absolute;
-            top: 1.3em;
-            right: 6.5em;
-            background: #222222;
-            color: white;
-            border: none;
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            cursor: pointer;
-            z-index: 500;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .cast-photo-btn svg { width: 18px; height: 18px; }
-        .cast-photo-btn.casting { background: #c0392b; }
-
         /* Cast modal */
         #cast-photo-modal {
             display: none;
@@ -834,116 +937,10 @@
             }
         }
 
-        /* Zoom Controls Styles */
-        .zoom-controls {
-            position: absolute;
-            bottom: 20px;
-            left: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            z-index: 10;
-        }
-
-        .zoom-btn {
-            background: rgba(0, 0, 0, 0.7);
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            width: 40px;
-            height: 40px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 20px;
-            font-weight: bold;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            backdrop-filter: blur(4px);
-        }
-
-        .zoom-btn:hover {
-            background: rgba(247, 108, 93, 0.9);
-            border-color: #f76c5d;
-        }
-
-        .zoom-btn:active {
-            transform: scale(0.95);
-        }
-
-        .zoom-level-indicator {
-            background: rgba(0, 0, 0, 0.7);
-            color: white;
-            padding: 6px 10px;
-            border-radius: 4px;
-            font-size: 12px;
-            text-align: center;
-            backdrop-filter: blur(4px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-
-        /* Navigation Controls Styles */
-        .nav-controls {
-            position: absolute;
-            bottom: 20px;
-            right: 20px;
-            display: flex;
-            flex-direction: row;
-            gap: 8px;
-            z-index: 10;
-        }
-
-        .nav-btn {
-            background: rgba(0, 0, 0, 0.7);
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            width: 40px;
-            height: 40px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 20px;
-            font-weight: bold;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            backdrop-filter: blur(4px);
-        }
-
-        .nav-btn:hover:not(:disabled) {
-            background: rgba(247, 108, 93, 0.9);
-            border-color: #f76c5d;
-        }
-
-        .nav-btn:active:not(:disabled) {
-            transform: scale(0.95);
-        }
-
-        .nav-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        @media (max-width: 768px) {
-            .zoom-snackbar {
-                display: none !important;
-            }
-            .zoom-controls {
-                display: none !important;
-            }
-            .viewer-left {
-                cursor: default;
-                touch-action: auto;
-            }
-            .viewer-left img {
-                cursor: default;
-            }
-        }
-
         /* Loading Progress Indicator */
         .loading-progress {
             position: absolute;
-            bottom: 20px;
+            bottom: 16px;
             left: 50%;
             transform: translateX(-50%);
             background: rgba(0, 0, 0, 0.7);
@@ -1000,26 +997,7 @@
             transform: translateX(-50%) translateY(0);
         }
 
-        /* ── Viewer: download button + star rating ───────────────────────── */
-        .download-photo-btn {
-            position: absolute;
-            top: 1.3em;
-            right: 9.7em;
-            background: #222222;
-            color: white;
-            border: none;
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            cursor: pointer;
-            z-index: 500;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .download-photo-btn svg { width: 18px; height: 18px; }
-        .download-photo-btn:hover { background: #f76c5d; }
-
+        /* ── Viewer: star rating ──────────────────────────────────────────── */
         .photo-rating-row {
             display: flex;
             align-items: center;
@@ -2023,38 +2001,41 @@
             <div class="viewer-bg">
                 <img id="bg-image" src="" />
             </div>
-            <div class="viewer-left">
-                <img id="compressedImage" src="" style="display: none;" />
-                <img id="fullImage" src="img/loading.png" />
+            <div class="viewer-left noStrip">
+                <!-- The photo: wheel / pinch / double click zoom, drag pans or swipes (viewer.js) -->
+                <div id="viewer-stage" class="viewer-stage">
+                    <div id="viewer-layer" class="viewer-layer">
+                        <img id="compressedImage" alt="" draggable="false" />
+                        <img id="fullImage" alt="" draggable="false" />
+                    </div>
+                    <button type="button" id="prev-btn" class="viewer-nav left" onclick="PhotoViewer.go(-1)" title="Previous photo" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>
+                    </button>
+                    <button type="button" id="next-btn" class="viewer-nav right" onclick="PhotoViewer.go(1)" title="Next photo" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg>
+                    </button>
+                    <!-- Loading Progress -->
+                    <div id="loading-progress" class="loading-progress"><i class="loading spinner icon"></i> <span locale="viewer/loading">Loading</span></div>
+                </div>
                 <div class="viewer-toolbar">
                     <button class="close-btn" onclick="closeViewer()">×</button>
                     <button class="show-info-btn" onclick="showInfoPanel()">ℹ</button>
-                    <button class="cast-photo-btn" id="cast-photo-btn" onclick="openPhotoCastDialog()" title="Cast to Arozcast">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" fill="#F3F3F3"><path d="M480-480Zm320 320H600q0-20-1.5-40t-4.5-40h206v-480H160v46q-20-3-40-4.5T80-680v-40q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160Zm-720 0v-120q50 0 85 35t35 85H80Zm200 0q0-83-58.5-141.5T80-360v-80q117 0 198.5 81.5T360-160h-80Zm160 0q0-75-28.5-140.5t-77-114q-48.5-48.5-114-77T80-520v-80q91 0 171 34.5T391-471q60 60 94.5 140T520-160h-80Z"/></svg>
-                    </button>
-                    <button class="download-photo-btn" id="download-photo-btn" onclick="downloadCurrentPhoto()" title="Download photo">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" fill="#F3F3F3"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></svg>
-                    </button>
                 </div>
-                
-                <!-- Loading Progress -->
-                <div id="loading-progress" class="loading-progress"><i class="loading spinner icon"></i> <span locale="viewer/loading">Loading</span></div>
-                
-                <!-- Zoom Controls -->
-                <div id="zoom-controls" class="zoom-controls">
-                    <button class="zoom-btn" onclick="zoomIn()" title="Zoom In">+</button>
-                    <div class="zoom-level-indicator" id="zoom-level-display">100%</div>
-                    <button class="zoom-btn" onclick="zoomOut()" title="Zoom Out">−</button>
-                </div>
-                
-                <!-- Navigation Controls -->
-                <div id="nav-controls" class="nav-controls">
-                    <button id="prev-btn" class="nav-btn" onclick="showPreviousImage()" title="Previous Photo">‹</button>
-                    <button id="next-btn" class="nav-btn" onclick="showNextImage()" title="Next Photo">›</button>
+                <!-- The photos of the gallery list -->
+                <div class="viewer-strip-bar">
+                    <div id="viewer-strip" class="viewer-strip"></div>
                 </div>
             </div>
             <div class="viewer-right">
-                <div>
+                <div class="viewer-actions">
+                    <button type="button" class="viewer-action" id="download-photo-btn" onclick="downloadCurrentPhoto()" title="Download">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></svg>
+                        <span locale="common/download">Download</span>
+                    </button>
+                    <button type="button" class="viewer-action" id="cast-photo-btn" onclick="openPhotoCastDialog()" title="Cast to Arozcast">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-480Zm320 320H600q0-20-1.5-40t-4.5-40h206v-480H160v46q-20-3-40-4.5T80-680v-40q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160Zm-720 0v-120q50 0 85 35t35 85H80Zm200 0q0-83-58.5-141.5T80-360v-80q117 0 198.5 81.5T360-160h-80Zm160 0q0-75-28.5-140.5t-77-114q-48.5-48.5-114-77T80-520v-80q91 0 171 34.5T391-471q60 60 94.5 140T520-160h-80Z"/></svg>
+                        <span locale="viewer/cast">Cast</span>
+                    </button>
                     <button class="close-btn info-panel-close" onclick="hideInfoPanel()">×</button>
                 </div>
                 <div class="info-panel">
@@ -2262,248 +2243,6 @@
     function showInfoPanel() {
         document.querySelector('.viewer-right').style.display = 'block';
     }
-
-    // Navigation functionality
-
-    // Find a rendered .imagecard DOM element by its filepath
-    function findCardByFilepath(filepath) {
-        const cards = document.querySelectorAll('#viewbox .imagecard[filedata]');
-        for (const card of cards) {
-            try {
-                const fd = JSON.parse(decodeURIComponent(card.getAttribute('filedata')));
-                if (fd.filepath === filepath) return card;
-            } catch(e) {}
-        }
-        return null;
-    }
-
-    // Navigate to an image at a given index in allImages, loading more DOM cards if needed
-    function navigateToAllImagesIndex(app, idx) {
-        const imgData = app.allImages[idx];
-        const el = findCardByFilepath(imgData.filepath);
-        if (el) {
-            showImage(el);
-            return;
-        }
-        // The card is not yet in the DOM — extend the rendered slice to cover it
-        const newCount = Math.min(idx + 1 + PAGE_SIZE, app.allImages.length);
-        app.images = app.allImages.slice(0, newCount);
-        app.hasMoreImages = app.images.length < app.allImages.length;
-        app.isLoadingMore = false;
-        // Wait for Alpine to render the new cards, then show the target image
-        app.$nextTick(() => {
-            const el2 = findCardByFilepath(imgData.filepath);
-            if (el2) showImage(el2);
-        });
-    }
-
-    function showPreviousImage() {
-        const appEl = document.querySelector('[x-data*="photoListObject"]');
-        if (appEl && appEl._x_dataStack && currentPhotoAllIndex > 0) {
-            navigateToAllImagesIndex(appEl._x_dataStack[0], currentPhotoAllIndex - 1);
-            return;
-        }
-        // Fallback to DOM-based navigation
-        if (typeof prePhoto !== 'undefined' && prePhoto != null) {
-            showImage(prePhoto);
-        }
-    }
-
-    function showNextImage() {
-        const appEl = document.querySelector('[x-data*="photoListObject"]');
-        if (appEl && appEl._x_dataStack && currentPhotoAllIndex >= 0) {
-            const app = appEl._x_dataStack[0];
-            if (currentPhotoAllIndex + 1 >= app.allImages.length) return; // already at end
-            navigateToAllImagesIndex(app, currentPhotoAllIndex + 1);
-            return;
-        }
-        // Fallback to DOM-based navigation
-        if (typeof nextPhoto !== 'undefined' && nextPhoto != null) {
-            showImage(nextPhoto);
-        }
-    }
-
-    function updateNavigationButtons() {
-        const prevBtn = document.getElementById('prev-btn');
-        const nextBtn = document.getElementById('next-btn');
-
-        const appEl = document.querySelector('[x-data*="photoListObject"]');
-        if (appEl && appEl._x_dataStack && currentPhotoAllIndex >= 0) {
-            const app = appEl._x_dataStack[0];
-            if (prevBtn) prevBtn.disabled = (currentPhotoAllIndex <= 0);
-            if (nextBtn) nextBtn.disabled = (currentPhotoAllIndex >= app.allImages.length - 1);
-            return;
-        }
-        // Fallback
-        if (prevBtn) {
-            prevBtn.disabled = (typeof prePhoto === 'undefined' || prePhoto == null || !$(prePhoto).hasClass("imagecard"));
-        }
-        if (nextBtn) {
-            nextBtn.disabled = (typeof nextPhoto === 'undefined' || nextPhoto == null || !$(nextPhoto).hasClass("imagecard"));
-        }
-    }
-
-    // Zoom and Pan functionality
-    let zoomLevel = 1;
-    let panX = 0;
-    let panY = 0;
-    let isDragging = false;
-    let lastMouseX = 0;
-    let lastMouseY = 0;
-    let initialDistance = 0;
-    let initialZoom = 1;
-
-    function resetZoom() {
-        zoomLevel = 1;
-        panX = 0;
-        panY = 0;
-        updateImageTransform();
-        document.getElementById('fullImage').classList.remove('zoomed');
-    }
-
-    function updateImageTransform() {
-        const img = document.getElementById('fullImage');
-        const controls = document.getElementById('zoom-controls');
-        const zoomDisplay = document.getElementById('zoom-level-display');
-        
-        if (zoomLevel > 1) {
-            img.style.transform = `scale(${zoomLevel}) translate(${panX}px, ${panY}px)`;
-            img.classList.add('zoomed');
-        } else {
-            img.style.transform = 'none';
-            img.classList.remove('zoomed');
-            panX = 0;
-            panY = 0;
-        }
-        
-        // Always show zoom controls and update display
-        zoomDisplay.textContent = Math.round(zoomLevel * 100) + '%';
-        controls.style.display = 'flex';
-    }
-
-    function zoomIn() {
-        const img = document.getElementById('fullImage');
-        const rect = img.getBoundingClientRect();
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
-        let newZoom = Math.min(3, zoomLevel + 0.2);
-        zoomAtPoint(newZoom, centerX, centerY);
-    }
-
-    function zoomOut() {
-        const img = document.getElementById('fullImage');
-        const rect = img.getBoundingClientRect();
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
-        let newZoom = Math.max(1, zoomLevel - 0.2);
-        zoomAtPoint(newZoom, centerX, centerY);
-    }
-
-    function zoomAtPoint(scale, centerX, centerY) {
-        const img = document.getElementById('fullImage');
-        const rect = img.getBoundingClientRect();
-        const containerRect = img.parentElement.getBoundingClientRect();
-        
-        // Calculate the point relative to the image center
-        const x = (centerX - rect.left) / rect.width - 0.5;
-        const y = (centerY - rect.top) / rect.height - 0.5;
-        
-        // Calculate the zoom factor
-        const newZoom = Math.max(1, Math.min(5, scale));
-        
-        if (newZoom !== zoomLevel) {
-            // Adjust pan to keep the zoom point fixed
-            const zoomFactor = newZoom / zoomLevel;
-            panX = panX * zoomFactor - x * (newZoom - 1) * 50;
-            panY = panY * zoomFactor - y * (newZoom - 1) * 50;
-            
-            zoomLevel = newZoom;
-            constrainPan();
-            updateImageTransform();
-        }
-    }
-
-    function constrainPan() {
-        const img = document.getElementById('fullImage');
-        const rect = img.getBoundingClientRect();
-        const containerRect = img.parentElement.getBoundingClientRect();
-        
-        const maxPanX = Math.max(0, (rect.width * zoomLevel - containerRect.width) / 2 / zoomLevel * 100);
-        const maxPanY = Math.max(0, (rect.height * zoomLevel - containerRect.height) / 2 / zoomLevel * 100);
-        
-        panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
-        panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
-    }
-
-    // Initialize zoom and pan when photo viewer is shown. The pointer listeners
-    // are attached once (they read live module-level state), so re-opening the
-    // viewer only resets the zoom rather than stacking duplicate handlers.
-    let viewerInteractionsInit = false;
-    function initZoomPan() {
-        // Reset zoom state on every open
-        resetZoom();
-        if (viewerInteractionsInit) return;
-
-        const img = document.getElementById('fullImage');
-        const container = document.querySelector('.viewer-left');
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-        // Only enable custom zoom/pan on desktop
-        if (isMobile) { viewerInteractionsInit = true; return; }
-
-        img.addEventListener('mousedown', function(e) {
-            if (zoomLevel > 1) {
-                e.preventDefault();
-                isDragging = true;
-                lastMouseX = e.clientX;
-                lastMouseY = e.clientY;
-                img.classList.add('dragging');
-            }
-        });
-
-        document.addEventListener('mousemove', function(e) {
-            if (isDragging && zoomLevel > 1) {
-                const deltaX = e.clientX - lastMouseX;
-                const deltaY = e.clientY - lastMouseY;
-
-                panX += deltaX / zoomLevel;
-                panY += deltaY / zoomLevel;
-
-                constrainPan();
-                updateImageTransform();
-
-                lastMouseX = e.clientX;
-                lastMouseY = e.clientY;
-            }
-        });
-
-        document.addEventListener('mouseup', function() {
-            if (isDragging) {
-                isDragging = false;
-                img.classList.remove('dragging');
-            }
-        });
-
-        // Mouse-wheel zoom, anchored at the cursor (complements the +/- buttons).
-        container.addEventListener('wheel', function(e) {
-            e.preventDefault();
-            const step = e.deltaY < 0 ? 0.2 : -0.2;
-            const newZoom = Math.max(1, Math.min(5, zoomLevel + step));
-            if (newZoom !== zoomLevel) {
-                zoomAtPoint(newZoom, e.clientX, e.clientY);
-            }
-        }, { passive: false });
-
-        viewerInteractionsInit = true;
-    }
-
-    // Initialize zoom and pan when modal is shown
-    const originalShowModal = ShowModal;
-    ShowModal = function() {
-        originalShowModal();
-        // Wait a bit for the image to load, then initialize zoom/pan
-        setTimeout(initZoomPan, 100);
-    };
 
     // Alpine starts once the language file is in, so its first render is
     // already translated

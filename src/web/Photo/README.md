@@ -7,7 +7,8 @@ see `embedded/README.md`).
 
 | File | What it holds |
 |------|---------------|
-| `photo.js` | `photoListObject()`, the Alpine component: folders, search, the top right menus, settings dialog, indexing; also the old full screen viewer and Arozcast |
+| `photo.js` | `photoListObject()`, the Alpine component: folders, search, the top right menus, settings dialog, indexing; also loading the photo of the full screen viewer (`showPhoto`), its info panel and Arozcast |
+| `viewer.js` | `PhotoViewer`: the full screen viewer's placement, zoom and pan, side arrows and thumbnail strip |
 | `layout.js` | Zoom steps, timeline sections (Day / Month / Year), waterfall column dealing, `PhotoPreviews` (loads waterfall previews for cards near the viewport) |
 | `filters.js` | The Sort & filter panel: each control owns a *slot* and writes one search chip |
 | `search.js` | Chip parsing and labels, suggestion icons, `aoPhotoBackend()` |
@@ -34,6 +35,30 @@ arrow keys step it). View choices and the sidebar width are kept in
 - Section keys must stay unique: a list that is not in date order would bring
   a month back, and duplicate `x-for` keys break Alpine. `setTimeline` sorts
   before grouping and `groupedImages` suffixes repeats.
+
+## Full screen viewer
+
+Clicking a photo opens the viewer over the gallery: the photo on the left,
+the info panel on the right (Download and Cast at its top). It looks and
+behaves like the embedded viewer (`embedded/js/viewer.js`); keep the two in
+step.
+
+- **Moving** goes through the gallery's whole list (`allImages`, the folder
+  or the search results), not just the rendered cards: the round side
+  arrows (shown while the mouse is over the photo, hidden on touch
+  screens), the arrow keys, a swipe or drag, and the thumbnail strip at the
+  bottom. Clicking a thumbnail opens it; scrolling the strip (a mouse wheel
+  scrolls it sideways) opens the photo under its middle.
+- **Zoom** works as in the embedded viewer: the photo is placed with a
+  transform in CSS pixels, fitted to the stage but never enlarged above
+  100 %. The wheel or a pinch zooms at the pointer (up to 6 x the fit),
+  a double click toggles between fit and 100 % (2.5 x for small photos),
+  dragging pans a zoomed photo; `+` / `-` / `0` zoom from the keyboard and
+  Escape fits a zoomed photo before it closes the viewer.
+- **Loading**: the card's thumbnail or waterfall preview stands in, laid
+  out in the box the photo will take when the index knows its size; JPEG
+  and PNG over 5 MB show a compressed copy from `backend/getCompressedImg.js`
+  first. The photo replaces it once its `load` fired.
 
 ## Waterfall previews
 

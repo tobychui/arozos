@@ -10,8 +10,6 @@
 const PAGE_SIZE = 40; //large enough to fill the whole page on load, but small enough to keep initial load fast and responsive
 
 let photoList = [];
-let prePhoto = "";
-let nextPhoto = "";
 let currentModel = "";
 let currentPhotoAllIndex = -1; // index of current photo in allImages (full server list)
 let currentPhotoFilepath = null; // filepath of the photo open in the viewer (download / rating)
@@ -1251,6 +1249,7 @@ function renderImageList(object){
 
 function ShowModal(){
     $('#photo-viewer').show();
+    PhotoViewer.opened();
 }
 
 function closeViewer(){
@@ -1263,8 +1262,10 @@ function closeViewer(){
     ao_module_setWindowTitle(T('app/title', 'Photo'));
 
     setTimeout(function(){
-        $("#fullImage").attr("src","img/loading.png");
-        $("#compressedImage").attr("src","").hide().removeClass('hidden');
+        // Opened again meanwhile: keep the new photo
+        if ($('#photo-viewer').is(':visible')) return;
+        PhotoViewer.clear();
+        $("#loading-progress").hide();
         $("#bg-image").attr("src","");
         $("#info-filename").text("");
         $("#info-filepath").text("");
@@ -1292,25 +1293,47 @@ function closeViewer(){
 
 let compressedImageLoaded = false;
 let fullsizeImageLoaded = false;
+let viewerLoadingTimer = null;
 
+// Open the photo of a gallery card (a click, or the address after a reload)
 function showImage(object){
-    // Reset zoom level when switching photos
-    if (typeof resetZoom === 'function') {
-        resetZoom();
-    }
-
     if (!$(object).hasClass("imagecard")){
         // Not an image card, do nothing
         return;
     }
-    
+    const fd = JSON.parse(decodeURIComponent($(object).attr("filedata")));
+    showPhoto(fd, $(object).find('img').attr('src'), 0);
+}
+
+// Show a photo in the viewer. fd: {filename, filepath, filesize};
+// placeholder: an image shown until the photo is in (its card's thumbnail or
+// waterfall preview); direction: 1 / -1 slides it in from that side.
+// viewer.js places and zooms it, and steps through the gallery list.
+function showPhoto(fd, placeholder, direction){
     // Reset loading flags
     compressedImageLoaded = false;
     fullsizeImageLoaded = false;
-    
-    var fd = JSON.parse(decodeURIComponent($(object).attr("filedata")));
+
     _currentCastFilepath = fd.filepath;
     currentPhotoFilepath = fd.filepath;
+
+    // Position in the full gallery list (arrows, strip, keys), and the size
+    // the index knows, so the placeholder takes the photo's place
+    const app = photoApp();
+    let item = null;
+    currentPhotoAllIndex = -1;
+    if (app) {
+        currentPhotoAllIndex = app.allImages.findIndex(img => img.filepath === fd.filepath);
+        item = currentPhotoAllIndex >= 0 ? app.allImages[currentPhotoAllIndex] : null;
+
+        // Proactively load next batch when within PAGE_SIZE of the end of rendered images
+        if (currentPhotoAllIndex >= 0 && app.hasMoreImages &&
+                currentPhotoAllIndex >= app.images.length - PAGE_SIZE) {
+            app.loadMoreImages();
+        }
+    }
+    PhotoViewer.begin(item && item.width && item.height ? { w: item.width, h: item.height } : null, direction || 0);
+
     fetchPhotoRating(fd.filepath);
     fetchPhotoText(fd.filepath);
     if (_photoCastConnected()) _photoCastSendPhoto(fd.filepath);
@@ -1318,25 +1341,29 @@ function showImage(object){
     // Check if we should use compression (only for JPG/PNG > 5MB)
     const useCompression = shouldUseCompression(fd.filepath, fd.filesize);
 
-    // Set thumbnail as placeholder for full image
-    const thumbnailUrl = $(object).find('img').attr('src');
-    $("#fullImage").attr("src", thumbnailUrl);
-    $("#fullImage").hide();
-    $("#compressedImage").show();
-    $("#compressedImage").attr("src", thumbnailUrl);
-    $("#bg-image").attr("src", thumbnailUrl);
-    
+    // The thumbnail stands in until the photo (or its compressed copy) is in
+    const compressedImg = document.getElementById('compressedImage');
+    const fullImg = document.getElementById('fullImage');
+    const bgImg = document.getElementById('bg-image');
+    if (placeholder) {
+        compressedImg.src = placeholder;
+        bgImg.src = placeholder;
+    } else {
+        compressedImg.removeAttribute('src');
+    }
+
     // Get image URL (backend handles RAW files automatically)
     getViewableImageUrl(fd.filepath, (imageUrl, isSupported, isBlob, method) => {
-        $("#loading-progress").show();
-        const compressedImg = document.getElementById('compressedImage');
-        const fullImg = document.getElementById('fullImage');
-        const bgImg = document.getElementById('bg-image');
-        $("#loading-progress").html('<i class="loading spinner icon"></i> ' + T('viewer/loading', 'Loading'));
+        // "Loading" only when it takes a moment (at once for large files,
+        // whose compressed copy is fetched first)
+        $("#loading-progress").hide().html('<i class="loading spinner icon"></i> ' + T('viewer/loading', 'Loading'));
+        clearTimeout(viewerLoadingTimer);
+        viewerLoadingTimer = setTimeout(function () {
+            if (!fullsizeImageLoaded && fd.filepath === currentPhotoFilepath) $("#loading-progress").show();
+        }, useCompression ? 0 : 400);
+
         if (useCompression) {
             // Use compressed version for large JPG/PNG files
-            console.log('Large JPG/PNG detected (' + (fd.filesize / 1024 / 1024).toFixed(2) + 'MB), loading compressed version first');
-
             fetch(ao_root + "system/ajgi/interface?script=Photo/backend/getCompressedImg.js", {
                 method: 'POST',
                 cache: 'no-cache',
@@ -1348,90 +1375,53 @@ function showImage(object){
                 })
             }).then(resp => {
                 resp.text().then(dataURL => {
-                    $("#loading-progress").html('<i class="loading spinner icon"></i> ' + T('viewer/optimizing', 'Optimizing Resolution'));
+                    if (fd.filepath !== currentPhotoFilepath) return; // moved on
                     compressedImageLoaded = true;
 
                     // Only show compressed image if full-size hasn't loaded yet
                     if (!fullsizeImageLoaded) {
+                        $("#loading-progress").html('<i class="loading spinner icon"></i> ' + T('viewer/optimizing', 'Optimizing Resolution'));
                         compressedImg.src = dataURL;
-                        compressedImg.style.display = 'block';
                         bgImg.src = dataURL;
-                    } else {
-                        console.log('Full-size image already loaded, skipping compressed image display');
                     }
                 });
             }).catch(error => {
                 console.error('Failed to load compressed image:', error);
-                // Fall back to full size image
-                fullImg.src = imageUrl;
-                bgImg.src = imageUrl;
             });
-
-            // Start loading full-size image in background
-            loadFullSizeImageInBackground(imageUrl, fd);
-        } else {
-            $("#compressedImage").hide();
-            $("#fullImage").show();
-            $("#loading-progress").hide();
-            // Use full image URL directly for RAW, WEBP, or small JPG/PNG files
-            if (method === 'backend_raw') {
-                console.log('RAW file: Rendered by backend');
-            }
-            fullImg.src = imageUrl;
-            bgImg.src = imageUrl;
+        } else if (method === 'backend_raw') {
+            console.log('RAW file: Rendered by backend');
         }
 
-        // Update image dimensions and generate histogram when full image loads
-        $("#fullImage").off("load").on('load', function() {
+        // Size and show the photo, and fill in its dimensions and histogram,
+        // when the full image is in
+        $("#fullImage").off("load error").on('load', function() {
+            if (this.getAttribute('src') !== imageUrl) return; // an earlier photo
             fullsizeImageLoaded = true;
+            clearTimeout(viewerLoadingTimer);
+            $("#loading-progress").hide();
             let width = this.naturalWidth;
             let height = this.naturalHeight;
             $("#info-dimensions").text(width + ' × ' + height + "px");
-
-            // Hide the compressed image once full image is loaded
-            $("#compressedImage").hide();
-            $("#fullImage").show();
-            $("#loading-progress").hide();
+            PhotoViewer.loaded();
             const canvas = document.getElementById('histogram-canvas');
             if (canvas) {
                 generateHistogram(this, canvas);
             }
+        }).on('error', function() {
+            if (this.getAttribute('src') !== imageUrl) return;
+            clearTimeout(viewerLoadingTimer);
+            $("#loading-progress").hide();
         });
+        if (fullImg.getAttribute('src') === imageUrl && fullImg.complete && fullImg.naturalWidth) {
+            // The same photo again: it is already in, and may not fire load
+            $(fullImg).triggerHandler('load');
+        } else {
+            fullImg.src = imageUrl;
+        }
+        bgImg.src = imageUrl;
 
         $("#info-filename").text(fd.filename);
         $("#info-filepath").text(fd.filepath);
-
-        var nextCard = $(object).next();
-        var prevCard = $(object).prev();
-        if (nextCard.length > 0){
-            nextPhoto = nextCard[0];
-        }else{
-            nextPhoto = null;
-        }
-
-        if (prevCard.length > 0){
-            prePhoto = prevCard[0];
-        }else{
-            prePhoto = null;
-        }
-
-        // Track position in the full allImages list for index-based navigation
-        const _appEl = document.querySelector('[x-data*="photoListObject"]');
-        if (_appEl && _appEl._x_dataStack) {
-            const _app = _appEl._x_dataStack[0];
-            currentPhotoAllIndex = _app.allImages.findIndex(img => img.filepath === fd.filepath);
-
-            // Proactively load next batch when within PAGE_SIZE of the end of rendered images
-            if (currentPhotoAllIndex >= 0 && _app.hasMoreImages &&
-                    currentPhotoAllIndex >= _app.images.length - PAGE_SIZE) {
-                _app.loadMoreImages();
-            }
-        }
-
-        // Update navigation buttons state
-        if (typeof updateNavigationButtons === 'function') {
-            updateNavigationButtons();
-        }
 
         ao_module_setWindowTitle(T('app/title', 'Photo') + ' - ' + fd.filename);
         if (!ao_module_virtualDesktop){
@@ -1450,22 +1440,17 @@ function showImage(object){
             })
         }).then(resp => {
             resp.json().then(data => {
+                if (fd.filepath !== currentPhotoFilepath) return; // moved on
                 formatExifData(data, fd);
             })
         }).catch(error => {
             console.error('Failed to fetch EXIF data:', error);
+            if (fd.filepath !== currentPhotoFilepath) return;
             formatExifData({}, fd); // Call with empty EXIF to show tone analysis
         });
     });
 }
 
-
-// Function to load full-size image in background with progress tracking
-function loadFullSizeImageInBackground(fullSizeUrl, fileData) {
-    console.log('Starting background download of full-size image...');
-    const fullImage = document.getElementById('fullImage');
-    fullImage.src = fullSizeUrl;
-}
 
 // ── Download current photo ─────────────────────────────────────────────────────
 // Streams the *original* file (RAW included) via the media server's download
@@ -1654,32 +1639,35 @@ function initPhotoRatingWidget() {
 }
 document.addEventListener('DOMContentLoaded', initPhotoRatingWidget);
 
+// Keys of the viewer: arrows step through the photos, + / - / 0 zoom,
+// Escape fits a zoomed photo, then closes
 $(document).on("keydown", function(e){
-    // Arrows only step through photos while the viewer is open (they also
-    // move the cursor in the search box and the filter fields)
-    if ((e.keyCode == 37 || e.keyCode == 39) && !$('#photo-viewer').is(':visible')) {
+    if (!$('#photo-viewer').is(':visible')) return;
+    if (e.keyCode == 27 && $('#cast-photo-modal').hasClass('visible')) {
+        closePhotoCastDialog();
         return;
     }
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.keyCode == 27){ // Escape
-        if ($('#photo-viewer').is(':visible')) {
+        if (PhotoViewer.isZoomed()) {
+            PhotoViewer.fit(true);
+        } else {
             closeViewer();
         }
-    } else if (e.keyCode == 37){
-        //Left
-        if (typeof showPreviousImage === 'function') {
-            showPreviousImage();
-        } else if (prePhoto != null){
-            showImage(prePhoto);
-        }
-       
-    }else if (e.keyCode == 39){
-        //Right
-        if (typeof showNextImage === 'function') {
-            showNextImage();
-        } else if (nextPhoto != null){
-            showImage(nextPhoto);
-        }
-        
+        return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.keyCode == 37){
+        PhotoViewer.go(-1);
+    } else if (e.keyCode == 39){
+        PhotoViewer.go(1);
+    } else if (e.key === '+' || e.key === '=') {
+        PhotoViewer.zoomBy(1.5);
+    } else if (e.key === '-') {
+        PhotoViewer.zoomBy(1 / 1.5);
+    } else if (e.key === '0') {
+        PhotoViewer.fit(true);
     }
 })
 
