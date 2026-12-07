@@ -131,10 +131,11 @@ func (s *swarm) magnet() string {
 	return s.mi.Magnet(&h, &info).String()
 }
 
-func setSeedRatio(t *testing.T, m *Manager, user string, ratio float64) {
+// setNoSeed turns seeding off (or on) for user.
+func setNoSeed(t *testing.T, m *Manager, user string, off bool) {
 	t.Helper()
 	us := m.UserSettings(user)
-	us.SeedRatio = ratio
+	us.NoSeed = off
 	if _, err := m.SetUserSettings(user, us); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestTorrentFromFile(t *testing.T) {
 	dataDir := t.TempDir()
 	m := newTestManager(t, host, dataDir)
 	s.connect(m)
-	setSeedRatio(t, m, "alice", 0)
+	setNoSeed(t, m, "alice", true)
 
 	task, err := m.Add("alice", AddRequest{Torrent: s.data})
 	if err != nil {
@@ -201,7 +202,7 @@ func TestTorrentOverPureGoUTP(t *testing.T) {
 	host := newFakeHost(t)
 	m := newTestManager(t, host, "")
 	s.connectWith(m, utpOnly)
-	setSeedRatio(t, m, "alice", 0)
+	setNoSeed(t, m, "alice", true)
 
 	task, err := m.Add("alice", AddRequest{Torrent: s.data})
 	if err != nil {
@@ -222,7 +223,7 @@ func TestTorrentFileSelection(t *testing.T) {
 	host := newFakeHost(t)
 	m := newTestManager(t, host, "")
 	s.connect(m)
-	setSeedRatio(t, m, "alice", 0)
+	setNoSeed(t, m, "alice", true)
 
 	probe, err := probeTorrentData(s.data)
 	if err != nil {
@@ -292,6 +293,64 @@ func TestTorrentMagnetAndSeeding(t *testing.T) {
 	}
 }
 
+func TestUserSettingsSeeds(t *testing.T) {
+	tests := []struct {
+		ratio  float64
+		noSeed bool
+		want   bool
+	}{
+		{1, false, true},
+		{1, true, false},
+		{MinSeedRatio, false, true},
+		{MinSeedRatio, true, false},
+	}
+	for _, tc := range tests {
+		us := UserSettings{SeedRatio: tc.ratio, NoSeed: tc.noSeed}
+		if got := us.Seeds(); got != tc.want {
+			t.Errorf("ratio %v noSeed %v: Seeds() = %v, want %v", tc.ratio, tc.noSeed, got, tc.want)
+		}
+	}
+}
+
+// With seeding turned off a finished torrent completes at once, and turning
+// it off stops a torrent that is seeding.
+func TestTorrentNoSeed(t *testing.T) {
+	s := newSwarm(t)
+	host := newFakeHost(t)
+	m := newTestManager(t, host, "")
+	s.connect(m)
+	setNoSeed(t, m, "alice", true)
+	task, err := m.Add("alice", AddRequest{URL: s.magnet()})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	v := waitState(t, m, "alice", task.ID, StateSeeding, StateCompleted, StateFailed)
+	if v.State != StateCompleted {
+		t.Fatalf("state %s error %q, want completed", v.State, v.Error)
+	}
+	for name, content := range s.files {
+		assertFile(t, filepath.Join(downloadDir(host, "alice"), "pack", filepath.FromSlash(name)), content)
+	}
+	if v.Torrent == nil || v.Torrent.SeedRatio != 0 {
+		t.Errorf("a torrent that does not seed shows a seed ratio: %+v", v.Torrent)
+	}
+	if err := m.Remove("alice", task.ID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	//Seeding, then turned off
+	setNoSeed(t, m, "alice", false)
+	task, err = m.Add("alice", AddRequest{URL: s.magnet(), Folder: "user:/Download/again/"})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if v := waitState(t, m, "alice", task.ID, StateSeeding, StateCompleted, StateFailed); v.State != StateSeeding {
+		t.Fatalf("state %s error %q, want seeding", v.State, v.Error)
+	}
+	setNoSeed(t, m, "alice", true)
+	waitState(t, m, "alice", task.ID, StateCompleted)
+}
+
 func TestTorrentToNetworkDrive(t *testing.T) {
 	s := newSwarm(t)
 	host := newFakeHost(t)
@@ -299,7 +358,7 @@ func TestTorrentToNetworkDrive(t *testing.T) {
 	dataDir := t.TempDir()
 	m := newTestManager(t, host, dataDir)
 	s.connect(m)
-	setSeedRatio(t, m, "alice", 0)
+	setNoSeed(t, m, "alice", true)
 
 	task, err := m.Add("alice", AddRequest{Torrent: s.data})
 	if err != nil {
@@ -323,7 +382,7 @@ func TestTorrentRemoveDeletesFiles(t *testing.T) {
 	dataDir := t.TempDir()
 	m := newTestManager(t, host, dataDir)
 	s.connect(m)
-	setSeedRatio(t, m, "alice", 0)
+	setNoSeed(t, m, "alice", true)
 
 	task, err := m.Add("alice", AddRequest{Torrent: s.data})
 	if err != nil {

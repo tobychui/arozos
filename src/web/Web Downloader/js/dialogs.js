@@ -400,6 +400,8 @@
             $id("setNotify").checked = u.notify;
             $id("setRatio").value = u.seedRatio;
             $id("setHours").value = u.seedHours;
+            $id("setNoSeed").checked = !!u.noSeed;
+            seedLimitsChanged();
             var note = $id("torrentNote");
             note.hidden = torrentsAllowed();
             note.className = "note warn";
@@ -455,6 +457,14 @@
         return isNaN(n) ? def : n;
     }
 
+    //The ratio and time limits do not apply while seeding is off
+    function seedLimitsChanged() {
+        var off = $id("setNoSeed").checked;
+        $id("seedLimits").classList.toggle("disabled", off);
+        $id("setRatio").disabled = off;
+        $id("setHours").disabled = off;
+    }
+
     function saveSettings() {
         var s = WD.state.settings;
         if (!s) {
@@ -467,8 +477,9 @@
             speedLimit: WD.fieldToRate($id("setSpeed"), $id("setSpeedUnit")),
             autoRetry: Math.round(num("setRetry", s.user.autoRetry)),
             conflict: $id("setConflict").value,
-            seedRatio: num("setRatio", s.user.seedRatio),
+            seedRatio: Math.min(100, Math.max(0.1, num("setRatio", s.user.seedRatio))),
             seedHours: num("setHours", s.user.seedHours),
+            noSeed: $id("setNoSeed").checked,
             notify: $id("setNotify").checked
         };
         var btn = $id("btnSaveSettings");
@@ -568,6 +579,7 @@
             });
         });
         $id("btnAddGo").addEventListener("click", submitAdd);
+        $id("setNoSeed").addEventListener("change", seedLimitsChanged);
         $id("btnAddFolder").addEventListener("click", function () { chooseFolder($id("addFolder")); });
         $id("btnSetFolder").addEventListener("click", function () { chooseFolder($id("setFolder")); });
         $id("btnTorrentUpload").addEventListener("click", function () { $id("torrentInput").click(); });

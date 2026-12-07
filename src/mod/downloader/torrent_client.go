@@ -431,7 +431,7 @@ func (m *Manager) runTorrent(ctx context.Context, j *job) error {
 
 	//Seeding gives back to the swarm, up to the user's ratio or time
 	us := m.UserSettings(t.Owner)
-	if us.SeedRatio <= 0 {
+	if !us.Seeds() {
 		return nil
 	}
 	seedStart := t.SeedStart
@@ -454,7 +454,8 @@ func (m *Manager) runTorrent(ctx context.Context, j *job) error {
 	for {
 		report()
 		us := m.UserSettings(t.Owner)
-		if us.SeedRatio <= 0 {
+		if !us.Seeds() {
+			//Turned off while seeding: stop now
 			save()
 			return nil
 		}

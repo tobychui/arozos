@@ -117,6 +117,20 @@ func TestSettingsClean(t *testing.T) {
 		u.AutoRetry != 10 || u.Conflict != ConflictRename || u.SeedRatio != d.SeedRatio || u.SeedHours != d.SeedHours {
 		t.Errorf("user settings not cleaned: %+v", u)
 	}
+	ratios := []struct{ in, want float64 }{
+		{0, MinSeedRatio},
+		{0.05, MinSeedRatio},
+		{0.1, 0.1},
+		{2.5, 2.5},
+		{100, 100},
+		{101, d.SeedRatio},
+		{-1, d.SeedRatio},
+	}
+	for _, tc := range ratios {
+		if got := (UserSettings{SeedRatio: tc.in}).clean().SeedRatio; got != tc.want {
+			t.Errorf("seed ratio %v cleaned to %v, want %v", tc.in, got, tc.want)
+		}
+	}
 	if got := (UserSettings{Folder: "user:/Videos"}).clean().Folder; got != "user:/Videos/" {
 		t.Errorf("folder = %q, want a trailing slash", got)
 	}

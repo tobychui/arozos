@@ -58,7 +58,7 @@
                 "settings/conflict": "同名檔案已存在時",
                 "settings/notify": "下載完成或失敗時通知我",
                 "settings/seedRatio": "做種直到分享率達到",
-                "settings/seedRatioHint": "上傳量除以下載量。0 表示下載完成後立即停止。",
+                "settings/seedRatioHint": "上傳量除以下載量，範圍 0.1 至 100。",
                 "settings/seedHours": "最長做種時間（小時）",
                 "settings/seedHoursHint": "0 表示不限時間。",
                 "settings/serverNote": "這些限制適用於此伺服器的所有使用者。",
@@ -197,7 +197,8 @@
                 "remove/textDone": "「{name}」將從清單中移除。除非您同時刪除檔案，否則檔案會保留在 {folder}。",
                 "remove/textOpen": "「{name}」將會停止並從清單中移除，未完成的部分會被刪除。",
                 "toast/removedFiles": "已連同檔案一起移除",
-                "toast/removed": "已從清單移除"
+                "toast/removed": "已從清單移除",
+                "settings/noSeed": "下載完成後停止（不做種）"
             },
             "titles": {
                 "Menu": "選單",
@@ -267,7 +268,7 @@
                 "settings/conflict": "同名檔案已存在時",
                 "settings/notify": "下載完成或失敗時通知我",
                 "settings/seedRatio": "做種直到分享率達到",
-                "settings/seedRatioHint": "上傳量除以下載量。0 表示下載完成後立即停止。",
+                "settings/seedRatioHint": "上傳量除以下載量，範圍 0.1 至 100。",
                 "settings/seedHours": "最長做種時間（小時）",
                 "settings/seedHoursHint": "0 表示不限時間。",
                 "settings/serverNote": "這些限制適用於此伺服器的所有使用者。",
@@ -406,7 +407,8 @@
                 "remove/textDone": "「{name}」將從清單中移除。除非您同時刪除檔案，否則檔案會保留在 {folder}。",
                 "remove/textOpen": "「{name}」將會停止並從清單中移除，未完成的部分會被刪除。",
                 "toast/removedFiles": "已連同檔案一起移除",
-                "toast/removed": "已從清單移除"
+                "toast/removed": "已從清單移除",
+                "settings/noSeed": "下載完成後停止（不做種）"
             },
             "titles": {
                 "Menu": "選單",
@@ -476,7 +478,7 @@
                 "settings/conflict": "同名文件已存在时",
                 "settings/notify": "下载完成或失败时通知我",
                 "settings/seedRatio": "做种直到分享率达到",
-                "settings/seedRatioHint": "上传量除以下载量。0 表示下载完成后立即停止。",
+                "settings/seedRatioHint": "上传量除以下载量，范围 0.1 至 100。",
                 "settings/seedHours": "最长做种时间（小时）",
                 "settings/seedHoursHint": "0 表示不限时间。",
                 "settings/serverNote": "这些限制适用于此服务器的所有用户。",
@@ -615,7 +617,8 @@
                 "remove/textDone": "“{name}”将从列表中移除。除非同时删除文件，否则文件会保留在 {folder}。",
                 "remove/textOpen": "“{name}”将停止并从列表中移除，未完成的部分会被删除。",
                 "toast/removedFiles": "已连同文件一起移除",
-                "toast/removed": "已从列表移除"
+                "toast/removed": "已从列表移除",
+                "settings/noSeed": "下载完成后停止（不做种）"
             },
             "titles": {
                 "Menu": "菜单",
@@ -685,7 +688,7 @@
                 "settings/conflict": "When a file of that name exists",
                 "settings/notify": "Notify me when a download finishes or fails",
                 "settings/seedRatio": "Seed until the ratio reaches",
-                "settings/seedRatioHint": "Uploaded divided by downloaded. 0 stops right after downloading.",
+                "settings/seedRatioHint": "Uploaded divided by downloaded, from 0.1 to 100.",
                 "settings/seedHours": "Seed for at most (hours)",
                 "settings/seedHoursHint": "0 means no time limit.",
                 "settings/serverNote": "These limits apply to every user of this server.",
@@ -824,7 +827,8 @@
                 "remove/textDone": "“{name}” will be removed from the list. The file stays in {folder} unless you also delete it.",
                 "remove/textOpen": "“{name}” will be stopped and removed from the list. Its unfinished parts are deleted.",
                 "toast/removedFiles": "Removed with its files",
-                "toast/removed": "Removed from the list"
+                "toast/removed": "Removed from the list",
+                "settings/noSeed": "Stop when the download finishes (do not seed)"
             },
             "titles": {
                 "Menu": "Menu",
@@ -894,7 +898,7 @@
                 "settings/conflict": "同じ名前のファイルがある場合",
                 "settings/notify": "ダウンロードの完了または失敗を通知する",
                 "settings/seedRatio": "共有比がこの値になるまでシード",
-                "settings/seedRatioHint": "アップロード量 ÷ ダウンロード量。0 はダウンロード後すぐに停止します。",
+                "settings/seedRatioHint": "アップロード量 ÷ ダウンロード量。0.1 から 100 まで。",
                 "settings/seedHours": "最長シード時間（時間）",
                 "settings/seedHoursHint": "0 は時間制限なしです。",
                 "settings/serverNote": "これらの制限はこのサーバーのすべてのユーザーに適用されます。",
@@ -1033,7 +1037,8 @@
                 "remove/textDone": "「{name}」をリストから削除します。ファイルも削除しない限り、ファイルは {folder} に残ります。",
                 "remove/textOpen": "「{name}」を停止してリストから削除します。未完了の部分は削除されます。",
                 "toast/removedFiles": "ファイルごと削除しました",
-                "toast/removed": "リストから削除しました"
+                "toast/removed": "リストから削除しました",
+                "settings/noSeed": "ダウンロード完了後に停止する（シードしない）"
             },
             "titles": {
                 "Menu": "メニュー",
@@ -1103,7 +1108,7 @@
                 "settings/conflict": "같은 이름의 파일이 있으면",
                 "settings/notify": "다운로드가 완료되거나 실패하면 알림",
                 "settings/seedRatio": "공유 비율이 이 값에 도달할 때까지 시딩",
-                "settings/seedRatioHint": "업로드량 ÷ 다운로드량. 0이면 다운로드 직후 중지합니다.",
+                "settings/seedRatioHint": "업로드량 ÷ 다운로드량, 0.1부터 100까지.",
                 "settings/seedHours": "최대 시딩 시간(시간)",
                 "settings/seedHoursHint": "0은 시간 제한 없음입니다.",
                 "settings/serverNote": "이 제한은 이 서버의 모든 사용자에게 적용됩니다.",
@@ -1242,7 +1247,8 @@
                 "remove/textDone": "“{name}”을(를) 목록에서 제거합니다. 파일도 삭제하지 않으면 파일은 {folder}에 남습니다.",
                 "remove/textOpen": "“{name}”을(를) 중지하고 목록에서 제거합니다. 완료되지 않은 부분은 삭제됩니다.",
                 "toast/removedFiles": "파일과 함께 제거했습니다",
-                "toast/removed": "목록에서 제거했습니다"
+                "toast/removed": "목록에서 제거했습니다",
+                "settings/noSeed": "다운로드가 끝나면 중지 (시딩하지 않음)"
             },
             "titles": {
                 "Menu": "메뉴",

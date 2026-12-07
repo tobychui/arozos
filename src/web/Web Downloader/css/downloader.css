@@ -1041,6 +1041,10 @@ textarea {
     line-height: 1.35;
 }
 
+.field-row.disabled {
+    opacity: 0.5;
+}
+
 .check input {
     margin: 0;
     width: 15px;

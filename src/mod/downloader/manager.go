@@ -1499,10 +1499,12 @@ func (m *Manager) viewLocked(t *Task) TaskView {
 	if t.Kind == KindTorrent {
 		us := m.userSettingsLocked(t.Owner)
 		tv := &TorrentView{
-			InfoHash:  t.InfoHash,
-			Uploaded:  uploaded,
-			SeedRatio: us.SeedRatio,
-			Files:     []TorrentFileView{},
+			InfoHash: t.InfoHash,
+			Uploaded: uploaded,
+			Files:    []TorrentFileView{},
+		}
+		if us.Seeds() {
+			tv.SeedRatio = us.SeedRatio
 		}
 		if rs := m.runs[t.ID]; rs != nil {
 			rs.mu.Lock()

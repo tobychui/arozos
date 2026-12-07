@@ -13,9 +13,19 @@ type UserSettings struct {
 	SpeedLimit  int64   `json:"speedLimit"`  //Bytes per second over all web / FTP / SFTP downloads, 0 = no limit
 	AutoRetry   int     `json:"autoRetry"`   //Automatic retries after a network error
 	Conflict    string  `json:"conflict"`    //ConflictRename or ConflictOverwrite
-	SeedRatio   float64 `json:"seedRatio"`   //Upload / download ratio torrents seed to, 0 = do not seed
+	SeedRatio   float64 `json:"seedRatio"`   //Upload / download ratio torrents seed to, MinSeedRatio to 100
 	SeedHours   float64 `json:"seedHours"`   //Longest seeding time, 0 = no time limit
+	NoSeed      bool    `json:"noSeed"`      //Stop torrents once downloaded instead of seeding
 	Notify      bool    `json:"notify"`      //Send a notification when a download finishes or fails
+}
+
+// MinSeedRatio is the lowest seed ratio; turning seeding off is NoSeed.
+const MinSeedRatio = 0.1
+
+// Seeds reports whether finished torrents seed, which is unless the user
+// turned seeding off.
+func (s UserSettings) Seeds() bool {
+	return !s.NoSeed
 }
 
 // ServerSettings are the administrator's limits for the whole server.
@@ -82,6 +92,8 @@ func (s UserSettings) clean() UserSettings {
 	}
 	if s.SeedRatio < 0 || s.SeedRatio > 100 {
 		s.SeedRatio = d.SeedRatio
+	} else if s.SeedRatio < MinSeedRatio {
+		s.SeedRatio = MinSeedRatio
 	}
 	if s.SeedHours < 0 || s.SeedHours > 24*365 {
 		s.SeedHours = d.SeedHours
