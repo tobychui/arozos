@@ -28,7 +28,7 @@ and their indirect `golang.org/x/text` (BSD-3) and `gopkg.in/sourcemap.v1`
 
 | Source | What it gives the site |
 |---|---|
-| [`src/web/Terminal/docs/api.json`](../../src/web/Terminal/docs/api.json) | The function list of every library: names, signatures, return types, one-line descriptions and examples. The same file is the Terminal app's in-app help, so the two never disagree |
+| [`src/web/Terminal/docs/api.json`](../../src/web/Terminal/docs/api.json) | The function list of every library: names, signatures, return types, one-line descriptions, examples and versions (`since`, `changes`, see below). The same file is the Terminal app's in-app help, so the two never disagree |
 | [`src/mod/agi/agi.go`](../../src/mod/agi/agi.go) | The runtime version (`AgiVersion`) shown in the header |
 | `pages/*.md` | Guides (introduction, paths, libraries, runtime, ...). Front matter: `title`, `summary`, `order` |
 | `reference/<library>.md` | The long-form text of each library page, seeded from [`src/mod/agi/README.md`](../../src/mod/agi/README.md). A heading that starts with a backticked signature (`` ## `filelib.readFile(vpath)` → `string` ``) becomes a function card and is paired with its api.json entry |
@@ -43,6 +43,31 @@ api.json neighbour with the api.json description. Every build prints a
 and pages or sections that exist on one side only. Fix drift by adding the
 missing entries to api.json (one object per library section, see the
 maintainer note in the AGI README) or a heading to the reference page.
+
+## Version labels
+
+Every api.json entry names the AGI version it first shipped in, and may list
+later versions that changed it:
+
+```json
+"since": "3.0",
+"changes": [{ "version": "4.1", "note": "Reads RAR archives." }]
+```
+
+The card shows `v3.0` next to the function name, a `changed v4.1` label and
+the note under the description; the function index of each page has a version
+column. A version is the `AgiVersion` constant
+([`src/mod/agi/agi.go`](../../src/mod/agi/agi.go)) of the build that first
+had the function, and `1.0` for functions older than the constant (it first
+appeared as `1.1` in October 2020). The first labels were traced from git
+history: the first commit that defined each function, and the `AgiVersion`
+in that commit's tree.
+
+When you add a function, bump `AgiVersion` and give the entry that version as
+`since`; when you change what an existing one does, add a `changes` entry.
+The drift report lists entries without `since`, versions newer than
+`AgiVersion`, and changes that are not after `since` and in order, and
+`TestAPIVersionLabels` fails on them.
 
 ## The playground
 

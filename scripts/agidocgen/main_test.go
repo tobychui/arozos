@@ -343,3 +343,94 @@ func TestPlayMode(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareVersions(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"1.0", "1.0", 0},
+		{"1.0", "1", 0},
+		{"3.9", "3.10", -1},
+		{"4.1", "4.0", 1},
+		{"2.2", "10.0", -1},
+	}
+	for _, c := range cases {
+		if got := compareVersions(c.a, c.b); got != c.want {
+			t.Errorf("compareVersions(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestCheckVersions(t *testing.T) {
+	cases := []struct {
+		name string
+		fn   Function
+		want string // part of the one finding, "" for none
+	}{
+		{"fine", Function{Since: "3.0", Changes: []Change{{"4.1", "Reads RAR archives."}}}, ""},
+		{"no since", Function{}, "has no since"},
+		{"from the future", Function{Since: "4.2"}, "newer than AgiVersion"},
+		{"change before since", Function{Since: "3.0", Changes: []Change{{"2.2", "x"}}}, "is not after 3.0"},
+		{"change out of order", Function{Since: "1.0", Changes: []Change{{"3.0", "x"}, {"2.0", "y"}}}, "is not after 3.0"},
+		{"change without note", Function{Since: "1.0", Changes: []Change{{"3.0", ""}}}, "without a version or note"},
+	}
+	for _, c := range cases {
+		f := c.fn
+		f.Name = "lib.fn"
+		got := checkVersions(&API{Sections: []*Section{{ID: "lib", Functions: []*Function{&f}}}}, "4.1")
+		switch {
+		case c.want == "" && len(got) != 0:
+			t.Errorf("%s: unexpected findings %v", c.name, got)
+		case c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)):
+			t.Errorf("%s: findings %v, want one containing %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Every api.json entry carries a since version the runtime can have shipped.
+func TestAPIVersionLabels(t *testing.T) {
+	api, err := loadAPI(filepath.Join("..", "..", "src", "web", "Terminal", "docs", "api.json"))
+	if err != nil {
+		t.Fatalf("loadAPI: %v", err)
+	}
+	version, err := readAgiVersion(filepath.Join("..", "..", "src", "mod", "agi", "agi.go"))
+	if err != nil {
+		t.Fatalf("readAgiVersion: %v", err)
+	}
+	for _, f := range checkVersions(api, version) {
+		t.Errorf("api.json: %s", f)
+	}
+}
+
+func TestVersionLabelsRendered(t *testing.T) {
+	s := &siteModel{}
+	if err := s.parseTemplates(); err != nil {
+		t.Fatalf("parseTemplates: %v", err)
+	}
+	f := &Function{Name: "ziplib.getFileFromZip", Sig: "ziplib.getFileFromZip(zipPath, file)", Since: "3.0",
+		Changes: []Change{{"4.1", "Reads RAR archives."}}}
+	fv := &fnView{Level: 2, ID: "x", Sigs: []sigView{entrySig(f)}}
+	var b bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&b, "fn", fv); err != nil {
+		t.Fatalf("fn template: %v", err)
+	}
+	for _, want := range []string{
+		`<span class="ver" title="Added in AGI 3.0">v3.0</span>`,
+		`title="Changed in AGI 4.1: Reads RAR archives.">changed v4.1</span>`,
+		`<p class="fn-change"><span>v4.1</span> Reads RAR archives.</p>`,
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("card lacks %s\n%s", want, b.String())
+		}
+	}
+
+	fv = &fnView{Level: 2, ID: "y", Sigs: []sigView{entrySig(&Function{Name: "old"})}}
+	b.Reset()
+	if err := s.tpl.ExecuteTemplate(&b, "fn", fv); err != nil {
+		t.Fatalf("fn template: %v", err)
+	}
+	if strings.Contains(b.String(), `class="ver`) {
+		t.Errorf("an entry without since should have no label\n%s", b.String())
+	}
+}

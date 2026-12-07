@@ -1,5 +1,6 @@
 ---
 title: meetroom
+section: meetroom
 load: requirelib("meetroom");
 order: 250
 ---

@@ -463,16 +463,32 @@ func TestZiplib(t *testing.T) {
 	}
 }
 
-func TestZipSlipRefused(t *testing.T) {
+func TestZipDuplicatePathsRefused(t *testing.T) {
+	files := []File{{Path: "user:/a.txt", Data: []byte("1")}, {Path: "user:/other/a.txt", Data: []byte("2")}}
+	cases := []struct{ name, code string }{
+		{"create", `ziplib.createZipFile(["user:/a.txt", "user:/other/a.txt"], "user:/out.zip")`},
+		{"add", `ziplib.createZipFile(["user:/a.txt"], "user:/out.zip"); ziplib.addFileToZip("user:/out.zip", "user:/other/a.txt")`},
+	}
+	for _, c := range cases {
+		res := runCode(t, `requirelib("ziplib"); try { `+c.code+`; sendResp("done"); } catch(e) { sendResp(e.message); }`, files, nil)
+		if !strings.Contains(res.Response, "same path in the archive: a.txt") {
+			t.Errorf("%s: response = %q", c.name, res.Response)
+		}
+	}
+}
+
+func TestZipSlipSkipped(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	w, _ := zw.Create("../../evil.txt")
 	w.Write([]byte("x"))
+	w, _ = zw.Create("good.txt")
+	w.Write([]byte("y"))
 	zw.Close()
 	files := []File{{Path: "user:/bad.zip", Data: buf.Bytes()}}
 	res := runCode(t, `requirelib("ziplib"); try { ziplib.extractZipFile("user:/bad.zip", "user:/out"); sendResp("extracted"); } catch(e) { sendResp(e.name); }`, files, nil)
-	if res.Response != "ZipLibError" {
-		t.Errorf("zip slip extracted: %q", res.Response)
+	if res.Response != "extracted" {
+		t.Errorf("safe entries not extracted: %q", res.Response)
 	}
 	for _, f := range res.Written {
 		if strings.Contains(f.Path, "evil") {

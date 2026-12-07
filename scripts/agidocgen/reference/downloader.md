@@ -139,8 +139,9 @@ User settings (`user`):
 | `speedLimit` | Bytes per second over all web, FTP and SFTP downloads, `0` for no limit |
 | `autoRetry` | Automatic retries after a network error |
 | `conflict` | `"rename"` or `"overwrite"` |
-| `seedRatio` | Upload / download ratio torrents seed to, `0` stops at once |
+| `seedRatio` | Upload / download ratio torrents seed to, `0.1` to `100` (lower values become `0.1`); use `noSeed` to not seed at all |
 | `seedHours` | Longest seeding time, `0` for no time limit |
+| `noSeed` | `true` stops torrents as soon as they are downloaded instead of seeding; turning it on also stops torrents that are seeding |
 | `notify` | Send a notification when a download finishes or fails |
 
 Server settings (`server`, administrators):

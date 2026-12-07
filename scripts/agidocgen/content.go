@@ -37,7 +37,41 @@ type Function struct {
 	Ret     string `json:"ret"`
 	Example string `json:"example"`
 
+	// Since is the AgiVersion the function first shipped in ("1.0" for
+	// everything older than the version constant). Changes lists later
+	// versions that changed what it does, oldest first.
+	Since   string   `json:"since"`
+	Changes []Change `json:"changes"`
+
 	names []string // Name split into the identifiers it covers
+}
+
+// Change is one version that changed a function, e.g. {"4.1", "Reads RAR archives."}.
+type Change struct {
+	Version string `json:"version"`
+	Note    string `json:"note"`
+}
+
+// compareVersions orders dotted versions numerically ("3.10" after "3.9").
+// It returns -1, 0 or 1; a part that is not a number counts as 0.
+func compareVersions(a, b string) int {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			y, _ = strconv.Atoi(pb[i])
+		}
+		if x != y {
+			if x < y {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
 }
 
 // Names lists every identifier an entry documents. "http.put / http.patch"
@@ -89,6 +123,40 @@ func loadAPI(path string) (*API, error) {
 		seen[s.ID] = true
 	}
 	return api, nil
+}
+
+// checkVersions lists the api.json entries whose version labels are missing
+// or impossible: no since, a version newer than the runtime, or a change
+// that is not after the since version and in order.
+func checkVersions(api *API, current string) []string {
+	var out []string
+	for _, s := range api.Sections {
+		for _, f := range s.Functions {
+			where := s.ID + ": " + f.Name
+			if f.Since == "" {
+				out = append(out, where+" has no since")
+				continue
+			}
+			if compareVersions(f.Since, current) > 0 {
+				out = append(out, where+" since "+f.Since+" is newer than AgiVersion "+current)
+			}
+			prev := f.Since
+			for _, c := range f.Changes {
+				switch {
+				case c.Version == "" || c.Note == "":
+					out = append(out, where+" has a change without a version or note")
+				case compareVersions(c.Version, prev) <= 0:
+					out = append(out, where+" change "+c.Version+" is not after "+prev)
+				case compareVersions(c.Version, current) > 0:
+					out = append(out, where+" change "+c.Version+" is newer than AgiVersion "+current)
+				}
+				if c.Version != "" {
+					prev = c.Version
+				}
+			}
+		}
+	}
+	return out
 }
 
 var agiVersionRe = regexp.MustCompile(`AgiVersion\s+string\s*=\s*"([^"]+)"`)

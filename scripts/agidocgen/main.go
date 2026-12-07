@@ -77,6 +77,7 @@ func build(opt options) (*report, error) {
 	if err != nil {
 		return nil, err
 	}
+	rep.versions = checkVersions(api, version)
 	icons, err := loadIcons(opt.Icons)
 	if err != nil {
 		return nil, err
@@ -150,6 +151,7 @@ type report struct {
 	noHeading    []string // in api.json, no heading in its reference page
 	noPage       []string // api.json sections without a reference page
 	pageOnly     []string // reference pages without an api.json section
+	versions     []string // api.json entries with a missing or impossible since / changes version
 	notes        []string
 }
 
@@ -167,13 +169,14 @@ func (r *report) print(w *os.File) {
 	section("Documented in reference/*.md but missing from api.json (Terminal's in-app help)", r.missingInAPI)
 	section("api.json sections without a reference page (drawn from api.json alone)", r.noPage)
 	section("Reference pages without an api.json section", r.pageOnly)
+	section("api.json version labels to fix (since: the AgiVersion a function first shipped in)", r.versions)
 	if len(r.noHeading) > 0 {
 		fmt.Fprintf(w, "\napi.json functions without a heading in reference/*.md, placed after their api.json neighbour (%d):\n  %s\n", len(r.noHeading), strings.Join(r.noHeading, ", "))
 	}
 	for _, n := range r.notes {
 		fmt.Fprintln(w, "\n"+n)
 	}
-	if len(r.missingInAPI)+len(r.noPage)+len(r.pageOnly) == 0 {
+	if len(r.missingInAPI)+len(r.noPage)+len(r.pageOnly)+len(r.versions) == 0 {
 		fmt.Fprintln(w, "\napi.json and the reference pages agree.")
 	}
 	fmt.Fprintln(w, strings.Repeat("-", 40))

@@ -310,7 +310,6 @@ a > code, .prose a > code { color: var(--link); }
 .prose blockquote {
   padding: 14px 18px; border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 7%, transparent);
-  border-left: 3px solid var(--accent);
   color: var(--text);
 }
 .prose blockquote > :last-child { margin-bottom: 0; }
@@ -397,6 +396,15 @@ pre code { font-size: inherit; background: none; padding: 0; white-space: pre; }
   padding: 1px 8px; border-radius: 999px;
   color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
+.ver {
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+  padding: 0 7px; border-radius: 999px;
+  color: var(--text-2); border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.ver-changed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.fn-change { margin-top: 4px; font-size: 13.5px; color: var(--text-2); }
+.fn-change span { font-family: var(--mono); font-size: 12px; color: var(--ok); margin-right: 4px; }
 .also { font-size: 13px; color: var(--text-3); margin-top: 4px; }
 .also code { font-size: 12px; }
 .fn-desc { margin-top: 6px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
@@ -427,6 +435,7 @@ pre code { font-size: inherit; background: none; padding: 0; white-space: pre; }
 .fn-index td:first-child code { background: none; padding: 0; font-size: 13px; }
 .fn-index .ix-ret code { background: none; padding: 0; color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .fn-index .ix-desc { color: var(--text-2); }
+.fn-index .ix-ver { font-family: var(--mono); font-size: 12px; color: var(--text-3); white-space: nowrap; text-align: right; }
 .fn-index tr:hover td { background: var(--fill); }
 
 /* ---------- Pager and footer ---------- */

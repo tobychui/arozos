@@ -16,7 +16,15 @@ import (
 )
 
 // The playground's ziplib handles zip, tar, tar.gz and gz on the drive; 7z
-// needs the server.
+// and RAR need the server.
+
+// serverOnly is the error for an archive the playground cannot read, or nil.
+func serverOnly(kind string) error {
+	if kind == "7z" || kind == "rar" {
+		return errors.New(kind + " archives need the server; the playground handles zip, tar, tar.gz and gz")
+	}
+	return nil
+}
 
 type archived struct {
 	name string // slash path inside the archive, folders end with "/"
@@ -49,6 +57,23 @@ func (r *run) collect(sources []string) ([]archived, error) {
 		}
 	}
 	return out, nil
+}
+
+// duplicatePath fails, like the server, when two entries claim one path.
+// Folders can be shared.
+func duplicatePath(items []archived) error {
+	isFolder := map[string]bool{}
+	for _, it := range items {
+		folder := strings.HasSuffix(it.name, "/")
+		for p := strings.TrimSuffix(it.name, "/"); p != "."; p, folder = path.Dir(p), true {
+			wasFolder, taken := isFolder[p]
+			if taken && !(folder && wasFolder) {
+				return errors.New("two items would be at the same path in the archive: " + p)
+			}
+			isFolder[p] = folder
+		}
+	}
+	return nil
 }
 
 func buildZip(items []archived) []byte {
@@ -97,13 +122,15 @@ func gunzip(b []byte) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(zr, 256<<20))
 }
 
-// archiveType sniffs an archive: "zip", "tar", "tar.gz", "gz", "7z" or "".
+// archiveType sniffs an archive: "zip", "tar", "tar.gz", "gz", "7z", "rar" or "".
 func archiveType(name string, b []byte) string {
 	switch {
 	case bytes.HasPrefix(b, []byte("PK\x03\x04")) || bytes.HasPrefix(b, []byte("PK\x05\x06")):
 		return "zip"
 	case bytes.HasPrefix(b, []byte("7z\xbc\xaf\x27\x1c")):
 		return "7z"
+	case bytes.HasPrefix(b, []byte("Rar!\x1a\x07")):
+		return "rar"
 	case bytes.HasPrefix(b, []byte{0x1f, 0x8b}):
 		if inner, err := gunzip(b); err == nil && len(inner) > 262 && string(inner[257:262]) == "ustar" {
 			return "tar.gz"
@@ -169,17 +196,28 @@ func readArchive(kind string, b []byte) ([]archived, error) {
 	return out, nil
 }
 
-// extract writes entries below dest, refusing names that climb out of it.
+// climbs reports whether an entry name tries to leave the destination folder.
+func climbs(name string) bool {
+	for _, part := range strings.Split(strings.ReplaceAll(name, `\`, "/"), "/") {
+		if part != "" && part != "." && strings.TrimRight(part, " .") == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// extract writes entries below dest. Like the server, it skips names that
+// climb out of it.
 func (r *run) extract(items []archived, dest string, only []string) error {
 	dest = Clean(dest)
 	if err := r.fs.MkdirAll(dest); err != nil {
 		return err
 	}
 	for _, it := range items {
-		name := strings.TrimPrefix(path.Clean("/"+it.name), "/")
-		if strings.HasPrefix(path.Clean(it.name), "..") {
-			return errors.New("illegal file path in archive: " + it.name)
+		if climbs(it.name) {
+			continue
 		}
+		name := strings.TrimPrefix(path.Clean("/"+it.name), "/")
 		if only != nil && !wanted(name, only) {
 			continue
 		}
@@ -251,6 +289,9 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			src := sources(call)
 			out := writable(call, 1)
 			items, err := r.collect(src)
+			if err == nil {
+				err = duplicatePath(items)
+			}
 			if err != nil {
 				return r.raise(vm, "ZipLibError", err)
 			}
@@ -291,8 +332,8 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 			if want != "" && kind != want {
 				return r.raise(vm, "ZipLibError", errors.New(src+" is not a "+want+" file"))
 			}
-			if kind == "7z" {
-				return r.raise(vm, "ZipLibError", errors.New("7z archives need the server; the playground handles zip, tar, tar.gz and gz"))
+			if err := serverOnly(kind); err != nil {
+				return r.raise(vm, "ZipLibError", err)
 			}
 			if kind == "gz" {
 				data, err := gunzip(b)
@@ -366,7 +407,9 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 	listing := func(call otto.FunctionCall) []archived {
 		kind, b, err := open(readable(call, 0))
 		if err == nil && kind != "zip" {
-			err = errors.New("not a zip file")
+			if err = serverOnly(kind); err == nil {
+				err = errors.New("not a zip file")
+			}
 		}
 		var items []archived
 		if err == nil {
@@ -478,6 +521,9 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 		kind, b, err := open(src)
 		var items []archived
 		if err == nil {
+			err = serverOnly(kind)
+		}
+		if err == nil {
 			items, err = readArchive(kind, b)
 		}
 		if err == nil {
@@ -518,6 +564,9 @@ func (r *run) injectZiplib(vm *otto.Otto) {
 				a.name = prefix + "/" + a.name
 			}
 			items = append(items, a)
+		}
+		if err := duplicatePath(items); err != nil {
+			return r.raise(vm, "ZipLibError", err)
 		}
 		if err := r.fs.WriteFile(zipPath, buildZip(items)); err != nil {
 			return r.raise(vm, "ZipLibError", err)

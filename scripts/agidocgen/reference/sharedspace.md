@@ -1,5 +1,6 @@
 ---
 title: sharedspace
+section: sharedspace
 load: requirelib("sharedspace");
 order: 240
 ---

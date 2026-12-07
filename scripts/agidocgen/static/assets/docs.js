@@ -114,7 +114,20 @@
   if (sideBtn) sideBtn.addEventListener("click", function () { setSide(!doc.classList.contains("side-open")); });
   $$("[data-side-close]").forEach(function (el) { el.addEventListener("click", function () { setSide(false); }); });
   var current = $(".side a[aria-current]");
-  if (current) current.scrollIntoView({ block: "center" });
+  // Centre the current link inside the sidebar only: scrollIntoView would
+  // also scroll the page, so a link low in the menu opened its page mid-way.
+  if (current) {
+    var sideBox = current.parentElement;
+    while (sideBox && sideBox !== document.body) {
+      var oy = getComputedStyle(sideBox).overflowY;
+      if ((oy === "auto" || oy === "scroll") && sideBox.scrollHeight > sideBox.clientHeight) break;
+      sideBox = sideBox.parentElement;
+    }
+    if (sideBox && sideBox !== document.body) {
+      var cr = current.getBoundingClientRect(), sr = sideBox.getBoundingClientRect();
+      sideBox.scrollTop += cr.top - sr.top - (sr.height - cr.height) / 2;
+    }
+  }
 
   $$("[data-kbd]").forEach(function (k) { k.textContent = isMac ? "⌘K" : "Ctrl K"; });
   $$("[data-copy]").forEach(function (b) {

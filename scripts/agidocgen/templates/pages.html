@@ -23,7 +23,7 @@
   {{if .Ref.Index}}<details class="fn-index"{{if le (len .Ref.Index) 24}} open{{end}}>
     <summary>Functions <span>{{len .Ref.Index}}</span></summary>
     <table>
-      <tbody>{{range .Ref.Index}}<tr><td><a href="#{{.Anchor}}"><code>{{.Name}}</code></a></td><td class="ix-ret">{{with .Ret}}<code>{{.}}</code>{{end}}</td><td class="ix-desc">{{.Desc}}</td></tr>{{end}}</tbody>
+      <tbody>{{range .Ref.Index}}<tr><td><a href="#{{.Anchor}}"><code>{{.Name}}</code></a></td><td class="ix-ret">{{with .Ret}}<code>{{.}}</code>{{end}}</td><td class="ix-desc">{{.Desc}}</td><td class="ix-ver">{{with .Since}}v{{.}}{{end}}</td></tr>{{end}}</tbody>
     </table>
   </details>{{end}}
   <div class="prose ref-body">
@@ -38,11 +38,14 @@
   <div class="fn-head">
     {{range $i, $s := .Sigs}}<div class="fn-sig"{{if eq $i 0}} role="heading" aria-level="{{$.Level}}"{{end}}>
       <code class="sig"><span class="sig-name">{{.Name}}</span>{{with .Args}}<span class="sig-args">{{.}}</span>{{end}}</code>
+      {{with .Since}}<span class="ver" title="Added in AGI {{.}}">v{{.}}</span>{{end}}
+      {{range .Changes}}<span class="ver ver-changed" title="Changed in AGI {{.Version}}: {{.Note}}">changed v{{.Version}}</span>{{end}}
       {{with .Ret}}<span class="ret" title="Returns">{{.}}</span>{{end}}
       {{if eq $i 0}}{{range $.Badges}}<span class="badge">{{.}}</span>{{end}}<a class="hd-link" href="#{{$.ID}}" aria-label="Link to {{.Name}}">#</a>{{end}}
     </div>
     {{with .Also}}<p class="also">Also covers {{range $j, $n := .}}{{if $j}}, {{end}}<code>{{$n}}</code>{{end}}</p>{{end}}
-    {{with .Desc}}<p class="fn-desc">{{.}}</p>{{end}}{{end}}
+    {{with .Desc}}<p class="fn-desc">{{.}}</p>{{end}}
+    {{range .Changes}}<p class="fn-change"><span>v{{.Version}}</span> {{.Note}}</p>{{end}}{{end}}
   </div>
   {{if .Body}}<div class="fn-body">{{.Body}}</div>{{end}}
   {{range .Examples}}<pre class="example"><code class="language-javascript">{{.}}</code></pre>{{end}}

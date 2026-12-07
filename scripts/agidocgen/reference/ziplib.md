@@ -4,6 +4,17 @@ section: ziplib
 order: 160
 ---
 
+Entry names come from whoever made the archive, so no extraction call writes
+outside `destDir`. An entry with `..` in its path, or with a name the server
+cannot create, is skipped, and links are never created (in a tar, a hard link
+to a file extracted before it becomes a copy). Skipped entries are noted in the
+system log; the rest are extracted as usual.
+
+The `create...` calls and `addFileToZip` throw when two files would have the
+same path inside the archive (one source given twice, two files of one name, or a
+file named like a folder), and nothing is written. Two folders of one name are
+merged as long as their files differ.
+
 ## `ziplib.extractZipFile(src, destDir)`
 ```javascript
 ziplib.extractZipFile("user:/a.zip", "user:/out/");
@@ -73,7 +84,7 @@ var tmp = ziplib.getFileFromZip("user:/a.zip", "docs/readme.txt");
 ```
 
 ## `ziplib.getCompressFileType(vpath)`
-Returns one of `zip`, `7z`, `tar`, `tar.gz`, `gz`, `unknown`.
+Returns one of `zip`, `7z`, `rar`, `tar`, `tar.gz`, `gz`, `unknown`.
 
 ```javascript
 var t = ziplib.getCompressFileType("user:/a.tgz");
@@ -91,6 +102,52 @@ ziplib.extractAnyFile("user:/archive.any", "user:/out/");
 
 ```javascript
 ziplib.createAnyZipFile(["user:/folder"], "user:/bundle.tar.gz", "tar.gz");
+```
+
+## `ziplib.extractPartialZip(archivePath, paths, destDir)`
+Extracts selected files or folders of a zip, 7z or RAR archive. `paths` is an
+array of paths inside the archive: a folder keeps its own name, a file lands
+directly in `destDir`, and `[""]` extracts everything. Existing files are
+overwritten.
+
+```javascript
+ziplib.extractPartialZip("user:/archive.zip", ["docs/", "readme.txt"], "user:/out/");
+```
+
+## `ziplib.getZipFileInfo(archivePath)`
+Returns counts and sizes of a zip, 7z or RAR archive as a JSON string:
+`{ fileCount, dirCount, totalUncompressedSize, totalCompressedSize }`.
+`dirCount` counts the folder entries stored in the archive, which some archives
+leave out. `totalCompressedSize` is 0 for 7z.
+
+```javascript
+var info = JSON.parse(ziplib.getZipFileInfo("user:/archive.zip"));
+console.log(info.fileCount + " files");
+```
+
+## `ziplib.addFileToZip(zipPath, sourcePath)`
+Adds a file or folder to an existing zip, which is rebuilt. A folder goes in
+under its own name, without its empty folders. Throws, leaving the zip
+unchanged, when the zip already has a file at one of the new paths.
+
+```javascript
+ziplib.addFileToZip("user:/bundle.zip", "user:/notes.txt");
+```
+
+## RAR support
+
+RAR archives (versions 1.5 to 5, solid and multi-part) are read by the same
+functions as zip: `listZipFileContents`, `listZipFileDir`, `getFileFromZip`,
+`getZipFileInfo`, `extractPartialZip` and `extractAnyFile`. They can't be
+created or added to, and password protected ones are not supported. Open a
+multi-part archive through its first part. Links stored in the archive are
+left out. `extractAnyFile` stops at a file that already exists, as it does
+for zip.
+
+```javascript
+requirelib("ziplib");
+var items = ziplib.listZipFileDir("user:/archive.rar", "");
+ziplib.extractAnyFile("user:/archive.rar", "user:/out/");
 ```
 
 ## 7z support (extensions on ziplib)

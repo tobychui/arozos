@@ -40,7 +40,8 @@ var libIcons = map[string]string{
 	"sysinfo": "gauge", "ziplib": "layers", "sqlite": "database", "llm": "sparkles",
 	"cnn": "eye", "ocr": "search", "office": "doc", "ffmpeg": "film", "websocket": "plug",
 	"scheduler": "clock", "sharedspace": "users", "meetroom": "video",
-	"notification": "send", "audio": "bell", "git": "git", "email": "mail", "cluster": "server",
+	"notification": "send", "audio": "bell", "git": "git", "email": "mail", "downloader": "download",
+	"cluster": "server",
 }
 
 // builtinRefs are drawn under "Built-in functions" instead of "Libraries".
@@ -76,11 +77,13 @@ type headingView struct {
 }
 
 type sigView struct {
-	Name string
-	Args string
-	Also []string
-	Ret  string
-	Desc string
+	Name    string
+	Args    string
+	Also    []string
+	Ret     string
+	Desc    string
+	Since   string   // AGI version the function first shipped in
+	Changes []Change // later versions that changed it
 }
 
 type fnView struct {
@@ -101,7 +104,7 @@ type itemView struct {
 }
 
 type indexRow struct {
-	Name, Ret, Desc, Anchor string
+	Name, Ret, Desc, Anchor, Since string
 }
 
 type guideView struct {
@@ -395,7 +398,7 @@ func (s *siteModel) refPage(r *RefPage) (*page, error) {
 			continue
 		}
 		for _, sg := range it.Fn.Sigs {
-			v.Index = append(v.Index, indexRow{Name: sg.Name, Ret: sg.Ret, Desc: sg.Desc, Anchor: it.Fn.ID})
+			v.Index = append(v.Index, indexRow{Name: sg.Name, Ret: sg.Ret, Desc: sg.Desc, Anchor: it.Fn.ID, Since: sg.Since})
 		}
 	}
 	for i := range toc {
@@ -469,7 +472,7 @@ func entrySig(f *Function) sigView {
 		sig = f.Name
 	}
 	name, args := splitSig(sig)
-	sv := sigView{Name: name, Args: args, Ret: f.Ret, Desc: f.Desc}
+	sv := sigView{Name: name, Args: args, Ret: f.Ret, Desc: f.Desc, Since: f.Since, Changes: f.Changes}
 	for _, n := range f.Names() {
 		if n != name {
 			sv.Also = append(sv.Also, n)
