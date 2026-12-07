@@ -937,7 +937,8 @@ $(window).on("focus", function(){
 /*
     Drag and drop: launcher entries, desktop folders and shortcuts, and
     folders from a File Manager window dropped on the dock are pinned;
-    desktop icons dropped on the trash are moved to the trash
+    desktop icons and File Manager files dropped on the trash are moved to
+    the trash
 */
 
 $("#navimenu").on("dragover", function(event){
@@ -976,9 +977,7 @@ $("#navimenu").on("drop", function(event){
     }
     var target = $(event.target).closest(".dockItem");
     if (target.attr("data-role") == "trash"){
-        if (dt.getData("desktopflag") == "true"){
-            recycleDroppedFiles(collectDropSources(dt.getData("filepath")));
-        }
+        recycleDrop(dt);
         return;
     }
     dockPinDropped(dt);

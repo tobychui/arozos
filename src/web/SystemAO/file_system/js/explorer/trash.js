@@ -1181,6 +1181,10 @@ function recycleFilesToTrash(filepaths){
                     }else{
                         refreshList();
                     }
+                    //The dock's trash icon turns full right away
+                    if (typeof parent.dockRefreshTrash == "function"){
+                        parent.dockRefreshTrash();
+                    }
                 }
 
                 // Check if there are files that is recycled from Desktop

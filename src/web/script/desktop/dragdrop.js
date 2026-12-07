@@ -425,7 +425,7 @@ function drop(ev) {
             */
             if (isSpecialPath(shortcutData.ShortcutPath)) {
                 if (getSpecialPathInfo(shortcutData.ShortcutPath).recycleOnDrop === true) {
-                    recycleDroppedFiles(collectDropSources(sourceFilepath));
+                    recycleDrop(ev.dataTransfer);
                 }
                 return;
             }
@@ -472,6 +472,60 @@ function collectDropSources(sourceFilepath){
 }
 
 /*
+    A drop on a trash bin: the one on the dock, or a shortcut to it on the
+    desktop. It carries either desktop icons or files dragged out of a File
+    Manager window. The latter only set "filedata", and are handed back to
+    that window to recycle, so that its listing follows and a full trash bin
+    gets its dialog.
+*/
+function recycleDrop(dt){
+    if (dt.getData("desktopflag") == "true"){
+        recycleDroppedFiles(collectDropSources(dt.getData("filepath")));
+        return;
+    }
+
+    let paths = [];
+    try {
+        JSON.parse(dt.getData("filedata") || "[]").forEach(function(file){
+            //A path from another host's File Manager must not hit the same path here
+            if (file.filepath && (!file.hostUUID || file.hostUUID == hostInfo.DeviceUUID)){
+                paths.push(file.filepath);
+            }
+        });
+    } catch (ex) {
+        return;
+    }
+    if (paths.length == 0){
+        return;
+    }
+
+    let source = findDragSourceWindow(paths);
+    if (source != null){
+        source.recycleFilesToTrash(paths);
+    }else{
+        //Dragged in from a File Manager outside this desktop (another browser tab)
+        recycleDroppedFiles(paths);
+    }
+}
+
+//The File Manager float window these paths are being dragged from, or null
+function findDragSourceWindow(paths){
+    let found = null;
+    $(".floatWindow iframe").each(function(){
+        try {
+            let frame = this.contentWindow;
+            if (typeof frame.isDragSource == "function" && frame.isDragSource(paths)){
+                found = frame;
+                return false;
+            }
+        } catch (ex) {
+            //A window showing another origin cannot be asked
+        }
+    });
+    return found;
+}
+
+/*
     Move files into the trash bin. No confirmation, as on any other
     desktop: this is the undoable delete, and the files are one Restore
     away inside the File Manager's bin.
@@ -489,11 +543,13 @@ function recycleDroppedFiles(filepaths){
                 if (data.error !== undefined){
                     //TRASH_QUOTA_EXCEEDED lands here too - the desktop has
                     //no dialog for it, so it is reported as it comes back
-                    alert(data.error);
+                    ssAlert({title: applocale.getString("dock/trash", "Trash Bin"), text: data.error});
                     return;
                 }
-                //Drop the desktop positions of whatever just left
-                filepaths.forEach(function(fpath){
+                //Drop the desktop positions of whatever just left the desktop
+                filepaths.filter(function(fpath){
+                    return /^user:\/Desktop\/[^\/]+\/?$/.test(fpath);
+                }).forEach(function(fpath){
                     let filename = fpath.split("/").pop();
                     $.ajax({
                         url: "system/desktop/files",

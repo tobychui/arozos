@@ -456,6 +456,17 @@ function getDragSources(){
     return dragSourcesFallback;
 }
 
+/*
+    Asked by the desktop when files are dropped on its trash bin: is this the
+    window they are being dragged from? dragend comes after the drop, so the
+    sources are still recorded here.
+*/
+function isDragSource(paths){
+    return paths.length > 0 && paths.every(function(path){
+        return dragSourcesFallback.indexOf(path) >= 0;
+    });
+}
+
 function dragTypes(event){
     let dt = event.dataTransfer;
     return (dt && dt.types) ? Array.prototype.slice.call(dt.types) : [];
@@ -597,6 +608,7 @@ window.allowDrop = allowDrop;
 window.checkDropSources = checkDropSources;
 window.clearDragSources = clearDragSources;
 window.hideDropIndicator = hideDropIndicator;
+window.isDragSource = isDragSource;
 window.onFileObjectDragEnd = onFileObjectDragEnd;
 window.updateDropIndicator = updateDropIndicator;
 window.updateSpecialViewDropIndicator = updateSpecialViewDropIndicator;

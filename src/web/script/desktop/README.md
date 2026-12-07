@@ -143,8 +143,8 @@ There is no unit test harness for the desktop. Run a scratch ArozOS instance
 (fresh `system/` copy, `web` linked to `src/web`), log in, and check the
 console while exercising the start menu, a float window (drag, resize, dock,
 minimize from the dock, close), the dock (several windows of one app, pin /
-unpin, a launcher entry dragged onto it, a desktop icon dropped on the trash,
-a narrow window so it overflows), the background / icon / title bar / dock
+unpin, a launcher entry dragged onto it, a desktop icon and a File Manager
+file dropped on the trash, a narrow window so it overflows), the background / icon / title bar / dock
 context menus, the quick access, notification and background task panels, and
 file operations on a desktop icon. For pure refactors, comparing the computed
 style of every element and the list of global functions against the previous
