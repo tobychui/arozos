@@ -194,6 +194,18 @@
     background-color: var(--dt-danger);
 }
 
+/* A download of unknown size: a short bar sliding across */
+#backgroundTaskPanel .btRow.indeterminate .btFill {
+    width: 30% !important;
+    transition: none;
+    animation: btSlide 1.3s ease-in-out infinite;
+}
+
+@keyframes btSlide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(340%); }
+}
+
 /* ---------------------------------------------------------------- Actions */
 
 #backgroundTaskPanel .btActions {
@@ -253,7 +265,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     #backgroundTaskPanel,
-    #backgroundTaskPanel .btFill {
+    #backgroundTaskPanel .btFill,
+    #backgroundTaskPanel .btRow.indeterminate .btFill {
         animation: none;
         transition: none;
     }

@@ -4,14 +4,19 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/robertkrimen/otto"
 	"imuslab.com/arozos/mod/agi/static"
+	"imuslab.com/arozos/mod/permission"
 	user "imuslab.com/arozos/mod/user"
 )
 
@@ -112,15 +117,15 @@ func TestDoHTTPRequestMethodHeadersAndBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp := doHTTPRequest(httpRequestOptions{
+	resp, err := doHTTPRequest(httpRequestOptions{
 		URL:     srv.URL,
 		Method:  "put",
 		Headers: map[string]string{"X-Custom": "yes"},
 		Body:    "the payload",
-	})
+	}, true)
 
-	if resp.Error != "" {
-		t.Fatalf("unexpected error: %s", resp.Error)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	if gotMethod != "PUT" {
 		t.Errorf("method not applied/uppercased, got %q", gotMethod)
@@ -156,9 +161,8 @@ func TestDoHTTPRequestFormAndContentTypeOverride(t *testing.T) {
 	defer srv.Close()
 
 	//Form body sets the urlencoded content type by default.
-	resp := doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Form: map[string]string{"k": "v"}})
-	if resp.Error != "" {
-		t.Fatalf("unexpected error: %s", resp.Error)
+	if _, err := doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Form: map[string]string{"k": "v"}}, true); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	if gotContentType != "application/x-www-form-urlencoded" {
 		t.Errorf("form content-type not defaulted, got %q", gotContentType)
@@ -168,7 +172,7 @@ func TestDoHTTPRequestFormAndContentTypeOverride(t *testing.T) {
 	}
 
 	//Explicit contentType option overrides the default.
-	doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Body: "x", ContentType: "text/csv"})
+	doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Body: "x", ContentType: "text/csv"}, true)
 	if gotContentType != "text/csv" {
 		t.Errorf("contentType override not applied, got %q", gotContentType)
 	}
@@ -181,9 +185,9 @@ func TestDoHTTPRequestBinaryResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp := doHTTPRequest(httpRequestOptions{URL: srv.URL, ResponseType: "base64"})
-	if resp.Error != "" {
-		t.Fatalf("unexpected error: %s", resp.Error)
+	resp, err := doHTTPRequest(httpRequestOptions{URL: srv.URL, ResponseType: "base64"}, true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(resp.Body)
 	if err != nil {
@@ -203,7 +207,7 @@ func TestDoHTTPRequestBasicAuth(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	doHTTPRequest(httpRequestOptions{URL: srv.URL, Username: "alice", Password: "s3cr3t"})
+	doHTTPRequest(httpRequestOptions{URL: srv.URL, Username: "alice", Password: "s3cr3t"}, true)
 	if !ok || gotUser != "alice" || gotPass != "s3cr3t" {
 		t.Errorf("basic auth not applied: user=%q pass=%q ok=%v", gotUser, gotPass, ok)
 	}
@@ -220,9 +224,9 @@ func TestDoHTTPRequestNoFollowRedirect(t *testing.T) {
 	defer srv.Close()
 
 	follow := false
-	resp := doHTTPRequest(httpRequestOptions{URL: srv.URL + "/start", FollowRedirect: &follow})
-	if resp.Error != "" {
-		t.Fatalf("unexpected error: %s", resp.Error)
+	resp, err := doHTTPRequest(httpRequestOptions{URL: srv.URL + "/start", FollowRedirect: &follow}, true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	if resp.Status != http.StatusFound {
 		t.Errorf("expected 302 when not following redirect, got %d", resp.Status)
@@ -233,8 +237,7 @@ func TestDoHTTPRequestNoFollowRedirect(t *testing.T) {
 }
 
 func TestDoHTTPRequestMissingURL(t *testing.T) {
-	resp := doHTTPRequest(httpRequestOptions{})
-	if resp.Error == "" {
+	if _, err := doHTTPRequest(httpRequestOptions{}, true); err == nil {
 		t.Error("expected an error when url is missing")
 	}
 }
@@ -271,7 +274,7 @@ func TestHTTPRequestFromVM(t *testing.T) {
 
 	g := minimalGateway()
 	vm := otto.New()
-	payload := &static.AgiLibInjectionPayload{VM: vm, User: &user.User{Username: "alice"}}
+	payload := &static.AgiLibInjectionPayload{VM: vm, User: httpTestUser(t, true)}
 	g.injectHTTPFunctions(payload)
 
 	val, err := vm.Run(`
@@ -287,5 +290,132 @@ func TestHTTPRequestFromVM(t *testing.T) {
 	}
 	if gotMethod != "POST" || gotBody != "vm-body" {
 		t.Errorf("request not sent as expected: method=%q body=%q", gotMethod, gotBody)
+	}
+}
+
+// ─── local network guard ─────────────────────────────────────────────────────
+
+// httpTestUser returns alice from newFsTestUser, an administrator when admin
+// is set.
+func httpTestUser(t *testing.T, admin bool) *user.User {
+	t.Helper()
+	u, _ := newFsTestUser(t)
+	if admin {
+		u.PermissionGroup = []*permission.PermissionGroup{{Name: "administrator", IsAdmin: true}}
+	}
+	return u
+}
+
+// runHTTPScript runs script in a VM with the http library loaded for u and
+// returns its result, or "<error name>: <message>" when it throws.
+func runHTTPScript(t *testing.T, u *user.User, target string, script string) string {
+	t.Helper()
+	vm := otto.New()
+	minimalGateway().injectHTTPFunctions(&static.AgiLibInjectionPayload{VM: vm, User: u})
+	val, err := vm.Run(`var URL = "` + target + `"; try { ` + script + `; "done"; } catch (e) { e.name + ": " + e.message; }`)
+	if err != nil {
+		t.Fatalf("%s: %v", script, err)
+	}
+	out, _ := val.ToString()
+	return out
+}
+
+// Every function of the library that connects somewhere is refused the local
+// network unless the user is an administrator, before anything is sent, and
+// the refusal is a catchable PermissionDenied.
+func TestHTTPLibLocalNetwork(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		io.WriteString(w, "internal")
+	}))
+	defer srv.Close()
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	if err != nil {
+		t.Fatalf("test server address: %v", err)
+	}
+
+	calls := []struct {
+		name   string
+		script string
+	}{
+		{"get", `http.get(URL)`},
+		{"get with headers", `http.get(URL, {})`},
+		{"post", `http.post(URL, "{}")`},
+		{"post with headers", `http.post(URL, "x", {}, "text/plain")`},
+		{"put", `http.put(URL, "x")`},
+		{"delete", `http.delete(URL)`},
+		{"postForm", `http.postForm(URL, {a: "1"})`},
+		{"postJSON", `http.postJSON(URL, {a: 1})`},
+		{"request", `http.request({url: URL})`},
+		{"head", `http.head(URL)`},
+		{"getb64", `http.getb64(URL)`},
+		{"getCode", `http.getCode(URL)`},
+		{"download", `http.download(URL + "/f.bin", "test:/", "f.bin")`},
+	}
+	targets := []string{
+		srv.URL,                             //127.0.0.1
+		"http://localhost:" + port,          //a name that resolves to loopback
+		"http://[::ffff:127.0.0.1]:" + port, //IPv4 mapped IPv6
+	}
+	for _, target := range targets {
+		for _, c := range calls {
+			before := atomic.LoadInt32(&hits)
+			got := runHTTPScript(t, httpTestUser(t, false), target, c.script)
+			if !strings.HasPrefix(got, errNamePermission+": ") || !strings.Contains(got, "local network") {
+				t.Errorf("%s %s as a user: got %q, want a PermissionDenied about the local network", c.name, target, got)
+			}
+			if n := atomic.LoadInt32(&hits); n != before {
+				t.Errorf("%s %s as a user reached the server", c.name, target)
+			}
+		}
+	}
+
+	//Administrators keep full access
+	for _, c := range calls {
+		before := atomic.LoadInt32(&hits)
+		admin := httpTestUser(t, true)
+		if got := runHTTPScript(t, admin, srv.URL, c.script); got != "done" {
+			t.Errorf("%s as an administrator: got %q", c.name, got)
+		}
+		if n := atomic.LoadInt32(&hits); n == before {
+			t.Errorf("%s as an administrator did not reach the server", c.name)
+		}
+	}
+}
+
+// A script running without a user is refused the local network too, rather
+// than trusted.
+func TestHTTPLibLocalNetworkWithoutUser(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "internal")
+	}))
+	defer srv.Close()
+	if got := runHTTPScript(t, nil, srv.URL, `http.get(URL)`); !strings.HasPrefix(got, errNamePermission+": ") {
+		t.Errorf("no user: got %q, want PermissionDenied", got)
+	}
+}
+
+// An administrator's download lands on the drive; a refused one leaves no
+// file behind.
+func TestHTTPLibDownloadLocalNetwork(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "file body")
+	}))
+	defer srv.Close()
+
+	for _, admin := range []bool{true, false} {
+		u, dir := newFsTestUser(t)
+		if admin {
+			u.PermissionGroup = []*permission.PermissionGroup{{Name: "administrator", IsAdmin: true}}
+		}
+		runHTTPScript(t, u, srv.URL, `http.download(URL + "/f.bin", "test:/", "f.bin")`)
+		data, err := os.ReadFile(filepath.Join(dir, "f.bin"))
+		if admin && (err != nil || string(data) != "file body") {
+			t.Errorf("administrator download: %q, %v", data, err)
+		}
+		if !admin && err == nil {
+			t.Errorf("a refused download wrote a file")
+		}
 	}
 }

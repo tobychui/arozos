@@ -1,14 +1,29 @@
-//Define the launchInfo for the module
+/*
+	Web Downloader Module Register Script
+
+	A download manager: web links over several connections, FTP / SFTP,
+	magnet links and .torrent files, running on the server so downloads go
+	on after the window closes. The backend is the AGI "downloader" library
+	(src/mod/downloader). Opening a .torrent file with it adds the torrent.
+	Do not call any user scope functions in this script.
+*/
+
+var _MODULE_ROOT_DIR = "Web Downloader";
+
 var moduleLaunchInfo = {
-    Name: "Web Downloader",
+	Name: "Web Downloader",
+	Desc: "Download files from the web, FTP, SFTP and BitTorrent to your drives",
 	Group: "Internet",
-	IconPath: "Web Downloader/img/module_icon.svg",
-	Version: "1.0",
-	StartDir: "Web Downloader/index.html",
+	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.svg",
+	Version: "2.0",
+	StartDir: _MODULE_ROOT_DIR + "/index.html",
 	SupportFW: true,
-	LaunchFWDir: "Web Downloader/index.html",
-	InitFWSize: [400, 500]
+	LaunchFWDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportEmb: true,
+	LaunchEmb: _MODULE_ROOT_DIR + "/index.html",
+	InitFWSize: [1040, 660],
+	InitEmbSize: [1040, 660],
+	SupportedExt: [".torrent"]
 }
 
 registerModule(JSON.stringify(moduleLaunchInfo));
-

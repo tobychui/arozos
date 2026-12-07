@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/robertkrimen/otto"
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/info/logger"
+	"imuslab.com/arozos/mod/netguard"
 )
 
 /*
@@ -32,8 +34,35 @@ import (
 	auth, set a timeout and control redirect following, then read back the
 	status code, response headers and body of the reply.
 
+	Scripts of users who are not administrators cannot reach the local
+	network: their requests go through guardedTransport, which refuses
+	internal addresses every time it connects (mod/netguard), so redirects
+	and DNS answers cannot lead there either. A refused request throws
+	PermissionDenied.
+
 	Author: tobychui
 */
+
+// guardedTransport carries the requests of users who are not
+// administrators. It uses no proxy, which would reach internal addresses on
+// its behalf.
+var guardedTransport = &http.Transport{
+	DialContext:           netguard.Dialer(&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}, false),
+	ForceAttemptHTTP2:     true,
+	MaxIdleConns:          100,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ExpectContinueTimeout: time.Second,
+}
+
+// httpTransport returns the transport of a script's requests: the default
+// one for administrators, guardedTransport for everyone else.
+func httpTransport(allowPrivate bool) http.RoundTripper {
+	if allowPrivate {
+		return http.DefaultTransport
+	}
+	return guardedTransport
+}
 
 // httpRequestOptions mirrors the JS options object passed to http.request. It
 // covers the most common parameters curl supports (method, headers, request
@@ -61,7 +90,7 @@ type httpResponse struct {
 	StatusText string              `json:"statusText"` //HTTP status line text
 	Headers    map[string][]string `json:"headers"`    //Response headers
 	Body       string              `json:"body"`       //Response body (text, or base64 when responseType is "base64")
-	Error      string              `json:"error"`      //Why the request could not be completed; thrown, so always "" in a script
+	Error      string              `json:"error"`      //Kept for old scripts; a failed request throws, so always ""
 }
 
 func (g *Gateway) HTTPLibRegister() {
@@ -97,12 +126,13 @@ func buildHTTPRequestBody(opt httpRequestOptions) (io.Reader, string, error) {
 	}
 }
 
-// doHTTPRequest builds and executes an HTTP request from the given options and
-// returns a populated httpResponse. A transport-level failure is reported via
-// the Error field, which _http_request throws to the script.
-func doHTTPRequest(opt httpRequestOptions) httpResponse {
+// doHTTPRequest builds and executes an HTTP request from the given options
+// and returns the reply. A request that gets no reply returns an error, which
+// _http_request throws to the script. allowPrivate lets it reach the local
+// network (administrators only).
+func doHTTPRequest(opt httpRequestOptions, allowPrivate bool) (httpResponse, error) {
 	if strings.TrimSpace(opt.URL) == "" {
-		return httpResponse{Error: "missing request url"}
+		return httpResponse{}, errors.New("missing request url")
 	}
 
 	method := strings.ToUpper(strings.TrimSpace(opt.Method))
@@ -112,12 +142,12 @@ func doHTTPRequest(opt httpRequestOptions) httpResponse {
 
 	body, defaultContentType, err := buildHTTPRequestBody(opt)
 	if err != nil {
-		return httpResponse{Error: err.Error()}
+		return httpResponse{}, err
 	}
 
 	req, err := http.NewRequest(method, opt.URL, body)
 	if err != nil {
-		return httpResponse{Error: err.Error()}
+		return httpResponse{}, err
 	}
 
 	//Apply a default Content-Type for the chosen body, then let explicit
@@ -136,7 +166,7 @@ func doHTTPRequest(opt httpRequestOptions) httpResponse {
 		req.SetBasicAuth(opt.Username, opt.Password)
 	}
 
-	client := &http.Client{}
+	client := &http.Client{Transport: httpTransport(allowPrivate)}
 	if opt.Timeout > 0 {
 		client.Timeout = time.Duration(opt.Timeout * float64(time.Second))
 	}
@@ -148,13 +178,13 @@ func doHTTPRequest(opt httpRequestOptions) httpResponse {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return httpResponse{Error: err.Error()}
+		return httpResponse{}, err
 	}
 	defer resp.Body.Close()
 
 	bodyContent, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return httpResponse{Error: err.Error()}
+		return httpResponse{}, err
 	}
 
 	bodyString := string(bodyContent)
@@ -168,7 +198,7 @@ func doHTTPRequest(opt httpRequestOptions) httpResponse {
 		StatusText: resp.Status,
 		Headers:    resp.Header,
 		Body:       bodyString,
-	}
+	}, nil
 }
 
 func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
@@ -179,7 +209,17 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 	w := payload.Writer
 	//r := payload.Request
 
+	//Only administrators may reach the local network. A script with no
+	//user is refused too, rather than trusted
+	allowPrivate := u != nil && u.IsAdmin()
+	client := &http.Client{Transport: httpTransport(allowPrivate)}
+
+	//raise throws err; a refused internal address is a PermissionDenied
 	raise := func(err error) otto.Value {
+		var blocked *netguard.BlockedAddressError
+		if errors.As(err, &blocked) {
+			return g.RaiseError(vm, errNamePermission, blocked)
+		}
 		return g.RaiseError(vm, errNameHTTP, err)
 	}
 
@@ -196,9 +236,9 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 			}
 		}
 
-		resp := doHTTPRequest(opt)
-		if resp.Error != "" {
-			return raise(errors.New(resp.Error))
+		resp, err := doHTTPRequest(opt, allowPrivate)
+		if err != nil {
+			return raise(err)
 		}
 		out, _ := json.Marshal(resp)
 		rv, _ := vm.ToValue(string(out))
@@ -212,7 +252,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 			raise(err)
 		}
 
-		res, err := http.Get(url)
+		res, err := client.Get(url)
 		if err != nil {
 			raise(err)
 		}
@@ -249,7 +289,6 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		req.Header.Set("User-Agent", "arozos-http-client/1.1")
 
 		//Send the request
-		client := &http.Client{}
 		resp, err := client.Do(req)
 		if err != nil {
 			return raise(err)
@@ -273,7 +312,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		}
 
 		//Request the url
-		resp, err := http.Get(url)
+		resp, err := client.Get(url)
 		if err != nil {
 			return raise(err)
 		}
@@ -308,7 +347,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		}
 
 		payload := ""
-		client := new(http.Client)
+		client := &http.Client{Transport: httpTransport(allowPrivate)}
 		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			//Redirection. Return the target location as well
 			if dest, err := req.Response.Location(); err == nil {
@@ -367,7 +406,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		downloadDest := filepath.Join(rpath, filepath.Base(filename))
 
 		//Ok. Download the file
-		resp, err := http.Get(decodedURL)
+		resp, err := client.Get(decodedURL)
 		if err != nil {
 			return raise(err)
 		}

@@ -1,0 +1,129 @@
+/*
+	Web Downloader - backend
+
+	Every call is a POST with two fields:
+	  opr  = the operation name
+	  data = JSON encoded arguments
+	and answers JSON: the result, or {error: "..."} when it failed.
+
+	The downloads themselves run in the server's download manager (the AGI
+	"downloader" library, src/mod/downloader), so they keep going after this
+	window closes.
+*/
+
+HTTP_HEADER = "application/json; charset=utf-8";
+
+var READY = requirelib("downloader");
+
+function apiInput() {
+    if (typeof data == "undefined" || data === null || data === "") {
+        return {};
+    }
+    try {
+        var parsed = JSON.parse(data);
+        return (parsed && typeof parsed == "object") ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function errorText(e) {
+    if (e && e.message) {
+        return String(e.message);
+    }
+    return String(e);
+}
+
+//addOptions copies what the add dialog may set
+function addOptions(input, url) {
+    return {
+        url: url,
+        torrent: input.torrent || "",
+        torrentPath: input.torrentPath || "",
+        folder: input.folder || "",
+        name: input.name || "",
+        connections: input.connections || 0,
+        headers: input.headers || {},
+        username: input.username || "",
+        password: input.password || "",
+        checksum: input.checksum || "",
+        conflict: input.conflict || "",
+        paused: input.paused === true,
+        files: input.files || []
+    };
+}
+
+var handlers = {
+    "list": function (input) { return downloader.list(); },
+    "get": function (input) { return downloader.get(input.id); },
+    "probe": function (input) { return downloader.probe(addOptions(input, input.url || "")); },
+
+    //Several links at once: each one that fails is reported, the others
+    //are still added
+    "add": function (input) {
+        var added = [];
+        var failed = [];
+        var urls = input.urls || [];
+        if (input.torrent || input.torrentPath) {
+            urls = [""];
+        }
+        for (var i = 0; i < urls.length; i++) {
+            try {
+                added.push(downloader.add(addOptions(input, urls[i])));
+            } catch (e) {
+                failed.push({ url: urls[i], error: errorText(e) });
+            }
+        }
+        return { added: added, failed: failed };
+    },
+
+    "pause": function (input) { return eachID(input, downloader.pause); },
+    "resume": function (input) { return eachID(input, downloader.resume); },
+    "stopSeeding": function (input) { return eachID(input, downloader.stopSeeding); },
+    "remove": function (input) {
+        return eachID(input, function (id) { return downloader.remove(id, input.deleteFiles === true); });
+    },
+    "move": function (input) { return downloader.move(input.id, input.where); },
+    "setFiles": function (input) { return downloader.setFiles(input.id, input.files || []); },
+    "pauseAll": function (input) { return downloader.pauseAll(); },
+    "resumeAll": function (input) { return downloader.resumeAll(); },
+    "clear": function (input) { return downloader.clear(input.which || "finished"); },
+    "settings": function (input) { return downloader.settings(); },
+    "saveSettings": function (input) { return downloader.saveSettings(input.settings || {}); },
+    "saveServerSettings": function (input) { return downloader.saveServerSettings(input.settings || {}); }
+};
+
+//eachID runs an action on input.id or on every id of input.ids
+function eachID(input, action) {
+    var ids = input.ids || [input.id];
+    var failed = [];
+    for (var i = 0; i < ids.length; i++) {
+        try {
+            action(ids[i]);
+        } catch (e) {
+            failed.push({ id: ids[i], error: errorText(e) });
+        }
+    }
+    if (failed.length > 0 && failed.length == ids.length) {
+        return { error: failed[0].error };
+    }
+    return { ok: true, failed: failed };
+}
+
+(function () {
+    if (!READY) {
+        sendJSONResp({ error: "The download manager is not running on this server" });
+        return;
+    }
+    var operation = (typeof opr == "undefined" || opr === null) ? "" : String(opr);
+    if (!handlers.hasOwnProperty(operation)) {
+        sendJSONResp({ error: "Unknown operation: " + operation });
+        return;
+    }
+    try {
+        var result = handlers[operation](apiInput());
+        sendJSONResp(result === undefined ? { ok: true } : result);
+    } catch (e) {
+        sendJSONResp({ error: errorText(e) });
+    }
+})();

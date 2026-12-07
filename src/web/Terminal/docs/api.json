@@ -371,13 +371,13 @@
     {
       "id": "http",
       "name": "http",
-      "desc": "Outbound HTTP request helpers.",
+      "desc": "Outbound HTTP request helpers. Only administrators may reach the local network: for other users a host that resolves only to internal addresses (loopback, private, link local, carrier grade NAT, ...) is refused before anything is sent, also behind a redirect, and the call throws PermissionDenied.",
       "load": "requirelib(\"http\");",
       "functions": [
         {
           "name": "http.request",
           "sig": "http.request(options)",
-          "desc": "Curl-like request. options: {url, method, headers, body, json, form, bodyBase64, contentType, username, password, timeout, followRedirect, responseType}. Returns a response object {ok, status, statusText, headers, body} for a reply with any status code; a request that gets no reply (bad options, DNS, refused, timeout) throws HTTPError. Body precedence: bodyBase64 > form > json > body; responseType 'base64' returns a binary body base64 encoded.",
+          "desc": "Curl-like request. options: {url, method, headers, body, json, form, bodyBase64, contentType, username, password, timeout, followRedirect, responseType}. Returns a response object {ok, status, statusText, headers, body} for a reply with any status code; a request that gets no reply (bad options, DNS, refused, timeout) throws HTTPError; a host on the local network throws PermissionDenied for users who are not administrators. Body precedence: bodyBase64 > form > json > body; responseType 'base64' returns a binary body base64 encoded.",
           "ret": "object",
           "example": "requirelib(\"http\");\nvar resp = http.request({url:\"https://example.com/api\", method:\"POST\", headers:{\"Authorization\":\"Bearer x\"}, json:{a:1}});\nif (resp.ok){ console.log(resp.status, resp.body); }"
         },
@@ -2083,6 +2083,133 @@
           "desc": "Change the administrator settings. Client secrets are only replaced when googleSecretSet / microsoftSecretSet is true. Admin only.",
           "ret": "object",
           "example": "email.setAdminConfig({ allowPrivateHosts: false, maxAttachmentMB: 25,\n    microsoft: { enabled: true, clientId: \"...\", flow: \"device\", tenant: \"common\" } });"
+        }
+      ]
+    },
+    {
+      "id": "downloader",
+      "name": "downloader",
+      "desc": "Server side download manager (the Web Downloader's backend): web links with several connections, resume and checksums, FTP / FTPS, SFTP, magnet links and .torrent files. Downloads keep running after the script ends and continue after a restart. Every download belongs to the calling user; folders are virtual paths the user must be able to write to (PermissionDenied otherwise). Non-admins cannot download from the local network. Failures throw DownloaderError.",
+      "load": "requirelib(\"downloader\");",
+      "functions": [
+        {
+          "name": "downloader.add",
+          "sig": "downloader.add(options)",
+          "desc": "Adds a download and starts it when a slot is free. options: url (http(s), ftp(s), sftp or magnet link) or torrent (base64 / data: URL of a .torrent file) or torrentPath (a .torrent file on the user's drives); optional folder, name, connections, headers {name: value}, username, password, checksum (\"sha256:<hex>\", sha1, sha512, md5), conflict (\"rename\" | \"overwrite\"), paused, files (torrent file indexes).",
+          "ret": "object (task)",
+          "example": "requirelib(\"downloader\");\nvar task = downloader.add({url: \"https://example.com/file.iso\", folder: \"user:/Download/\", connections: 8});\nsendJSONResp(task);"
+        },
+        {
+          "name": "downloader.probe",
+          "sig": "downloader.probe(options | url)",
+          "desc": "Looks at a link (or torrent / torrentPath) without downloading it: {kind, name, size (-1 when unknown), resumable, contentType, infoHash, files: [{path, size}], trackers}. Gives up after 30 seconds.",
+          "ret": "object",
+          "example": "requirelib(\"downloader\");\nsendJSONResp(downloader.probe(\"https://example.com/file.iso\"));"
+        },
+        {
+          "name": "downloader.list",
+          "sig": "downloader.list()",
+          "desc": "Every download of the user in queue order, and the totals {down, up, active, queued, total, torrent}.",
+          "ret": "object {tasks, stats}",
+          "example": "requirelib(\"downloader\");\nvar list = downloader.list();\nsendResp(list.tasks.length + \" downloads, \" + list.stats.down + \" B/s\");"
+        },
+        {
+          "name": "downloader.get",
+          "sig": "downloader.get(id)",
+          "desc": "One download: id, kind, url, name, folder, path, state (queued | running | paused | seeding | completed | failed), phase, error, size, done, progress (0-100, -1 when unknown), speed, upSpeed, eta, connections, resumable, created, started, finished, order, checksum, checksumOk, segments, attempts, retryAt, headers, hasLogin, torrent {infoHash, peers, seeds, uploaded, ratio, seedRatio, seedUntil, files}.",
+          "ret": "object (task)",
+          "example": "requirelib(\"downloader\");\nvar t = downloader.get(id);\nsendResp(t.name + \": \" + t.state + \" \" + t.progress + \"%\");"
+        },
+        {
+          "name": "downloader.pause",
+          "sig": "downloader.pause(id)",
+          "desc": "Pauses a download.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.pause(id);"
+        },
+        {
+          "name": "downloader.resume",
+          "sig": "downloader.resume(id)",
+          "desc": "Queues a paused or failed download again and resets its retries.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.resume(id);"
+        },
+        {
+          "name": "downloader.retry",
+          "sig": "downloader.retry(id)",
+          "desc": "Another name for downloader.resume, for a failed download.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.retry(id);"
+        },
+        {
+          "name": "downloader.stopSeeding",
+          "sig": "downloader.stopSeeding(id)",
+          "desc": "Ends seeding of a torrent and marks it completed.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.stopSeeding(id);"
+        },
+        {
+          "name": "downloader.remove",
+          "sig": "downloader.remove(id, deleteFiles)",
+          "desc": "Removes a download from the list. Unfinished data is always deleted; deleteFiles true also deletes the finished files.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.remove(id, false);"
+        },
+        {
+          "name": "downloader.move",
+          "sig": "downloader.move(id, where)",
+          "desc": "Moves a download to the \"top\" or \"bottom\" of the queue.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.move(id, \"top\");"
+        },
+        {
+          "name": "downloader.setFiles",
+          "sig": "downloader.setFiles(id, indexes)",
+          "desc": "Picks which files of a torrent are downloaded, by index in task.torrent.files. At least one must stay selected.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.setFiles(id, [0, 2]);"
+        },
+        {
+          "name": "downloader.pauseAll",
+          "sig": "downloader.pauseAll()",
+          "desc": "Pauses every download of the user.",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.pauseAll();"
+        },
+        {
+          "name": "downloader.resumeAll",
+          "sig": "downloader.resumeAll()",
+          "desc": "Queues every paused download of the user again (failed ones stay failed).",
+          "ret": "bool",
+          "example": "requirelib(\"downloader\");\ndownloader.resumeAll();"
+        },
+        {
+          "name": "downloader.clear",
+          "sig": "downloader.clear(which)",
+          "desc": "Removes finished downloads from the list, keeping their files: \"completed\", \"failed\" or \"finished\" (both, the default). Returns how many were removed.",
+          "ret": "number",
+          "example": "requirelib(\"downloader\");\nsendResp(downloader.clear(\"completed\") + \" removed\");"
+        },
+        {
+          "name": "downloader.settings",
+          "sig": "downloader.settings()",
+          "desc": "{user, admin} plus server and serverStats for administrators, or limits {maxConnections, torrentEnabled} for other users. User settings: folder, maxActive, connections, speedLimit (B/s, 0 = none), autoRetry, conflict, seedRatio, seedHours, notify.",
+          "ret": "object",
+          "example": "requirelib(\"downloader\");\nsendJSONResp(downloader.settings());"
+        },
+        {
+          "name": "downloader.saveSettings",
+          "sig": "downloader.saveSettings(settings)",
+          "desc": "Saves the user's settings; values out of range are brought back into range. Returns them as saved.",
+          "ret": "object",
+          "example": "requirelib(\"downloader\");\nvar s = downloader.settings().user;\ns.maxActive = 5;\nsendJSONResp(downloader.saveSettings(s));"
+        },
+        {
+          "name": "downloader.saveServerSettings",
+          "sig": "downloader.saveServerSettings(settings)",
+          "desc": "Administrators only: maxActive (all users), maxConnections, maxDownloadRate, maxUploadRate (B/s, 0 = none), torrentEnabled, torrentPort, torrentUpnp, torrentLan.",
+          "ret": "object",
+          "example": "requirelib(\"downloader\");\nvar s = downloader.settings().server;\ns.maxDownloadRate = 10 * 1024 * 1024;\nsendJSONResp(downloader.saveServerSettings(s));"
         }
       ]
     },

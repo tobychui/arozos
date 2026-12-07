@@ -35,7 +35,7 @@ Each library throws its own error name, so a `catch` can tell them apart:
 | `PermissionDenied` | Any function given a path the user may not read or write (`Path access denied: <vpath>`), and admin-only functions called by other users |
 | `AGIError` | Core functions: database, users, `includes`, `execd`, `registerModule`, ... |
 | `FileLibError`, `ImageLibError`, `ZipLibError`, `HTTPError`, `AppdataError`, `ShareError` | `filelib`, `imagelib`, `ziplib` (7z included), `http`, `appdata`, `share` |
-| `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError` | `sqlite`, `office`, `ffmpeg`, `audio` |
+| `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError`, `DownloaderError` | `sqlite`, `office`, `ffmpeg`, `audio`, `downloader` |
 | `SharedSpaceError`, `MeetRoomError`, `NotificationError`, `SchedulerError`, `WebSocketError` | `sharedspace`, `meetroom`, `notification`, `scheduler`, `websocket` |
 | `LLMError`, `CNNError`, `ClusterError` | `llm`, `cnn`, `cluster` |
 

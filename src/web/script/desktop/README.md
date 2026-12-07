@@ -24,7 +24,7 @@ calendar style; the desktop no longer loads the shared `script/contextmenu.css`)
 | `contextmenu.css` | the right click menu and its sub menu: rows, shortcuts, checks, dividers |
 | `notifications.css` | notification centre and calendar card (`#notificationCenter`), toasts |
 | `quickaccess.css` | quick access panel (tray server icon), a column of cards: status, controls, storage |
-| `backgroundtasks.css` | background task panel: rows with progress, pause / resume, cancel |
+| `backgroundtasks.css` | background task panel: rows with progress (a sliding bar when the size is unknown), pause / resume, cancel |
 
 Scripts (at the end of `<body>`, after the markup):
 
@@ -33,7 +33,7 @@ Scripts (at the end of `<body>`, after the markup):
 | `state.js` | every global variable of the desktop |
 | `utils.js` | shared helpers: padding, truncation, touch mapping, double tap, `setStorage` / `getStorage`, colours, clipboard, `formatBytes`, CSRF tokens, IME binding |
 | `session.js` | connection check, user / host info, startup sound, logout, restart / shutdown, the stored accounts listed in the launcher's account panel |
-| `backgroundtasks.js` | background task panel (rows updated in place), `startFileOperation` and `openFileOperationDialog` (the single file operation dialog, also brought back after a reload) |
+| `backgroundtasks.js` | background task panel (rows updated in place): file operations, then the Web Downloader's running, queued and paused downloads (`system/downloader/tasks`, a row opens the app); `startFileOperation` and `openFileOperationDialog` (the single file operation dialog, also brought back after a reload) |
 | `dock.js` | dock and tray: clock, window groups (`dockAddWindow` / `dockRemoveWindow` / `dockUpdateFocus`), pins, trash (empty / full, *Empty Trash Bin*), window list, dock menus, tray server status (`setTrayServerStatus`), tray panel rules (`trayClosePanels`: one open at a time, closed by a press elsewhere, a click into a window or Escape), start menu layout (`setStartMenuLayout`: dock alignment, dock and app icon sizes from the Start Menu settings page), `getReservedBottom` |
 | `quickaccess.js` | quick access panel opened by the tray's server icon: server health (SMART, RAID; feeds the tray dot), network interfaces, dark mode / full screen / settings tiles, volume and brightness sliders, disk usage, all rendered from JSON endpoints |
 | `notifications.js` | notification centre (`toggleNotification`, `sendNotification`, relative times), calendar card (opens the Calendar app on a day), server notification polling, toasts |

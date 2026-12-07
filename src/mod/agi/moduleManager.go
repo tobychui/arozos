@@ -76,6 +76,9 @@ func (g *Gateway) LoadAllFunctionalModules() {
 	if g.Option.EmailManager != nil {
 		g.EmailLibRegister()
 	}
+	if g.Option.DownloadManager != nil {
+		g.DownloaderLibRegister()
+	}
 	if g.Option.ClusterProvider != nil {
 		g.ClusterLibRegister()
 	}

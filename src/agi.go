@@ -82,6 +82,7 @@ func AGIInit() {
 		TempFolderPath:        *tmp_directory,
 		NotificationSender:    sendUserNotification,
 		OCREngine:             ocrEngine,
+		DownloadManager:       downloadManager,
 	})
 	if err != nil {
 		systemWideLogger.PrintAndLog("AGI", "AGI Gateway Initialization Failed", err)

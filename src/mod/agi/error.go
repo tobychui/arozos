@@ -42,6 +42,7 @@ const (
 	errNameScheduler    = "SchedulerError"
 	errNameAudio        = "AudioError"
 	errNameOCR          = "OCRError"
+	errNameDownloader   = "DownloaderError"
 )
 
 // RaiseError logs err with the script, line and user it came from, then throws

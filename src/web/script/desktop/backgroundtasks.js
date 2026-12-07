@@ -8,6 +8,10 @@
     after the desktop was reloaded while a copy was still running
     (SystemAO/file_system/js/file_operation/dialog.js).
 
+    Below them the downloads of the Web Downloader that are running, queued
+    or paused (system/downloader/tasks, src/downloader.go), with the same
+    controls. A download row opens the Web Downloader.
+
     Also startFileOperation, which hands every move, copy, zip and unzip
     request to that single dialog.
 
@@ -91,12 +95,17 @@ function openFileOperationDialog(){
 /*
     Task listing
 
-    While something runs the list is fetched every second, which also keeps
-    the tray icon spinning; with nothing running it is fetched when the panel
-    opens and shortly after a new operation starts.
+    While something moves the list is fetched every second, which also keeps
+    the tray icon spinning; while everything listed waits (paused or queued)
+    every few seconds; with nothing listed it is fetched when the panel opens
+    and shortly after a new operation starts.
 */
 var rapidIntervalTaskListing = undefined;
-var backgroundTaskBusy = {}; //oprid -> true while a pause / resume / cancel is on its way
+var backgroundTaskBusy = {}; //row key (oprid, or "dl:" + download id) -> true while a pause / resume / cancel is on its way
+var backgroundTaskLast = {files: [], downloads: []}; //Last good answer of each list, used when one request fails
+
+var BACKGROUND_DOWNLOADER_MODULE = "Web Downloader";
+var BACKGROUND_DOWNLOAD_PREFIX = "dl:";
 
 var BACKGROUND_TASK_ICONS = {
     "copy": "copy outline",
@@ -112,12 +121,33 @@ var BACKGROUND_TASK_VERBS = {
     "unzip": ["backgroundTasks/op/unzip", "Extracting"]
 };
 
+//Fetches a list; resolves with the array, [] for a non array answer (signed
+//out, no access, an error message) and null when the request failed
+function fetchBackgroundTaskList(url){
+    var result = $.Deferred();
+    $.ajax({url: url, method: "GET", dataType: "json"})
+        .done(function(data){
+            result.resolve(Array.isArray(data) ? data : []);
+        })
+        .fail(function(){
+            result.resolve(null);
+        });
+    return result.promise();
+}
+
 function updateBackgroundgTaskList(){
-    $.get("system/file_system/ongoing", function(tasks){
-        if (!Array.isArray(tasks)){
-            //Signed out or an error message: show nothing running
-            tasks = [];
+    $.when(
+        fetchBackgroundTaskList("system/file_system/ongoing"),
+        fetchBackgroundTaskList("system/downloader/tasks")
+    ).done(function(tasks, downloads){
+        if (tasks == null && downloads == null){
+            //The server is unreachable: leave the panel as it is
+            return;
         }
+        tasks = (tasks == null) ? backgroundTaskLast.files : tasks;
+        downloads = (downloads == null) ? backgroundTaskLast.downloads : downloads;
+        backgroundTaskLast = {files: tasks, downloads: downloads};
+
         tasks.sort(function(a, b){
             var byStart = (a.StartTime || 0) - (b.StartTime || 0);
             if (byStart != 0){
@@ -125,20 +155,22 @@ function updateBackgroundgTaskList(){
             }
             return a.ID < b.ID ? -1 : (a.ID > b.ID ? 1 : 0);
         });
-        renderBackgroundTasks(tasks);
+        renderBackgroundTasks(tasks, downloads);
 
         if (rapidIntervalTaskListing != undefined){
             clearTimeout(rapidIntervalTaskListing);
             rapidIntervalTaskListing = undefined;
         }
-        if (tasks.length > 0){
-            rapidIntervalTaskListing = setTimeout(function(){
-                updateBackgroundgTaskList();
-            }, 1000);
+        if (tasks.length + downloads.length > 0){
             //Spinning while something moves, a pause sign when all of it waits
             var moving = tasks.some(function(task){
                 return backgroundTaskState(task) != "paused";
+            }) || downloads.some(function(download){
+                return download.state == "running";
             });
+            rapidIntervalTaskListing = setTimeout(function(){
+                updateBackgroundgTaskList();
+            }, moving ? 1000 : 4000);
             $("#backgroundtaskBtn").addClass("running").find("i").attr("class", moving ? "loading circle notch icon" : "pause circle outline icon");
         }else{
             $("#backgroundtaskBtn").removeClass("running").find("i").attr("class", "tasks icon");
@@ -172,11 +204,12 @@ function backgroundTaskState(task){
     return "running";
 }
 
-function renderBackgroundTasks(tasks){
+function renderBackgroundTasks(tasks, downloads=[]){
     var list = $("#btList");
+    //The details dialog shows file operations only
     $("#btShowDetails").toggle(tasks.length > 0);
 
-    if (tasks.length == 0){
+    if (tasks.length + downloads.length == 0){
         backgroundTaskBusy = {};
         var empty = list.children(".btEmpty");
         if (empty.length == 0){
@@ -195,14 +228,23 @@ function renderBackgroundTasks(tasks){
     tasks.forEach(function(task){
         var oprid = String(task.ID);
         shown[oprid] = true;
-        var row = list.children(".btRow").filter(function(){
-            return $(this).attr("data-oprid") == oprid;
-        });
+        var row = findBackgroundTaskRow(oprid);
         if (row.length == 0){
             row = createBackgroundTaskRow(oprid);
             list.append(row);
         }
         updateBackgroundTaskRow(row, task);
+    });
+    downloads.forEach(function(download){
+        var key = BACKGROUND_DOWNLOAD_PREFIX + download.id;
+        shown[key] = true;
+        var row = findBackgroundTaskRow(key);
+        if (row.length == 0){
+            row = createBackgroundTaskRow(key);
+            row.attr("data-kind", "download");
+            list.append(row);
+        }
+        updateBackgroundDownloadRow(row, download);
     });
     //Operations that finished leave the list
     list.children(".btRow").each(function(){
@@ -212,6 +254,16 @@ function renderBackgroundTasks(tasks){
             $(this).remove();
         }
     });
+}
+
+function findBackgroundTaskRow(key){
+    return $("#btList").children(".btRow").filter(function(){
+        return $(this).attr("data-oprid") == key;
+    });
+}
+
+function isBackgroundDownloadKey(key){
+    return String(key).indexOf(BACKGROUND_DOWNLOAD_PREFIX) == 0;
 }
 
 function createBackgroundTaskRow(oprid){
@@ -262,6 +314,7 @@ function updateBackgroundTaskRow(row, task){
     }
     setBackgroundTaskText(row.find(".btState"), stateText);
     row.find(".btFill").css("width", progress + "%");
+    row.removeClass("indeterminate");
 
     row.toggleClass("paused", state == "paused");
     row.toggleClass("stopping", state == "stopping");
@@ -281,6 +334,64 @@ function updateBackgroundTaskRow(row, task){
         .attr("title", applocale.getString("backgroundTasks/cancel", "Cancel"));
 }
 
+//A download of the Web Downloader: running, queued or paused
+function updateBackgroundDownloadRow(row, download){
+    var key = BACKGROUND_DOWNLOAD_PREFIX + download.id;
+    var busy = backgroundTaskBusy[key] === true;
+    var state = String(download.state || "");
+    var paused = (state == "paused");
+    var progress = parseFloat(download.progress);
+    var sizeKnown = isFinite(progress) && progress >= 0;
+    progress = sizeKnown ? Math.max(0, Math.min(100, Math.floor(progress))) : 0;
+
+    var kind = String(download.kind || "");
+    var iconClass = (kind == "torrent" ? "magnet" : "download") + " icon";
+    var icon = row.find(".btIcon i");
+    if (icon.attr("class") != iconClass){
+        icon.attr("class", iconClass);
+    }
+
+    var verb = applocale.getString("backgroundTasks/op/download", "Downloading");
+    var name = (verb + " " + String(download.name || "")).trim();
+    setBackgroundTaskText(row.find(".btName"), name);
+    row.find(".btName").attr("title", name);
+    var folder = String(download.folder || "");
+    var path = folder;
+    if (state == "running" && download.speed > 0){
+        path = folder + "  \u00b7  " + formatBytes(download.speed, 1) + "/s";
+    }
+    setBackgroundTaskText(row.find(".btPath"), path);
+    row.find(".btPath").attr("title", folder);
+
+    var stateText = sizeKnown ? progress + "%" : (download.done > 0 ? formatBytes(download.done, 1) : "");
+    if (paused){
+        stateText = applocale.getString("backgroundTasks/paused", "Paused");
+    }else if (state == "queued"){
+        stateText = applocale.getString("backgroundTasks/queued", "Queued");
+    }
+    setBackgroundTaskText(row.find(".btState"), stateText);
+    row.find(".btFill").css("width", progress + "%");
+    //No size to measure against: a sliding bar while it runs
+    row.toggleClass("indeterminate", !sizeKnown && state == "running");
+
+    row.toggleClass("paused", paused);
+    row.removeClass("stopping");
+    row.toggleClass("busy", busy);
+
+    var pauseBtn = row.find(".btPause");
+    var pauseIcon = busy ? "circle notch loading icon" : (paused ? "play icon" : "pause icon");
+    if (pauseBtn.find("i").attr("class") != pauseIcon){
+        pauseBtn.find("i").attr("class", pauseIcon);
+    }
+    pauseBtn.attr("title", paused ?
+        applocale.getString("backgroundTasks/resume", "Resume") :
+        applocale.getString("backgroundTasks/pause", "Pause"));
+    pauseBtn.attr("data-paused", paused ? "true" : "false");
+    pauseBtn.toggleClass("disabled", busy);
+    row.find(".btCancel").toggleClass("disabled", busy)
+        .attr("title", applocale.getString("backgroundTasks/cancel", "Cancel"));
+}
+
 //Text that changes every second: only touch the DOM when it did
 function setBackgroundTaskText(element, text){
     if (element.text() != text){
@@ -288,19 +399,25 @@ function setBackgroundTaskText(element, text){
     }
 }
 
-//Send pause, continue or cancel to one operation, then list again
+//Send pause, continue or cancel to one operation or download, then list
+//again. Cancelling a download also deletes what it downloaded so far.
 function sendBackgroundTaskControl(oprid, flag){
     backgroundTaskBusy[oprid] = true;
-    var row = $("#btList .btRow").filter(function(){
-        return $(this).attr("data-oprid") == oprid;
-    });
+    var row = findBackgroundTaskRow(oprid);
     row.addClass("busy");
     row.find(".btPause, .btCancel").addClass("disabled");
     row.find(".btPause i").attr("class", "circle notch loading icon");
+    var request = {url: "system/file_system/ongoing", data: {"oprid": oprid, "flag": flag}};
+    if (isBackgroundDownloadKey(oprid)){
+        request = {
+            url: "system/downloader/tasks",
+            data: {"id": String(oprid).substring(BACKGROUND_DOWNLOAD_PREFIX.length), "flag": flag}
+        };
+    }
     $.ajax({
-        url: "system/file_system/ongoing",
+        url: request.url,
         method: "POST",
-        data: {"oprid": oprid, "flag": flag},
+        data: request.data,
         success: function(data){
             if (data && data.error != undefined){
                 console.log("[Background tasks]", data.error);
@@ -362,6 +479,11 @@ $("#btList").on("click", ".btCancel", function(event){
 });
 
 $("#btList").on("click", ".btRow", function(){
+    if (isBackgroundDownloadKey($(this).attr("data-oprid"))){
+        hideBackgroundTaskPanel();
+        openModule(BACKGROUND_DOWNLOADER_MODULE);
+        return;
+    }
     openFileOperationDialog();
 });
 

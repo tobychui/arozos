@@ -31,6 +31,7 @@ Registered library IDs:
 - `git` (version control for folders in the user's file system: clone / status / stage / commit / branch / diff / fetch / pull / push, with encrypted per-user HTTPS credentials — requires the host to wire in a git manager)
 - `email` (IMAP / SMTP mail client: accounts with password or OAuth sign-in, folders, search, reading sanitised mail, drafts, sending with undo / scheduling, address book, labels, snooze — requires the host to wire in an email manager)
 - `audio` (play tones, alarm presets and WAV / MP3 files on the server's own sound card or PC speaker - administrators only)
+- `downloader` (server side downloads: web links with several connections and resume, FTP / SFTP, magnet links and .torrent files - the Web Downloader's backend; requires the host to wire in a download manager)
 - `ffmpeg` (only when ffmpeg exists on host)
 
 Special case:

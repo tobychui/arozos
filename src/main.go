@@ -59,6 +59,10 @@ func executeShutdownSequence() {
 	//Stop the text recognition engine (frees its WebAssembly workers)
 	OCRClose()
 
+	//Stop the downloads (they continue at the next start) before the drives go
+	systemWideLogger.PrintAndLog("System", "<!> Shutting down download manager", nil)
+	DownloaderShutdown()
+
 	//Shutdown all storage pools
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down storage pools", nil)
 	closeAllStoragePools()

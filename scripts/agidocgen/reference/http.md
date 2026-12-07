@@ -4,6 +4,13 @@ section: http
 order: 120
 ---
 
+Only administrators may reach the local network. For other users every
+connection is checked when it is made: a host that resolves only to loopback,
+private, link local, carrier grade NAT or other special purpose addresses
+(also behind a redirect, or written as IPv4-mapped or NAT64 IPv6) is refused
+before anything is sent, and the call throws `PermissionDenied`. Their
+requests also ignore the server's proxy settings.
+
 ## `http.request(options)`
 Curl-like request giving full control over the method, headers and body. Returns
 a response object `{ok, status, statusText, headers, body}` for a reply with any

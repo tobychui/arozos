@@ -66,7 +66,14 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   Integration > Text Recognition, [`src/mod/ocr/`](src/mod/ocr/), read its
   `README.md`; the embedded engine file is built by
   [`scripts/tesseract/`](scripts/tesseract/), which `make` in `src/` runs
-  when the file is missing; the Photo app's text search uses it), and
+  when the file is missing; the Photo app's text search uses it),
+  `downloader` (server side downloads that survive the page and a restart:
+  web links with several connections, resume and checksums, FTP / SFTP,
+  magnet links and `.torrent` files through anacrolix/torrent; per user
+  queues and limits under admin caps, no LAN for non-admins,
+  [`src/mod/downloader/`](src/mod/downloader/); the Web Downloader WebApp is
+  its front end and the desktop's background task panel lists its
+  downloads), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.
@@ -830,6 +837,9 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
+- [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).
+- [`src/mod/netguard/`](src/mod/netguard/) — keeps connections that a non-admin causes off the local network (loopback, private, link local and other special purpose addresses, checked when dialling, so redirects and DNS rebinding are covered). The downloader and the AGI `http` library dial through `netguard.Dialer`; use it for any new feature that connects to a host a user typed in.
+- [`src/third_party/`](src/third_party/) — local modules that `go.mod` points at with `replace`: the Syncthing packages ArozOS embeds, and two empty pure Go stand-ins (`go-libutp`, `llsqlite-adapter`) for the C libraries anacrolix/torrent would otherwise compile when cgo is on, so cgo and non-cgo builds alike use its pure Go uTP and no SQLite. The downloader sets `utp.Default = utp.PureGo`; keep the replace lines when upgrading the torrent library.
 - [`src/mod/office/`](src/mod/office/) — converters behind the `office` AGI library and the Office suite ([`src/web/Office/`](src/web/Office/), read its `README.md` first): one package per format — `docx` / `xlsx` / `pptx` and `odf` import and export, import-only `doc` / `xls` / `ppt` for Office 97-2003 (converted to OOXML), `pdf`; the map is in [`doc.go`](src/mod/office/doc.go).
 - [`src/mod/filesystem/metadata/pdfrender/`](src/mod/filesystem/metadata/pdfrender/) — pure Go PDF page renderer behind the File Manager's PDF thumbnails (`mod/filesystem/metadata/pdf.go`); parses untrusted files, so read its `README.md` rules before changing it.
 - [`src/mod/locale/`](src/mod/locale/) — serves [`src/system/locale/`](src/system/locale/) at `/SystemAO/locale/` and the system font library (see "System locale files and fonts").

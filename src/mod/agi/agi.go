@@ -17,6 +17,7 @@ import (
 
 	"imuslab.com/arozos/mod/agi/static"
 	apt "imuslab.com/arozos/mod/apt"
+	"imuslab.com/arozos/mod/downloader"
 	"imuslab.com/arozos/mod/email"
 	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
@@ -82,6 +83,7 @@ type AgiSysInfo struct {
 	EmailManager          *email.Manager       //IMAP / SMTP mail client backend for the email lib (nil disables the lib)
 	ClusterProvider       ClusterProvider      //Cluster namespace / events for the cluster lib (nil disables the lib)
 	OCREngine             *ocr.Engine          //Text recognition engine for the ocr lib (nil disables the lib)
+	DownloadManager       *downloader.Manager  //Server side download manager for the downloader lib (nil disables the lib)
 
 	//NotificationSender routes a notification raised by an AGI script into the
 	//ArozOS core notification system (nil disables the notification lib).

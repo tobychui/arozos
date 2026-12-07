@@ -5,131 +5,318 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1" />
     <meta charset="UTF-8">
-    <meta name="theme-color" content="#4b75ff">
-    <link rel="stylesheet" href="../script/semantic/semantic.min.css">
-    <link rel="stylesheet" href="../script/ao.css">
+    <meta name="theme-color" content="#1679d8">
+    <title>Web Downloader</title>
+    <link rel="stylesheet" href="css/downloader.css">
     <script src="../script/jquery.min.js"></script>
     <script src="../script/ao_module.js"></script>
-    <script src="../script/semantic/semantic.min.js"></script>
-    <script src="qr/qrious.min.js"></script>
-    <title>Web Downloader</title>
-    <style>
-        body {
-            background-color: rgba(250, 250, 250, 0.8);
-        }
-        
-        @supports (-webkit-backdrop-filter: none) or (backdrop-filter: none) {
-            body {
-                -webkit-backdrop-filter: blur(10px);
-                backdrop-filter: blur(10px);
-                background-color: rgba(250, 250, 250, 0.7);
-            }
-        }
-        
-    </style>
+    <script src="../script/applocale.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/list.js"></script>
+    <script src="js/dialogs.js"></script>
 </head>
 
 <body>
-    <br>
-    <div class="ui container">
-        <h3 class="ui header">
-            <i class="download icon"></i>
-            <div class="content">
-                Web Downloader
-                <div class="sub header">Copy and Paste URL to download</div>
+    <div class="app" id="app">
+        <!-- Sidebar: new download, filters, totals -->
+        <aside class="sidebar" id="sidebar">
+            <div class="brand">
+                <img src="img/module_icon.svg" alt="">
+                <span locale="app/title">Downloads</span>
             </div>
-        </h3>
-        <form class="ui form">
-            <div class="field">
-                <label>URL</label>
-                <input type="text" id="url" placeholder="http://example.com/myfile.txt">
+            <button class="btn primary new-btn" id="btnNew" type="button">
+                <span class="ico" data-icon="plus"></span><span locale="action/new">New download</span>
+            </button>
+            <nav class="filters" id="filters">
+                <a href="#" data-filter="all" class="active"><span class="ico" data-icon="list"></span><span class="label" locale="filter/all">All</span><span class="count"></span></a>
+                <a href="#" data-filter="active"><span class="ico" data-icon="active"></span><span class="label" locale="filter/active">Downloading</span><span class="count"></span></a>
+                <a href="#" data-filter="seeding" id="filterSeeding"><span class="ico" data-icon="seeding"></span><span class="label" locale="filter/seeding">Seeding</span><span class="count"></span></a>
+                <a href="#" data-filter="paused"><span class="ico" data-icon="paused"></span><span class="label" locale="filter/paused">Paused</span><span class="count"></span></a>
+                <a href="#" data-filter="completed"><span class="ico" data-icon="done"></span><span class="label" locale="filter/completed">Completed</span><span class="count"></span></a>
+                <a href="#" data-filter="failed"><span class="ico" data-icon="failed"></span><span class="label" locale="filter/failed">Failed</span><span class="count"></span></a>
+            </nav>
+            <div class="side-foot">
+                <div class="totals">
+                    <div class="total" title="Download speed"><span class="ico down" data-icon="download"></span><span id="sumDown">0 B/s</span></div>
+                    <div class="total" title="Upload speed"><span class="ico up" data-icon="upload"></span><span id="sumUp">0 B/s</span></div>
+                </div>
+                <button class="btn ghost" id="btnSettings" type="button"><span class="ico" data-icon="settings"></span><span locale="action/settings">Settings</span></button>
             </div>
-            <div class="field">
-                <label>Save Location</label>
-                <div class="ui icon input">
-                    <input type="text" id="filepath" placeholder="user:/Download/">
-                    <i class="circular open folder link icon" id="filepathbtn" onclick="selectSaveLocation()"></i>
+        </aside>
+        <div class="scrim" id="scrim"></div>
+
+        <!-- Task list -->
+        <main class="main">
+            <header class="toolbar">
+                <button class="icon-btn mobile-only" id="btnMenu" type="button" title="Menu"><span class="ico" data-icon="menu"></span></button>
+                <div class="search">
+                    <span class="ico" data-icon="search"></span>
+                    <input type="search" id="search" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="spacer"></div>
+                <button class="btn ghost" id="btnResumeAll" type="button" title="Resume all"><span class="ico" data-icon="play"></span><span class="wide-only" locale="action/resumeAll">Resume all</span></button>
+                <button class="btn ghost" id="btnPauseAll" type="button" title="Pause all"><span class="ico" data-icon="pause"></span><span class="wide-only" locale="action/pauseAll">Pause all</span></button>
+                <button class="btn ghost" id="btnClear" type="button" title="Clear finished"><span class="ico" data-icon="broom"></span><span class="wide-only" locale="action/clear">Clear finished</span></button>
+                <button class="btn primary mobile-only" id="btnNewMobile" type="button" title="New download"><span class="ico" data-icon="plus"></span></button>
+            </header>
+            <div class="content" id="content">
+                <div class="list" id="list" tabindex="0"></div>
+                <div class="empty" id="empty">
+                    <svg viewBox="0 0 160 120" class="empty-art" aria-hidden="true">
+                        <rect x="20" y="70" width="120" height="34" rx="10" class="art-tray" />
+                        <path d="M58 52a16 16 0 0 1-2.4-31.8A22 22 0 0 1 98 15a18 18 0 0 1 0 37z" class="art-cloud" />
+                        <path d="M80 34v34M68 57l12 12 12-12" class="art-arrow" />
+                    </svg>
+                    <div class="empty-title" id="emptyTitle" locale="empty/title">No downloads yet</div>
+                    <div class="empty-text" id="emptyText" locale="empty/text">Paste a link with Ctrl+V, drop a .torrent file here, or press New download.</div>
+                    <button class="btn primary" id="btnNewEmpty" type="button"><span class="ico" data-icon="plus"></span><span locale="action/new">New download</span></button>
                 </div>
             </div>
-        </form>
-        <br>
-        <button class="ui primary button" id="downloadbtn" onclick="initDownload()">Download</button>
-        <!-- <button class="ui black button">Download on new tab</button>-->
-        <br><br>
-        <p id="status">Ready.</p>
+        </main>
+
+        <!-- Details of the selected download -->
+        <aside class="details" id="details" aria-hidden="true"></aside>
     </div>
-    <script>
-        //Init windows events
-        ao_module_setFixedWindowSize();
 
-        function selectSaveLocation() {
-            var filename = decodeURI($("#url").val().split("/").pop().split("?").shift());
-            option = {
-                defaultName: filename //Default filename used in new operation
-            }
-            ao_module_openFileSelector(fileSelected, "user:/Download", "new", false, option);
-        }
+    <!-- Add download -->
+    <div class="modal-back" id="addModal">
+        <div class="modal wide" role="dialog" aria-modal="true">
+            <div class="modal-head">
+                <span class="modal-title" locale="add/title">New download</span>
+                <button class="icon-btn" data-close type="button"><span class="ico" data-icon="close"></span></button>
+            </div>
+            <div class="modal-body">
+                <div class="field" id="addLinksField">
+                    <label for="addLinks" locale="add/links">Links</label>
+                    <textarea id="addLinks" rows="3" spellcheck="false" autocomplete="off"></textarea>
+                    <div class="hint" locale="add/linksHint">One per line: http, https, ftp, ftps, sftp or magnet links.</div>
+                </div>
+                <div class="torrent-pick" id="torrentPick">
+                    <button class="btn ghost small" id="btnTorrentDrive" type="button"><span class="ico" data-icon="hdd"></span><span locale="add/torrentDrive">.torrent from my drives</span></button>
+                    <button class="btn ghost small" id="btnTorrentUpload" type="button"><span class="ico" data-icon="upload"></span><span locale="add/torrentUpload">Upload .torrent</span></button>
+                    <div class="chip" id="torrentChip" hidden><span class="ico" data-icon="magnet"></span><span id="torrentChipName"></span><button class="icon-btn tiny" id="torrentChipClear" type="button"><span class="ico" data-icon="close"></span></button></div>
+                </div>
+                <div class="preview" id="addPreview" hidden></div>
+                <div class="field-row">
+                    <div class="field grow">
+                        <label for="addFolder" locale="add/folder">Save to</label>
+                        <div class="input-btn">
+                            <input type="text" id="addFolder" spellcheck="false" autocomplete="off">
+                            <button class="btn ghost" id="btnAddFolder" type="button" title="Choose folder"><span class="ico" data-icon="folder"></span></button>
+                        </div>
+                    </div>
+                    <div class="field grow" id="addNameField">
+                        <label for="addName" locale="add/name">File name</label>
+                        <input type="text" id="addName" spellcheck="false" autocomplete="off">
+                    </div>
+                </div>
+                <details class="advanced" id="addAdvanced">
+                    <summary><span class="ico" data-icon="chevron"></span><span locale="add/advanced">Advanced options</span></summary>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="addConnections" locale="add/connections">Connections</label>
+                            <input type="number" id="addConnections" min="1" max="32">
+                        </div>
+                        <div class="field grow">
+                            <label for="addConflict" locale="add/conflict">If the file exists</label>
+                            <select id="addConflict">
+                                <option value="" locale="add/conflictDefault">Use my setting</option>
+                                <option value="rename" locale="conflict/rename">Keep both (add a number)</option>
+                                <option value="overwrite" locale="conflict/overwrite">Replace it</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="addChecksum" locale="add/checksum">Checksum</label>
+                        <input type="text" id="addChecksum" spellcheck="false" autocomplete="off">
+                        <div class="hint" locale="add/checksumHint">MD5, SHA-1, SHA-256 or SHA-512, for example sha256:9f86d0... The file is checked when it is complete.</div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="addUser" locale="add/username">User name</label>
+                            <input type="text" id="addUser" spellcheck="false" autocomplete="off">
+                        </div>
+                        <div class="field grow">
+                            <label for="addPass" locale="add/password">Password</label>
+                            <input type="password" id="addPass" autocomplete="new-password">
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="addReferer" locale="add/referer">Referer</label>
+                            <input type="text" id="addReferer" spellcheck="false" autocomplete="off">
+                        </div>
+                        <div class="field grow">
+                            <label for="addUA" locale="add/userAgent">User agent</label>
+                            <input type="text" id="addUA" spellcheck="false" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="addCookie" locale="add/cookie">Cookie</label>
+                        <input type="text" id="addCookie" spellcheck="false" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="addHeaders" locale="add/headers">More request headers</label>
+                        <textarea id="addHeaders" rows="2" spellcheck="false"></textarea>
+                        <div class="hint" locale="add/headersHint">One per line, as Name: value. Used for web links only.</div>
+                    </div>
+                </details>
+            </div>
+            <div class="modal-foot">
+                <label class="check"><input type="checkbox" id="addPaused"><span locale="add/paused">Add paused</span></label>
+                <div class="spacer"></div>
+                <button class="btn ghost" data-close type="button" locale="action/cancel">Cancel</button>
+                <button class="btn primary" id="btnAddGo" type="button"><span class="ico" data-icon="download"></span><span locale="add/go">Download</span></button>
+            </div>
+        </div>
+    </div>
 
-        function fileSelected(filedata) {
-            var filepath = filedata[0].filepath;
-            $("#filepath").val(filepath);
-        }
+    <!-- Settings -->
+    <div class="modal-back" id="settingsModal">
+        <div class="modal wide" role="dialog" aria-modal="true">
+            <div class="modal-head">
+                <span class="modal-title" locale="settings/title">Settings</span>
+                <button class="icon-btn" data-close type="button"><span class="ico" data-icon="close"></span></button>
+            </div>
+            <div class="tabs" id="settingsTabs">
+                <button class="tab active" data-tab="downloads" type="button" locale="settings/tabDownloads">Downloads</button>
+                <button class="tab" data-tab="torrent" type="button" locale="settings/tabTorrent">BitTorrent</button>
+                <button class="tab" data-tab="server" type="button" id="tabServer" locale="settings/tabServer">Server</button>
+            </div>
+            <div class="modal-body">
+                <section class="tab-page active" data-page="downloads">
+                    <div class="field">
+                        <label for="setFolder" locale="settings/folder">Default folder</label>
+                        <div class="input-btn">
+                            <input type="text" id="setFolder" spellcheck="false" autocomplete="off">
+                            <button class="btn ghost" id="btnSetFolder" type="button" title="Choose folder"><span class="ico" data-icon="folder"></span></button>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="setActive" locale="settings/maxActive">Downloads at the same time</label>
+                            <input type="number" id="setActive" min="1" max="20">
+                        </div>
+                        <div class="field grow">
+                            <label for="setConnections" locale="settings/connections">Connections per download</label>
+                            <input type="number" id="setConnections" min="1" max="32">
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="setSpeed" locale="settings/speedLimit">Speed limit</label>
+                            <div class="rate">
+                                <input type="number" id="setSpeed" min="0" step="any">
+                                <select id="setSpeedUnit"><option value="KB">KB/s</option><option value="MB">MB/s</option></select>
+                            </div>
+                            <div class="hint" locale="settings/zeroNoLimit">0 means no limit.</div>
+                        </div>
+                        <div class="field grow">
+                            <label for="setRetry" locale="settings/autoRetry">Automatic retries</label>
+                            <input type="number" id="setRetry" min="0" max="10">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="setConflict" locale="settings/conflict">When a file of that name exists</label>
+                        <select id="setConflict">
+                            <option value="rename" locale="conflict/rename">Keep both (add a number)</option>
+                            <option value="overwrite" locale="conflict/overwrite">Replace it</option>
+                        </select>
+                    </div>
+                    <label class="check"><input type="checkbox" id="setNotify"><span locale="settings/notify">Notify me when a download finishes or fails</span></label>
+                </section>
+                <section class="tab-page" data-page="torrent">
+                    <div class="note" id="torrentNote" hidden></div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="setRatio" locale="settings/seedRatio">Seed until the ratio reaches</label>
+                            <input type="number" id="setRatio" min="0" max="100" step="0.1">
+                            <div class="hint" locale="settings/seedRatioHint">Uploaded divided by downloaded. 0 stops right after downloading.</div>
+                        </div>
+                        <div class="field grow">
+                            <label for="setHours" locale="settings/seedHours">Seed for at most (hours)</label>
+                            <input type="number" id="setHours" min="0" step="0.5">
+                            <div class="hint" locale="settings/seedHoursHint">0 means no time limit.</div>
+                        </div>
+                    </div>
+                </section>
+                <section class="tab-page" data-page="server">
+                    <div class="stats-grid" id="serverStats"></div>
+                    <div class="note" locale="settings/serverNote">These limits apply to every user of this server.</div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="srvActive" locale="settings/srvActive">Downloads at the same time (all users)</label>
+                            <input type="number" id="srvActive" min="0" max="1000">
+                            <div class="hint" locale="settings/zeroNoLimit">0 means no limit.</div>
+                        </div>
+                        <div class="field grow">
+                            <label for="srvConnections" locale="settings/srvConnections">Most connections per download</label>
+                            <input type="number" id="srvConnections" min="1" max="32">
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="srvDown" locale="settings/srvDown">Download speed limit (all users)</label>
+                            <div class="rate">
+                                <input type="number" id="srvDown" min="0" step="any">
+                                <select id="srvDownUnit"><option value="KB">KB/s</option><option value="MB">MB/s</option></select>
+                            </div>
+                        </div>
+                        <div class="field grow">
+                            <label for="srvUp" locale="settings/srvUp">Torrent upload limit</label>
+                            <div class="rate">
+                                <input type="number" id="srvUp" min="0" step="any">
+                                <select id="srvUpUnit"><option value="KB">KB/s</option><option value="MB">MB/s</option></select>
+                            </div>
+                        </div>
+                    </div>
+                    <label class="check"><input type="checkbox" id="srvTorrent"><span locale="settings/srvTorrent">Allow BitTorrent (magnet links and .torrent files)</span></label>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label for="srvPort" locale="settings/srvPort">Torrent listening port</label>
+                            <input type="number" id="srvPort" min="1024" max="65535">
+                        </div>
+                        <div class="field grow checks">
+                            <label class="check"><input type="checkbox" id="srvUpnp"><span locale="settings/srvUpnp">Open the port on the router (UPnP / NAT-PMP)</span></label>
+                            <label class="check"><input type="checkbox" id="srvLan"><span locale="settings/srvLan">Let trackers and web seeds be on the local network</span></label>
+                        </div>
+                    </div>
+                    <div class="hint" locale="settings/lanHint">Users who are not administrators can never download from the local network, also not through redirects.</div>
+                </section>
+            </div>
+            <div class="modal-foot">
+                <div class="spacer"></div>
+                <button class="btn ghost" data-close type="button" locale="action/cancel">Cancel</button>
+                <button class="btn primary" id="btnSaveSettings" type="button" locale="action/save">Save</button>
+            </div>
+        </div>
+    </div>
 
-        function initDownload() {
-            //check if path is empty before executing
-            if ($("#filepath").val() == "") {
-                var defaultFilename = decodeURI($("#url").val().split("/").pop().split("?").shift());
-                $("#filepath").val("user:/Download/" + defaultFilename);
-            }
+    <!-- Remove -->
+    <div class="modal-back" id="removeModal">
+        <div class="modal narrow" role="dialog" aria-modal="true">
+            <div class="modal-head">
+                <span class="modal-title" id="removeTitle"></span>
+                <button class="icon-btn" data-close type="button"><span class="ico" data-icon="close"></span></button>
+            </div>
+            <div class="modal-body">
+                <p class="remove-text" id="removeText"></p>
+                <label class="check"><input type="checkbox" id="removeFiles"><span locale="remove/files">Also delete the downloaded files</span></label>
+            </div>
+            <div class="modal-foot">
+                <div class="spacer"></div>
+                <button class="btn ghost" data-close type="button" locale="action/cancel">Cancel</button>
+                <button class="btn danger" id="btnRemoveGo" type="button" locale="action/remove">Remove</button>
+            </div>
+        </div>
+    </div>
 
-            //declare variable
-            var link = $("#url").val();
-            var filepath = getfilepath($("#filepath").val());
-            var filename = $("#filepath").val().split("/").pop();
-
-            //error handler
-            if (link == "") {
-                $("#status").html("Error: Invalid URL.");
-                return
-            }
-            if (filepath == "" || filename == "") {
-                $("#status").html("Error: Invalid filepath.");
-                return
-            }
-
-            //set the status
-            fieldDisabled(true);
-            $("#status").html('<i class="spinner loading icon "></i> Downloading...');
-            //send the AJAX request to the serevr
-            $.post("/system/ajgi/interface?script=Web Downloader/agi/download.agi", {
-                link: link,
-                filename: filename,
-                filepath: filepath
-            }, function(data) {
-                //set the status
-                fieldDisabled(false);
-                $("#status").html('Downloaded in ' + filepath);
-            });
-        }
-
-        function fieldDisabled(boolean) {
-            $("#url").attr("disabled", boolean);
-            $("#filepath").attr("disabled", boolean);
-            $("#filepathbtn").attr("disabled", boolean);
-            $("#downloadbtn").attr("disabled", boolean);
-        }
-
-        //handle the filepath
-        function getfilepath(beforeProcessedPath) {
-            var pathArray = beforeProcessedPath.split("/");
-            var processedPath = "";
-            for (var i = 0; i < pathArray.length - 1; i++) {
-                processedPath += pathArray[i] + "/";
-            }
-            return processedPath;
-        }
-    </script>
-
+    <div class="menu" id="ctxMenu" role="menu"></div>
+    <div class="toasts" id="toasts"></div>
+    <div class="drop-overlay" id="dropOverlay">
+        <div class="drop-box"><span class="ico" data-icon="magnet"></span><span locale="drop/text">Drop a .torrent file or a link to download it</span></div>
+    </div>
+    <input type="file" id="torrentInput" accept=".torrent,application/x-bittorrent" hidden>
 </body>
 
 </html>
