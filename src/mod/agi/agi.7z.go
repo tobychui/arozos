@@ -13,7 +13,6 @@ package agi
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -133,7 +132,10 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 
 		tmpFilename := arozfs.Base(fileIn7z)
 		tmpVpath := "tmp:/" + tmpFilename
-		tmpRpath, _ := tmpFsh.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath, u.Username)
+		tmpRpath, err := tmpFsh.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath, u.Username)
+		if err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
 
 		rc, err := target.Open()
 		if err != nil {
@@ -180,19 +182,9 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
-		if err = sz7zExtractAll(srcRpath, destFsh, destRpath); err != nil {
+		if err = sz7zExtractAll(srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u)); err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
-
-		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-			if err == nil && !info.IsDir() {
-				vp, e := static.RealpathToVirtualpath(destFsh, path, u)
-				if e == nil {
-					u.SetOwnerOfFile(destFsh, vp)
-				}
-			}
-			return nil
-		})
 
 		reply, _ := vm.ToValue(true)
 		return reply
@@ -252,7 +244,10 @@ func (g *Gateway) inject7zLibFunctions(payload *static.AgiLibInjectionPayload) {
 				continue
 			}
 
-			outPath := filepath.Join(destRpath, filepath.FromSlash(outRelPath))
+			outPath, ok := ziplibEntryPath(destRpath, outRelPath)
+			if !ok {
+				continue
+			}
 			if f.FileInfo().IsDir() {
 				destFsh.FileSystemAbstraction.MkdirAll(outPath, 0755)
 				continue
@@ -458,8 +453,9 @@ func sz7zGetFileInfo(rpath string) (string, error) {
 }
 
 // sz7zExtractAll extracts every entry in the 7z at srcRpath into destRpath
-// using the provided filesystem handler.
-func sz7zExtractAll(srcRpath string, destFsh *filesystem.FileSystemHandler, destRpath string) error {
+// using the provided filesystem handler. written is called for every file
+// extracted.
+func sz7zExtractAll(srcRpath string, destFsh *filesystem.FileSystemHandler, destRpath string, written func(rpath string)) error {
 	r, err := sevenzip.OpenReader(srcRpath)
 	if err != nil {
 		return err
@@ -467,8 +463,10 @@ func sz7zExtractAll(srcRpath string, destFsh *filesystem.FileSystemHandler, dest
 	defer r.Close()
 
 	for _, f := range r.File {
-		fName := filepath.ToSlash(f.Name)
-		outPath := filepath.Join(destRpath, filepath.FromSlash(fName))
+		outPath, ok := ziplibEntryPath(destRpath, f.Name)
+		if !ok {
+			continue
+		}
 
 		if f.FileInfo().IsDir() {
 			destFsh.FileSystemAbstraction.MkdirAll(outPath, 0755)
@@ -480,8 +478,11 @@ func sz7zExtractAll(srcRpath string, destFsh *filesystem.FileSystemHandler, dest
 		if err != nil {
 			continue
 		}
-		destFsh.FileSystemAbstraction.WriteStream(outPath, rc, 0755)
+		err = destFsh.FileSystemAbstraction.WriteStream(outPath, rc, 0755)
 		rc.Close()
+		if err == nil {
+			written(outPath)
+		}
 	}
 	return nil
 }

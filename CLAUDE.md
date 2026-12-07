@@ -42,7 +42,8 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
 - **Loadable libraries** — pulled in on demand with `requirelib("name")`;
   registered in `LoadAllFunctionalModules`
   ([`src/mod/agi/moduleManager.go`](src/mod/agi/moduleManager.go)): `filelib`,
-  `imagelib`, `http`, `share`, `appdata`, `sysinfo`, `ziplib` (incl. 7z),
+  `imagelib`, `http`, `share`, `appdata`, `sysinfo`, `ziplib` (incl. 7z; RAR read only,
+  [`src/mod/filesystem/rarfile/`](src/mod/filesystem/rarfile/)),
   `sqlite`, `aimodel`, `sharedspace` (multi-user collaboration spaces with
   texts/images/files, revision-synced documents, open/public/private ACLs and
   optional persistence, [`src/mod/sharedspace/`](src/mod/sharedspace/); web
@@ -98,6 +99,9 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   you change AGI functions or signatures, also update the in-app help data file
   [`src/web/Terminal/docs/api.json`](src/web/Terminal/docs/api.json) to match
   (one object per library section; the README's maintainer note explains how).
+  A new function bumps `AgiVersion` and gets it as its entry's `since`; a
+  changed one gets a `changes` entry (`{version, note}`). The docs show both
+  next to the function name.
 - **Developer docs and playground:** [`scripts/agidocgen/`](scripts/agidocgen/)
   builds the AGI documentation site into the gitignored `docs/agi/` from
   api.json plus its own `reference/*.md` and `pages/*.md`, and prints the drift

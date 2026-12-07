@@ -47,6 +47,19 @@ func ZipFile(filelist []string, outputfile string, includeTopLevelFolder bool) e
 	return err
 }
 
+// archiveEntryPath is arozfs.ArchiveEntryPath, logging the entries it refuses.
+// Everything that extracts an archive here uses it, so that an entry such as
+// "../x" cannot be written outside the destination.
+func archiveEntryPath(dest, name string) (string, bool) {
+	target, ok := arozfs.ArchiveEntryPath(dest, name)
+	switch {
+	case ok, name == "", name == ".", name == "./": // "./" is the root of a tarball
+	default:
+		logger.PrintAndLog("File System", "Skipped an archive entry with an unsafe name: "+strconv.Quote(name), nil)
+	}
+	return target, ok
+}
+
 // A basic file unzip function
 func Unzip(source, destination string) error {
 	archive, err := zip.OpenReader(source)
@@ -55,12 +68,15 @@ func Unzip(source, destination string) error {
 	}
 	defer archive.Close()
 	for _, file := range archive.Reader.File {
+		path, ok := archiveEntryPath(destination, file.Name)
+		if !ok {
+			continue
+		}
 		reader, err := file.Open()
 		if err != nil {
 			return err
 		}
 		defer reader.Close()
-		path := filepath.Join(destination, file.Name)
 
 		err = os.MkdirAll(path, os.ModePerm)
 		if err != nil {
@@ -76,7 +92,7 @@ func Unzip(source, destination string) error {
 			return err
 		}
 
-		writer, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode())
+		writer, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode().Perm())
 		if err != nil {
 			return err
 		}
@@ -122,21 +138,24 @@ func ArozUnzipFileWithProgress(filelist []string, outputfile string, progressHan
 				return err
 			}
 			defer reader.Close()
-			path := filepath.Join(outputfile, file.Name)
+			path, ok := archiveEntryPath(outputfile, file.Name)
+			isFile := ok && !file.FileInfo().IsDir()
 
-			parentFolder := path
-			if !file.FileInfo().IsDir() {
-				//Is file. Change target to its parent dir
-				parentFolder = filepath.Dir(path)
+			if ok {
+				parentFolder := path
+				if isFile {
+					//Is file. Change target to its parent dir
+					parentFolder = filepath.Dir(path)
+				}
+
+				err = os.MkdirAll(parentFolder, 0775)
+				if err != nil {
+					return err
+				}
 			}
 
-			err = os.MkdirAll(parentFolder, 0775)
-			if err != nil {
-				return err
-			}
-
-			if file.FileInfo().IsDir() {
-				//Folder is created already be the steps above.
+			if !isFile {
+				//Folder is created already be the steps above, or the entry is skipped.
 				//Update the progress
 				unzippedFileCount++
 				statusCode := progressHandler(file.Name, unzippedFileCount, totalFileCounts, float64(unzippedFileCount)/float64(totalFileCounts)*100.0)
@@ -153,7 +172,7 @@ func ArozUnzipFileWithProgress(filelist []string, outputfile string, progressHan
 			}
 
 			//Extrat and write to the target file
-			writer, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode())
+			writer, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode().Perm())
 			if err != nil {
 				return err
 			}
@@ -269,6 +288,13 @@ func ArozZipFileWithProgressAndCompression(sourceFshs []*FileSystemHandler, file
 		}
 	}
 
+	//Sources that clash are refused before the output is touched
+	if err := checkZipSources(sourceFshs, filelist, includeTopLevelFolder, func() error {
+		return reporter.report(0, false)
+	}); err != nil {
+		return err
+	}
+
 	//Create the target zip file
 	var file arozfs.File
 	var err error
@@ -290,42 +316,7 @@ func ArozZipFileWithProgressAndCompression(sourceFshs []*FileSystemHandler, file
 	err = func() error {
 		for i, srcpath := range filelist {
 			fshAbs := zipSourceAbstraction(sourceFshs[i])
-			if !fshAbs.IsDir(srcpath) {
-				//This is a file
-				relativePath := arozfs.Base(srcpath)
-				if includeTopLevelFolder {
-					relativePath = arozfs.Base(filepath.Dir(srcpath)) + "/" + relativePath
-				}
-				if err := addZipEntry(writer, fshAbs, srcpath, relativePath, reporter); err != nil {
-					return err
-				}
-				currentFileCount++
-				if err := reporter.report(0, true); err != nil {
-					return err
-				}
-				continue
-			}
-
-			//This is a directory
-			topLevelFolderName := filepath.ToSlash(arozfs.Base(filepath.Dir(srcpath)) + "/" + arozfs.Base(srcpath))
-			err := fshAbs.Walk(srcpath, func(path string, info os.FileInfo, err error) error {
-				if err != nil {
-					return err
-				}
-				if info.IsDir() {
-					return nil
-				}
-				if insideHiddenFolder(path) {
-					//This is hidden file / folder. Skip this
-					return nil
-				}
-
-				relativePath := strings.ReplaceAll(filepath.ToSlash(path), filepath.ToSlash(filepath.Clean(srcpath))+"/", "")
-				if includeTopLevelFolder {
-					relativePath = topLevelFolderName + "/" + relativePath
-				} else {
-					relativePath = arozfs.Base(srcpath) + "/" + relativePath
-				}
+			err := walkZipSource(fshAbs, srcpath, includeTopLevelFolder, func(path string, relativePath string) error {
 				if err := addZipEntry(writer, fshAbs, path, relativePath, reporter); err != nil {
 					return err
 				}
@@ -356,6 +347,65 @@ func ArozZipFileWithProgressAndCompression(sourceFshs []*FileSystemHandler, file
 		return err
 	}
 
+	return nil
+}
+
+// walkZipSource calls fn for every file that srcpath puts in a zip, with the
+// path the file gets inside it. Hidden files inside a folder are left out.
+func walkZipSource(fshAbs FileSystemAbstraction, srcpath string, includeTopLevelFolder bool, fn func(path string, relativePath string) error) error {
+	if !fshAbs.IsDir(srcpath) {
+		//This is a file
+		relativePath := arozfs.Base(srcpath)
+		if includeTopLevelFolder {
+			relativePath = arozfs.Base(filepath.Dir(srcpath)) + "/" + relativePath
+		}
+		return fn(srcpath, relativePath)
+	}
+
+	//This is a directory
+	topLevelFolderName := filepath.ToSlash(arozfs.Base(filepath.Dir(srcpath)) + "/" + arozfs.Base(srcpath))
+	return fshAbs.Walk(srcpath, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return nil
+		}
+		if insideHiddenFolder(path) {
+			//This is hidden file / folder. Skip this
+			return nil
+		}
+
+		relativePath := strings.ReplaceAll(filepath.ToSlash(path), filepath.ToSlash(filepath.Clean(srcpath))+"/", "")
+		if includeTopLevelFolder {
+			relativePath = topLevelFolderName + "/" + relativePath
+		} else {
+			relativePath = arozfs.Base(srcpath) + "/" + relativePath
+		}
+		return fn(path, relativePath)
+	})
+}
+
+// checkZipSources fails when two of the sources would put a file at the same
+// path in the zip, or a file where a folder goes. keepListening is called for
+// every file looked at, so a large folder can still be paused or cancelled.
+func checkZipSources(sourceFshs []*FileSystemHandler, filelist []string, includeTopLevelFolder bool, keepListening func() error) error {
+	if len(filelist) < 2 {
+		//One source cannot hold a path twice
+		return nil
+	}
+	names := arozfs.ArchiveNames{}
+	for i, srcpath := range filelist {
+		err := walkZipSource(zipSourceAbstraction(sourceFshs[i]), srcpath, includeTopLevelFolder, func(_ string, relativePath string) error {
+			if err := keepListening(); err != nil {
+				return err
+			}
+			return names.AddFile(relativePath)
+		})
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -901,9 +951,14 @@ func ExtractTarGzipByStream(basedir string, gzipStream io.Reader, onErrorResumeN
 			return err
 		}
 
+		target, ok := archiveEntryPath(basedir, header.Name)
+		if !ok {
+			continue
+		}
+
 		switch header.Typeflag {
 		case tar.TypeDir:
-			err := os.Mkdir(header.Name, 0755)
+			err := os.Mkdir(target, 0755)
 			if err != nil {
 				if !onErrorResumeNext {
 					return err
@@ -911,7 +966,7 @@ func ExtractTarGzipByStream(basedir string, gzipStream io.Reader, onErrorResumeN
 
 			}
 		case tar.TypeReg:
-			outFile, err := os.Create(filepath.Join(basedir, header.Name))
+			outFile, err := os.Create(target)
 			if err != nil {
 				if !onErrorResumeNext {
 					return err

@@ -16,6 +16,7 @@ import (
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
+	"imuslab.com/arozos/mod/filesystem/rarfile"
 	"imuslab.com/arozos/mod/info/logger"
 )
 
@@ -73,21 +74,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
-		// Extract using archiver
-		z := archiver.Zip{}
-		err = z.Unarchive(srcRpath, destRpath)
+		err = ziplibUnarchive(&archiver.Zip{}, srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u))
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
-
-		// Update ownership
-		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-			if err == nil && !info.IsDir() {
-				vp, _ := static.RealpathToVirtualpath(destFsh, path, u)
-				u.SetOwnerOfFile(destFsh, vp)
-			}
-			return nil
-		})
 
 		reply, _ := vm.ToValue(true)
 		return reply
@@ -199,6 +189,9 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
+		if err = ziplibCheckSources(sourceRpaths); err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
 		tar := archiver.Tar{}
 		err = tar.Archive(sourceRpaths, outputRpath)
 		if err != nil {
@@ -241,20 +234,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
-		tar := archiver.Tar{}
-		err = tar.Unarchive(srcRpath, destRpath)
+		err = ziplibUnarchive(&archiver.Tar{}, srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u))
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
-
-		// Update ownership
-		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-			if err == nil && !info.IsDir() {
-				vp, _ := static.RealpathToVirtualpath(destFsh, path, u)
-				u.SetOwnerOfFile(destFsh, vp)
-			}
-			return nil
-		})
 
 		reply, _ := vm.ToValue(true)
 		return reply
@@ -304,6 +287,9 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
+		if err = ziplibCheckSources(sourceRpaths); err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
 		tgz := archiver.NewTarGz()
 		err = tgz.Archive(sourceRpaths, outputRpath)
 		if err != nil {
@@ -346,20 +332,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
-		tgz := archiver.NewTarGz()
-		err = tgz.Unarchive(srcRpath, destRpath)
+		err = ziplibUnarchive(archiver.NewTarGz(), srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u))
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
-
-		// Update ownership
-		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-			if err == nil && !info.IsDir() {
-				vp, _ := static.RealpathToVirtualpath(destFsh, path, u)
-				u.SetOwnerOfFile(destFsh, vp)
-			}
-			return nil
-		})
 
 		reply, _ := vm.ToValue(true)
 		return reply
@@ -542,6 +518,15 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return reply
 		}
 
+		if rarfile.Is(rpath) {
+			jsonStr, err := rarListContentsJSON(rpath)
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			reply, _ := vm.ToValue(jsonStr)
+			return reply
+		}
+
 		r, err := zip.OpenReader(rpath)
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
@@ -624,6 +609,15 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 		// Dispatch 7z archives to the dedicated helper
 		if strings.EqualFold(filepath.Ext(zipRpath), ".7z") {
 			filelist, err := szListDir(zipRpath, dirPath)
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			reply, _ := vm.ToValue(filelist)
+			return reply
+		}
+
+		if rarfile.Is(zipRpath) {
+			filelist, err := rarListDir(zipRpath, dirPath)
 			if err != nil {
 				return g.RaiseError(vm, errNameZipLib, err)
 			}
@@ -748,7 +742,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			}
 			tmpFilename7z := arozfs.Base(fileInZip)
 			tmpVpath7z := "tmp:/" + tmpFilename7z
-			tmpRpath7z, _ := tmpFsh7z.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath7z, u.Username)
+			tmpRpath7z, err := tmpFsh7z.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath7z, u.Username)
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
 			rc7z, err := target7z.Open()
 			if err != nil {
 				return g.RaiseError(vm, errNameZipLib, err)
@@ -759,6 +756,32 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			}
 			u.SetOwnerOfFile(tmpFsh7z, tmpVpath7z)
 			reply, _ := vm.ToValue(tmpVpath7z)
+			return reply
+		}
+
+		// Dispatch RAR archives
+		if rarfile.Is(zipRpath) {
+			tmpFsh, err := u.GetFileSystemHandlerFromVirtualPath("tmp:/")
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			tmpVpath := "tmp:/" + arozfs.Base(fileInZip)
+			tmpRpath, err := tmpFsh.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath, u.Username)
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			err = rarReadFile(zipRpath, fileInZip, func(content io.Reader) error {
+				if err := tmpFsh.FileSystemAbstraction.WriteStream(tmpRpath, content, 0755); err != nil {
+					tmpFsh.FileSystemAbstraction.Remove(tmpRpath)
+					return err
+				}
+				return nil
+			})
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			u.SetOwnerOfFile(tmpFsh, tmpVpath)
+			reply, _ := vm.ToValue(tmpVpath)
 			return reply
 		}
 
@@ -790,7 +813,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 
 		tmpFilename := arozfs.Base(fileInZip)
 		tmpVpath := "tmp:/" + tmpFilename
-		tmpRpath, _ := tmpFsh.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath, u.Username)
+		tmpRpath, err := tmpFsh.FileSystemAbstraction.VirtualPathToRealPath(tmpVpath, u.Username)
+		if err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
 
 		rc, err := targetFile.Open()
 		if err != nil {
@@ -836,6 +862,8 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			fileType = "zip"
 		case ".7z":
 			fileType = "7z"
+		case ".rar":
+			fileType = "rar"
 		case ".tar":
 			fileType = "tar"
 		case ".gz":
@@ -860,6 +888,8 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 					fileType = "zip"
 				} else if magic[0] == 0x37 && magic[1] == 0x7A && magic[2] == 0xBC && magic[3] == 0xAF {
 					fileType = "7z"
+				} else if rarfile.Is(rpath) {
+					fileType = "rar"
 				} else if magic[0] == 0x1F && magic[1] == 0x8B {
 					fileType = "gz"
 				}
@@ -902,16 +932,24 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 
 		// 7z is not handled by the archiver library; dispatch separately
 		if strings.EqualFold(filepath.Ext(srcRpath), ".7z") {
-			if err = sz7zExtractAll(srcRpath, destFsh, destRpath); err != nil {
+			if err = sz7zExtractAll(srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u)); err != nil {
 				return g.RaiseError(vm, errNameZipLib, err)
 			}
-			destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-				if err == nil && !info.IsDir() {
-					vp, _ := static.RealpathToVirtualpath(destFsh, path, u)
-					u.SetOwnerOfFile(destFsh, vp)
-				}
-				return nil
+			reply, _ := vm.ToValue(true)
+			return reply
+		}
+
+		// RAR does not go through the archiver library either. Like zip, it
+		// stops at a file that already exists
+		if rarfile.Is(srcRpath) {
+			err = rarExtract(srcRpath, rarExtraction{
+				destFsh:   destFsh,
+				destRpath: destRpath,
+				written:   ziplibOwner(destFsh, u),
 			})
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
 			reply, _ := vm.ToValue(true)
 			return reply
 		}
@@ -931,24 +969,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			}
 		}
 
-		// Extract using appropriate archiver
-		if u, ok := format.(archiver.Unarchiver); ok {
-			err = u.Unarchive(srcRpath, destRpath)
-			if err != nil {
-				return g.RaiseError(vm, errNameZipLib, err)
-			}
-		} else {
-			return g.RaiseError(vm, errNameZipLib, errors.New("format does not support extraction"))
+		err = ziplibUnarchive(format, srcRpath, destFsh, destRpath, ziplibOwner(destFsh, u))
+		if err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
 		}
-
-		// Update ownership
-		destFsh.FileSystemAbstraction.Walk(destRpath, func(path string, info os.FileInfo, err error) error {
-			if err == nil && !info.IsDir() {
-				vp, _ := static.RealpathToVirtualpath(destFsh, path, u)
-				u.SetOwnerOfFile(destFsh, vp)
-			}
-			return nil
-		})
 
 		reply, _ := vm.ToValue(true)
 		return reply
@@ -1000,6 +1024,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 
 		outputFsh, outputRpath, err := static.VirtualPathToRealPath(outputVpath, u)
 		if err != nil {
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
+
+		if err = ziplibCheckSources(sourceRpaths); err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
@@ -1081,7 +1109,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 				if outRelPath == "" {
 					continue
 				}
-				outPath := filepath.Join(destRpath, filepath.FromSlash(outRelPath))
+				outPath, ok := ziplibEntryPath(destRpath, outRelPath)
+				if !ok {
+					continue
+				}
 				if f.FileInfo().IsDir() {
 					destFsh.FileSystemAbstraction.MkdirAll(outPath, 0755)
 					continue
@@ -1102,6 +1133,24 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return reply
 		}
 
+		// Dispatch RAR archives
+		if rarfile.Is(zipRpath) {
+			err = rarExtract(zipRpath, rarExtraction{
+				destFsh:   destFsh,
+				destRpath: destRpath,
+				overwrite: true,
+				outName: func(name string) string {
+					return szMatchPartialPath(name, targetPaths)
+				},
+				written: ziplibOwner(destFsh, u),
+			})
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			reply, _ := vm.ToValue(true)
+			return reply
+		}
+
 		r, err := zip.OpenReader(zipRpath)
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
@@ -1114,7 +1163,10 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 				continue
 			}
 
-			outPath := filepath.Join(destRpath, filepath.FromSlash(outRelPath))
+			outPath, ok := ziplibEntryPath(destRpath, outRelPath)
+			if !ok {
+				continue
+			}
 			if f.FileInfo().IsDir() {
 				destFsh.FileSystemAbstraction.MkdirAll(outPath, 0755)
 				continue
@@ -1177,28 +1229,6 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return g.RaiseError(vm, errNameZipLib, err)
 		}
 
-		// Create temp file in the same directory to allow os.Rename
-		tmpFile, err := os.CreateTemp(filepath.Dir(zipRpath), "arozos_zip_*.tmp")
-		if err != nil {
-			r.Close()
-			return g.RaiseError(vm, errNameZipLib, err)
-		}
-		tmpPath := tmpFile.Name()
-
-		w := zip.NewWriter(tmpFile)
-
-		// Copy all existing entries preserving compression
-		for _, f := range r.File {
-			if err := w.Copy(f); err != nil {
-				w.Close()
-				tmpFile.Close()
-				r.Close()
-				os.Remove(tmpPath)
-				return g.RaiseError(vm, errNameZipLib, err)
-			}
-		}
-		r.Close()
-
 		// Collect new entries from source (file or directory)
 		type addEntry struct {
 			arcName string
@@ -1222,6 +1252,49 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 		} else {
 			entries = append(entries, addEntry{arcName: srcBase, rpath: srcRpath})
 		}
+
+		// A path the zip already has is refused, not stored twice
+		names := arozfs.ArchiveNames{}
+		for _, f := range r.File {
+			name := arozfs.CleanArchiveName(f.Name)
+			if name == "" {
+				continue
+			}
+			// A zip that already holds a path twice still takes other files
+			if f.FileInfo().IsDir() {
+				names.AddFolder(name)
+			} else {
+				names.AddFile(name)
+			}
+		}
+		for _, entry := range entries {
+			if err := names.AddFile(entry.arcName); err != nil {
+				r.Close()
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+		}
+
+		// Create temp file in the same directory to allow os.Rename
+		tmpFile, err := os.CreateTemp(filepath.Dir(zipRpath), "arozos_zip_*.tmp")
+		if err != nil {
+			r.Close()
+			return g.RaiseError(vm, errNameZipLib, err)
+		}
+		tmpPath := tmpFile.Name()
+
+		w := zip.NewWriter(tmpFile)
+
+		// Copy all existing entries preserving compression
+		for _, f := range r.File {
+			if err := w.Copy(f); err != nil {
+				w.Close()
+				tmpFile.Close()
+				r.Close()
+				os.Remove(tmpPath)
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+		}
+		r.Close()
 
 		for _, entry := range entries {
 			fw, err := w.Create(entry.arcName)
@@ -1295,6 +1368,15 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 			return reply
 		}
 
+		if rarfile.Is(zipRpath) {
+			jsonStr, err := rarGetFileInfo(zipRpath)
+			if err != nil {
+				return g.RaiseError(vm, errNameZipLib, err)
+			}
+			reply, _ := vm.ToValue(jsonStr)
+			return reply
+		}
+
 		r, err := zip.OpenReader(zipRpath)
 		if err != nil {
 			return g.RaiseError(vm, errNameZipLib, err)
@@ -1346,7 +1428,7 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 		ziplib.listZipFileDir = _ziplib_listZipFileDir; // List contents of specific directory in zip
 		ziplib.getFileFromZip = _ziplib_getFileFromZip; // Get specific file from zip, stored temporary at tmp:/
 		ziplib.getCompressFileType = _ziplib_getCompressFileType;
-		ziplib.extractAnyFile = _ziplib_extractAnyFile; // Extract zip, tar, targz, gz, 7z based on file type
+		ziplib.extractAnyFile = _ziplib_extractAnyFile; // Extract zip, tar, targz, gz, 7z, rar based on file type
 		ziplib.createAnyZipFile = _ziplib_createAnyZipFile; // Create zip, tar, targz, gz based on input
 
 		// Zip-specific advanced functions
@@ -1357,6 +1439,39 @@ func (g *Gateway) injectZipFileLibFunctions(payload *static.AgiLibInjectionPaylo
 
 	// Extend ziplib with 7z support
 	g.inject7zLibFunctions(payload)
+}
+
+// ziplibCheckSources fails when two sources would take the same path in an
+// archive made by the archiver library, which names entries after each source.
+// createZipFile does not need it: filesystem.ArozZipFile checks for itself.
+func ziplibCheckSources(sources []string) error {
+	if len(sources) < 2 {
+		return nil // one source cannot hold a path twice
+	}
+	names := arozfs.ArchiveNames{}
+	for _, source := range sources {
+		sourceInfo, err := os.Stat(source)
+		if err != nil {
+			return err
+		}
+		err = filepath.Walk(source, func(fpath string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			name, err := archiver.NameInArchive(sourceInfo, source, fpath)
+			if err != nil {
+				return err
+			}
+			if info.IsDir() {
+				return names.AddFolder(name)
+			}
+			return names.AddFile(name)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ziplibSourceList converts the exported sources argument of the ziplib create

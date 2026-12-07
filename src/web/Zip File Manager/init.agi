@@ -1,22 +1,22 @@
 /*
 	Zip File Manager Module Registration
 
-	Provides in-place zip browsing, partial extraction, and file addition
-	without requiring a full unzip first.
+	Provides in-place browsing and partial extraction of zip, 7z and rar
+	archives without requiring a full unzip first.
 */
 
 var moduleLaunchInfo = {
 	Name: "Zip File Manager",
-	Desc: "Browse and manage zip archives",
+	Desc: "Browse and extract zip, 7z and rar archives",
 	Group: "Utilities",
 	IconPath: "Zip File Manager/img/module_icon.svg",
-	Version: "1.0",
+	Version: "1.1",
 	StartDir: "Zip File Manager/index.html",
 	SupportFW: true,
 	LaunchFWDir: "Zip File Manager/index.html",
 	SupportEmb: false,
 	InitFWSize: [1024, 640],
-	SupportedExt: [".zip", ".7z"]
+	SupportedExt: [".zip", ".7z", ".rar"]
 }
 
 registerModule(JSON.stringify(moduleLaunchInfo));

@@ -12,6 +12,7 @@
           "sig": "sendResp(content)",
           "desc": "Set the HTTP response body.",
           "ret": "void",
+          "since": "1.0",
           "example": "sendResp(\"Hello from AGI\");"
         },
         {
@@ -19,6 +20,7 @@
           "sig": "sendJSONResp(objectOrJsonString)",
           "desc": "Set Content-Type to application/json and write a JSON response.",
           "ret": "void",
+          "since": "1.0",
           "example": "sendJSONResp({ ok: true, items: [1, 2, 3] });"
         },
         {
@@ -26,6 +28,7 @@
           "sig": "echo(content)",
           "desc": "Append text to the current HTTP_RESP.",
           "ret": "void",
+          "since": "2.2",
           "example": "echo(\"Hello \");\necho(\"World\");"
         },
         {
@@ -33,6 +36,7 @@
           "sig": "sendOK()",
           "desc": "Set response to the string \"ok\".",
           "ret": "void",
+          "since": "1.6",
           "example": "sendOK();"
         },
         {
@@ -40,6 +44,7 @@
           "sig": "requirelib(libname)",
           "desc": "Load an AGI library into the current VM. Returns true on success.",
           "ret": "bool",
+          "since": "1.0",
           "example": "if (!requirelib(\"filelib\")) {\n    sendResp(\"filelib not available\");\n}"
         },
         {
@@ -47,6 +52,7 @@
           "sig": "includes(scriptName)",
           "desc": "Load and execute another script relative to the current script's directory.",
           "ret": "void",
+          "since": "1.4",
           "example": "includes(\"helpers.js\");"
         },
         {
@@ -54,6 +60,7 @@
           "sig": "delay(ms)",
           "desc": "Sleep for the given number of milliseconds. After websocket.upgrade(), also pumps incoming WebSocket messages.",
           "ret": "void",
+          "since": "1.4",
           "example": "delay(500);"
         },
         {
@@ -61,6 +68,7 @@
           "sig": "exit()",
           "desc": "Stop script execution immediately.",
           "ret": "void",
+          "since": "1.7",
           "example": "if (!userIsAdmin()) exit();"
         },
         {
@@ -68,13 +76,31 @@
           "sig": "execd(scriptName, payload)",
           "desc": "Execute another AGI script asynchronously as a detached process.",
           "ret": "void",
+          "since": "1.4",
           "example": "execd(\"worker.agi\", JSON.stringify({ job: \"thumbs\" }));"
+        },
+        {
+          "name": "registerModule",
+          "sig": "registerModule(jsonConfigString)",
+          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt. Relative paths are resolved against the module folder.",
+          "ret": "bool",
+          "since": "1.0",
+          "example": "registerModule(JSON.stringify({\n    Name: \"MyApp\",\n    Desc: \"Example module\",\n    Group: \"Utilities\",\n    IconPath: \"icon.png\",\n    Version: \"1.0\",\n    StartDir: \"index.html\",\n    SupportFW: true,\n    LaunchFWDir: \"index.html\"\n}));"
+        },
+        {
+          "name": "addNightlyTask",
+          "sig": "addNightlyTask(scriptPath)",
+          "desc": "Add an AGI script (path from the web root) to the nightly task list. Called from init.agi; throws AGIError when the path is not an AGI script.",
+          "ret": "bool",
+          "since": "1.6",
+          "example": "addNightlyTask(\"MyApp/nightly.agi\");"
         },
         {
           "name": "console.log",
           "sig": "console.log(...args)",
           "desc": "Write a line to the server log. In Terminal sessions, output is captured and shown in yellow.",
           "ret": "void",
+          "since": "1.0",
           "example": "console.log(\"Debug:\", someVariable);"
         }
       ]
@@ -89,6 +115,7 @@
           "sig": "newDBTableIfNotExists(tableName)",
           "desc": "Create a database table if it does not already exist.",
           "ret": "bool",
+          "since": "1.0",
           "example": "newDBTableIfNotExists(\"my_table\");"
         },
         {
@@ -96,6 +123,7 @@
           "sig": "DBTableExists(tableName)",
           "desc": "Return true if the table exists.",
           "ret": "bool",
+          "since": "1.2",
           "example": "if (DBTableExists(\"my_table\")) sendOK();"
         },
         {
@@ -103,6 +131,7 @@
           "sig": "writeDBItem(tableName, key, value)",
           "desc": "Write a string value to the given key.",
           "ret": "bool",
+          "since": "1.0",
           "example": "writeDBItem(\"my_table\", \"theme\", \"dark\");"
         },
         {
@@ -110,6 +139,7 @@
           "sig": "readDBItem(tableName, key)",
           "desc": "Read a string value from the given key.",
           "ret": "string",
+          "since": "1.0",
           "example": "var theme = readDBItem(\"my_table\", \"theme\");"
         },
         {
@@ -117,6 +147,7 @@
           "sig": "listDBTable(tableName)",
           "desc": "Return all key-value pairs in the table as an object.",
           "ret": "object",
+          "since": "1.0",
           "example": "var kv = listDBTable(\"my_table\");\nsendJSONResp(kv);"
         },
         {
@@ -124,6 +155,7 @@
           "sig": "deleteDBItem(tableName, key)",
           "desc": "Delete a single key from the table.",
           "ret": "bool",
+          "since": "1.0",
           "example": "deleteDBItem(\"my_table\", \"theme\");"
         },
         {
@@ -131,6 +163,7 @@
           "sig": "dropDBTable(tableName)",
           "desc": "Delete the entire table.",
           "ret": "bool",
+          "since": "1.0",
           "example": "dropDBTable(\"my_table\");"
         }
       ]
@@ -145,6 +178,7 @@
           "sig": "pathCanWrite(vpath)",
           "desc": "Return true if the current user can write to the virtual path.",
           "ret": "bool",
+          "since": "1.2",
           "example": "if (pathCanWrite(\"user:/Documents\")) sendOK();"
         },
         {
@@ -152,6 +186,7 @@
           "sig": "getUserPermissionGroup()",
           "desc": "Return a JSON string describing the current user's permission group.",
           "ret": "string (JSON)",
+          "since": "1.0",
           "example": "var group = JSON.parse(getUserPermissionGroup());"
         },
         {
@@ -159,6 +194,7 @@
           "sig": "userIsAdmin()",
           "desc": "Return true if the current user is an administrator.",
           "ret": "bool",
+          "since": "1.0",
           "example": "if (!userIsAdmin()) {\n    sendResp(\"Admin only\");\n    exit();\n}"
         },
         {
@@ -166,6 +202,7 @@
           "sig": "userExists(username)",
           "desc": "(Admin only) Return true if the username exists.",
           "ret": "bool",
+          "since": "1.2",
           "example": "if (userExists(\"alice\")) echo(\"exists\");"
         },
         {
@@ -173,6 +210,7 @@
           "sig": "createUser(username, password, defaultGroup)",
           "desc": "(Admin only) Create a new user account.",
           "ret": "bool",
+          "since": "1.2",
           "example": "createUser(\"alice\", \"StrongPass\", \"default\");"
         },
         {
@@ -180,7 +218,16 @@
           "sig": "removeUser(username)",
           "desc": "(Admin only) Delete a user account.",
           "ret": "bool",
+          "since": "1.2",
           "example": "removeUser(\"alice\");"
+        },
+        {
+          "name": "editUser",
+          "sig": "editUser(...)",
+          "desc": "Not implemented yet: always returns false for administrators and throws AGIError for other users.",
+          "ret": "bool",
+          "since": "1.2",
+          "example": "editUser();"
         }
       ]
     },
@@ -195,6 +242,7 @@
           "sig": "filelib.writeFile(vpath, content)",
           "desc": "Write text content to a virtual path. Creates the file if it does not exist.",
           "ret": "bool",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nfilelib.writeFile(\"user:/notes.txt\", \"Hello World\");"
         },
         {
@@ -202,6 +250,7 @@
           "sig": "filelib.readFile(vpath)",
           "desc": "Read text content from a virtual path. Throws FileLibError when the file cannot be read.",
           "ret": "string",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar text = filelib.readFile(\"user:/notes.txt\");"
         },
         {
@@ -209,6 +258,7 @@
           "sig": "filelib.deleteFile(vpath)",
           "desc": "Delete a file at the virtual path.",
           "ret": "bool",
+          "since": "1.1",
           "example": "requirelib(\"filelib\");\nfilelib.deleteFile(\"user:/notes.txt\");"
         },
         {
@@ -216,6 +266,7 @@
           "sig": "filelib.walk(vpath, mode)",
           "desc": "Recursively list entries. mode: \"all\", \"file\", or \"folder\".",
           "ret": "string[]",
+          "since": "1.1",
           "example": "requirelib(\"filelib\");\nvar files = filelib.walk(\"user:/\", \"file\");"
         },
         {
@@ -223,6 +274,7 @@
           "sig": "filelib.glob(pattern, sortMode)",
           "desc": "Glob match files. sortMode: \"default\" or user-defined sort. Does not support ** patterns.",
           "ret": "string[]",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar jpgs = filelib.glob(\"user:/Desktop/*.jpg\", \"default\");"
         },
         {
@@ -230,6 +282,7 @@
           "sig": "filelib.aglob(pattern, sortMode)",
           "desc": "Advanced glob supporting ** recursive patterns. Cannot scan bare root dirs.",
           "ret": "string[]",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar pngs = filelib.aglob(\"user:/Desktop/**/*.png\", \"default\");"
         },
         {
@@ -237,6 +290,7 @@
           "sig": "filelib.readdir(vpath, sortMode)",
           "desc": "List directory entries. Returns array of {Filename, Filepath, Ext, Filesize, Modtime, IsDir}.",
           "ret": "object[]",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar entries = filelib.readdir(\"user:/Desktop\", \"default\");\nsendJSONResp(entries);"
         },
         {
@@ -244,6 +298,7 @@
           "sig": "filelib.filesize(vpath)",
           "desc": "Return file size in bytes.",
           "ret": "number",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar sz = filelib.filesize(\"user:/movie.mp4\");"
         },
         {
@@ -251,6 +306,7 @@
           "sig": "filelib.fileExists(vpath)",
           "desc": "Return true if the path exists as a file.",
           "ret": "bool",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nif (filelib.fileExists(\"user:/a.txt\")) sendOK();"
         },
         {
@@ -258,6 +314,7 @@
           "sig": "filelib.isDir(vpath)",
           "desc": "Return true if the path is a directory.",
           "ret": "bool",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nif (filelib.isDir(\"user:/Desktop\")) sendOK();"
         },
         {
@@ -265,6 +322,7 @@
           "sig": "filelib.mkdir(vpath)",
           "desc": "Create a directory (and parents) at the virtual path.",
           "ret": "bool",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nfilelib.mkdir(\"user:/newfolder\");"
         },
         {
@@ -272,6 +330,7 @@
           "sig": "filelib.md5(vpath)",
           "desc": "Return the MD5 hash string of a file.",
           "ret": "string",
+          "since": "1.0",
           "example": "requirelib(\"filelib\");\nvar hash = filelib.md5(\"user:/a.txt\");"
         },
         {
@@ -279,6 +338,7 @@
           "sig": "filelib.mtime(vpath, parseToUnix)",
           "desc": "Return file modification time. parseToUnix=true returns a Unix timestamp; otherwise a formatted string.",
           "ret": "number | string",
+          "since": "1.1",
           "example": "requirelib(\"filelib\");\nvar ts = filelib.mtime(\"user:/a.txt\", true);"
         },
         {
@@ -286,6 +346,7 @@
           "sig": "filelib.rootName(vpath)",
           "desc": "Return the display name of the storage root that owns this path.",
           "ret": "string",
+          "since": "1.7",
           "example": "requirelib(\"filelib\");\nvar root = filelib.rootName(\"user:/Desktop/a.txt\");"
         },
         {
@@ -293,6 +354,13 @@
           "sig": "filelib.readBinaryFile(vpath, encoding)",
           "desc": "Read a file's bytes as a string. encoding is \"hex\" (default, lowercase, two characters per byte) or \"base64\". The whole file is loaded into memory, so keep it to small files. Throws FileLibError when the file does not exist.",
           "ret": "string",
+          "since": "3.8",
+          "changes": [
+            {
+              "version": "4.0",
+              "note": "Added the encoding argument."
+            }
+          ],
           "example": "requirelib(\"filelib\");\nvar hex = filelib.readBinaryFile(\"user:/icon.png\");\nvar firstByte = parseInt(hex.substr(0, 2), 16);\nvar b64 = filelib.readBinaryFile(\"user:/icon.png\", \"base64\");"
         },
         {
@@ -300,6 +368,13 @@
           "sig": "filelib.writeBinaryFile(vpath, content, encoding)",
           "desc": "Decode content and write the bytes to a file, replacing it if it exists. encoding is \"hex\" (default; upper or lower case, even length) or \"base64\" (a data: URL is accepted too). Returns true; throws FileLibError when the content does not decode, the quota is full or the write fails.",
           "ret": "bool",
+          "since": "3.8",
+          "changes": [
+            {
+              "version": "4.0",
+              "note": "Added the encoding argument."
+            }
+          ],
           "example": "requirelib(\"filelib\");\nfilelib.writeBinaryFile(\"user:/magic.bin\", \"89504e470d0a1a0a\");\nfilelib.writeBinaryFile(\"user:/copy.png\", filelib.readBinaryFile(\"user:/icon.png\", \"base64\"), \"base64\");"
         }
       ]
@@ -315,6 +390,7 @@
           "sig": "imagelib.getImageDimension(vpath)",
           "desc": "Return [width, height] of the image.",
           "ret": "[number, number]",
+          "since": "1.0",
           "example": "requirelib(\"imagelib\");\nvar dim = imagelib.getImageDimension(\"user:/img.jpg\");"
         },
         {
@@ -322,6 +398,7 @@
           "sig": "imagelib.resizeImage(src, dest, width, height)",
           "desc": "Resize an image and save to dest.",
           "ret": "bool",
+          "since": "1.0",
           "example": "requirelib(\"imagelib\");\nimagelib.resizeImage(\"user:/img.jpg\", \"user:/img_small.jpg\", 800, 600);"
         },
         {
@@ -329,6 +406,7 @@
           "sig": "imagelib.resizeImageBase64(src, width, height, format)",
           "desc": "Resize an image and return it as a base64 data URL. format: \"jpeg\", \"png\".",
           "ret": "string (data URL)",
+          "since": "3.0",
           "example": "requirelib(\"imagelib\");\nvar b64 = imagelib.resizeImageBase64(\"user:/img.jpg\", 320, 240, \"jpeg\");"
         },
         {
@@ -336,6 +414,7 @@
           "sig": "imagelib.cropImage(src, dest, x, y, width, height)",
           "desc": "Crop a region from an image and save to dest.",
           "ret": "bool",
+          "since": "1.2",
           "example": "requirelib(\"imagelib\");\nimagelib.cropImage(\"user:/img.jpg\", \"user:/crop.jpg\", 10, 10, 200, 200);"
         },
         {
@@ -343,6 +422,7 @@
           "sig": "imagelib.loadThumbString(vpath)",
           "desc": "Return the cached thumbnail as a base64 string.",
           "ret": "string",
+          "since": "1.2",
           "example": "requirelib(\"imagelib\");\nvar thumb = imagelib.loadThumbString(\"user:/img.jpg\");"
         },
         {
@@ -350,6 +430,7 @@
           "sig": "imagelib.hasExif(vpath)",
           "desc": "Return true if the image has EXIF metadata. Reads JPEG, TIFF based RAW and HEIC / HEIF photos.",
           "ret": "bool",
+          "since": "3.0",
           "example": "requirelib(\"imagelib\");\nif (imagelib.hasExif(\"user:/img.jpg\")) echo(\"has exif\");"
         },
         {
@@ -357,6 +438,7 @@
           "sig": "imagelib.getExif(vpath)",
           "desc": "Return EXIF data as a JSON string. Reads JPEG, TIFF based RAW and HEIC / HEIF photos.",
           "ret": "string (JSON)",
+          "since": "3.0",
           "example": "requirelib(\"imagelib\");\nvar exif = JSON.parse(imagelib.getExif(\"user:/img.jpg\"));"
         },
         {
@@ -364,6 +446,7 @@
           "sig": "imagelib.renderPreview(src, dest, maxWidth, maxHeight)",
           "desc": "Draw a photo upright and scaled down to fit maxWidth x maxHeight, keeping its shape (0 leaves a side free, never enlarges). Reads JPEG, PNG, WebP, GIF, HEIC / HEIF and RAW, applying the EXIF orientation. dest is a .jpg or .png path (folders are created), or \"\" to get a JPEG data URL instead. Pictures over 120 MP are refused.",
           "ret": "{width, height, dataURL?}",
+          "since": "3.8",
           "example": "requirelib(\"imagelib\");\nvar p = imagelib.renderPreview(\"user:/Photo/a.heic\", \"user:/.appdata/photo/previews/a.jpg\", 720, 1440);\nvar inline = imagelib.renderPreview(\"user:/Photo/b.jpg\", \"\", 480, 480).dataURL;"
         }
       ]
@@ -379,6 +462,7 @@
           "sig": "http.request(options)",
           "desc": "Curl-like request. options: {url, method, headers, body, json, form, bodyBase64, contentType, username, password, timeout, followRedirect, responseType}. Returns a response object {ok, status, statusText, headers, body} for a reply with any status code; a request that gets no reply (bad options, DNS, refused, timeout) throws HTTPError; a host on the local network throws PermissionDenied for users who are not administrators. Body precedence: bodyBase64 > form > json > body; responseType 'base64' returns a binary body base64 encoded.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"http\");\nvar resp = http.request({url:\"https://example.com/api\", method:\"POST\", headers:{\"Authorization\":\"Bearer x\"}, json:{a:1}});\nif (resp.ok){ console.log(resp.status, resp.body); }"
         },
         {
@@ -386,6 +470,7 @@
           "sig": "http.get(url, headers)",
           "desc": "Perform an HTTP GET and return the response body as a string. headers is optional. Throws HTTPError when the request gets no reply.",
           "ret": "string",
+          "since": "1.3",
           "example": "requirelib(\"http\");\nvar body = http.get(\"https://example.com/api\");"
         },
         {
@@ -393,6 +478,7 @@
           "sig": "http.post(url, body, headers, contentType)",
           "desc": "Perform an HTTP POST and return the response body. Without headers/contentType the body is sent as JSON (backward compatible).",
           "ret": "string",
+          "since": "1.3",
           "example": "requirelib(\"http\");\nvar resp = http.post(\"https://example.com/api\", JSON.stringify({a:1}));"
         },
         {
@@ -400,6 +486,7 @@
           "sig": "http.put(url, body, headers, contentType)",
           "desc": "Method helpers built on http.request; each returns the response object. http.delete(url, headers) sends no body.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"http\");\nvar resp = http.put(\"https://example.com/api/1\", JSON.stringify({a:1}), {\"Content-Type\":\"application/json\"});"
         },
         {
@@ -407,6 +494,7 @@
           "sig": "http.postForm(url, formObject, headers)",
           "desc": "POST helpers built on http.request. postForm sends application/x-www-form-urlencoded; postJSON sends a JSON body. Both return the response object.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"http\");\nvar resp = http.postForm(\"https://example.com/api\", {a:1, b:2});"
         },
         {
@@ -414,6 +502,7 @@
           "sig": "http.head(url, headerKey)",
           "desc": "Fetch response headers. Without headerKey returns all headers as JSON; with headerKey returns just that header.",
           "ret": "string (JSON)",
+          "since": "1.3",
           "example": "requirelib(\"http\");\nvar headers = JSON.parse(http.head(\"https://example.com\"));"
         },
         {
@@ -421,6 +510,7 @@
           "sig": "http.getCode(url)",
           "desc": "Return the HTTP status code for the URL.",
           "ret": "number",
+          "since": "2.2",
           "example": "requirelib(\"http\");\nvar code = http.getCode(\"https://example.com\");"
         },
         {
@@ -428,6 +518,7 @@
           "sig": "http.download(url, destDirVpath, filenameOptional)",
           "desc": "Download a URL into the destination virtual directory.",
           "ret": "bool",
+          "since": "1.3",
           "example": "requirelib(\"http\");\nhttp.download(\"https://example.com/a.zip\", \"user:/Downloads\", \"a.zip\");"
         },
         {
@@ -435,6 +526,7 @@
           "sig": "http.getb64(url)",
           "desc": "Fetch a URL and return the raw bytes as a base64 string.",
           "ret": "string",
+          "since": "1.6",
           "example": "requirelib(\"http\");\nvar raw = http.getb64(\"https://example.com/logo.png\");"
         },
         {
@@ -442,6 +534,7 @@
           "sig": "http.redirect(targetUrl, statusCode)",
           "desc": "Redirect the client. Default statusCode is 307.",
           "ret": "void",
+          "since": "3.0",
           "example": "requirelib(\"http\");\nhttp.redirect(\"https://example.com/new\", 302);"
         }
       ]
@@ -457,6 +550,7 @@
           "sig": "share.shareFile(vpath, timeoutSec)",
           "desc": "Create a public share link. timeoutSec=0 returns the file's existing share (or creates one) with no expiry; timeoutSec>0 always creates a separate share that expires after that many seconds. Returns the share UUID.",
           "ret": "string (uuid)",
+          "since": "1.5",
           "example": "requirelib(\"share\");\nvar uuid = share.shareFile(\"user:/report.pdf\", 3600);"
         },
         {
@@ -464,6 +558,7 @@
           "sig": "share.removeShare(shareUUID)",
           "desc": "Remove an existing share link.",
           "ret": "bool",
+          "since": "1.5",
           "example": "requirelib(\"share\");\nshare.removeShare(uuid);"
         },
         {
@@ -471,6 +566,7 @@
           "sig": "share.checkShareExists(shareUUID)",
           "desc": "Return true if the share UUID is still valid.",
           "ret": "bool",
+          "since": "1.5",
           "example": "requirelib(\"share\");\nif (share.checkShareExists(uuid)) sendOK();"
         },
         {
@@ -478,6 +574,7 @@
           "sig": "share.fileIsShared(vpath)",
           "desc": "Return true if the file already has an active share link.",
           "ret": "bool",
+          "since": "1.5",
           "example": "requirelib(\"share\");\nif (share.fileIsShared(\"user:/report.pdf\")) sendOK();"
         },
         {
@@ -485,7 +582,16 @@
           "sig": "share.getFileShareUUID(vpath)",
           "desc": "Return the share UUID for the given file, or null if it is not shared.",
           "ret": "string | null",
+          "since": "1.5",
           "example": "requirelib(\"share\");\nvar sid = share.getFileShareUUID(\"user:/report.pdf\");"
+        },
+        {
+          "name": "share.checkSharePermission",
+          "sig": "share.checkSharePermission(shareUUID)",
+          "desc": "Return the audience of a share: \"anyone\", \"signedin\", \"samegroup\", \"groups\" or \"users\"; null when the share does not exist.",
+          "ret": "string | null",
+          "since": "1.5",
+          "example": "requirelib(\"share\");\nvar perm = share.checkSharePermission(uuid);"
         }
       ]
     },
@@ -500,6 +606,7 @@
           "sig": "appdata.readFile(relativePathFromWebRoot)",
           "desc": "Read a file relative to ./web/. Throws AppdataError when the path escapes the web root, is a folder or does not exist.",
           "ret": "string",
+          "since": "1.5",
           "example": "requirelib(\"appdata\");\nvar conf = appdata.readFile(\"MyApp/config.json\");"
         },
         {
@@ -507,6 +614,7 @@
           "sig": "appdata.listDir(relativeDirFromWebRoot)",
           "desc": "List files in a directory relative to ./web/. Returns an array of relative paths.",
           "ret": "string[]",
+          "since": "1.5",
           "example": "requirelib(\"appdata\");\nvar files = appdata.listDir(\"MyApp\");\nsendJSONResp(files);"
         },
         {
@@ -514,6 +622,7 @@
           "sig": "appdata.getModuleList()",
           "desc": "Return an array of registered module objects.",
           "ret": "object[]",
+          "since": "3.2",
           "example": "requirelib(\"appdata\");\nvar mods = appdata.getModuleList();"
         }
       ]
@@ -529,6 +638,7 @@
           "sig": "sysinfo.getCPUUsage()",
           "desc": "Return CPU usage as a percentage (0–100).",
           "ret": "number",
+          "since": "3.2",
           "example": "requirelib(\"sysinfo\");\nvar cpu = sysinfo.getCPUUsage();"
         },
         {
@@ -536,6 +646,7 @@
           "sig": "sysinfo.getRAMUsage()",
           "desc": "Return {used, total, percent} memory statistics.",
           "ret": "object",
+          "since": "3.2",
           "example": "requirelib(\"sysinfo\");\nvar ram = sysinfo.getRAMUsage();\nsendJSONResp(ram);"
         },
         {
@@ -543,6 +654,7 @@
           "sig": "sysinfo.getNetworkUsage()",
           "desc": "Return {rxRate, txRate, rxTotal, txTotal} in bytes/bytes-per-second.",
           "ret": "object",
+          "since": "3.2",
           "example": "requirelib(\"sysinfo\");\nvar net = sysinfo.getNetworkUsage();"
         },
         {
@@ -550,6 +662,7 @@
           "sig": "sysinfo.getDiskInfo()",
           "desc": "Return an array of logical disk info objects.",
           "ret": "object[]",
+          "since": "3.2",
           "example": "requirelib(\"sysinfo\");\nvar disks = sysinfo.getDiskInfo();\nsendJSONResp(disks);"
         }
       ]
@@ -557,7 +670,7 @@
     {
       "id": "ziplib",
       "name": "ziplib",
-      "desc": "Archive creation and extraction (zip, tar, tar.gz, gz).",
+      "desc": "Archive creation and extraction (zip, tar, tar.gz, gz). 7z and RAR archives can be read but not created. Password protected RAR archives are not supported. Extraction stays inside destDir: entries with .. in their path are skipped and links are never created.",
       "load": "requirelib(\"ziplib\");",
       "functions": [
         {
@@ -565,6 +678,13 @@
           "sig": "ziplib.extractZipFile(src, destDir)",
           "desc": "Extract a ZIP archive into destDir.",
           "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.extractZipFile(\"user:/a.zip\", \"user:/out/\");"
         },
         {
@@ -572,13 +692,27 @@
           "sig": "ziplib.createZipFile(sourcesArrayOrString, outputZip)",
           "desc": "Create a ZIP archive from one or more source paths.",
           "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Throws when two files would have the same path in the archive."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.createZipFile([\"user:/a.txt\", \"user:/b.txt\"], \"user:/bundle.zip\");"
         },
         {
           "name": "ziplib.extractAnyFile",
           "sig": "ziplib.extractAnyFile(srcArchive, destDir)",
-          "desc": "Auto-detect archive format and extract into destDir.",
+          "desc": "Auto-detect archive format (RAR included) and extract into destDir.",
           "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Extracts RAR archives. Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.extractAnyFile(\"user:/archive.tar.gz\", \"user:/out/\");"
         },
         {
@@ -586,34 +720,205 @@
           "sig": "ziplib.createAnyZipFile(sourcesArrayOrString, outputPath, format)",
           "desc": "Create an archive in any supported format. format: \"zip\", \"tar\", \"tar.gz\", \"gz\".",
           "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Throws when two files would have the same path in the archive."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.createAnyZipFile([\"user:/folder\"], \"user:/bundle.tar.gz\", \"tar.gz\");"
+        },
+        {
+          "name": "ziplib.createTarFile",
+          "sig": "ziplib.createTarFile(sourcesArrayOrString, outputTar)",
+          "desc": "Pack one or more files or folders into a .tar archive.",
+          "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Throws when two files would have the same path in the archive."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.createTarFile([\"user:/folder\"], \"user:/bundle.tar\");"
+        },
+        {
+          "name": "ziplib.extractTarFile",
+          "sig": "ziplib.extractTarFile(srcTar, destDir)",
+          "desc": "Extract a .tar archive into destDir.",
+          "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.extractTarFile(\"user:/bundle.tar\", \"user:/out/\");"
+        },
+        {
+          "name": "ziplib.createTarGzFile",
+          "sig": "ziplib.createTarGzFile(sourcesArrayOrString, outputTarGz)",
+          "desc": "Pack one or more files or folders into a .tar.gz archive.",
+          "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Throws when two files would have the same path in the archive."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.createTarGzFile([\"user:/folder\"], \"user:/bundle.tar.gz\");"
+        },
+        {
+          "name": "ziplib.extractTarGzFile",
+          "sig": "ziplib.extractTarGzFile(srcTarGz, destDir)",
+          "desc": "Extract a .tar.gz / .tgz archive into destDir.",
+          "ret": "bool",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.extractTarGzFile(\"user:/bundle.tar.gz\", \"user:/out/\");"
+        },
+        {
+          "name": "ziplib.createGzFile",
+          "sig": "ziplib.createGzFile(srcFile, outputGz)",
+          "desc": "Compress a single file with gzip.",
+          "ret": "bool",
+          "since": "3.0",
+          "example": "requirelib(\"ziplib\");\nziplib.createGzFile(\"user:/a.log\", \"user:/a.log.gz\");"
+        },
+        {
+          "name": "ziplib.extractGzFile",
+          "sig": "ziplib.extractGzFile(srcGz, outputFile)",
+          "desc": "Decompress a .gz file into outputFile.",
+          "ret": "bool",
+          "since": "3.0",
+          "example": "requirelib(\"ziplib\");\nziplib.extractGzFile(\"user:/a.log.gz\", \"user:/a.log\");"
         },
         {
           "name": "ziplib.isValidZipFile",
           "sig": "ziplib.isValidZipFile(vpath)",
           "desc": "Return true if the file is a recognisable archive.",
           "ret": "bool",
+          "since": "3.0",
           "example": "requirelib(\"ziplib\");\nvar ok = ziplib.isValidZipFile(\"user:/a.zip\");"
         },
         {
           "name": "ziplib.listZipFileContents",
           "sig": "ziplib.listZipFileContents(zipPath)",
-          "desc": "Return a JSON tree string of the archive's contents.",
+          "desc": "Return a JSON tree string of the contents of a zip, 7z or RAR archive.",
           "ret": "string (JSON)",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Reads RAR archives."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nvar tree = JSON.parse(ziplib.listZipFileContents(\"user:/a.zip\"));"
+        },
+        {
+          "name": "ziplib.listZipFileDir",
+          "sig": "ziplib.listZipFileDir(zipPath, dirPathInZip)",
+          "desc": "Return the names of the immediate children of a folder inside a zip, 7z or RAR archive (\"\" for the root).",
+          "ret": "string[]",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Reads RAR archives."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nvar items = ziplib.listZipFileDir(\"user:/a.zip\", \"docs\");"
+        },
+        {
+          "name": "ziplib.getCompressFileType",
+          "sig": "ziplib.getCompressFileType(vpath)",
+          "desc": "Detect the archive type: \"zip\", \"7z\", \"rar\", \"tar\", \"tar.gz\", \"gz\" or \"unknown\".",
+          "ret": "string",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Detects RAR archives."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nvar t = ziplib.getCompressFileType(\"user:/a.tgz\");"
         },
         {
           "name": "ziplib.getFileFromZip",
           "sig": "ziplib.getFileFromZip(zipPath, filePathInZip)",
-          "desc": "Extract one file to tmp:/ and return its virtual path.",
+          "desc": "Extract one file of a zip, 7z or RAR archive to tmp:/ and return its virtual path.",
           "ret": "string (vpath)",
+          "since": "3.0",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Reads RAR archives."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nvar tmp = ziplib.getFileFromZip(\"user:/a.zip\", \"docs/readme.txt\");"
+        },
+        {
+          "name": "ziplib.extractPartialZip",
+          "sig": "ziplib.extractPartialZip(archivePath, paths, destDir)",
+          "desc": "Extract selected files or folders of a zip, 7z or RAR archive into destDir. paths is an array of paths inside the archive: a folder keeps its own name, a file lands directly in destDir, and [\"\"] extracts everything. Existing files are overwritten.",
+          "ret": "bool",
+          "since": "3.2",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Reads RAR archives. Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.extractPartialZip(\"user:/archive.zip\", [\"docs/\", \"readme.txt\"], \"user:/out/\");"
+        },
+        {
+          "name": "ziplib.getZipFileInfo",
+          "sig": "ziplib.getZipFileInfo(archivePath)",
+          "desc": "Return counts and sizes of a zip, 7z or RAR archive: { fileCount, dirCount, totalUncompressedSize, totalCompressedSize }. dirCount counts the folder entries stored in the archive, which some archives leave out. totalCompressedSize is 0 for 7z.",
+          "ret": "string (JSON)",
+          "since": "3.2",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Reads RAR archives."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nvar info = JSON.parse(ziplib.getZipFileInfo(\"user:/archive.zip\"));\nconsole.log(info.fileCount + \" files\");"
+        },
+        {
+          "name": "ziplib.addFileToZip",
+          "sig": "ziplib.addFileToZip(zipPath, sourcePath)",
+          "desc": "Add a file or folder to an existing zip, which is rebuilt. A folder goes in under its own name, without its empty folders. Throws, leaving the zip unchanged, when the zip already has a file at one of the new paths.",
+          "ret": "bool",
+          "since": "3.2",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Throws instead of storing a path twice."
+            }
+          ],
+          "example": "requirelib(\"ziplib\");\nziplib.addFileToZip(\"user:/bundle.zip\", \"user:/notes.txt\");"
         },
         {
           "name": "ziplib.extract7zFile",
           "sig": "ziplib.extract7zFile(src, destDir)",
           "desc": "Extract all files from a 7z archive into destDir.",
           "ret": "bool",
+          "since": "3.2",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.extract7zFile(\"user:/archive.7z\", \"user:/out/\");"
         },
         {
@@ -621,6 +926,7 @@
           "sig": "ziplib.list7zFileDir(src, dirPathIn7z)",
           "desc": "List immediate children of a directory inside a 7z archive. Directories are returned with a trailing /.",
           "ret": "string[]",
+          "since": "3.2",
           "example": "requirelib(\"ziplib\");\nvar items = ziplib.list7zFileDir(\"user:/archive.7z\", \"docs\");"
         },
         {
@@ -628,6 +934,7 @@
           "sig": "ziplib.list7zFileContents(src)",
           "desc": "Return the full contents of a 7z archive as a JSON tree string (same schema as listZipFileContents).",
           "ret": "string (JSON)",
+          "since": "3.2",
           "example": "requirelib(\"ziplib\");\nvar tree = JSON.parse(ziplib.list7zFileContents(\"user:/archive.7z\"));"
         },
         {
@@ -635,6 +942,7 @@
           "sig": "ziplib.getFileFrom7z(src, filePathIn7z)",
           "desc": "Extract a single file from a 7z archive to tmp:/ and return its virtual path.",
           "ret": "string (vpath)",
+          "since": "3.2",
           "example": "requirelib(\"ziplib\");\nvar tmp = ziplib.getFileFrom7z(\"user:/archive.7z\", \"docs/readme.txt\");"
         },
         {
@@ -642,6 +950,13 @@
           "sig": "ziplib.extractPartial7z(src, paths, destDir)",
           "desc": "Extract selected files/folders from a 7z archive. paths is a JS array or JSON array string. Folder paths strip their parent prefix; file paths are placed flat in destDir.",
           "ret": "bool",
+          "since": "3.2",
+          "changes": [
+            {
+              "version": "4.1",
+              "note": "Stays inside destDir: unsafe names are skipped and links are not created."
+            }
+          ],
           "example": "requirelib(\"ziplib\");\nziplib.extractPartial7z(\"user:/archive.7z\", [\"docs/\", \"README.md\"], \"user:/out/\");"
         },
         {
@@ -649,6 +964,7 @@
           "sig": "ziplib.get7zFileInfo(src)",
           "desc": "Return metadata about a 7z archive: { fileCount, dirCount, totalUncompressedSize, totalCompressedSize }. totalCompressedSize is always 0 (solid compression).",
           "ret": "string (JSON)",
+          "since": "3.2",
           "example": "requirelib(\"ziplib\");\nvar info = JSON.parse(ziplib.get7zFileInfo(\"user:/archive.7z\"));\nconsole.log(info.fileCount + \" files\");"
         }
       ]
@@ -664,6 +980,7 @@
           "sig": "sqlite.open(vpath)",
           "desc": "Open or create a SQLite database at the virtual path. Returns a connection object with exec, query, queryRow, tables, schema, transaction, and close methods. Throws SQLiteError on failure. Databases open in WAL mode with a 5s busy timeout, so concurrent requests queue for the write lock instead of failing. Any handle still open when the script ends (including on error or exit) is closed automatically. A user who may only read the drive gets a read only connection.",
           "ret": "object (db)",
+          "since": "3.2",
           "example": "requirelib(\"sqlite\");\nvar db = sqlite.open(\"user:/.appdata/myapp/data.sqlite\");\ndb.exec(\"CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, name TEXT)\");\ndb.close();"
         },
         {
@@ -671,6 +988,7 @@
           "sig": "db.exec(sql, params)",
           "desc": "Execute a non-SELECT statement. params is an optional JS array of bound values. Returns { lastInsertId, rowsAffected }.",
           "ret": "object",
+          "since": "3.2",
           "example": "db.exec(\"INSERT INTO t (name) VALUES (?)\", [\"Alice\"]);"
         },
         {
@@ -678,6 +996,7 @@
           "sig": "db.query(sql, params)",
           "desc": "Execute a SELECT and return all matching rows as an array of plain objects.",
           "ret": "object[]",
+          "since": "3.2",
           "example": "var rows = db.query(\"SELECT * FROM t WHERE id > ?\", [0]);\nrows.forEach(function(r) { console.log(r.id, r.name); });"
         },
         {
@@ -685,6 +1004,7 @@
           "sig": "db.queryRow(sql, params)",
           "desc": "Like db.query() but returns only the first row object, or null if no rows matched.",
           "ret": "object | null",
+          "since": "3.2",
           "example": "var row = db.queryRow(\"SELECT * FROM t WHERE id = ?\", [1]);\nif (row) sendJSONResp(row);"
         },
         {
@@ -692,6 +1012,7 @@
           "sig": "db.tables()",
           "desc": "Return the names of all user-created tables in the database.",
           "ret": "string[]",
+          "since": "3.2",
           "example": "var tables = db.tables();\nsendJSONResp(tables);"
         },
         {
@@ -699,6 +1020,7 @@
           "sig": "db.schema(tableName)",
           "desc": "Return column metadata for a table as an array of { cid, name, type, notnull, dflt_value, pk } objects (from PRAGMA table_info).",
           "ret": "object[]",
+          "since": "3.2",
           "example": "var cols = db.schema(\"t\");\nsendJSONResp(cols);"
         },
         {
@@ -706,6 +1028,7 @@
           "sig": "db.transaction(fn)",
           "desc": "Run fn inside a single write transaction, committing when it returns and rolling back if it throws. fn receives the connection object and its return value is passed through. Use this for bulk writes: it collapses N lock cycles and N fsyncs into one. Opens with BEGIN IMMEDIATE so the busy timeout applies to acquiring the lock. Cannot be nested.",
           "ret": "any",
+          "since": "3.7",
           "example": "db.transaction(function(tx) {\n    for (var i = 0; i < items.length; i++) {\n        tx.exec(\"INSERT INTO t (name) VALUES (?)\", [items[i]]);\n    }\n});"
         },
         {
@@ -713,6 +1036,7 @@
           "sig": "db.close()",
           "desc": "Close the database connection and release the handle. Optional - handles are also closed automatically when the script ends.",
           "ret": "bool",
+          "since": "3.2",
           "example": "db.close();"
         }
       ]
@@ -728,6 +1052,7 @@
           "sig": "llm.chat(prompt, options)",
           "desc": "Send a single-turn text prompt and return the assistant reply string. options is optional (see llm options).",
           "ret": "string",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar reply = llm.chat(\"What is 2 + 2?\");\nsendResp(reply);"
         },
         {
@@ -735,6 +1060,7 @@
           "sig": "llm.chatWithFile(prompt, files, options)",
           "desc": "Like llm.chat() but attaches virtual-path files. Images become vision parts; text files are inlined. files may be a single vpath string or an array.",
           "ret": "string",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar reply = llm.chatWithFile(\n    \"Describe this image.\",\n    \"user:/Photos/holiday.jpg\"\n);\nsendResp(reply);"
         },
         {
@@ -742,6 +1068,7 @@
           "sig": "llm.request(messages, options)",
           "desc": "Low-level call with a full OpenAI-style messages array. Returns the raw response object including choices and usage. When the model exposes chain-of-thought, choices[0].message.reasoning_content holds its thinking text (DeepSeek reasoning_content, OpenRouter reasoning, or Anthropic thinking blocks).",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar resp = llm.request([\n    { role: \"system\", content: \"You are helpful.\" },\n    { role: \"user\",   content: \"Hi!\" }\n]);\nsendResp(resp.choices[0].message.content);"
         },
         {
@@ -749,6 +1076,7 @@
           "sig": "llm.streamRequest(messages, options, onDelta)",
           "desc": "Streaming version of llm.request(). onDelta({content, reasoning}) fires for each incremental chunk as the model generates it (content = new answer text, reasoning = new thinking text); the assembled response with usage is returned when the stream ends. Safe to relay chunks straight to a browser via websocket.send().",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"llm\");\nrequirelib(\"websocket\");\nwebsocket.upgrade(300);\nvar resp = llm.streamRequest([{ role: \"user\", content: \"Explain gravity\" }], {}, function(d){\n    if (d.reasoning != \"\") websocket.send(JSON.stringify({ type: \"reasoning\", content: d.reasoning }));\n    if (d.content != \"\") websocket.send(JSON.stringify({ type: \"delta\", content: d.content }));\n});\nwebsocket.send(JSON.stringify({ type: \"done\", usage: resp.usage }));"
         },
         {
@@ -756,6 +1084,7 @@
           "sig": "llm.usage()",
           "desc": "Return accumulated token/cost metrics: { totalTokens, totalCost, totalRequests, perModel, currency, ... }.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar u = llm.usage();\nsendJSONResp(u);"
         },
         {
@@ -763,6 +1092,7 @@
           "sig": "llm.models()",
           "desc": "Return the configured default model and list of models with pricing entries: { default, models }.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar m = llm.models();\nsendJSONResp(m);"
         },
         {
@@ -770,6 +1100,7 @@
           "sig": "llm.listModels()",
           "desc": "Query the live endpoint for available models (no tokens consumed). Returns { models: [...] }.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar m = llm.listModels();\nsendJSONResp(m.models);"
         },
         {
@@ -777,6 +1108,7 @@
           "sig": "llm.fileParts(files)",
           "desc": "Convert virtual-path file(s) into OpenAI-style content parts for use in llm.request(). Images → image_url data URIs; text files → text parts.",
           "ret": "object[]",
+          "since": "3.4",
           "example": "requirelib(\"llm\");\nvar parts = llm.fileParts([\"user:/report.txt\"]);\nvar resp = llm.request([{ role: \"user\", content: parts }]);\nsendResp(resp.choices[0].message.content);"
         }
       ]
@@ -792,6 +1124,7 @@
           "sig": "cnn.classify(file, options)",
           "desc": "Classify an image (default model mobilenet-v2). file is a virtual path. Returns the server's image.classification envelope.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.classify(\"user:/cat.jpg\", { top_k: 3 });\nsendJSONResp(r.data);"
         },
         {
@@ -799,6 +1132,7 @@
           "sig": "cnn.detect(file, options)",
           "desc": "Run object detection (default model yolo11n). Returns the server's image.detection envelope; set options.render to also get an annotated PNG in rendered_image.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.detect(\"user:/street.jpg\", { score_threshold: 0.3 });\nsendJSONResp(r.data);"
         },
         {
@@ -806,6 +1140,7 @@
           "sig": "cnn.segment(file, options)",
           "desc": "Run instance segmentation (yolo11n-seg). Each item carries a per-instance, box-cropped base64 PNG mask.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.segment(\"user:/photo.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -813,6 +1148,7 @@
           "sig": "cnn.pose(file, options)",
           "desc": "Run pose estimation (yolo11n-pose), 17 COCO keypoints per detected person.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.pose(\"user:/photo.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -820,6 +1156,7 @@
           "sig": "cnn.oriented(file, options)",
           "desc": "Run oriented/rotated-box detection (yolo11n-obb), intended for aerial/top-down imagery.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.oriented(\"user:/aerial.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -827,6 +1164,7 @@
           "sig": "cnn.faceDetect(file, options)",
           "desc": "Detect faces (default model ultraface-rfb-320). Returns the server's face.detection envelope.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.faceDetect(\"user:/group.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -834,6 +1172,7 @@
           "sig": "cnn.faceLandmarks(file, options)",
           "desc": "Detect 98-point facial landmarks (pfld). Set options.cropped to treat the whole input as one face crop instead of detecting faces first.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.faceLandmarks(\"user:/face.jpg\", { cropped: true });\nsendJSONResp(r.data);"
         },
         {
@@ -841,6 +1180,7 @@
           "sig": "cnn.faceEmbedding(file, options)",
           "desc": "Return an L2-normalized 128-d embedding vector per face (mbv2facenet).",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.faceEmbedding(\"user:/face.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -848,6 +1188,7 @@
           "sig": "cnn.faceAttributes(file, options)",
           "desc": "Return gender attributes per face (gender-mbv2-0.35). Calls the server's /v1/faces/gender route; response object is face.gender.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.faceAttributes(\"user:/face.jpg\", {});\nsendJSONResp(r.data);"
         },
         {
@@ -855,6 +1196,7 @@
           "sig": "cnn.faceCompare(fileA, fileB, options)",
           "desc": "Compare two face photos/crops and return their cosine similarity. options: { model, threshold, a_cropped, b_cropped }. No async variant.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.faceCompare(\"user:/a.jpg\", \"user:/b.jpg\", { threshold: 0.5 });\nsendResp(r.same ? \"same\" : \"different\");"
         },
         {
@@ -862,6 +1204,7 @@
           "sig": "cnn.analyze(file, tasks, options)",
           "desc": "Run several tasks over one image in a single round trip. tasks is an array (classify/detect/segment/pose/oriented/faces/landmarks/attributes); options carries top-level render/async plus per-task blocks keyed by task name.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar r = cnn.analyze(\"user:/group.jpg\", [\"detect\", \"faces\"], { render: true });\nsendJSONResp(r.results);"
         },
         {
@@ -869,6 +1212,7 @@
           "sig": "cnn.job(id)",
           "desc": "Poll an async job submitted with options.async = true. Returns { id, object, status, created, result, error }; status is queued, running, succeeded or failed.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nvar job = cnn.detect(\"user:/big.jpg\", { async: true });\nwhile (job.status === \"queued\" || job.status === \"running\") {\n    delay(500);\n    job = cnn.job(job.id);\n}\nsendJSONResp(job.result);"
         },
         {
@@ -876,6 +1220,7 @@
           "sig": "cnn.models()",
           "desc": "Return the live model registry from the configured server: { object, data: [{ id, object, task, classes, input }, ...] }.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nsendJSONResp(cnn.models());"
         },
         {
@@ -883,6 +1228,7 @@
           "sig": "cnn.health()",
           "desc": "Return live server health: { status, version, models_loaded, sessions, uptime_s }.",
           "ret": "object",
+          "since": "3.4",
           "example": "requirelib(\"cnn\");\nsendJSONResp(cnn.health());"
         }
       ]
@@ -898,6 +1244,7 @@
           "sig": "ocr.recognize(file, options)",
           "desc": "Read the text in a picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC or a camera RAW file's preview), turned upright by its EXIF orientation. options: languages (\"eng+chi_tra\" or an array, default \"eng\", at most 6, each installed), mode (auto, sparse for busy photos, column, block, line, word), minConfidence (0-100, words below it are left out; 60 drops most noise), maxSide (pixels, default 2400), timeout (seconds, default 120, at most 600; the text read so far comes back with partial: true), lines (false leaves out the lines). Returns {text, confidence, lines: [{text, confidence, block, box: {x, y, w, h}, words: [{text, confidence, box}]}], width, height, languages, partial, duration (ms)}. A picture without text gives text \"\".",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"ocr\");\nvar r = ocr.recognize(\"user:/Photo/receipt.jpg\", { languages: \"eng+chi_tra\", minConfidence: 60, lines: false });\nsendJSONResp({ text: r.text, confidence: r.confidence });"
         },
         {
@@ -905,6 +1252,7 @@
           "sig": "ocr.languages()",
           "desc": "The languages that can be used now: [{code, name, builtin, added, installed, size}]. name is in English; added is true for models an administrator downloaded or uploaded (an added model replaces a built-in one of the same code); size is in bytes.",
           "ret": "array",
+          "since": "4.0",
           "example": "requirelib(\"ocr\");\nvar codes = ocr.languages().map(function (l) { return l.code; });\nsendJSONResp(codes);"
         },
         {
@@ -912,6 +1260,7 @@
           "sig": "ocr.hasLanguage(code)",
           "desc": "true when the language can be used now. Check a language a user chose earlier before reading with it: an administrator may have removed it since.",
           "ret": "boolean",
+          "since": "4.0",
           "example": "requirelib(\"ocr\");\nvar langs = ocr.hasLanguage(\"jpn\") ? \"eng+jpn\" : \"eng\";\nvar r = ocr.recognize(\"user:/Photo/sign.jpg\", { languages: langs });"
         },
         {
@@ -919,6 +1268,7 @@
           "sig": "ocr.version",
           "desc": "The Tesseract version of the engine, e.g. \"5.5.5\".",
           "ret": "string",
+          "since": "4.0",
           "example": "requirelib(\"ocr\");\nsendResp(ocr.version);"
         }
       ]
@@ -934,6 +1284,7 @@
           "sig": "office.saveDocument(envelopeJson, destVpath)",
           "desc": "Write an Office suite editor envelope as the .docx / .xlsx / .pptx destVpath names (the extension must match the envelope's app). The body is rendered to OOXML and the envelope embedded in the package, so the suite reopens exactly what it saved while Word, Excel and PowerPoint see a normal file. media?file= links are read server side with the caller's permission. Returns true.",
           "ret": "bool",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nif (office.saveDocument(content, \"user:/Documents/report.docx\")){\n    sendResp(\"OK\");\n}"
         },
         {
@@ -941,6 +1292,7 @@
           "sig": "office.loadDocument(srcVpath, workdirBase)",
           "desc": "Open a .docx / .xlsx / .pptx as an editor envelope JSON string: the embedded copy when the suite wrote the file and nothing has changed it since, an import of the OOXML otherwise. Also opens the Office 97-2003 files of the same kind (.doc / .dot, .xls / .xlt, .ppt / .pot / .pps), converted to OOXML first; a legacy file of another kind throws. Media is extracted into <workdirBase>/<doc-hash>/ and linked by media?file= so the JSON stays small.",
           "ret": "string (JSON)",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar envelope = office.loadDocument(\"user:/Documents/deck.pptx\", \"tmp:/.appdata/Office/cache/k3x9a2f0\");\nsendJSONResp('{\"envelope\":' + envelope + '}');"
         },
         {
@@ -948,6 +1300,7 @@
           "sig": "office.readPayload(vpath)",
           "desc": "Return the text of a request payload the front end uploaded as a file (OfficeApp.agirunLarge), gunzipped when it is gzip. The caller deletes the file afterwards.",
           "ret": "string",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar body = office.readPayload(dataFile);\nfilelib.deleteFile(dataFile);"
         },
         {
@@ -955,6 +1308,7 @@
           "sig": "office.touchWorkdir(vpath, ...)",
           "desc": "Refresh the modification time of an editor window's working folders (and every folder above them) so the nightly tmp sweep leaves them alone. Only folders inside tmp:/.appdata/Office/cache|uploads|tmp are accepted.",
           "ret": "boolean",
+          "since": "3.8",
           "example": "requirelib(\"office\");\noffice.touchWorkdir(\"tmp:/.appdata/Office/cache/k3x9a2f0\", \"tmp:/.appdata/Office/uploads/k3x9a2f0\");"
         },
         {
@@ -962,6 +1316,7 @@
           "sig": "office.releaseWorkdir(vpath [, olderThanSeconds])",
           "desc": "Delete an editor window's working folder with everything in it; with an age, delete only its entries whose newest file is older than that (a sweep, which may also target a working root). Same folder restriction as touchWorkdir.",
           "ret": "boolean",
+          "since": "3.8",
           "example": "requirelib(\"office\");\noffice.releaseWorkdir(\"tmp:/.appdata/Office/cache/k3x9a2f0\");\noffice.releaseWorkdir(\"tmp:/.appdata/Office/cache\", 86400);"
         },
         {
@@ -969,6 +1324,7 @@
           "sig": "office.pptxToPresentation(srcVpath)",
           "desc": "Parse a .pptx file into the Slides document body schema (see Office/common/CONTRACT.md). Returns the body as a JSON string; embedded pictures are inlined as data: URLs. Throws on failure.",
           "ret": "string (JSON)",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nvar bodyJson = office.pptxToPresentation(\"user:/Desktop/deck.pptx\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -976,6 +1332,7 @@
           "sig": "office.presentationToPptx(bodyJson, destVpath)",
           "desc": "Build a .pptx from a serialized Slides body JSON string and write it to destVpath. Pictures may be data: URLs or media?file= links; chart objects should carry a PNG in props.png. Transitions and click links are written as PowerPoint's own. Video/audio are not embedded: each renders as its poster frame and the media files are packed into a sidecar zip next to the pptx. Returns true, or the sidecar zip vpath (string) when one was written.",
           "ret": "bool | string",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nvar r = office.presentationToPptx(data, \"user:/Desktop/out.pptx\");\nif (r){ sendResp(\"OK\"); }"
         },
         {
@@ -983,6 +1340,7 @@
           "sig": "office.xlsxToWorkbook(srcVpath)",
           "desc": "Parse a .xlsx file into the Sheets document body schema. Returns the body as a JSON string. Values, formulas, styles, number formats, merges, frozen panes, charts, notes, conditional formats, tab colours and the filter range are converted. A legacy binary .xls is refused; use office.xlsToWorkbook.",
           "ret": "string (JSON)",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nvar bodyJson = office.xlsxToWorkbook(\"user:/Desktop/report.xlsx\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -990,6 +1348,7 @@
           "sig": "office.workbookToXlsx(bodyJson, destVpath)",
           "desc": "Build a .xlsx from a serialized Sheets body JSON string and write it to destVpath. Formulas are written natively so Excel recalculates them; charts, notes, conditional formats, tab colours and the filter range are written as Excel's own. Returns true on success.",
           "ret": "bool",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nif (office.workbookToXlsx(data, \"user:/Desktop/out.xlsx\")){\n    sendResp(\"OK\");\n}"
         },
         {
@@ -997,6 +1356,7 @@
           "sig": "office.docxToDocument(srcVpath)",
           "desc": "Parse a .docx file into the Docs document body schema. Returns the body as a JSON string. Paragraphs, headings, inline formatting, links, lists, tables, images, footnotes, header/footer, page setup, comments and tracked changes are converted. A legacy binary .doc is refused; use office.docToDocument.",
           "ret": "string (JSON)",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nvar bodyJson = office.docxToDocument(\"user:/Desktop/report.docx\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1004,6 +1364,7 @@
           "sig": "office.documentToDocx(bodyJson, destVpath)",
           "desc": "Build a .docx from a serialized Docs body JSON string and write it to destVpath. Pictures may be data: URLs or media?file= links (read with the caller's permission). Comments and suggestion marks become Word comments and tracked changes. Returns true on success.",
           "ret": "bool",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nif (office.documentToDocx(data, \"user:/Desktop/out.docx\")){\n    sendResp(\"OK\");\n}"
         },
         {
@@ -1011,6 +1372,7 @@
           "sig": "office.packToFile(envelopeJson, destVpath)",
           "desc": "Write an editor envelope as a session snapshot: a zip of document.json plus deduplicated binary assets/ (data URLs and media?file= links become assets). The Office suite's \"Restore from previous session\" snapshots use it. Returns true on success.",
           "ret": "bool",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nif (office.packToFile(content, \"user:/.appdata/Office/session/document.osession\")){\n    sendResp(\"OK\");\n}"
         },
         {
@@ -1018,6 +1380,7 @@
           "sig": "office.unpackToWorkdir(srcVpath, workdirBase)",
           "desc": "Read a snapshot written by packToFile and return its envelope JSON string with the assets extracted into <workdirBase>/<doc-hash>/ and referenced by media?file= links.",
           "ret": "string (JSON)",
+          "since": "3.4",
           "example": "requirelib(\"office\");\nvar envelope = office.unpackToWorkdir(\"user:/.appdata/Office/session/presentation.osession\", \"user:/.appdata/Office/cache\");\nsendJSONResp('{\"envelope\":' + envelope + '}');"
         },
         {
@@ -1025,6 +1388,7 @@
           "sig": "office.odtToDocument(srcVpath)",
           "desc": "Read an OpenDocument Text (.odt) file and return the Docs body schema as a JSON string (formatting, links, lists, tables, pictures as data URLs, page geometry, header/footer, page breaks).",
           "ret": "string (JSON)",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar bodyJson = office.odtToDocument(\"user:/Documents/notes.odt\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1032,6 +1396,7 @@
           "sig": "office.documentToOdt(jsonStr, destVpath)",
           "desc": "Build an OpenDocument Text (.odt) file from a serialized Docs body JSON and write it to destVpath. Same subset as the docx exporter.",
           "ret": "boolean",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar ok = office.documentToOdt(data, \"user:/Documents/notes.odt\");\nsendResp(ok ? \"OK\" : \"failed\");"
         },
         {
@@ -1039,6 +1404,7 @@
           "sig": "office.odsToWorkbook(srcVpath)",
           "desc": "Read an OpenDocument Spreadsheet (.ods) and return the Sheets body schema as a JSON string. ODF of:= formulas are translated back to plain A1 references; styles, widths, merges and cell notes are kept.",
           "ret": "string (JSON)",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar bodyJson = office.odsToWorkbook(\"user:/Documents/report.ods\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1046,6 +1412,7 @@
           "sig": "office.workbookToOds(jsonStr, destVpath)",
           "desc": "Build an OpenDocument Spreadsheet (.ods) from a serialized Sheets body JSON and write it to destVpath (formulas rewritten to ODF of:= syntax).",
           "ret": "boolean",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar ok = office.workbookToOds(data, \"user:/Documents/report.ods\");\nsendResp(ok ? \"OK\" : \"failed\");"
         },
         {
@@ -1053,6 +1420,7 @@
           "sig": "office.odpToPresentation(srcVpath)",
           "desc": "Read an OpenDocument Presentation (.odp) and return the Slides body schema as a JSON string, scaled into the 960x540 editor space (text, images, shapes, lines, tables, backgrounds, notes).",
           "ret": "string (JSON)",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar bodyJson = office.odpToPresentation(\"user:/Documents/deck.odp\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1060,6 +1428,7 @@
           "sig": "office.presentationToOdp(jsonStr, destVpath)",
           "desc": "Build an OpenDocument Presentation (.odp) from a serialized Slides body JSON and write it to destVpath. Charts use their client-side PNG raster; video/audio objects are skipped.",
           "ret": "boolean",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar ok = office.presentationToOdp(data, \"user:/Documents/deck.odp\");\nsendResp(ok ? \"OK\" : \"failed\");"
         },
         {
@@ -1067,6 +1436,7 @@
           "sig": "office.docToDocument(srcVpath)",
           "desc": "Read a Word 97-2003 .doc (or .dot) and return the Docs body schema as a JSON string - the body a .docx of the same document gives. Import only: text and styles, lists, tables, sections, headers/footers, footnotes/endnotes, comments, tracked changes, fields, pictures and text box text carry over. Encrypted and Word 6/95 files are refused.",
           "ret": "string (JSON)",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar bodyJson = office.docToDocument(\"user:/Documents/report.doc\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1074,6 +1444,7 @@
           "sig": "office.xlsToWorkbook(srcVpath)",
           "desc": "Read an Excel 97-2003 .xls (or .xlt; Excel 5/95 too) and return the Sheets body schema as a JSON string. Values, formulas, styles, number formats, exact colours, merges, sizes, hidden rows/columns, frozen panes, hyperlinks, notes, tab colours and names carry over; charts, pictures, conditional formats and data validation do not. Encrypted files are refused.",
           "ret": "string (JSON)",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar bodyJson = office.xlsToWorkbook(\"user:/Documents/budget.xls\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1081,6 +1452,7 @@
           "sig": "office.pptToPresentation(srcVpath)",
           "desc": "Read a PowerPoint 97-2003 .ppt (or .pot / .pps) and return the Slides body schema as a JSON string. Slides, masters, formatted text and bullets, shapes, lines, groups, pictures, tables (as grouped cells), backgrounds, notes, links and transitions carry over; animations and media do not. Encrypted and PowerPoint 95 files are refused.",
           "ret": "string (JSON)",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar bodyJson = office.pptToPresentation(\"user:/Documents/talk.ppt\");\nsendJSONResp('{\"body\":' + bodyJson + '}');"
         },
         {
@@ -1088,6 +1460,7 @@
           "sig": "office.convertLegacy(srcVpath, destVpath)",
           "desc": "Convert a .doc / .xls / .ppt into a plain .docx / .xlsx / .pptx file at destVpath. The kind comes from the source's content and destVpath must carry the matching extension (throws otherwise). Needs read access to the source and write access to the destination. Returns true on success.",
           "ret": "bool",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nif (office.convertLegacy(\"user:/Documents/old report.doc\", \"user:/Documents/old report.docx\")){\n    sendResp(\"OK\");\n}"
         },
         {
@@ -1095,6 +1468,7 @@
           "sig": "office.documentToPdf(jsonStr, destVpath)",
           "desc": "Build a PDF with real selectable text from a serialized Docs body JSON and write it to destVpath. Renders headings, inline styles, links, lists, tables, inline images, page breaks, page geometry and header/footer with page numbers; the headings become the PDF outline (bookmarks). Latin-1 core fonts; other characters are transliterated.",
           "ret": "boolean",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar ok = office.documentToPdf(data, \"user:/Desktop/report.pdf\");\nsendResp(ok ? \"OK\" : \"failed\");"
         },
         {
@@ -1102,6 +1476,7 @@
           "sig": "office.workbookPrintToPdf(printJson, destVpath)",
           "desc": "Build a real-text PDF from a Sheets print model ({sheets:[{name,colW,rowH,rows:[[{t,b,i,u,fc,bg,al}]]}]}) - formatted display strings plus styles computed by the web client. One A4-landscape section per sheet, columns scaled to fit the page; each sheet is a PDF outline entry (bookmark).",
           "ret": "boolean",
+          "since": "3.7",
           "example": "requirelib(\"office\");\nvar ok = office.workbookPrintToPdf(printModelJson, \"user:/Desktop/sheet.pdf\");\nsendResp(ok ? \"OK\" : \"failed\");"
         },
         {
@@ -1109,6 +1484,7 @@
           "sig": "office.writeBinaryFile(base64, destVpath)",
           "desc": "Write a file the web client produced: the payload is the file's bytes, base64 encoded, and destVpath gets the same write permission check as every exporter. Used by exports that can only be rendered in the browser, such as the Slides PDF.",
           "ret": "boolean",
+          "since": "3.8",
           "example": "requirelib(\"office\");\nvar ok = office.writeBinaryFile(base64Payload, \"user:/Desktop/deck.pdf\");\nsendResp(ok ? \"OK\" : \"failed\");"
         }
       ]
@@ -1124,6 +1500,7 @@
           "sig": "websocket.upgrade(timeoutSec)",
           "desc": "Upgrade to WebSocket. Also overrides delay() with a message-pumping version. Throws WebSocketError when the upgrade fails.",
           "ret": "bool",
+          "since": "1.4",
           "example": "requirelib(\"websocket\");\nif (!websocket.upgrade(120)) exit();\nwebsocket.send(\"Connected!\");"
         },
         {
@@ -1131,6 +1508,7 @@
           "sig": "websocket.send(text)",
           "desc": "Send a text frame to the client. Returns false if the connection is closed.",
           "ret": "bool",
+          "since": "1.4",
           "example": "websocket.send(\"Hello client\");"
         },
         {
@@ -1138,6 +1516,7 @@
           "sig": "websocket.read(timeoutMs)",
           "desc": "Read next message. Returns string on message, null on timeout (still open), false if closed. Omit timeoutMs to block.",
           "ret": "string | null | false",
+          "since": "1.4",
           "example": "var msg = websocket.read(5000);\nif (msg === false) { /* closed */ }\nif (msg === null)  { /* timeout  */ }"
         },
         {
@@ -1145,6 +1524,7 @@
           "sig": "websocket.available()",
           "desc": "Return count of buffered unread messages. Non-blocking.",
           "ret": "number",
+          "since": "3.2",
           "example": "if (websocket.available() > 0) {\n    var msg = websocket.read();\n}"
         },
         {
@@ -1152,6 +1532,7 @@
           "sig": "websocket.isClosed()",
           "desc": "Return true when the connection is no longer active.",
           "ret": "bool",
+          "since": "3.2",
           "example": "while (!websocket.isClosed()) {\n    websocket.send(\"tick\");\n    delay(1000);\n}"
         },
         {
@@ -1159,6 +1540,7 @@
           "sig": "websocket.onMessage = function(msg) { ... }",
           "desc": "Assign a callback fired inside delay(). msg = { data, timestamp, type }. Set to null to stop and leave messages in buffer.",
           "ret": "void",
+          "since": "3.2",
           "example": "var last = \"\";\nwebsocket.onMessage = function(msg) {\n    last = msg.data;\n};\nwhile (!websocket.isClosed()) {\n    if (last !== \"\") {\n        websocket.send(\"Echo: \" + last);\n        last = \"\";\n    }\n    delay(100);\n}"
         },
         {
@@ -1166,6 +1548,7 @@
           "sig": "websocket.close()",
           "desc": "Send a normal-closure frame and close the connection.",
           "ret": "bool",
+          "since": "1.4",
           "example": "websocket.close();"
         }
       ]
@@ -1181,6 +1564,7 @@
           "sig": "scheduler.hasPermission()",
           "desc": "Return true if the current user is allowed to create scheduled tasks.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"scheduler\");\nif (!scheduler.hasPermission()) sendResp(\"no_permission\");"
         },
         {
@@ -1188,6 +1572,7 @@
           "sig": "scheduler.registered(taskName, appName)",
           "desc": "Return true if the task is already registered for this user+app.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"scheduler\");\nif (scheduler.registered(\"MyApp_Sync\", \"MyApp\")) sendResp(\"already_registered\");"
         },
         {
@@ -1195,6 +1580,7 @@
           "sig": "scheduler.register(taskName, appName, intervalSecs, description, scriptName)",
           "desc": "Register a new background task. scriptName defaults to \"cron.agi\".",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"scheduler\");\nvar ok = scheduler.register(\"MyApp_Sync\", \"MyApp\", 3600, \"Hourly sync\", \"cron.agi\");"
         },
         {
@@ -1202,7 +1588,288 @@
           "sig": "scheduler.unregister(taskName)",
           "desc": "Remove a registered task.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"scheduler\");\nscheduler.unregister(\"MyApp_Sync\");"
+        }
+      ]
+    },
+    {
+      "id": "sharedspace",
+      "name": "sharedspace",
+      "desc": "Multi-user shared spaces holding texts, images, files and collaboratively edited documents (the backbone of chat-style apps and MeetRoom meetings). A space has an access mode (\"open\": the ID is the key, \"public\": listed and self-join, \"private\": members only), members with roles owner / admin / member, a metadata store and an optional persistent flag. Web clients see the same spaces live through /system/sharedspace/* and its WebSocket. Failures throw SharedSpaceError.",
+      "load": "requirelib(\"sharedspace\");",
+      "functions": [
+        {
+          "name": "sharedspace.createSpace",
+          "sig": "sharedspace.createSpace(name)",
+          "desc": "Create a space owned by the calling user. Returns {spaceid, name, owner, items, createdat}.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar space = sharedspace.createSpace(\"Design sync\");\nsendJSONResp(space);"
+        },
+        {
+          "name": "sharedspace.listMySpaces",
+          "sig": "sharedspace.listMySpaces()",
+          "desc": "List the spaces owned by the calling user.",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsendJSONResp(sharedspace.listMySpaces());"
+        },
+        {
+          "name": "sharedspace.getSpaceInfo",
+          "sig": "sharedspace.getSpaceInfo(spaceid)",
+          "desc": "Describe a space; {exists: false} for an unknown ID.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar info = sharedspace.getSpaceInfo(spaceid);"
+        },
+        {
+          "name": "sharedspace.addText",
+          "sig": "sharedspace.addText(spaceid, text)",
+          "desc": "Post a text snippet (clipped to 4000 characters). Returns the new item ID.",
+          "ret": "string",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar itemid = sharedspace.addText(spaceid, \"Hello everyone\");"
+        },
+        {
+          "name": "sharedspace.addFile",
+          "sig": "sharedspace.addFile(spaceid, vpath)",
+          "desc": "Copy a file from the user's storage into the space; raster images become image items, everything else file items. Returns the new item ID.",
+          "ret": "string",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar itemid = sharedspace.addFile(spaceid, \"user:/Photo/cat.png\");"
+        },
+        {
+          "name": "sharedspace.notifyMembers",
+          "sig": "sharedspace.notifyMembers(spaceid, title, message, priority, usernames)",
+          "desc": "Notify fellow members through the notification system (members only, current members only, skipping those connected live). priority \"low\" / \"medium\" / \"high\" (default medium); usernames narrows the recipients. Returns how many were notified.",
+          "ret": "number",
+          "since": "3.7",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.notifyMembers(spaceid, \"New message\", \"Alice: are we still on?\");"
+        },
+        {
+          "name": "sharedspace.listItems",
+          "sig": "sharedspace.listItems(spaceid)",
+          "desc": "Items in order: {itemid, type, name, text, size, uploader, origin, time}; type is \"text\", \"image\" or \"file\".",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar items = sharedspace.listItems(spaceid);"
+        },
+        {
+          "name": "sharedspace.getText",
+          "sig": "sharedspace.getText(spaceid, itemid)",
+          "desc": "Read the content of a text item.",
+          "ret": "string",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar text = sharedspace.getText(spaceid, itemid);"
+        },
+        {
+          "name": "sharedspace.saveFileTo",
+          "sig": "sharedspace.saveFileTo(spaceid, itemid, destVpath)",
+          "desc": "Copy an image or file item into the user's storage.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.saveFileTo(spaceid, itemid, \"user:/Desktop/\");"
+        },
+        {
+          "name": "sharedspace.removeItem",
+          "sig": "sharedspace.removeItem(spaceid, itemid)",
+          "desc": "Remove an item (its uploader, a space admin or the owner).",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.removeItem(spaceid, itemid);"
+        },
+        {
+          "name": "sharedspace.deleteSpace",
+          "sig": "sharedspace.deleteSpace(spaceid)",
+          "desc": "Delete a space and all its items (owner or space admin).",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.deleteSpace(spaceid);"
+        },
+        {
+          "name": "sharedspace.createSpaceAdvanced",
+          "sig": "sharedspace.createSpaceAdvanced(name, options)",
+          "desc": "Create a space with {access, persistent, metadata}. Returns the full descriptor {spaceid, name, owner, access, persistent, items, docs, members, metadata, createdat}.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar space = sharedspace.createSpaceAdvanced(\"Team chat\", {\n    access: \"private\",\n    persistent: true,\n    metadata: { purpose: \"chat\" }\n});"
+        },
+        {
+          "name": "sharedspace.listPublicSpaces",
+          "sig": "sharedspace.listPublicSpaces()",
+          "desc": "Descriptors of every \"public\" space.",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsendJSONResp(sharedspace.listPublicSpaces());"
+        },
+        {
+          "name": "sharedspace.listJoinedSpaces",
+          "sig": "sharedspace.listJoinedSpaces()",
+          "desc": "Descriptors of every space the user belongs to (owner, admin or member).",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsendJSONResp(sharedspace.listJoinedSpaces());"
+        },
+        {
+          "name": "sharedspace.joinSpace",
+          "sig": "sharedspace.joinSpace(spaceid)",
+          "desc": "Join a public or open space as a member. Private spaces are invite only.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.joinSpace(spaceid);"
+        },
+        {
+          "name": "sharedspace.leaveSpace",
+          "sig": "sharedspace.leaveSpace(spaceid)",
+          "desc": "Leave a space.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.leaveSpace(spaceid);"
+        },
+        {
+          "name": "sharedspace.setAccess",
+          "sig": "sharedspace.setAccess(spaceid, access)",
+          "desc": "Change the access mode to \"open\", \"public\" or \"private\" (managers only).",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.setAccess(spaceid, \"public\");"
+        },
+        {
+          "name": "sharedspace.setMeta",
+          "sig": "sharedspace.setMeta(spaceid, key, value)",
+          "desc": "Set a metadata value; an empty value deletes the key (managers only).",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.setMeta(spaceid, \"purpose\", \"chat\");"
+        },
+        {
+          "name": "sharedspace.getMeta",
+          "sig": "sharedspace.getMeta(spaceid)",
+          "desc": "Read the space metadata (needs read access).",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar meta = sharedspace.getMeta(spaceid);"
+        },
+        {
+          "name": "sharedspace.addMember",
+          "sig": "sharedspace.addMember(spaceid, username, role)",
+          "desc": "Invite a user as \"admin\" or \"member\" (default). Managers only.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.addMember(spaceid, \"bob\", \"member\");"
+        },
+        {
+          "name": "sharedspace.removeMember",
+          "sig": "sharedspace.removeMember(spaceid, username)",
+          "desc": "Remove a member (managers) or leave (self). The owner cannot be removed.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.removeMember(spaceid, \"bob\");"
+        },
+        {
+          "name": "sharedspace.listMembers",
+          "sig": "sharedspace.listMembers(spaceid)",
+          "desc": "Member map {username: role}. Members and managers only.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar members = sharedspace.listMembers(spaceid);"
+        },
+        {
+          "name": "sharedspace.createDoc",
+          "sig": "sharedspace.createDoc(spaceid, name)",
+          "desc": "Create a collaborative document. Returns {docid, name, creator, revision, content, createdat, updatedat, updatedby}.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar doc = sharedspace.createDoc(spaceid, \"Meeting notes\");"
+        },
+        {
+          "name": "sharedspace.listDocs",
+          "sig": "sharedspace.listDocs(spaceid)",
+          "desc": "Document snapshots without their content.",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar docs = sharedspace.listDocs(spaceid);"
+        },
+        {
+          "name": "sharedspace.getDoc",
+          "sig": "sharedspace.getDoc(spaceid, docid)",
+          "desc": "One document with its full content (also the way back after an update conflict).",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar doc = sharedspace.getDoc(spaceid, docid);"
+        },
+        {
+          "name": "sharedspace.updateDoc",
+          "sig": "sharedspace.updateDoc(spaceid, docid, baserev, content)",
+          "desc": "Compare-and-swap update: replaces the body only when baserev is the current revision. Returns {ok: true, revision} or {ok: false, conflict: true, revision}; on a conflict re-fetch with getDoc, merge and retry. Debounce saves (about 500 ms).",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nvar doc = sharedspace.getDoc(spaceid, docid);\nvar result = sharedspace.updateDoc(spaceid, docid, doc.revision, doc.content + \"\\nAppended by AGI\");"
+        },
+        {
+          "name": "sharedspace.deleteDoc",
+          "sig": "sharedspace.deleteDoc(spaceid, docid)",
+          "desc": "Delete a document (its creator or space managers).",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"sharedspace\");\nsharedspace.deleteDoc(spaceid, docid);"
+        }
+      ]
+    },
+    {
+      "id": "meetroom",
+      "name": "meetroom",
+      "desc": "Control the MeetRoom video meetings. Available only to users who may use the MeetRoom module. Every room owns a shared space mirroring its chat and attachments: posting into it with the sharedspace library delivers into the live meeting chat. Failures throw MeetRoomError.",
+      "load": "requirelib(\"meetroom\");",
+      "functions": [
+        {
+          "name": "meetroom.createRoom",
+          "sig": "meetroom.createRoom(title, password)",
+          "desc": "Create a room hosted by the calling user (both arguments optional, \"\" for an untitled or open room). Returns {roomid, displayid, title, host, protected, participants, createdat, spaceid}.",
+          "ret": "object",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nvar room = meetroom.createRoom(\"Weekly standup\", \"\");\nsendJSONResp({ invite: room.displayid, space: room.spaceid });"
+        },
+        {
+          "name": "meetroom.getRoomInfo",
+          "sig": "meetroom.getRoomInfo(roomid)",
+          "desc": "Describe a room; {exists: false} for an unknown ID. spaceid is included only for the host.",
+          "ret": "object | null",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nvar info = meetroom.getRoomInfo(\"123456789\");"
+        },
+        {
+          "name": "meetroom.getRoomSpace",
+          "sig": "meetroom.getRoomSpace(roomid, password)",
+          "desc": "Return the room's shared space ID after the same password check as joining, or null.",
+          "ret": "string | null",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nrequirelib(\"sharedspace\");\nvar spaceid = meetroom.getRoomSpace(\"123456789\", \"roomPassword\");\nif (spaceid !== null) {\n    sharedspace.addText(spaceid, \"Reminder: meeting notes are due today\");\n}"
+        },
+        {
+          "name": "meetroom.listMyRooms",
+          "sig": "meetroom.listMyRooms()",
+          "desc": "Live rooms hosted by the calling user (same fields as createRoom).",
+          "ret": "array",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nsendJSONResp(meetroom.listMyRooms());"
+        },
+        {
+          "name": "meetroom.endRoom",
+          "sig": "meetroom.endRoom(roomid)",
+          "desc": "End the meeting for everyone. Host only.",
+          "ret": "bool",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nmeetroom.endRoom(\"123456789\");"
+        },
+        {
+          "name": "meetroom.getAttendance",
+          "sig": "meetroom.getAttendance(roomid)",
+          "desc": "Attendance log, one {username, joinedat, leftat, present} per join (leftat is 0 while connected). Host or a connected participant only.",
+          "ret": "array | null",
+          "since": "3.4",
+          "example": "requirelib(\"meetroom\");\nvar log = meetroom.getAttendance(\"123456789\");"
         }
       ]
     },
@@ -1217,6 +1884,7 @@
           "sig": "ffmpeg.convert(input, output, compression)",
           "desc": "Generic media conversion.",
           "ret": "bool",
+          "since": "3.0",
           "example": "requirelib(\"ffmpeg\");\nffmpeg.convert(\"user:/in.mov\", \"user:/out.mp4\", 0);"
         },
         {
@@ -1224,6 +1892,7 @@
           "sig": "ffmpeg.videoConvert(input, output, resolution, compressionRate, progressFile)",
           "desc": "Convert video to the given resolution. progressFile is a virtual path for JSON progress updates.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"ffmpeg\");\nffmpeg.videoConvert(\"user:/in.mp4\", \"user:/out.mp4\", \"720p\", 55, \"tmp:/progress.json\");"
         },
         {
@@ -1231,6 +1900,7 @@
           "sig": "ffmpeg.audioConvert(input, output, sampleRate, progressFile)",
           "desc": "Convert audio to the given sample rate.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"ffmpeg\");\nffmpeg.audioConvert(\"user:/in.wav\", \"user:/out.mp3\", 44100, \"tmp:/audio_progress.json\");"
         },
         {
@@ -1238,6 +1908,7 @@
           "sig": "ffmpeg.imageConvert(input, output, scaleFactor, compressionRate, progressFile)",
           "desc": "Convert/resize an image. scaleFactor 0.5 = 50% size. progressFile is optional; it only reports 0% and 100% but makes the job cancellable.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"ffmpeg\");\nffmpeg.imageConvert(\"user:/in.png\", \"user:/out.jpg\", 0.5, 80, \"tmp:/image_progress.json\");"
         },
         {
@@ -1245,6 +1916,7 @@
           "sig": "ffmpeg.convertWithProgress(input, output, progressFile)",
           "desc": "Convert between media types without format detection (e.g. mp4 to gif), writing JSON progress updates to progressFile.",
           "ret": "bool",
+          "since": "3.2",
           "example": "requirelib(\"ffmpeg\");\nffmpeg.convertWithProgress(\"user:/in.mp4\", \"user:/out.gif\", \"tmp:/conv_progress.json\");"
         },
         {
@@ -1252,6 +1924,7 @@
           "sig": "ffmpeg.cancel(progressFile)",
           "desc": "Stop a running conversion, identified by the progress file it was started with. Returns true if a running conversion was terminated, false if it already finished; the cancelled conversion call throws FFmpegError. Call it from a separate request while the conversion request is still open.",
           "ret": "bool",
+          "since": "3.7",
           "example": "requirelib(\"ffmpeg\");\nvar stopped = ffmpeg.cancel(\"tmp:/job42.progress.json\");"
         }
       ]
@@ -1267,6 +1940,7 @@
           "sig": "notification.send(title, message, priority)",
           "desc": "Send a notification to the current user. priority is optional and one of \"low\", \"medium\" (default) or \"high\". Returns true on success.",
           "ret": "bool",
+          "since": "3.7",
           "example": "requirelib(\"notification\");\nnotification.send(\"Backup done\", \"Your nightly backup finished\");\nnotification.send(\"Disk failing\", \"SMART error on /dev/sda\", notification.PRIORITY_HIGH);"
         },
         {
@@ -1274,6 +1948,7 @@
           "sig": "notification.sendToUser(username, title, message, priority)",
           "desc": "Send a notification to another user. Requires admin permission. priority is optional (low / medium / high). Returns true on success.",
           "ret": "bool",
+          "since": "3.7",
           "example": "requirelib(\"notification\");\nnotification.sendToUser(\"bob\", \"Hi Bob\", \"A message for you\", \"low\");"
         },
         {
@@ -1281,6 +1956,7 @@
           "sig": "notification.PRIORITY_HIGH",
           "desc": "Convenience string constants (\"low\", \"medium\", \"high\") for the priority argument.",
           "ret": "string",
+          "since": "3.7",
           "example": "requirelib(\"notification\");\nnotification.send(\"Urgent\", \"Something needs attention\", notification.PRIORITY_HIGH);"
         }
       ]
@@ -1296,6 +1972,7 @@
           "sig": "audio.isAvailable()",
           "desc": "True when a sound card or PC speaker works on this server.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\nif (!audio.isAvailable()) sendResp(\"no audio output\");"
         },
         {
@@ -1303,6 +1980,7 @@
           "sig": "audio.status()",
           "desc": "What the server can play on: {soundCard, pcSpeaker, playing, cardError, speakerError}.",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\nsendJSONResp(audio.status());"
         },
         {
@@ -1310,6 +1988,7 @@
           "sig": "audio.presets()",
           "desc": "Preset names alarm() accepts: beep, chime, success, error, warning, alarm, siren, critical.",
           "ret": "string[]",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\nsendJSONResp(audio.presets());"
         },
         {
@@ -1317,6 +1996,7 @@
           "sig": "audio.beep(freq, ms, options)",
           "desc": "Play one tone: freq Hz (default 880) for ms milliseconds (default 200), as a square wave unless options.wave says otherwise. options and return value as in playPattern.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\naudio.beep(1200, 500, {volume: 0.5});"
         },
         {
@@ -1324,6 +2004,7 @@
           "sig": "audio.playPattern(notes, options)",
           "desc": "Play a sequence of notes, each {freq, ms, to} or [freq, ms, to]; freq 0 is a rest and to slides the pitch. Sine wave unless options.wave says otherwise. Up to 256 notes of up to 10 s; 5 minutes in all. options: {volume 0-1 (default 0.8), repeat 1-100, wave sine|square|triangle|sawtooth, output auto|card|pcspeaker, wait (default true; false returns at once and lets the sound play on)}. Returns true when played, false when audio.stop() ended it.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\naudio.playPattern([[1000, 150], [0, 100], [1000, 150]], {repeat: 3, wave: \"square\"});"
         },
         {
@@ -1331,6 +2012,7 @@
           "sig": "audio.alarm(name, options)",
           "desc": "Play a preset sound (default \"alarm\", a two tone fire alarm). options and return value as in playPattern.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\naudio.alarm(\"siren\", {repeat: 3});"
         },
         {
@@ -1338,6 +2020,7 @@
           "sig": "audio.playFile(vpath, options)",
           "desc": "Play a WAV or MP3 file (up to 64 MB) on the sound card. options and return value as in playPattern.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\naudio.playFile(\"user:/Sounds/alert.mp3\", {volume: 0.6, wait: false});"
         },
         {
@@ -1345,6 +2028,7 @@
           "sig": "audio.stop()",
           "desc": "Stop every sound that is playing, including sounds started with wait: false. Returns how many it stopped.",
           "ret": "number",
+          "since": "4.0",
           "example": "requirelib(\"audio\");\naudio.stop();"
         }
       ]
@@ -1360,6 +2044,7 @@
           "sig": "git.isRepo(vpath)",
           "desc": "Check whether vpath is inside a git working tree.",
           "ret": "bool",
+          "since": "3.7",
           "example": "requirelib(\"git\");\nif (git.isRepo(\"user:/Desktop/myproject\")) {\n    console.log(\"tracked by git\");\n}"
         },
         {
@@ -1367,6 +2052,7 @@
           "sig": "git.repoRoot(vpath)",
           "desc": "Virtual path of the working tree root containing vpath. Returns false when vpath is not in a repository.",
           "ret": "string | false",
+          "since": "3.7",
           "example": "var root = git.repoRoot(\"user:/Desktop/myproject/src\");"
         },
         {
@@ -1374,6 +2060,7 @@
           "sig": "git.init(vpath)",
           "desc": "Create an empty repository at vpath, creating the folder when it does not exist.",
           "ret": "object",
+          "since": "3.7",
           "example": "var result = git.init(\"user:/Desktop/newproject\");"
         },
         {
@@ -1381,6 +2068,7 @@
           "sig": "git.clone(url, vpath, options)",
           "desc": "Clone a remote into vpath, which must be empty or absent. Options: username, token, remember, branch, depth.",
           "ret": "object",
+          "since": "3.7",
           "example": "var result = git.clone(\"https://github.com/tobychui/arozos.git\", \"user:/Desktop/arozos\", {\n    username: \"tobychui\",\n    token: \"ghp_...\",\n    remember: true,\n    depth: 1\n});\nif (!result.success && result.authRequired) {\n    //ask the user for credentials and retry\n}"
         },
         {
@@ -1388,6 +2076,7 @@
           "sig": "git.status(vpath)",
           "desc": "Full repository snapshot: branch, detached, head, upstream, ahead, behind, clean, changes[], remotes[], conflicted. Each change carries path, status, staging, worktree, staged, binary, size and preview (image/pdf/video/audio, absent when the browser cannot render it).",
           "ret": "object",
+          "since": "3.7",
           "example": "var status = git.status(\"user:/Desktop/myproject\");\nconsole.log(status.branch + \": \" + status.changes.length + \" changed files\");"
         },
         {
@@ -1395,6 +2084,7 @@
           "sig": "git.log(vpath, limit)",
           "desc": "Commits reachable from HEAD, newest first (default limit 50). Each has hash, shortHash, subject, message, authorName, authorEmail, timestamp and parents. Each commit also carries a tags array of tag names pointing at it.",
           "ret": "array",
+          "since": "3.7",
           "example": "var commits = git.log(\"user:/Desktop/myproject\", 10);\ncommits.forEach(function(c) {\n    console.log(c.shortHash + \" \" + c.subject);\n});"
         },
         {
@@ -1402,6 +2092,7 @@
           "sig": "git.checkoutCommit(vpath, hash)",
           "desc": "Check a commit out in detached HEAD state. Refuses when the working tree has uncommitted changes.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.checkoutCommit(\"user:/Desktop/myproject\", commitHash);"
         },
         {
@@ -1409,6 +2100,7 @@
           "sig": "git.resetToCommit(vpath, hash, mode)",
           "desc": "Move the current branch to a commit. mode is \"soft\" (HEAD only), \"mixed\" (also the index, the default) or \"hard\" (also the working tree). A hard reset refuses when there are uncommitted changes.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.resetToCommit(\"user:/Desktop/myproject\", commitHash, \"soft\");"
         },
         {
@@ -1416,6 +2108,7 @@
           "sig": "git.createBranchAt(vpath, branch, hash)",
           "desc": "Create a branch pointing at a commit and check it out.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.createBranchAt(\"user:/Desktop/myproject\", \"hotfix\", commitHash);"
         },
         {
@@ -1423,6 +2116,7 @@
           "sig": "git.createTag(vpath, tag, hash, message)",
           "desc": "Tag a commit. A non-empty message produces an annotated tag, otherwise a lightweight one.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.createTag(\"user:/Desktop/myproject\", \"v1.0\", commitHash, \"First release\");"
         },
         {
@@ -1430,6 +2124,7 @@
           "sig": "git.revertCommit(vpath, hash, options)",
           "desc": "Create a new commit undoing a commit's changes. Uses a clean-or-refuse strategy: since go-git has no merge engine, the revert is applied only when the affected files still match the reverted commit, otherwise it is refused rather than producing a wrong result. options may carry name and email.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\nvar result = git.revertCommit(\"user:/Desktop/myproject\", commitHash, {});\nif (!result.success) { console.log(result.error); }"
         },
         {
@@ -1437,6 +2132,7 @@
           "sig": "git.cherryPickCommit(vpath, hash, options)",
           "desc": "Apply a commit's changes onto the current HEAD, preserving the original author. Uses the same clean-or-refuse strategy as revert. options may carry name and email for the committer.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.cherryPickCommit(\"user:/Desktop/myproject\", commitHash, {});"
         },
         {
@@ -1444,6 +2140,7 @@
           "sig": "git.amendMessage(vpath, message, options)",
           "desc": "Rewrite the message of the HEAD commit, keeping its tree, parents and author. Only a branch tip can be amended.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.amendMessage(\"user:/Desktop/myproject\", \"Corrected commit message\", {});"
         },
         {
@@ -1451,6 +2148,7 @@
           "sig": "git.branches(vpath)",
           "desc": "Local and remote-tracking branches: name, fullRef, hash, isRemote, isCurrent, plus remote and short — for origin/feature/login those are \"origin\" and \"feature/login\", which is what the branch management calls expect. For a local branch short equals name and remote is empty.",
           "ret": "array",
+          "since": "3.7",
           "example": "var branches = git.branches(\"user:/Desktop/myproject\");"
         },
         {
@@ -1458,6 +2156,7 @@
           "sig": "git.checkout(vpath, branch, create)",
           "desc": "Switch to a branch, creating it from HEAD when create is true. Checking out a remote name such as \"origin/feature\" creates the matching local branch.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.checkout(\"user:/Desktop/myproject\", \"feature/login\", true);"
         },
         {
@@ -1465,6 +2164,7 @@
           "sig": "git.deleteBranch(vpath, branch, force)",
           "desc": "Delete a local branch. The checked-out branch is never deleted. A branch holding commits unreachable from HEAD is refused with unmerged:true unless force is set, mirroring git branch -d versus -D.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\nvar result = git.deleteBranch(\"user:/Desktop/myproject\", \"old-feature\", false);\nif (result.unmerged) {\n    //confirm with the user, then force\n    git.deleteBranch(\"user:/Desktop/myproject\", \"old-feature\", true);\n}"
         },
         {
@@ -1472,6 +2172,7 @@
           "sig": "git.renameBranch(vpath, oldName, newName)",
           "desc": "Rename a local branch. Its upstream configuration moves with it, and HEAD follows when the renamed branch is the checked-out one.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.renameBranch(\"user:/Desktop/myproject\", \"feature\", \"feature-v2\");"
         },
         {
@@ -1479,6 +2180,7 @@
           "sig": "git.deleteRemoteBranch(vpath, remote, branch, options)",
           "desc": "Delete a branch on the remote — a network push with an empty source refspec. The local remote-tracking ref is pruned too, so the branch stops appearing in git.branches(); any local branch of the same name is left alone. Options: username, token, remember.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\nvar result = git.deleteRemoteBranch(\"user:/Desktop/myproject\", \"origin\", \"stale\", {});\nif (!result.success && result.authRequired) { /* prompt and retry */ }"
         },
         {
@@ -1486,6 +2188,7 @@
           "sig": "git.renameRemoteBranch(vpath, remote, oldName, newName, options)",
           "desc": "Rename a branch on the remote. Git cannot rename a remote ref, so this pushes the new name then deletes the old one — in that order, so an interrupted rename leaves the branch under both names rather than losing it. Options: username, token, remember.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.renameRemoteBranch(\"user:/Desktop/myproject\", \"origin\", \"feature\", \"feature-v2\", {});"
         },
         {
@@ -1493,6 +2196,7 @@
           "sig": "git.remotes(vpath)",
           "desc": "Configured remotes, each with name and urls.",
           "ret": "array",
+          "since": "3.7",
           "example": "var remotes = git.remotes(\"user:/Desktop/myproject\");"
         },
         {
@@ -1500,6 +2204,7 @@
           "sig": "git.addRemote(vpath, name, url)",
           "desc": "Add a remote. Passing an existing name replaces its URL.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.addRemote(\"user:/Desktop/myproject\", \"origin\", \"https://github.com/owner/repo.git\");"
         },
         {
@@ -1507,6 +2212,7 @@
           "sig": "git.removeRemote(vpath, name)",
           "desc": "Delete a remote by name.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.removeRemote(\"user:/Desktop/myproject\", \"upstream\");"
         },
         {
@@ -1514,6 +2220,7 @@
           "sig": "git.add(vpath, files)",
           "desc": "Stage the given repository-relative paths. A deleted path is removed from the index.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.add(\"user:/Desktop/myproject\", [\"src/main.go\", \"README.md\"]);"
         },
         {
@@ -1521,6 +2228,7 @@
           "sig": "git.addAll(vpath)",
           "desc": "Stage every change in the working tree, like git add -A.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.addAll(\"user:/Desktop/myproject\");"
         },
         {
@@ -1528,6 +2236,7 @@
           "sig": "git.unstage(vpath, files)",
           "desc": "Remove paths from the index while leaving the working tree untouched.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.unstage(\"user:/Desktop/myproject\", [\"src/main.go\"]);"
         },
         {
@@ -1535,6 +2244,7 @@
           "sig": "git.discard(vpath, files)",
           "desc": "Throw away working tree changes. Untracked files are deleted, since there is nothing to restore them from.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.discard(\"user:/Desktop/myproject\", [\"src/broken.go\"]);"
         },
         {
@@ -1542,6 +2252,7 @@
           "sig": "git.commit(vpath, message, files, options)",
           "desc": "Stage files and commit them in one step. Options: name, email, all. The author defaults to the calling user, then to the repository git config. Returns {success, hash, message}.",
           "ret": "object",
+          "since": "3.7",
           "example": "var result = git.commit(\"user:/Desktop/myproject\", \"Fix the parser\", [\"src/parser.go\"], {\n    name: \"Toby Chui\",\n    email: \"toby@example.com\"\n});\nconsole.log(result.hash);"
         },
         {
@@ -1549,6 +2260,7 @@
           "sig": "git.ignore(vpath, patterns)",
           "desc": "Append rules to the repository's .gitignore, creating the file when absent. Rules that are already present are skipped and the existing content is never rewritten, so repeating the call is harmless. The returned message names the rules actually added.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\ngit.ignore(\"user:/Desktop/myproject\", [\"/build\", \"*.log\"]);"
         },
         {
@@ -1556,6 +2268,7 @@
           "sig": "git.diff(vpath, file)",
           "desc": "Diff of one path between HEAD and the working tree: additions, deletions, binary, tooLarge, isNew, isDeleted and hunks[]. Each hunk has header, oldStart/oldLines, newStart/newLines and lines[], where each line is {type, oldLine, newLine, content} and type is \"context\", \"add\" or \"del\".",
           "ret": "object",
+          "since": "3.7",
           "example": "var diff = git.diff(\"user:/Desktop/myproject\", \"src/main.go\");\nconsole.log(\"+\" + diff.additions + \" -\" + diff.deletions);"
         },
         {
@@ -1563,6 +2276,7 @@
           "sig": "git.diffCommit(vpath, hash, file)",
           "desc": "Same shape as git.diff, comparing a commit against its first parent.",
           "ret": "object",
+          "since": "3.7",
           "example": "var diff = git.diffCommit(\"user:/Desktop/myproject\", commitHash, \"src/main.go\");"
         },
         {
@@ -1570,6 +2284,7 @@
           "sig": "git.commitFiles(vpath, hash)",
           "desc": "The paths a commit touched, each with a status of added, modified or deleted, and a preview kind.",
           "ret": "array",
+          "since": "3.7",
           "example": "var files = git.commitFiles(\"user:/Desktop/myproject\", commitHash);"
         },
         {
@@ -1577,6 +2292,7 @@
           "sig": "git.fileBlob(vpath, file, revision)",
           "desc": "Read a file's content at a revision, returning {success, exists, base64, mime, kind, size}. revision is \"HEAD\" (the default) or a full 40 character commit hash; branch names and short hashes are rejected. This is the only way to obtain a committed binary file, which lives in the object database rather than on disk. exists is false without an error when the path was not part of that revision. Files above 8 MB are refused.",
           "ret": "object",
+          "since": "3.7",
           "example": "requirelib(\"git\");\nvar blob = git.fileBlob(\"user:/Desktop/myproject\", \"img/logo.png\", \"HEAD\");\nif (blob.exists) {\n    //blob.base64 holds the committed image, blob.mime is \"image/png\"\n}"
         },
         {
@@ -1584,6 +2300,7 @@
           "sig": "git.fetch(vpath, options)",
           "desc": "Update remote-tracking refs without touching the working tree. Options: remote, username, token, remember.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.fetch(\"user:/Desktop/myproject\", { remote: \"origin\" });"
         },
         {
@@ -1591,6 +2308,7 @@
           "sig": "git.pull(vpath, options)",
           "desc": "Fetch and fast-forward the current branch. A diverged branch is reported as an error rather than merged. Options: remote, branch, username, token, remember.",
           "ret": "object",
+          "since": "3.7",
           "example": "var result = git.pull(\"user:/Desktop/myproject\", {});\nif (!result.success && result.authRequired) {\n    //ask the user for credentials and retry\n}"
         },
         {
@@ -1598,6 +2316,7 @@
           "sig": "git.push(vpath, options)",
           "desc": "Push a branch to a remote. Options: remote, branch, username, token, remember, force, setUpstream.",
           "ret": "object",
+          "since": "3.7",
           "example": "var result = git.push(\"user:/Desktop/myproject\", { setUpstream: true });\nconsole.log(result.message);"
         },
         {
@@ -1605,6 +2324,7 @@
           "sig": "git.saveCredential(host, username, token)",
           "desc": "Store an HTTPS credential for a host, encrypted, for the calling user only. host may be a bare host name or a full remote URL.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.saveCredential(\"github.com\", \"tobychui\", \"ghp_...\");"
         },
         {
@@ -1612,6 +2332,7 @@
           "sig": "git.listCredentials()",
           "desc": "Stored credentials as {host, username}. Tokens are never returned.",
           "ret": "array",
+          "since": "3.7",
           "example": "var saved = git.listCredentials();"
         },
         {
@@ -1619,6 +2340,7 @@
           "sig": "git.hasCredential(host)",
           "desc": "Check whether a credential is stored for a host.",
           "ret": "bool",
+          "since": "3.7",
           "example": "if (!git.hasCredential(\"github.com\")) {\n    //prompt the user\n}"
         },
         {
@@ -1626,6 +2348,7 @@
           "sig": "git.removeCredential(host)",
           "desc": "Delete the stored credential for a host.",
           "ret": "object",
+          "since": "3.7",
           "example": "git.removeCredential(\"github.com\");"
         },
         {
@@ -1633,6 +2356,7 @@
           "sig": "git.remoteHost(url)",
           "desc": "The host a remote URL maps to, i.e. the key credentials are stored under. Both https://github.com/a/b.git and git@github.com:a/b.git yield github.com.",
           "ret": "string",
+          "since": "3.7",
           "example": "var host = git.remoteHost(\"https://github.com/owner/repo.git\");"
         }
       ]
@@ -1648,6 +2372,7 @@
           "sig": "email.providers()",
           "desc": "Known mail providers (Gmail, Outlook, Yahoo, iCloud, ...): server settings, OAuth support and app password instructions.",
           "ret": "object",
+          "since": "3.8",
           "example": "requirelib(\"email\");\nvar presets = email.providers().data;"
         },
         {
@@ -1655,6 +2380,7 @@
           "sig": "email.discover(address)",
           "desc": "Suggest server settings for an address from provider presets, MX records, the Thunderbird ISPDB, autoconfig, SRV records or probing.",
           "ret": "object",
+          "since": "3.8",
           "example": "var guess = email.discover(\"me@example.com\");\nif (guess.success) { console.log(guess.data.imap.host); }"
         },
         {
@@ -1662,6 +2388,7 @@
           "sig": "email.listAccounts()",
           "desc": "The calling user's mail accounts, without secrets.",
           "ret": "object",
+          "since": "3.8",
           "example": "var accounts = email.listAccounts().data;"
         },
         {
@@ -1669,6 +2396,7 @@
           "sig": "email.getAccount(id)",
           "desc": "One account, without secrets.",
           "ret": "object",
+          "since": "3.8",
           "example": "var account = email.getAccount(id).data;"
         },
         {
@@ -1676,6 +2404,7 @@
           "sig": "email.testAccount(input)",
           "desc": "Log in to the IMAP and SMTP servers of an account form without storing it (password accounts).",
           "ret": "object",
+          "since": "3.8",
           "example": "var test = email.testAccount({ email: \"me@example.com\", password: \"app-password\" });"
         },
         {
@@ -1683,6 +2412,7 @@
           "sig": "email.addAccount(input)",
           "desc": "Verify and store an account. input: {email, displayName, provider, imap: {host, port, security, username}, smtp, auth: \"password\" | \"oauth2\", password, smtpPassword, oauthState, signature, replyTo, saveSent}. Empty server settings come from the provider preset. On a rejected login the reply carries authFailed and a hint.",
           "ret": "object",
+          "since": "3.8",
           "example": "var result = email.addAccount({\n    email: \"me@example.com\", provider: \"custom\",\n    imap: { host: \"mail.example.com\", port: 993, security: \"ssl\" },\n    smtp: { host: \"mail.example.com\", port: 465, security: \"ssl\" },\n    auth: \"password\", password: \"app-password\"\n});\nif (!result.success && result.authFailed) { console.log(result.hint); }"
         },
         {
@@ -1690,6 +2420,7 @@
           "sig": "email.updateAccount(id, input)",
           "desc": "Change an account. An empty password keeps the stored one; changed connection settings are verified first.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.updateAccount(id, { email: \"me@example.com\", signature: \"<b>Me</b>\" });"
         },
         {
@@ -1697,6 +2428,7 @@
           "sig": "email.removeAccount(id)",
           "desc": "Remove an account and its local labels, snoozes and queued mail. Messages stay on the server.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.removeAccount(id);"
         },
         {
@@ -1704,6 +2436,7 @@
           "sig": "email.reorderAccounts(ids)",
           "desc": "Store the sidebar order of accounts.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.reorderAccounts([idA, idB]);"
         },
         {
@@ -1711,6 +2444,7 @@
           "sig": "email.oauthProviders()",
           "desc": "Google and Microsoft sign-in availability: [{id, name, enabled, flow}].",
           "ret": "object",
+          "since": "3.8",
           "example": "var providers = email.oauthProviders().data;"
         },
         {
@@ -1718,6 +2452,7 @@
           "sig": "email.oauthStart(provider, address, redirectURI)",
           "desc": "Start a Google or Microsoft sign-in. Returns state and flow, plus authUrl (redirect / loopback) or userCode and verificationUri (device flow).",
           "ret": "object",
+          "since": "3.8",
           "example": "var start = email.oauthStart(\"microsoft\", \"me@outlook.com\", \"\").data;\nconsole.log(start.userCode, start.verificationUri);"
         },
         {
@@ -1725,6 +2460,7 @@
           "sig": "email.oauthComplete(state, codeOrURL)",
           "desc": "Finish a redirect or loopback sign-in with the authorization code or the full redirect URL.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.oauthComplete(state, \"http://127.0.0.1:53682/?state=...&code=...\");"
         },
         {
@@ -1732,6 +2468,7 @@
           "sig": "email.oauthStatus(state)",
           "desc": "Progress of a sign-in: status is pending, done or error. A done state is passed to addAccount as oauthState.",
           "ret": "object",
+          "since": "3.8",
           "example": "var status = email.oauthStatus(state).data.status;"
         },
         {
@@ -1739,6 +2476,7 @@
           "sig": "email.oauthCancel(state)",
           "desc": "Abandon a pending sign-in.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.oauthCancel(state);"
         },
         {
@@ -1746,6 +2484,7 @@
           "sig": "email.folders(accountId, refresh)",
           "desc": "Mailboxes with role (inbox, sent, drafts, trash, junk, archive, all, flagged, important), total and unread counts. Cached for a few minutes unless refresh is true.",
           "ret": "object",
+          "since": "3.8",
           "example": "var folders = email.folders(accountId, true).data;"
         },
         {
@@ -1753,6 +2492,7 @@
           "sig": "email.createFolder(accountId, parent, name)",
           "desc": "Create a folder, optionally inside parent.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.createFolder(accountId, \"\", \"Projects\");"
         },
         {
@@ -1760,6 +2500,7 @@
           "sig": "email.renameFolder(accountId, folder, newName)",
           "desc": "Rename a user folder.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.renameFolder(accountId, \"Projects\", \"Clients\");"
         },
         {
@@ -1767,6 +2508,7 @@
           "sig": "email.deleteFolder(accountId, folder)",
           "desc": "Delete a user folder and its messages.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.deleteFolder(accountId, \"Old\");"
         },
         {
@@ -1774,6 +2516,7 @@
           "sig": "email.emptyFolder(accountId, folder)",
           "desc": "Permanently delete every message of the Trash or Junk folder.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.emptyFolder(accountId, \"Trash\");"
         },
         {
@@ -1781,6 +2524,7 @@
           "sig": "email.markAllRead(accountId, folder)",
           "desc": "Mark every unread message of a folder as read.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.markAllRead(accountId, \"INBOX\");"
         },
         {
@@ -1788,6 +2532,7 @@
           "sig": "email.list(accountId, query)",
           "desc": "A page of a folder. query: {folder, page, pageSize, sort: date | date_asc | from | subject | size, filter: all | unread | flagged | attachments | unanswered, search, searchIn: all | from | to | subject | body, previews}.",
           "ret": "object",
+          "since": "3.8",
           "example": "var page = email.list(accountId, { folder: \"INBOX\", page: 0, pageSize: 50, previews: true }).data;\nconsole.log(page.total, page.messages.length);"
         },
         {
@@ -1795,6 +2540,7 @@
           "sig": "email.unified(view, query, accountIds)",
           "desc": "One list across accounts: inbox, flagged, unread or role:<role> (e.g. role:sent). Failing accounts are reported in data.errors.",
           "ret": "object",
+          "since": "3.8",
           "example": "var inbox = email.unified(\"inbox\", { pageSize: 50 }, []).data;"
         },
         {
@@ -1802,6 +2548,7 @@
           "sig": "email.get(accountId, folder, uid, options)",
           "desc": "A full message with sanitised html, text, attachments, auth verdicts and more. options: {markSeen, allowRemote}.",
           "ret": "object",
+          "since": "3.8",
           "example": "var message = email.get(accountId, \"INBOX\", uid, { markSeen: true }).data;"
         },
         {
@@ -1809,6 +2556,7 @@
           "sig": "email.rawSource(accountId, folder, uid)",
           "desc": "The RFC 822 source as text (truncated at 2 MB).",
           "ret": "object",
+          "since": "3.8",
           "example": "var source = email.rawSource(accountId, \"INBOX\", uid).data.source;"
         },
         {
@@ -1816,6 +2564,7 @@
           "sig": "email.setFlag(accountId, folder, uids, flag, value)",
           "desc": "Set or clear seen, flagged, answered, forwarded or draft on messages.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.setFlag(accountId, \"INBOX\", [uid], \"flagged\", true);"
         },
         {
@@ -1823,6 +2572,7 @@
           "sig": "email.move(accountId, folder, uids, destination)",
           "desc": "Move messages to another folder of the same account.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.move(accountId, \"INBOX\", [uid], \"Projects\");"
         },
         {
@@ -1830,6 +2580,7 @@
           "sig": "email.copy(accountId, folder, uids, destination)",
           "desc": "Copy messages to another folder of the same account.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.copy(accountId, \"INBOX\", [uid], \"Projects\");"
         },
         {
@@ -1837,6 +2588,7 @@
           "sig": "email.moveToRole(accountId, folder, uids, role)",
           "desc": "Move to the archive, junk, inbox or trash folder, creating it when missing. Gmail archives to All Mail.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.moveToRole(accountId, \"INBOX\", [uid], \"archive\");"
         },
         {
@@ -1844,6 +2596,7 @@
           "sig": "email.remove(accountId, folder, uids, permanent)",
           "desc": "Move to Trash, or delete for good inside Trash / Junk or when permanent is true.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.remove(accountId, \"INBOX\", [uid], false);"
         },
         {
@@ -1851,6 +2604,7 @@
           "sig": "email.locate(accountId, messageId, hint)",
           "desc": "Find a message by Message-ID after it moved: {folder, uid}.",
           "ret": "object",
+          "since": "3.8",
           "example": "var where = email.locate(accountId, messageId, \"INBOX\").data;"
         },
         {
@@ -1858,6 +2612,7 @@
           "sig": "email.checkInboxes()",
           "desc": "STATUS of every inbox: unread, total and uidNext per account.",
           "ret": "object",
+          "since": "3.8",
           "example": "var statuses = email.checkInboxes().data;"
         },
         {
@@ -1865,6 +2620,7 @@
           "sig": "email.newSince(accountId, uidNext, limit)",
           "desc": "Unread inbox messages with a UID at or above uidNext, newest first.",
           "ret": "object",
+          "since": "3.8",
           "example": "var fresh = email.newSince(accountId, lastUidNext, 5).data;"
         },
         {
@@ -1872,6 +2628,7 @@
           "sig": "email.saveMessage(accountId, folder, uid, destDir)",
           "desc": "Save a message as an .eml file into an ArozOS folder. Existing files are never overwritten.",
           "ret": "object",
+          "since": "3.8",
           "example": "var saved = email.saveMessage(accountId, \"INBOX\", uid, \"user:/Desktop\").data.path;"
         },
         {
@@ -1879,6 +2636,7 @@
           "sig": "email.saveAttachment(accountId, folder, uid, partId, destDir)",
           "desc": "Save one attachment into an ArozOS folder.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveAttachment(accountId, \"INBOX\", uid, \"2\", \"user:/Documents\");"
         },
         {
@@ -1886,6 +2644,7 @@
           "sig": "email.saveAllAttachments(accountId, folder, uid, partIds, destDir)",
           "desc": "Save several attachments into an ArozOS folder.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveAllAttachments(accountId, \"INBOX\", uid, [\"2\", \"3\"], \"user:/Documents\");"
         },
         {
@@ -1893,6 +2652,7 @@
           "sig": "email.openEml(vpath, allowRemote)",
           "desc": "Read an .eml file like a mailbox message.",
           "ret": "object",
+          "since": "3.8",
           "example": "var message = email.openEml(\"user:/Desktop/mail.eml\", false).data.message;"
         },
         {
@@ -1900,6 +2660,7 @@
           "sig": "email.saveEmlAttachment(vpath, partId, destDir)",
           "desc": "Extract an attachment of an .eml file.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveEmlAttachment(\"user:/Desktop/mail.eml\", \"2\", \"user:/Desktop\");"
         },
         {
@@ -1907,6 +2668,7 @@
           "sig": "email.importEml(vpath, accountId, folder)",
           "desc": "Append an .eml file to a mailbox folder.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.importEml(\"user:/Desktop/mail.eml\", accountId, \"INBOX\");"
         },
         {
@@ -1914,6 +2676,7 @@
           "sig": "email.tempFolder(purpose)",
           "desc": "A private scratch folder under tmp:/Mail (uploads or downloads), pruned after a day.",
           "ret": "object",
+          "since": "3.8",
           "example": "var folder = email.tempFolder(\"downloads\").data;"
         },
         {
@@ -1921,6 +2684,7 @@
           "sig": "email.send(message)",
           "desc": "Send a message. message: {accountId, to, cc, bcc, subject, html, text, plainOnly, priority, readReceipt, inReplyTo, references, replyMode, originalFolder, originalUid, draftFolder, draftUid, files: [{path, name}], forwarded: [{accountId, folder, uid, partId}], undoSeconds, sendAt}. With undoSeconds or sendAt it waits in the server-side outbox.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.send({\n    accountId: accountId,\n    to: [\"Alice <alice@example.com>\"],\n    subject: \"Report\",\n    html: \"<p>Attached.</p>\",\n    files: [{ path: \"user:/Desktop/report.pdf\" }]\n});"
         },
         {
@@ -1928,6 +2692,7 @@
           "sig": "email.saveDraft(message)",
           "desc": "Store the message in Drafts, replacing draftUid. Returns {folder, uid, attachments}.",
           "ret": "object",
+          "since": "3.8",
           "example": "var draft = email.saveDraft({ accountId: accountId, subject: \"Later\" }).data;"
         },
         {
@@ -1935,6 +2700,7 @@
           "sig": "email.deleteDraft(accountId, folder, uid)",
           "desc": "Delete a draft permanently.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.deleteDraft(accountId, draft.folder, draft.uid);"
         },
         {
@@ -1942,6 +2708,7 @@
           "sig": "email.outbox()",
           "desc": "Queued (undo period or scheduled) and failed messages.",
           "ret": "object",
+          "since": "3.8",
           "example": "var queued = email.outbox().data;"
         },
         {
@@ -1949,6 +2716,7 @@
           "sig": "email.outboxCancel(id, toDrafts)",
           "desc": "Stop a queued message, optionally saving it to Drafts.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.outboxCancel(outboxId, true);"
         },
         {
@@ -1956,6 +2724,7 @@
           "sig": "email.outboxSendNow(id)",
           "desc": "Deliver a queued or failed message at the next tick.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.outboxSendNow(outboxId);"
         },
         {
@@ -1963,6 +2732,7 @@
           "sig": "email.contacts()",
           "desc": "The user's address book.",
           "ret": "object",
+          "since": "3.8",
           "example": "var contacts = email.contacts().data;"
         },
         {
@@ -1970,6 +2740,7 @@
           "sig": "email.searchContacts(query, limit)",
           "desc": "Address completion candidates, most used first.",
           "ret": "object",
+          "since": "3.8",
           "example": "var matches = email.searchContacts(\"ali\", 8).data;"
         },
         {
@@ -1977,6 +2748,7 @@
           "sig": "email.saveContact(contact)",
           "desc": "Create or edit an entry: {email, name, company, phone, notes}.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveContact({ email: \"alice@example.com\", name: \"Alice\" });"
         },
         {
@@ -1984,6 +2756,7 @@
           "sig": "email.deleteContact(address)",
           "desc": "Remove an entry.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.deleteContact(\"alice@example.com\");"
         },
         {
@@ -1991,6 +2764,7 @@
           "sig": "email.importContacts(contacts)",
           "desc": "Add many entries at once.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.importContacts([{ email: \"bob@example.com\", name: \"Bob\" }]);"
         },
         {
@@ -1998,6 +2772,7 @@
           "sig": "email.labels()",
           "desc": "The user's coloured labels: [{id, name, color}].",
           "ret": "object",
+          "since": "3.8",
           "example": "var labels = email.labels().data;"
         },
         {
@@ -2005,6 +2780,7 @@
           "sig": "email.saveLabels(labels)",
           "desc": "Replace the label definitions; removed labels are taken off every message.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveLabels([{ id: \"\", name: \"Clients\", color: \"#3b82f6\" }]);"
         },
         {
@@ -2012,6 +2788,7 @@
           "sig": "email.setLabels(message, labelIds)",
           "desc": "Assign labels to a message summary (as returned by list).",
           "ret": "object",
+          "since": "3.8",
           "example": "email.setLabels(message, [\"work\"]);"
         },
         {
@@ -2019,6 +2796,7 @@
           "sig": "email.labelMessages(labelId)",
           "desc": "Messages carrying a label, newest first.",
           "ret": "object",
+          "since": "3.8",
           "example": "var tagged = email.labelMessages(\"work\").data;"
         },
         {
@@ -2026,6 +2804,7 @@
           "sig": "email.snooze(message, until)",
           "desc": "Hide a message until a time (unix ms); it then reappears unread.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.snooze(message, Date.now() + 24 * 3600 * 1000);"
         },
         {
@@ -2033,6 +2812,7 @@
           "sig": "email.unsnooze(message)",
           "desc": "Bring a snoozed message back now.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.unsnooze(message);"
         },
         {
@@ -2040,6 +2820,7 @@
           "sig": "email.snoozed()",
           "desc": "Snoozed messages, soonest first.",
           "ret": "object",
+          "since": "3.8",
           "example": "var later = email.snoozed().data;"
         },
         {
@@ -2047,6 +2828,7 @@
           "sig": "email.settings()",
           "desc": "The user's Mail preferences.",
           "ret": "object",
+          "since": "3.8",
           "example": "var settings = email.settings().data;"
         },
         {
@@ -2054,6 +2836,7 @@
           "sig": "email.saveSettings(settings)",
           "desc": "Replace the user's Mail preferences (invalid values fall back to defaults).",
           "ret": "object",
+          "since": "3.8",
           "example": "email.saveSettings({ density: \"compact\", undoSendSeconds: 10 });"
         },
         {
@@ -2061,6 +2844,7 @@
           "sig": "email.trustSender(sender)",
           "desc": "Always load remote content from an address or domain.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.trustSender(\"news@example.com\");"
         },
         {
@@ -2068,6 +2852,7 @@
           "sig": "email.isAdmin()",
           "desc": "Whether the calling user administers Mail.",
           "ret": "object",
+          "since": "3.8",
           "example": "var admin = email.isAdmin().data;"
         },
         {
@@ -2075,6 +2860,7 @@
           "sig": "email.adminConfig()",
           "desc": "Administrator settings: OAuth clients (secrets hidden), network policy and limits. Admin only.",
           "ret": "object",
+          "since": "3.8",
           "example": "var config = email.adminConfig().data;"
         },
         {
@@ -2082,6 +2868,7 @@
           "sig": "email.setAdminConfig(config)",
           "desc": "Change the administrator settings. Client secrets are only replaced when googleSecretSet / microsoftSecretSet is true. Admin only.",
           "ret": "object",
+          "since": "3.8",
           "example": "email.setAdminConfig({ allowPrivateHosts: false, maxAttachmentMB: 25,\n    microsoft: { enabled: true, clientId: \"...\", flow: \"device\", tenant: \"common\" } });"
         }
       ]
@@ -2097,6 +2884,7 @@
           "sig": "downloader.add(options)",
           "desc": "Adds a download and starts it when a slot is free. options: url (http(s), ftp(s), sftp or magnet link) or torrent (base64 / data: URL of a .torrent file) or torrentPath (a .torrent file on the user's drives); optional folder, name, connections, headers {name: value}, username, password, checksum (\"sha256:<hex>\", sha1, sha512, md5), conflict (\"rename\" | \"overwrite\"), paused, files (torrent file indexes).",
           "ret": "object (task)",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar task = downloader.add({url: \"https://example.com/file.iso\", folder: \"user:/Download/\", connections: 8});\nsendJSONResp(task);"
         },
         {
@@ -2104,6 +2892,7 @@
           "sig": "downloader.probe(options | url)",
           "desc": "Looks at a link (or torrent / torrentPath) without downloading it: {kind, name, size (-1 when unknown), resumable, contentType, infoHash, files: [{path, size}], trackers}. Gives up after 30 seconds.",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nsendJSONResp(downloader.probe(\"https://example.com/file.iso\"));"
         },
         {
@@ -2111,6 +2900,7 @@
           "sig": "downloader.list()",
           "desc": "Every download of the user in queue order, and the totals {down, up, active, queued, total, torrent}.",
           "ret": "object {tasks, stats}",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar list = downloader.list();\nsendResp(list.tasks.length + \" downloads, \" + list.stats.down + \" B/s\");"
         },
         {
@@ -2118,6 +2908,7 @@
           "sig": "downloader.get(id)",
           "desc": "One download: id, kind, url, name, folder, path, state (queued | running | paused | seeding | completed | failed), phase, error, size, done, progress (0-100, -1 when unknown), speed, upSpeed, eta, connections, resumable, created, started, finished, order, checksum, checksumOk, segments, attempts, retryAt, headers, hasLogin, torrent {infoHash, peers, seeds, uploaded, ratio, seedRatio, seedUntil, files}.",
           "ret": "object (task)",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar t = downloader.get(id);\nsendResp(t.name + \": \" + t.state + \" \" + t.progress + \"%\");"
         },
         {
@@ -2125,6 +2916,7 @@
           "sig": "downloader.pause(id)",
           "desc": "Pauses a download.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.pause(id);"
         },
         {
@@ -2132,6 +2924,7 @@
           "sig": "downloader.resume(id)",
           "desc": "Queues a paused or failed download again and resets its retries.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.resume(id);"
         },
         {
@@ -2139,6 +2932,7 @@
           "sig": "downloader.retry(id)",
           "desc": "Another name for downloader.resume, for a failed download.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.retry(id);"
         },
         {
@@ -2146,6 +2940,7 @@
           "sig": "downloader.stopSeeding(id)",
           "desc": "Ends seeding of a torrent and marks it completed.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.stopSeeding(id);"
         },
         {
@@ -2153,6 +2948,7 @@
           "sig": "downloader.remove(id, deleteFiles)",
           "desc": "Removes a download from the list. Unfinished data is always deleted; deleteFiles true also deletes the finished files.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.remove(id, false);"
         },
         {
@@ -2160,6 +2956,7 @@
           "sig": "downloader.move(id, where)",
           "desc": "Moves a download to the \"top\" or \"bottom\" of the queue.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.move(id, \"top\");"
         },
         {
@@ -2167,6 +2964,7 @@
           "sig": "downloader.setFiles(id, indexes)",
           "desc": "Picks which files of a torrent are downloaded, by index in task.torrent.files. At least one must stay selected.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.setFiles(id, [0, 2]);"
         },
         {
@@ -2174,6 +2972,7 @@
           "sig": "downloader.pauseAll()",
           "desc": "Pauses every download of the user.",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.pauseAll();"
         },
         {
@@ -2181,6 +2980,7 @@
           "sig": "downloader.resumeAll()",
           "desc": "Queues every paused download of the user again (failed ones stay failed).",
           "ret": "bool",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\ndownloader.resumeAll();"
         },
         {
@@ -2188,13 +2988,15 @@
           "sig": "downloader.clear(which)",
           "desc": "Removes finished downloads from the list, keeping their files: \"completed\", \"failed\" or \"finished\" (both, the default). Returns how many were removed.",
           "ret": "number",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nsendResp(downloader.clear(\"completed\") + \" removed\");"
         },
         {
           "name": "downloader.settings",
           "sig": "downloader.settings()",
-          "desc": "{user, admin} plus server and serverStats for administrators, or limits {maxConnections, torrentEnabled} for other users. User settings: folder, maxActive, connections, speedLimit (B/s, 0 = none), autoRetry, conflict, seedRatio, seedHours, notify.",
+          "desc": "{user, admin} plus server and serverStats for administrators, or limits {maxConnections, torrentEnabled} for other users. User settings: folder, maxActive, connections, speedLimit (B/s, 0 = none), autoRetry, conflict, seedRatio, seedHours, noSeed (stop torrents once downloaded), notify.",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nsendJSONResp(downloader.settings());"
         },
         {
@@ -2202,6 +3004,7 @@
           "sig": "downloader.saveSettings(settings)",
           "desc": "Saves the user's settings; values out of range are brought back into range. Returns them as saved.",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar s = downloader.settings().user;\ns.maxActive = 5;\nsendJSONResp(downloader.saveSettings(s));"
         },
         {
@@ -2209,6 +3012,7 @@
           "sig": "downloader.saveServerSettings(settings)",
           "desc": "Administrators only: maxActive (all users), maxConnections, maxDownloadRate, maxUploadRate (B/s, 0 = none), torrentEnabled, torrentPort, torrentUpnp, torrentLan.",
           "ret": "object",
+          "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar s = downloader.settings().server;\ns.maxDownloadRate = 10 * 1024 * 1024;\nsendJSONResp(downloader.saveServerSettings(s));"
         }
       ]
@@ -2223,6 +3027,7 @@
           "sig": "cluster.inCluster()",
           "desc": "Whether this node is a member of a cluster.",
           "ret": "bool",
+          "since": "3.8",
           "example": "if (!cluster.inCluster()) { sendResp(\"standalone\"); }"
         },
         {
@@ -2230,6 +3035,7 @@
           "sig": "cluster.self()",
           "desc": "This node's membership record (id, name, state, capabilities, health).",
           "ret": "object",
+          "since": "3.8",
           "example": "var me = cluster.self(); sendResp(me.name + \" is \" + me.state);"
         },
         {
@@ -2237,6 +3043,7 @@
           "sig": "cluster.nodes()",
           "desc": "Every member with its computed state, platform and load.",
           "ret": "array",
+          "since": "3.8",
           "example": "cluster.nodes().forEach(function(n){ console.log(n.name, n.state); });"
         },
         {
@@ -2244,6 +3051,7 @@
           "sig": "cluster.status()",
           "desc": "Cluster info, identity origin, metadata leader, volumes, storage and replication status.",
           "ret": "object",
+          "since": "3.8",
           "example": "var s = cluster.status(); sendJSONResp(s.replication);"
         },
         {
@@ -2251,6 +3059,7 @@
           "sig": "cluster.stat(path)",
           "desc": "Namespace record of a cluster:/ path with size, checksum and every copy's node and state. Requires read permission.",
           "ret": "object",
+          "since": "3.8",
           "example": "var r = cluster.stat(\"cluster:/photos/a.jpg\"); sendResp(r.locations.length + \" copies\");"
         },
         {
@@ -2258,6 +3067,7 @@
           "sig": "cluster.list(path)",
           "desc": "Records of a cluster:/ directory's children.",
           "ret": "array",
+          "since": "3.8",
           "example": "cluster.list(\"cluster:/photos\").forEach(function(r){ console.log(r.path); });"
         },
         {
@@ -2265,6 +3075,7 @@
           "sig": "cluster.setReplicas(path, n)",
           "desc": "Admin only. Desired copy count for one file (0 = folder policy).",
           "ret": "bool",
+          "since": "3.8",
           "example": "cluster.setReplicas(\"cluster:/docs/important.pdf\", 3);"
         },
         {
@@ -2272,6 +3083,7 @@
           "sig": "cluster.policy(folder, n)",
           "desc": "Admin only. Desired copy count for a top-level folder such as \"/photos\".",
           "ret": "bool",
+          "since": "3.8",
           "example": "cluster.policy(\"/photos\", 2);"
         },
         {
@@ -2279,6 +3091,7 @@
           "sig": "cluster.on(types, scriptVpath)",
           "desc": "Register an AGI script that runs (as you) whenever a matching event happens anywhere in the cluster. types is a string or array, e.g. \"file.created\" or [\"file.*\", \"node.offline\"]. The script reads the event JSON with postPara(\"event\").",
           "ret": "string (hook id)",
+          "since": "3.8",
           "example": "var id = cluster.on(\"file.created\", \"user:/apps/indexer/hook.agi\");"
         },
         {
@@ -2286,6 +3099,7 @@
           "sig": "cluster.off(hookId)",
           "desc": "Remove one of your hooks (admins may remove any).",
           "ret": "bool",
+          "since": "3.8",
           "example": "cluster.off(id);"
         },
         {
@@ -2293,6 +3107,7 @@
           "sig": "cluster.hooks()",
           "desc": "Your registered hooks with run counts and last error.",
           "ret": "array",
+          "since": "3.8",
           "example": "sendJSONResp(cluster.hooks());"
         },
         {
@@ -2300,6 +3115,7 @@
           "sig": "cluster.emit(type, data)",
           "desc": "Publish a custom event (type is prefixed with \"app.\") to every node; data must be JSON serialisable and under 64 KB.",
           "ret": "bool",
+          "since": "3.8",
           "example": "cluster.emit(\"gallery.rebuilt\", {album: \"2026\"});"
         },
         {
@@ -2307,6 +3123,7 @@
           "sig": "cluster.jobs.submit({name, script, args, inputs, features, nodes, timeout})",
           "desc": "Queue a job. script is the vpath of an .agi file that defines run(job); it is captured at submit time and runs as you on whichever node fits. inputs are cluster:/ paths used to run near the data; features are required node capabilities; nodes is an optional list of node ids the job may run on.",
           "ret": "string (job id)",
+          "since": "3.8",
           "example": "var id = cluster.jobs.submit({name: \"Index\", script: \"user:/jobs/index.agi\", inputs: [\"cluster:/photos\"], features: [\"ffmpeg\"]});"
         },
         {
@@ -2314,6 +3131,7 @@
           "sig": "cluster.jobs.status(id)",
           "desc": "Job record with spec and state (status, node, progress, log, output).",
           "ret": "object",
+          "since": "3.8",
           "example": "var s = cluster.jobs.status(id); sendResp(s.state.status);"
         },
         {
@@ -2321,6 +3139,7 @@
           "sig": "cluster.jobs.list()",
           "desc": "Your jobs, newest first (all jobs for administrators).",
           "ret": "array",
+          "since": "3.8",
           "example": "sendJSONResp(cluster.jobs.list());"
         },
         {
@@ -2328,6 +3147,7 @@
           "sig": "cluster.jobs.cancel(id)",
           "desc": "Cancel a queued or running job.",
           "ret": "bool",
+          "since": "3.8",
           "example": "cluster.jobs.cancel(id);"
         },
         {
@@ -2335,6 +3155,7 @@
           "sig": "cluster.jobs.wait(id, timeoutSec)",
           "desc": "Block until the job finishes (default 300 s) and return its record.",
           "ret": "object",
+          "since": "3.8",
           "example": "var done = cluster.jobs.wait(id, 120); sendJSONResp(done.state.output);"
         },
         {
@@ -2342,6 +3163,7 @@
           "sig": "cluster.jobs.mapreduce({name, script, dataset, args, partitionMax, features, timeout})",
           "desc": "Queue a map/reduce job. The script must define mapper(files, emit) and reducer(key, values). dataset is a glob over the cluster namespace (* within a folder, ** across folders, ?); its files are grouped by the node that holds them and processed there, then the emitted pairs are grouped by key and reduced. Returns the parent job id; its output is the reducer result. files are namespace paths (/photos/a.jpg; prefix cluster: to open them) and the job object is the global JOB, whose args are the submitted args in every map task. All emitted pairs together must fit in 8 MB.",
           "ret": "string (job id)",
+          "since": "3.8",
           "example": "var id = cluster.jobs.mapreduce({name: \"Count types\", script: \"user:/jobs/count.agi\", dataset: \"cluster:/photos/**/*.jpg\", partitionMax: 50});"
         }
       ]

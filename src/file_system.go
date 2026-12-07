@@ -2689,7 +2689,7 @@ func system_fs_handleOpr(w http.ResponseWriter, r *http.Request) {
 		//Create a zip file at target location
 		err = filesystem.ArozZipFile(srcFshs, rsrcFiles, zipDestFsh, zipFileTargetLocation, false)
 		if err != nil {
-			os.Remove(zipFileTargetLocation)
+			//The half written archive is already removed by the zipper
 			utils.SendErrorResponse(w, err.Error())
 			return
 		}

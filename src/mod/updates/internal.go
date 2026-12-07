@@ -9,9 +9,11 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
+
+	"imuslab.com/arozos/mod/filesystem/arozfs"
+	"imuslab.com/arozos/mod/info/logger"
 )
 
 func getFileSize(filename string) int64 {
@@ -82,14 +84,23 @@ func extractTarGz(gzipStream io.Reader, unzipPath string, progressUpdateFunction
 			return err
 		}
 
+		//A name such as "../x" must not be written outside unzipPath
+		target, ok := arozfs.ArchiveEntryPath(unzipPath, header.Name)
+		if !ok {
+			if header.Name != "./" { //The root of the tarball
+				logger.PrintAndLog("Updates", "Skipped an archive entry with an unsafe name: "+strconv.Quote(header.Name), nil)
+			}
+			continue
+		}
+
 		switch header.Typeflag {
 		case tar.TypeDir:
-			if err := os.Mkdir(filepath.Join(unzipPath, header.Name), 0755); err != nil {
+			if err := os.Mkdir(target, 0755); err != nil {
 				return err
 			}
 		case tar.TypeReg:
 			progressUpdateFunction(2, 100, "Extracting: "+header.Name)
-			outFile, err := os.Create(filepath.Join(unzipPath, header.Name))
+			outFile, err := os.Create(target)
 			if err != nil {
 				return err
 			}
