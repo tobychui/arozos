@@ -145,6 +145,63 @@ func TestFilelib(t *testing.T) {
 	}
 }
 
+// The server side file operations of AGI 4.2 behave like agi.file.ops.go.
+func TestFilelibFileOps(t *testing.T) {
+	files := []File{
+		{Path: "user:/Docs/a.txt", Data: []byte("0123456789")},
+		{Path: "user:/Docs/sub/b.txt", Data: []byte("b")},
+		{Path: "user:/Docs/.hidden", Data: []byte("h")},
+		{Path: "user:/Other/x.txt", Data: []byte("x")},
+	}
+	code := `requirelib("filelib");
+	var out = {};
+	function err(fn) { try { fn(); return "none"; } catch (e) { return e.name + ": " + e.message; } }
+	out.copy = filelib.copy("user:/Docs", "tmp:/Docs");
+	out.copied = filelib.walk("tmp:/Docs", "file").join(",");
+	out.copyExists = err(function(){ filelib.copy("user:/Docs/a.txt", "user:/Other/x.txt"); });
+	out.copyOver = filelib.copy("user:/Docs/a.txt", "user:/Other/x.txt", true) + ":" + filelib.readFile("user:/Other/x.txt");
+	out.intoItself = err(function(){ filelib.copy("user:/Docs", "user:/Docs/in"); });
+	out.rename = filelib.rename("user:/Docs/sub", "user:/Moved");
+	out.moved = filelib.isDir("user:/Docs/sub") + "," + filelib.readFile("user:/Moved/b.txt");
+	out.renameRoot = err(function(){ filelib.rename("user:/", "tmp:/x"); });
+	out.range = filelib.readRange("user:/Docs/a.txt", 2, 3) + "|" + filelib.readRange("user:/Docs/a.txt", -2) + "|" + filelib.readRange("user:/Docs/a.txt", 0, 2, "hex");
+	out.append = filelib.appendFile("user:/Docs/log.txt", "a") && filelib.appendFile("user:/Docs/log.txt", "6263", "hex");
+	out.log = filelib.readFile("user:/Docs/log.txt");
+	out.setMtime = filelib.setMtime("user:/Docs/a.txt", 1700000000) + ":" + filelib.mtime("user:/Docs/a.txt", true);
+	out.sha = filelib.sha256("user:/Moved/b.txt");
+	out.hidden = filelib.readdir("user:/Docs", "default", true).map(function(e){ return e.Filename; }).join(",");
+	sendJSONResp(out);`
+	res := runCode(t, code, files, nil)
+	if res.Error != nil {
+		t.Fatalf("error: %+v", res.Error)
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal([]byte(res.Response), &out); err != nil {
+		t.Fatal(err)
+	}
+	checks := map[string]string{
+		"copy":       "true",
+		"copied":     "tmp:/Docs/.hidden,tmp:/Docs/a.txt,tmp:/Docs/sub/b.txt",
+		"copyExists": "FileLibError: destination already exists",
+		"copyOver":   "true:0123456789",
+		"intoItself": "FileLibError: cannot copy or move a folder into itself",
+		"rename":     "true",
+		"moved":      "false,b",
+		"renameRoot": "FileLibError: cannot move the root of a drive: user:/",
+		"range":      "234|89|3031",
+		"append":     "true",
+		"log":        "abc",
+		"setMtime":   "true:1700000000",
+		"sha":        "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+		"hidden":     ".hidden,a.txt,log.txt",
+	}
+	for k, want := range checks {
+		if got := fmtValue(out[k]); got != want {
+			t.Errorf("%s = %s, want %s", k, got, want)
+		}
+	}
+}
+
 func fmtValue(v interface{}) string {
 	switch x := v.(type) {
 	case []interface{}:

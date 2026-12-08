@@ -60,6 +60,7 @@ func TestInjectFileLib_JSObjectExposed(t *testing.T) {
 		"writeFile", "readFile", "deleteFile", "walk", "glob", "aglob",
 		"filesize", "fileExists", "isDir", "md5", "mkdir", "mtime",
 		"rootName", "readdir", "readBinaryFile", "writeBinaryFile",
+		"sha256", "copy", "rename", "readRange", "appendFile", "setMtime",
 	}
 	for _, fn := range present {
 		val, err := vm.Run(`typeof filelib.` + fn)

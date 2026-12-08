@@ -196,6 +196,38 @@ function termLine(session, type, text){
     line.textContent = text;
     out.appendChild(line);
     out.scrollTop = out.scrollHeight;
+    session.openLine = null;
+}
+
+/*
+    Shell output comes as chunks of standard output and error ({s, t}) that
+    need not end at a line break: the last line stays open until its
+    newline arrives.  This view shows plain text, so it never says "hello"
+    to the session and the shell sends no colours.
+*/
+function termChunks(session, chunks, errorsOnly){
+    (chunks || []).forEach(function(chunk){
+        var type = chunk.s === "err" ? "err" : "ok";
+        if (errorsOnly && type !== "err") return;
+        var parts = String(chunk.t).split("\n");
+        for (var k = 0; k < parts.length; k++){
+            if (parts[k] !== ""){
+                var open = session.openLine;
+                if (!open || open.type !== type || !open.el || !open.el.parentNode){
+                    termLine(session, type, "");
+                    var out = document.getElementById(session.id + "-out");
+                    open = session.openLine = { type: type, el: out ? out.lastChild : null };
+                }
+                if (open.el) open.el.textContent += parts[k];
+            }
+            if (k < parts.length - 1){
+                if (!session.openLine) termLine(session, type, "");
+                session.openLine = null;
+            }
+        }
+    });
+    var out = document.getElementById(session.id + "-out");
+    if (out) out.scrollTop = out.scrollHeight;
 }
 
 function clearActiveTerminal(){
@@ -261,20 +293,33 @@ function handleTerminalMessage(session, message){
         return;
     }
 
+    if (message.type === "output"){
+        termChunks(session, message.chunks, session.suppressResults > 0);
+        return;
+    }
+
     if (message.type === "result"){
         if (message.shellPrompt) setTerminalPrompt(session, message.shellPrompt, "shell command…");
 
         //Replies to commands the editor issued itself — only errors are worth showing
         if (session.suppressResults > 0){
             session.suppressResults--;
+            if (message.chunks) termChunks(session, message.chunks, true);
             if (message.error && message.output){
                 termLine(session, "err", String(message.output));
             }
+            session.openLine = null;
             return;
         }
 
         if (message.logs && message.logs.length){
             message.logs.forEach(function(entry){ termLine(session, "log", "· " + entry); });
+        }
+
+        if (message.chunks){
+            termChunks(session, message.chunks, false);
+            session.openLine = null;
+            return;
         }
 
         if (session.shellMode){

@@ -287,10 +287,16 @@
         },
         {
           "name": "filelib.readdir",
-          "sig": "filelib.readdir(vpath, sortMode)",
-          "desc": "List directory entries. Returns array of {Filename, Filepath, Ext, Filesize, Modtime, IsDir}.",
+          "sig": "filelib.readdir(vpath, sortMode, showHidden)",
+          "desc": "List directory entries. Returns array of {Filename, Filepath, Ext, Filesize, Modtime, IsDir}. Hidden entries (names starting with \".\", such as the .metadata folders) are left out unless showHidden is true.",
           "ret": "object[]",
           "since": "1.0",
+          "changes": [
+            {
+              "version": "4.2",
+              "note": "Added the showHidden argument."
+            }
+          ],
           "example": "requirelib(\"filelib\");\nvar entries = filelib.readdir(\"user:/Desktop\", \"default\");\nsendJSONResp(entries);"
         },
         {
@@ -376,6 +382,54 @@
             }
           ],
           "example": "requirelib(\"filelib\");\nfilelib.writeBinaryFile(\"user:/magic.bin\", \"89504e470d0a1a0a\");\nfilelib.writeBinaryFile(\"user:/copy.png\", filelib.readBinaryFile(\"user:/icon.png\", \"base64\"), \"base64\");"
+        },
+        {
+          "name": "filelib.copy",
+          "sig": "filelib.copy(src, dest, overwrite)",
+          "desc": "Copy a file, or a folder with everything in it, on the server. dest is the full path of the copy and its folder must exist; it may be on another drive. Something already at dest is an error unless overwrite is true: then a file replaces a file and a folder is merged into a folder, replacing files of the same name. Needs read access to src and write access to dest; copies onto the user's own drive count toward the storage quota. Returns true; throws FileLibError otherwise.",
+          "ret": "bool",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nfilelib.copy(\"user:/Photos\", \"user:/Backup/Photos\");\nfilelib.copy(\"user:/a.txt\", \"user:/b.txt\", true);"
+        },
+        {
+          "name": "filelib.rename",
+          "sig": "filelib.rename(src, dest, overwrite)",
+          "desc": "Move or rename a file or folder to dest, the full path it gets. On one drive it is a rename; across drives it is a copy followed by removing src. Something already at dest is an error, except a file when overwrite is true. The root of a drive cannot be moved. Needs write access to both paths. Returns true; throws FileLibError otherwise.",
+          "ret": "bool",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nfilelib.rename(\"user:/draft.txt\", \"user:/Documents/final.txt\");"
+        },
+        {
+          "name": "filelib.readRange",
+          "sig": "filelib.readRange(vpath, offset, length, encoding)",
+          "desc": "Read part of a file without loading the rest: length bytes from offset. A negative offset counts back from the end; a missing or negative length reads to the end. A range past the end is cut short. encoding is \"text\" (default), \"hex\" or \"base64\"; text that cuts a character in two shows it as a replacement character, so read bytes as hex or base64 when that matters. At most 64 MiB per call.",
+          "ret": "string",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nvar magic = filelib.readRange(\"user:/movie.mp4\", 4, 4);\nvar lastKB = filelib.readRange(\"user:/log.txt\", -1024);\nvar header = filelib.readRange(\"user:/icon.png\", 0, 8, \"hex\");"
+        },
+        {
+          "name": "filelib.appendFile",
+          "sig": "filelib.appendFile(vpath, content, encoding)",
+          "desc": "Add content to the end of a file, creating the file when it is not there (its folder must exist). encoding is \"text\" (default), \"hex\" or \"base64\". Returns true; throws FileLibError when the quota is full or the write fails.",
+          "ret": "bool",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nfilelib.appendFile(\"user:/log.txt\", new Date().toISOString() + \" started\\n\");"
+        },
+        {
+          "name": "filelib.setMtime",
+          "sig": "filelib.setMtime(vpath, unixSeconds)",
+          "desc": "Set the modification time of an existing file or folder, in seconds since 1970 (fractions allowed). Needs write access. Throws FileLibError when the path does not exist or the drive cannot store times.",
+          "ret": "bool",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nfilelib.setMtime(\"user:/a.txt\", Date.now() / 1000);\nfilelib.setMtime(\"user:/b.txt\", filelib.mtime(\"user:/a.txt\", true));"
+        },
+        {
+          "name": "filelib.sha256",
+          "sig": "filelib.sha256(vpath)",
+          "desc": "Return the SHA-256 hash of a file as lowercase hex, streamed on the server.",
+          "ret": "string",
+          "since": "4.2",
+          "example": "requirelib(\"filelib\");\nvar hash = filelib.sha256(\"user:/setup.iso\");"
         }
       ]
     },

@@ -2,13 +2,16 @@ package playground
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/robertkrimen/otto"
 )
@@ -276,9 +279,10 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 			Modtime  int64
 			IsDir    bool
 		}
+		showHidden, _ := call.Argument(2).ToBoolean()
 		results := []info{}
 		for _, e := range list {
-			if strings.HasPrefix(e.Name, ".") {
+			if strings.HasPrefix(e.Name, ".") && !showHidden {
 				continue
 			}
 			results = append(results, info{e.Name, e.Vpath, path.Ext(e.Name), e.Size, e.Mtime.Unix(), e.Dir})
@@ -377,6 +381,189 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 		out, _ := vm.ToValue(encoded)
 		return out
 	})
+	vm.Set("_filelib_sha256", func(call otto.FunctionCall) otto.Value {
+		p := resolve(call, 0, false)
+		b, err := fs.ReadFile(p)
+		if err != nil {
+			return raise(fsErr("open", p, err))
+		}
+		sum := sha256.Sum256(b)
+		out, _ := vm.ToValue(hex.EncodeToString(sum[:]))
+		return out
+	})
+
+	//copyPath is copyPath of agi.file.ops.go on the playground drive; a move
+	//keeps the times of what it copies
+	copyPath := func(src, dest string, overwrite, keepTimes bool) error {
+		src, dest = Clean(src), Clean(dest)
+		srcDir, _, _, err := fs.Stat(src)
+		if err != nil {
+			return fsErr("lstat", src, err)
+		}
+		if src == dest {
+			return errors.New("source and destination are the same")
+		}
+		if strings.HasPrefix(dest, strings.TrimSuffix(src, "/")+"/") {
+			return errors.New("cannot copy or move a folder into itself")
+		}
+		if !fs.IsDir(parentKey(dest)) {
+			return errors.New("destination folder does not exist")
+		}
+		if destDir, _, _, err := fs.Stat(dest); err == nil {
+			if destDir != srcDir {
+				if srcDir {
+					return errors.New("cannot replace a file with a folder")
+				}
+				return errors.New("cannot replace a folder with a file")
+			}
+			if !overwrite {
+				return errors.New("destination already exists")
+			}
+		}
+		list, err := fs.Walk(src)
+		if err != nil {
+			return fsErr("lstat", src, err)
+		}
+		if q := r.req.User.QuotaTotal; q >= 0 && strings.HasPrefix(dest, "user:/") {
+			size := int64(0)
+			for _, e := range list {
+				size += e.Size
+			}
+			if fs.UsedBytes("user")+size > q {
+				return errors.New("storage quota full")
+			}
+		}
+		for _, e := range list {
+			target := dest + strings.TrimPrefix(e.Vpath, src)
+			if e.Dir {
+				if fs.Exists(target) && !fs.IsDir(target) {
+					return errors.New("cannot replace a file with a folder: " + path.Base(target))
+				}
+				if err := fs.MkdirAll(target); err != nil {
+					return fsErr("mkdir", target, err)
+				}
+			} else {
+				if fs.IsDir(target) {
+					return errors.New("cannot replace a folder with a file: " + path.Base(target))
+				}
+				b, err := fs.ReadFile(e.Vpath)
+				if err != nil {
+					return fsErr("open", e.Vpath, err)
+				}
+				if err := fs.WriteFile(target, b); err != nil {
+					return fsErr("open", target, err)
+				}
+			}
+			if keepTimes {
+				fs.SetMtime(target, e.Mtime)
+			}
+		}
+		return nil
+	}
+	vm.Set("_filelib_copy", func(call otto.FunctionCall) otto.Value {
+		src := resolve(call, 0, false)
+		dest := resolve(call, 1, true)
+		overwrite, _ := call.Argument(2).ToBoolean()
+		if err := copyPath(src, dest, overwrite, false); err != nil {
+			return raise(err)
+		}
+		return otto.TrueValue()
+	})
+	vm.Set("_filelib_rename", func(call otto.FunctionCall) otto.Value {
+		src := resolve(call, 0, true)
+		dest := resolve(call, 1, true)
+		overwrite, _ := call.Argument(2).ToBoolean()
+		if strings.HasSuffix(Clean(src), ":/") {
+			return raise(errors.New("cannot move the root of a drive: " + src))
+		}
+		srcDir, _, _, err := fs.Stat(src)
+		if err != nil {
+			return raise(fsErr("lstat", src, err))
+		}
+		if destDir, _, _, err := fs.Stat(dest); err == nil && Clean(src) != Clean(dest) {
+			if srcDir || destDir || !overwrite {
+				return raise(errors.New("destination already exists"))
+			}
+		}
+		if err := copyPath(src, dest, overwrite, true); err != nil {
+			return raise(err)
+		}
+		if err := fs.RemoveAll(src); err != nil {
+			return raise(fsErr("remove", src, err))
+		}
+		return otto.TrueValue()
+	})
+	vm.Set("_filelib_readRange", func(call otto.FunctionCall) otto.Value {
+		p := resolve(call, 0, false)
+		offset, length := int64(0), int64(-1)
+		if a := call.Argument(1); a.IsDefined() && !a.IsNull() {
+			offset, _ = a.ToInteger()
+		}
+		if a := call.Argument(2); a.IsDefined() && !a.IsNull() {
+			length, _ = a.ToInteger()
+		}
+		b, err := fs.ReadFile(p)
+		if err != nil {
+			if errors.Is(err, errIsDir) {
+				return raise(errors.New("is a folder: " + path.Base(Clean(p))))
+			}
+			return raise(fsErr("open", p, err))
+		}
+		b, err = sliceRange(b, offset, length)
+		if err != nil {
+			return raise(err)
+		}
+		encoding := strings.ToLower(strings.TrimSpace(optString(call, 3)))
+		if encoding == "" || encoding == "text" {
+			out, _ := vm.ToValue(string(b))
+			return out
+		}
+		encoded, err := encodeBinary(b, encoding)
+		if err != nil {
+			return raise(err)
+		}
+		out, _ := vm.ToValue(encoded)
+		return out
+	})
+	vm.Set("_filelib_appendFile", func(call otto.FunctionCall) otto.Value {
+		p := resolve(call, 0, true)
+		content, _ := call.Argument(1).ToString()
+		data := []byte(content)
+		if encoding := strings.ToLower(strings.TrimSpace(optString(call, 2))); encoding != "" && encoding != "text" {
+			var err error
+			if data, err = decodeBinary(content, encoding); err != nil {
+				return raise(err)
+			}
+		}
+		if fs.IsDir(p) {
+			return raise(errors.New("is a folder: " + p))
+		}
+		old := []byte{}
+		if fs.Exists(p) {
+			b, err := fs.ReadFile(p)
+			if err != nil {
+				return raise(fsErr("open", p, err))
+			}
+			old = b
+		}
+		if err := writeUser(p, append(old, data...)); err != nil {
+			return raise(err)
+		}
+		return otto.TrueValue()
+	})
+	vm.Set("_filelib_setMtime", func(call otto.FunctionCall) otto.Value {
+		p := resolve(call, 0, true)
+		seconds, err := call.Argument(1).ToFloat()
+		if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+			return raise(errors.New("the time must be a number of seconds since 1970"))
+		}
+		whole := math.Floor(seconds)
+		if err := fs.SetMtime(p, time.Unix(int64(whole), int64((seconds-whole)*1e9))); err != nil {
+			return raise(fsErr("chtimes", p, err))
+		}
+		return otto.TrueValue()
+	})
+
 	vm.Run(`
 		var filelib = {};
 		filelib.writeFile = _filelib_writeFile;
@@ -394,11 +581,39 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 		filelib.rootName = _filelib_rname;
 		filelib.readBinaryFile = _filelib_readBinaryFile;
 		filelib.writeBinaryFile = _filelib_writeBinaryFile;
-		filelib.readdir = function(path, sortmode){
-			var s = _filelib_readdir(path, sortmode);
+		filelib.sha256 = _filelib_sha256;
+		filelib.copy = _filelib_copy;
+		filelib.rename = _filelib_rename;
+		filelib.readRange = _filelib_readRange;
+		filelib.appendFile = _filelib_appendFile;
+		filelib.setMtime = _filelib_setMtime;
+		filelib.readdir = function(path, sortmode, showHidden){
+			var s = _filelib_readdir(path, sortmode, showHidden === true);
 			return JSON.parse(s);
 		};
 	`)
+}
+
+// sliceRange is readRange of agi.file.ops.go on bytes already read: a
+// negative offset counts from the end, a negative length reads to the end.
+func sliceRange(b []byte, offset, length int64) ([]byte, error) {
+	size := int64(len(b))
+	if offset < 0 {
+		offset += size
+		if offset < 0 {
+			offset = 0
+		}
+	}
+	if offset >= size || length == 0 {
+		return []byte{}, nil
+	}
+	if length < 0 || length > size-offset {
+		length = size - offset
+	}
+	if length > 64<<20 {
+		return nil, errors.New("range too large, read at most 64 MiB at a time")
+	}
+	return b[offset : offset+length], nil
 }
 
 // fsErr words a drive error like the os package does on a server.

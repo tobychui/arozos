@@ -241,6 +241,22 @@ func (m *memFS) Remove(vpath string) error {
 	return nil
 }
 
+// SetMtime changes the modification time of a file or folder, like os.Chtimes.
+func (m *memFS) SetMtime(vpath string, mt time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, n, err := m.lookup(vpath)
+	if err != nil {
+		return err
+	}
+	if n == nil {
+		return errNotExist
+	}
+	n.mtime = mt
+	m.touched[key] = true
+	return nil
+}
+
 // RemoveAll removes a path and everything below it.
 func (m *memFS) RemoveAll(vpath string) error {
 	m.mu.Lock()

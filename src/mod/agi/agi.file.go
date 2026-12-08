@@ -1,17 +1,17 @@
 package agi
 
 import (
-	"crypto/md5"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/robertkrimen/otto"
 
@@ -371,6 +371,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	vm.Set("_filelib_readdir", func(call otto.FunctionCall) otto.Value {
 		vpath, fsh, rpath := resolve(call, 0, false)
 		userSortMode := sortModeOf(call, 1, vpath)
+		showHidden, _ := call.Argument(2).ToBoolean()
 
 		dirEntry, err := fsh.FileSystemAbstraction.ReadDir(rpath)
 		if err != nil {
@@ -395,7 +396,7 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		results := []fileInfo{}
 		for _, de := range dirEntry {
 			isHidden, _ := hidden.IsHidden(de.Name(), false)
-			if isHidden {
+			if isHidden && !showHidden {
 				continue
 			}
 			fstat, err := de.Info()
@@ -490,19 +491,22 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	//Get MD5 of the given filepath
 	vm.Set("_filelib_md5", func(call otto.FunctionCall) otto.Value {
 		_, fsh, rpath := resolve(call, 0, false)
-		f, err := fsh.FileSystemAbstraction.ReadStream(rpath)
+		md5Sum, err := hashFile(fsh.FileSystemAbstraction, rpath, "md5")
 		if err != nil {
 			return raise(err)
 		}
-		defer f.Close()
+		result, _ := vm.ToValue(md5Sum)
+		return result
+	})
 
-		h := md5.New()
-		if _, err := io.Copy(h, f); err != nil {
+	//sha256(vpath) => hex SHA-256 of the file
+	vm.Set("_filelib_sha256", func(call otto.FunctionCall) otto.Value {
+		_, fsh, rpath := resolve(call, 0, false)
+		sum, err := hashFile(fsh.FileSystemAbstraction, rpath, "sha256")
+		if err != nil {
 			return raise(err)
 		}
-
-		md5Sum := hex.EncodeToString(h.Sum(nil))
-		result, _ := vm.ToValue(md5Sum)
+		result, _ := vm.ToValue(sum)
 		return result
 	})
 
@@ -591,6 +595,124 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		return val
 	})
 
+	//copy(src, dest, overwrite) => true. Copies a file or a folder with
+	//everything in it to dest, the full path of the copy
+	vm.Set("_filelib_copy", func(call otto.FunctionCall) otto.Value {
+		_, srcFsh, rsrc := resolve(call, 0, false)
+		_, destFsh, rdest := resolve(call, 1, true)
+		overwrite, _ := call.Argument(2).ToBoolean()
+		if err := copyPath(u, srcFsh, rsrc, destFsh, rdest, overwrite); err != nil {
+			return raise(err)
+		}
+		return otto.TrueValue()
+	})
+
+	//rename(src, dest, overwrite) => true. Moves a file or folder to dest, the
+	//full path it gets, on the same drive or onto another one
+	vm.Set("_filelib_rename", func(call otto.FunctionCall) otto.Value {
+		vsrc, srcFsh, rsrc := resolve(call, 0, true)
+		_, destFsh, rdest := resolve(call, 1, true)
+		if isDriveRoot(vsrc) {
+			return raise(errors.New("cannot move the root of a drive: " + vsrc))
+		}
+		overwrite, _ := call.Argument(2).ToBoolean()
+		if err := movePath(u, srcFsh, rsrc, destFsh, rdest, overwrite); err != nil {
+			return raise(err)
+		}
+		return otto.TrueValue()
+	})
+
+	//readRange(vpath, offset, length, encoding) => part of a file as text
+	//(default), hex or base64. A negative offset counts from the end and a
+	//missing or negative length reads to the end
+	vm.Set("_filelib_readRange", func(call otto.FunctionCall) otto.Value {
+		_, fsh, rpath := resolve(call, 0, false)
+		offset := int64(0)
+		if arg := call.Argument(1); arg.IsDefined() && !arg.IsNull() {
+			n, err := arg.ToInteger()
+			if err != nil {
+				return raise(err)
+			}
+			offset = n
+		}
+		length := int64(-1)
+		if arg := call.Argument(2); arg.IsDefined() && !arg.IsNull() {
+			n, err := arg.ToInteger()
+			if err != nil {
+				return raise(err)
+			}
+			length = n
+		}
+
+		data, err := readRange(fsh.FileSystemAbstraction, rpath, offset, length)
+		if err != nil {
+			return raise(err)
+		}
+		encoding := strings.ToLower(strings.TrimSpace(getOttoStringArg(call, 3)))
+		if encoding == "" || encoding == "text" {
+			val, _ := vm.ToValue(string(data))
+			return val
+		}
+		encoded, err := encodeBinaryContent(data, encoding)
+		if err != nil {
+			return raise(err)
+		}
+		val, _ := vm.ToValue(encoded)
+		return val
+	})
+
+	//appendFile(vpath, content, encoding) => true. Adds text (default), or hex
+	//or base64 encoded bytes, to the end of a file, creating it when needed
+	vm.Set("_filelib_appendFile", func(call otto.FunctionCall) otto.Value {
+		vpath, fsh, rpath := resolve(call, 0, true)
+		content, err := call.Argument(1).ToString()
+		if err != nil {
+			return raise(err)
+		}
+		data := []byte(content)
+		encoding := strings.ToLower(strings.TrimSpace(getOttoStringArg(call, 2)))
+		if encoding != "" && encoding != "text" {
+			data, err = decodeBinaryContent(content, encoding)
+			if err != nil {
+				return raise(err)
+			}
+		}
+		if fsh.FileSystemAbstraction.IsDir(rpath) {
+			return raise(errors.New("is a folder: " + vpath))
+		}
+
+		counts := quotaCounts(u, fsh)
+		if counts && !u.StorageQuota.HaveSpace(int64(len(data))) {
+			return raise(errors.New("storage quota full"))
+		}
+		if err := appendToFile(fsh.FileSystemAbstraction, rpath, data); err != nil {
+			return raise(err)
+		}
+		if counts {
+			u.StorageQuota.AllocateSpace(int64(len(data)))
+		}
+		return otto.TrueValue()
+	})
+
+	//setMtime(vpath, unixSeconds) => true. Sets the modification time of a
+	//file or folder, which must exist
+	vm.Set("_filelib_setMtime", func(call otto.FunctionCall) otto.Value {
+		_, fsh, rpath := resolve(call, 0, true)
+		seconds, err := call.Argument(1).ToFloat()
+		if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+			return raise(errors.New("the time must be a number of seconds since 1970"))
+		}
+		if _, err := fsh.FileSystemAbstraction.Stat(rpath); err != nil {
+			return raise(err)
+		}
+		whole := math.Floor(seconds)
+		t := time.Unix(int64(whole), int64((seconds-whole)*1e9))
+		if err := fsh.FileSystemAbstraction.Chtimes(rpath, t, t); err != nil {
+			return raise(err)
+		}
+		return otto.TrueValue()
+	})
+
 	//Wrap all the native code function into an imagelib class
 	vm.Run(`
 		var filelib = {};
@@ -609,9 +731,15 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		filelib.rootName = _filelib_rname;
 		filelib.readBinaryFile = _filelib_readBinaryFile;
 		filelib.writeBinaryFile = _filelib_writeBinaryFile;
+		filelib.sha256 = _filelib_sha256;
+		filelib.copy = _filelib_copy;
+		filelib.rename = _filelib_rename;
+		filelib.readRange = _filelib_readRange;
+		filelib.appendFile = _filelib_appendFile;
+		filelib.setMtime = _filelib_setMtime;
 
-		filelib.readdir = function(path, sortmode){
-			var s = _filelib_readdir(path, sortmode);
+		filelib.readdir = function(path, sortmode, showHidden){
+			var s = _filelib_readdir(path, sortmode, showHidden === true);
 			return JSON.parse(s);
 		};
 	`)

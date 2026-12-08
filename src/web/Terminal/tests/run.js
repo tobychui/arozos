@@ -1,0 +1,528 @@
+/*
+    Tests of the Terminal page's own code (js/): the key decoder, the line
+    editor, nano and the pager, drawn on a small terminal emulator.
+
+        node src/web/Terminal/tests/run.js
+*/
+"use strict";
+
+var assert = require("assert");
+var path = require("path");
+var js = function (f) { return require(path.join(__dirname, "..", "js", f)); };
+var W = js("wcwidth.js"), K = js("keys.js"), LineEditor = js("lineedit.js"), TermScreen = js("screen.js");
+var Nano = js("nano.js"), Pager = js("pager.js");
+
+var ESC = "\x1b";
+
+// ── A small terminal: enough of xterm for the code under test ─────────
+
+function FakeTerm(cols, rows) {
+    this.cols = cols;
+    this.rows = rows;
+    this.main = this.blank();
+    this.altGrid = null;
+    this.grid = this.main;
+    this.cx = 0;
+    this.cy = 0;
+    this.writes = [];
+    var self = this;
+    this.buffer = {active: {get cursorX() { return self.cx; }, get cursorY() { return self.cy; }}};
+}
+FakeTerm.prototype.blank = function () {
+    var g = [];
+    for (var r = 0; r < this.rows; r++) g.push(this.blankRow());
+    return g;
+};
+FakeTerm.prototype.blankRow = function () {
+    var row = [];
+    for (var c = 0; c < this.cols; c++) row.push(" ");
+    return row;
+};
+FakeTerm.prototype.lineFeed = function () {
+    if (this.cy < this.rows - 1) this.cy++;
+    else { this.grid.shift(); this.grid.push(this.blankRow()); }
+};
+FakeTerm.prototype.write = function (data, cb) {
+    this.writes.push(data);
+    var i = 0, n = data.length;
+    while (i < n) {
+        var ch = data.charAt(i);
+        if (ch === ESC) {
+            var m = /^\x1b\[(\??)([0-9;]*)([A-Za-z@])/.exec(data.substring(i, i + 32));
+            if (!m) { i += 2; continue; }
+            i += m[0].length;
+            var priv = m[1] === "?", args = m[2] === "" ? [] : m[2].split(";").map(Number), f = m[3];
+            var a = args[0] || 0;
+            if (priv) {
+                if (args[0] === 1049) {
+                    if (f === "h") { this.saved = [this.cx, this.cy]; this.altGrid = this.blank(); this.grid = this.altGrid; this.cx = 0; this.cy = 0; }
+                    else if (this.grid !== this.main) { this.grid = this.main; this.cx = this.saved[0]; this.cy = this.saved[1]; }
+                }
+                continue;
+            }
+            if (this.cx >= this.cols && "ABCDHJK".indexOf(f) >= 0) this.cx = this.cols - 1;
+            if (f === "A") this.cy = Math.max(this.cy - (a || 1), 0);
+            else if (f === "B") this.cy = Math.min(this.cy + (a || 1), this.rows - 1);
+            else if (f === "C") this.cx = Math.min(this.cx + (a || 1), this.cols - 1);
+            else if (f === "D") this.cx = Math.max(this.cx - (a || 1), 0);
+            else if (f === "H") { this.cy = Math.max((args[0] || 1) - 1, 0); this.cx = Math.max((args[1] || 1) - 1, 0); }
+            else if (f === "J") {
+                if (a === 0) {
+                    for (var c = this.cx; c < this.cols; c++) this.grid[this.cy][c] = " ";
+                    for (var r = this.cy + 1; r < this.rows; r++) this.grid[r] = this.blankRow();
+                } else { for (var r2 = 0; r2 < this.rows; r2++) this.grid[r2] = this.blankRow(); }
+            } else if (f === "K") {
+                for (var c2 = this.cx; c2 < this.cols; c2++) this.grid[this.cy][c2] = " ";
+            }
+            continue;
+        }
+        if (ch === "\r") { this.cx = 0; i++; continue; }
+        if (ch === "\n") { this.cx = 0; this.lineFeed(); i++; continue; }
+        if (ch === "\x07") { i++; continue; }
+        var cp = data.codePointAt(i), len = cp > 0xFFFF ? 2 : 1, w = W.char(cp);
+        var text = data.substring(i, i + len);
+        i += len;
+        if (w === 0) continue;
+        if (this.cx >= this.cols || (w === 2 && this.cx + 2 > this.cols)) { this.cx = 0; this.lineFeed(); }
+        this.grid[this.cy][this.cx] = text;
+        if (w === 2) this.grid[this.cy][this.cx + 1] = "";
+        this.cx += w;
+    }
+    if (cb) cb();
+};
+FakeTerm.prototype.row = function (r) { return this.grid[r].join("").replace(/\s+$/, ""); };
+FakeTerm.prototype.screen = function () {
+    var out = [];
+    for (var r = 0; r < this.rows; r++) out.push(this.row(r));
+    while (out.length && out[out.length - 1] === "") out.pop();
+    return out.join("\n");
+};
+
+function keys(s) { return K.decode(s); }
+function typeInto(target, s) { keys(s).forEach(function (k) { (target.feed || target.key).call(target, k); }); }
+
+var tests = [];
+function test(name, fn) { tests.push({name: name, fn: fn}); }
+
+// ── Widths and keys ────────────────────────────────────────────────────
+
+test("character widths", function () {
+    assert.strictEqual(W.text("abc"), 3);
+    assert.strictEqual(W.text("漢字"), 4);
+    assert.strictEqual(W.text("é"), 1);
+    assert.strictEqual(W.text(ESC + "[01;34mdir" + ESC + "[0m"), 3);
+    assert.strictEqual(W.char(0x20000), 2);
+});
+
+test("key decoding", function () {
+    var k = keys("a" + ESC + "[A" + ESC + "[1;5C" + "\x03" + ESC + "x" + "\x7f" + "\r" + ESC + "[3~" + ESC + "OH" + "\x1f" + "\x00");
+    assert.deepStrictEqual(k.map(K.id), ["a", "up", "ctrl+right", "ctrl+c", "alt+x", "backspace", "enter", "delete", "home", "ctrl+_", "ctrl+ "]);
+    assert.deepStrictEqual(keys(ESC + "[200~two\nlines" + ESC + "[201~x"), [{name: "paste", text: "two\nlines"}, {name: "char", ch: "x"}]);
+    assert.deepStrictEqual(keys(ESC), [{name: "escape"}]);
+    assert.strictEqual(keys("𠀀")[0].ch, "𠀀");
+    assert.strictEqual(K.id(keys(ESC + "[5;3~")[0]), "alt+pageup");
+    assert.strictEqual(K.id(keys(ESC + "[Z")[0]), "shift+tab");
+});
+
+// ── Line editor ────────────────────────────────────────────────────────
+
+function editor(cols, opts, before) {
+    var t = new FakeTerm(cols, 6), ed = new LineEditor(t), got = {};
+    if (before) t.write(before);
+    opts = opts || {};
+    opts.onSubmit = function (s) { got.submit = s; };
+    opts.onInterrupt = function (s) { got.interrupt = s; };
+    opts.onEof = opts.onEof === null ? null : function () { got.eof = true; };
+    ed.start(opts);
+    return {t: t, ed: ed, got: got};
+}
+
+test("editing in the middle of a line", function () {
+    var e = editor(30, {prompt: "$ "});
+    typeInto(e.ed, "hello" + ESC + "[D" + ESC + "[DX");
+    assert.strictEqual(e.ed.text, "helXlo");
+    assert.strictEqual(e.t.row(0), "$ helXlo");
+    assert.strictEqual(e.t.cx, 6);
+    typeInto(e.ed, "\x01\x0b");               // Ctrl+A, Ctrl+K
+    assert.strictEqual(e.t.row(0), "$");
+    typeInto(e.ed, "\x19\x19\r");             // Ctrl+Y twice
+    assert.strictEqual(e.got.submit, "helXlohelXlo");
+    assert.strictEqual(e.t.cy, 1);
+});
+
+test("a prompt printed by the command stays", function () {
+    var e = editor(30, {prompt: ""}, "Name? ");
+    typeInto(e.ed, "bob\x08\x7fx");
+    assert.strictEqual(e.t.row(0), "Name? bx");
+    typeInto(e.ed, "\r");
+    assert.strictEqual(e.got.submit, "bx");
+});
+
+test("long lines wrap and redraw", function () {
+    var e = editor(10, {prompt: "$ "});
+    typeInto(e.ed, "abcdefgh");                // fills the row exactly
+    assert.strictEqual(e.t.row(0), "$ abcdefgh");
+    assert.deepStrictEqual([e.t.cy, e.t.cx], [1, 0]);
+    typeInto(e.ed, "ijklmnopqrst");
+    assert.strictEqual(e.t.row(1), "ijklmnopqr");
+    assert.strictEqual(e.t.row(2), "st");
+    typeInto(e.ed, "\x01");
+    assert.deepStrictEqual([e.t.cy, e.t.cx], [0, 2]);
+    typeInto(e.ed, "\x0b");
+    assert.strictEqual(e.t.screen(), "$");
+});
+
+test("wide characters", function () {
+    var e = editor(9, {prompt: "$ "});
+    typeInto(e.ed, "ab漢字漢");     // $ ab + 2 wide: the third does not fit
+    assert.strictEqual(e.t.row(0), "$ ab漢字");
+    assert.strictEqual(e.t.row(1), "漢");
+    assert.deepStrictEqual([e.t.cy, e.t.cx], [1, 2]);
+    typeInto(e.ed, ESC + "[D");
+    assert.deepStrictEqual([e.t.cy, e.t.cx], [1, 0]);
+    typeInto(e.ed, ESC + "[D");
+    assert.deepStrictEqual([e.t.cy, e.t.cx], [0, 6]);
+});
+
+test("history and search", function () {
+    var e = editor(40, {prompt: "> ", history: ["ls -l", "cat notes.txt", "echo hi"]});
+    typeInto(e.ed, "draft" + ESC + "[A" + ESC + "[A");
+    assert.strictEqual(e.ed.text, "cat notes.txt");
+    typeInto(e.ed, ESC + "[B" + ESC + "[B");
+    assert.strictEqual(e.ed.text, "draft");
+    typeInto(e.ed, "\x12ls");
+    assert.strictEqual(e.t.row(0), "(reverse-i-search)`ls': ls -l");
+    typeInto(e.ed, "\x07");                    // Ctrl+G gives the draft back
+    assert.strictEqual(e.ed.text, "draft");
+    typeInto(e.ed, "\x12not" + ESC + "[C");
+    assert.strictEqual(e.ed.text, "cat notes.txt");
+    assert.strictEqual(e.t.row(0), "> cat notes.txt");
+});
+
+test("words, transpose, Ctrl+C and Ctrl+D", function () {
+    var e = editor(40, {prompt: "$ "});
+    typeInto(e.ed, "one two-three" + ESC + "b" + ESC + "\x7f");
+    assert.strictEqual(e.ed.text, "one three");
+    typeInto(e.ed, "\x17");                    // Ctrl+W
+    assert.strictEqual(e.ed.text, "three");
+    typeInto(e.ed, "\x05ab\x14");              // Ctrl+E, Ctrl+T
+    assert.strictEqual(e.ed.text, "threeba");
+    typeInto(e.ed, "\x08\x03");                // Ctrl+Backspace deletes one character
+    assert.strictEqual(e.got.interrupt, "threeb");
+    assert.strictEqual(e.t.row(0), "$ threeb^C");
+    var f = editor(40, {prompt: "$ "});
+    typeInto(f.ed, "\x04");
+    assert.strictEqual(f.got.eof, true);
+});
+
+test("hidden input", function () {
+    var e = editor(40, {prompt: "Password: ", secret: true});
+    typeInto(e.ed, "hunter2");
+    assert.strictEqual(e.t.row(0), "Password:");
+    typeInto(e.ed, "\r");
+    assert.strictEqual(e.got.submit, "hunter2");
+    assert.strictEqual(e.t.cy, 0, "Enter is not echoed either");
+});
+
+test("completion", function () {
+    var asked = [];
+    var e = editor(40, {prompt: "$ ", complete: function (before, cb) {
+        asked.push(before);
+        if (/cat n$/.test(before)) cb(["notes.txt", "news.md"], "n");
+        else if (/cat no$/.test(before)) cb(["notes.txt"], "no");
+        else cb(["My Documents/"], "My");
+    }});
+    typeInto(e.ed, "cat n\t");
+    assert.strictEqual(e.ed.text, "cat ne".replace("ne", "n"));
+    typeInto(e.ed, "\t");                      // the second Tab lists them
+    assert.strictEqual(e.t.row(1), "notes.txt  news.md");
+    assert.strictEqual(e.t.row(2), "$ cat n");
+    typeInto(e.ed, "o\t");
+    assert.strictEqual(e.ed.text, "cat notes.txt ");
+    typeInto(e.ed, "\x15cd My\t");
+    assert.strictEqual(e.ed.text, "cd \"My Documents/");
+    typeInto(e.ed, "\x15cat no\t");
+    assert.strictEqual(e.ed.text, "cat notes.txt ");
+});
+
+test("columns", function () {
+    assert.deepStrictEqual(LineEditor.columnize(["a", "bb", "ccc", "d"], 9), ["a   ccc", "bb  d"]);
+    assert.deepStrictEqual(LineEditor.columnize(["one"], 2), ["one"]);
+});
+
+// ── nano ───────────────────────────────────────────────────────────────
+
+function nanoHost(cols, rows, files) {
+    var t = new FakeTerm(cols, rows), h = {t: t, writes: [], exited: null, disk: files};
+    h.host = {
+        write: function (s) { t.write(s); },
+        cols: function () { return t.cols; },
+        rows: function () { return t.rows; },
+        request: function (op, args, cb) {
+            var name = args.name;
+            if (op === "read") {
+                if (name === "dir") cb({ok: false, error: "dir is a directory"});
+                else if (h.disk[name] === undefined) cb({ok: true, exists: false, content: ""});
+                else cb({ok: true, exists: true, content: h.disk[name]});
+            } else if (op === "stat") cb({ok: true, exists: h.disk[name] !== undefined, isDir: name === "dir"});
+            else if (op === "write") {
+                h.writes.push(args);
+                var old = h.disk[name] || "";
+                h.disk[name] = args.mode === "append" ? old + args.content : args.mode === "prepend" ? args.content + old : args.content;
+                cb({ok: true});
+            }
+        },
+        exit: function (st) { h.exited = st; }
+    };
+    return h;
+}
+
+function openNano(cols, rows, disk, files, options) {
+    var h = nanoHost(cols, rows, disk);
+    h.app = Nano.create(h.host, {files: files, options: options || {}});
+    h.app.start();
+    h.type = function (s) { typeInto(h.app, s); };
+    return h;
+}
+
+test("nano opens, edits and saves", function () {
+    var h = openNano(40, 12, {"a.txt": "one\ntwo\n"}, [{name: "a.txt"}]);
+    assert.ok(/nano/.test(h.t.row(0)) && /a\.txt/.test(h.t.row(0)), h.t.row(0));
+    assert.strictEqual(h.t.row(1), "one");
+    assert.strictEqual(h.t.row(2), "two");
+    assert.ok(/\[ Read 2 lines \]/.test(h.t.row(9)), h.t.row(9));
+    assert.ok(/\^G Help/.test(h.t.row(10)) && /\^X Exit/.test(h.t.row(11)), h.t.screen());
+    h.type("X");
+    assert.strictEqual(h.t.row(1), "Xone");
+    assert.ok(/Modified/.test(h.t.row(0)));
+    assert.deepStrictEqual([h.t.cy, h.t.cx], [1, 1]);
+    h.type("\x0f");                            // ^O
+    assert.ok(/File Name to Write: a\.txt/.test(h.t.row(9)), h.t.row(9));
+    h.type("\r");
+    assert.strictEqual(h.disk["a.txt"], "Xone\ntwo\n");
+    assert.ok(/Wrote 2 lines/.test(h.t.row(9)), h.t.row(9));
+    assert.ok(!/Modified/.test(h.t.row(0)));
+    h.type("\x18");                            // ^X
+    assert.strictEqual(h.exited, 0);
+    assert.strictEqual(h.t.grid, h.t.main);
+});
+
+test("nano cut, paste, undo", function () {
+    var h = openNano(40, 12, {"a.txt": "1\n2\n3\n"}, [{name: "a.txt"}]);
+    h.type("\x0b\x0b");                        // two cuts add up
+    assert.strictEqual(h.t.row(1), "3");
+    h.type(ESC + "[B\x15");                    // down to the empty last line, paste
+    assert.deepStrictEqual([h.t.row(1), h.t.row(2), h.t.row(3)], ["3", "1", "2"]);
+    h.type(ESC + "u");
+    assert.deepStrictEqual([h.t.row(1), h.t.row(2)], ["3", ""]);
+    h.type(ESC + "u");
+    assert.deepStrictEqual([h.t.row(1), h.t.row(2), h.t.row(3)], ["1", "2", "3"]);
+    assert.ok(!/Modified/.test(h.t.row(0)), "back to the saved text");
+    h.type(ESC + "e");
+    assert.strictEqual(h.t.row(1), "3");
+});
+
+test("nano mark and copy", function () {
+    var h = openNano(40, 12, {"a.txt": "hello world\n"}, [{name: "a.txt"}]);
+    h.type(ESC + "a" + ESC + "[C" + ESC + "[C" + ESC + "[C" + ESC + "[C" + ESC + "[C" + ESC + "6" + "\x05\x15");
+    assert.strictEqual(h.t.row(1), "hello worldhello");
+});
+
+test("nano search and replace", function () {
+    var h = openNano(40, 12, {"a.txt": "cat\ndog\ncat dog\n"}, [{name: "a.txt"}]);
+    h.type("\x17dog\r");
+    assert.deepStrictEqual([h.t.cy, h.t.cx], [2, 0]);
+    h.type(ESC + "w");
+    assert.deepStrictEqual([h.t.cy, h.t.cx], [3, 4]);
+    h.type(ESC + "w");
+    assert.ok(/Search Wrapped/.test(h.t.row(9)), h.t.row(9));
+    h.type("\x17nothing\r");
+    assert.ok(/"nothing" not found/.test(h.t.row(9)), h.t.row(9));
+    h.type(ESC + "\\");                        // to the top
+    h.type("\x1ccat\rcow\r");
+    assert.ok(/Replace this instance\?/.test(h.t.row(9)), h.t.row(9));
+    h.type("n");
+    h.type("y");
+    assert.strictEqual(h.t.row(3), "cow dog");
+    assert.ok(/Replaced 1 occurrence/.test(h.t.row(9)), h.t.row(9));
+    h.type(ESC + "\\\x1co\r0\ra");
+    assert.deepStrictEqual([h.t.row(1), h.t.row(2), h.t.row(3)], ["cat", "d0g", "c0w d0g"]);
+    assert.ok(/Replaced 3 occurrences/.test(h.t.row(9)), h.t.row(9));
+});
+
+test("nano exit asks to save; new and DOS files", function () {
+    var h = openNano(60, 12, {"w.txt":"a\r\nb\r\n"}, [{name: "w.txt"}, {name: "new.txt"}]);
+    assert.ok(/Converted from DOS format/.test(h.t.row(9)), h.t.row(9));
+    h.type("Z\x18");
+    assert.ok(/Save modified buffer\?/.test(h.t.row(9)), h.t.row(9));
+    h.type("y");
+    assert.ok(/File Name to Write \[DOS Format\]: w\.txt/.test(h.t.row(9)), h.t.row(9));
+    h.type("\r");
+    assert.strictEqual(h.disk["w.txt"], "Za\r\nb\r\n");
+    assert.ok(/new\.txt/.test(h.t.row(0)), "the next file opens");
+    h.type("fresh\x18y");
+    assert.ok(/File Name to Write: new\.txt/.test(h.t.row(9)), h.t.row(9));
+    h.type("\r");
+    assert.strictEqual(h.disk["new.txt"], "fresh\n");
+    assert.strictEqual(h.exited, 0);
+});
+
+test("nano write to another existing name asks", function () {
+    var h = openNano(40, 12, {"a.txt": "x\n", "b.txt": "old\n"}, [{name: "a.txt"}]);
+    h.type("\x0f\x15b.txt\r");
+    assert.ok(/OVERWRITE/.test(h.t.row(9)), h.t.row(9));
+    h.type("n");
+    assert.strictEqual(h.disk["b.txt"], "old\n");
+    h.type("\x0f\x15b.txt" + ESC + "a\r");     // M-A: append
+    assert.strictEqual(h.disk["b.txt"], "old\nx\n");
+});
+
+test("nano long lines, line numbers, go to line", function () {
+    var long = new Array(61).join("0123456789".substring(0, 1)) + "END";
+    var h = openNano(30, 10, {"a.txt": "short\n" + long + "\n"}, [{name: "a.txt"}], {lineNumbers: true});
+    assert.strictEqual(h.t.row(1), "1 short");
+    assert.strictEqual(h.t.row(2).length, 30);
+    assert.strictEqual(h.t.row(2).charAt(29), ">");
+    h.type("\x1f2,63\r");                      // ^_ line 2 column 63
+    assert.ok(/^2 </.test(h.t.row(2)), h.t.row(2));
+    assert.ok(/END/.test(h.t.row(2)), h.t.row(2));
+    h.type(ESC + "n");
+    assert.strictEqual(h.t.row(1), "short");
+    h.type("\x03");
+    assert.ok(/line 2\/2/.test(h.t.row(7)), h.t.row(7));
+});
+
+test("nano view mode and errors", function () {
+    var h = openNano(40, 12, {"a.txt": "x\n"}, [{name: "a.txt"}], {view: true});
+    h.type("q");
+    assert.ok(/invalid in view mode/.test(h.t.row(9)), h.t.row(9));
+    assert.strictEqual(h.t.row(1), "x");
+    h.type("\x18");
+    assert.strictEqual(h.exited, 0);
+    var e = openNano(40, 12, {}, [{name: "dir"}]);
+    assert.ok(/Error reading dir/.test(e.t.row(9)), e.t.row(9));
+});
+
+test("nano help and resize", function () {
+    var h = openNano(60, 14, {"a.txt": "x\n"}, [{name: "a.txt"}]);
+    h.type("\x07");
+    assert.ok(/Main nano help text/.test(h.t.row(1)), h.t.row(1));
+    h.type("\x18");
+    assert.strictEqual(h.t.row(1), "x");
+    h.t.cols = 30;
+    h.t.rows = 8;
+    h.t.grid = h.t.altGrid = h.t.blank();
+    h.app.resize();
+    assert.strictEqual(h.t.row(1), "x");
+    assert.ok(/\^G/.test(h.t.row(6)), h.t.screen());
+});
+
+// ── Pager ──────────────────────────────────────────────────────────────
+
+function numbers(n) {
+    var out = [];
+    for (var i = 1; i <= n; i++) out.push("line " + i);
+    return out.join("\n") + "\n";
+}
+
+function openPager(cols, rows, files, options, disk) {
+    var h = nanoHost(cols, rows, disk || {});
+    h.app = Pager.create(h.host, {files: files, options: options || {}});
+    h.app.start();
+    h.type = function (s) { typeInto(h.app, s); };
+    return h;
+}
+
+test("less pages, searches and quits", function () {
+    var h = openPager(40, 10, [{name: "n.txt"}], {}, {"n.txt": numbers(100)});
+    assert.strictEqual(h.t.grid, h.t.altGrid);
+    assert.strictEqual(h.t.row(0), "line 1");
+    assert.strictEqual(h.t.row(8), "line 9");
+    assert.ok(/n\.txt/.test(h.t.row(9)));
+    h.type(" ");
+    assert.strictEqual(h.t.row(0), "line 10");
+    assert.strictEqual(h.t.row(9), ":");
+    h.type("G");
+    assert.strictEqual(h.t.row(8), "line 100");
+    assert.strictEqual(h.t.row(9), "(END)");
+    h.type("g/line 5\r");
+    assert.strictEqual(h.t.row(0), "line 5");
+    h.type("n");
+    assert.strictEqual(h.t.row(0), "line 50");
+    h.type("20g");
+    assert.strictEqual(h.t.row(0), "line 20");
+    h.type("-N");
+    assert.strictEqual(h.t.row(0), "     20 line 20");
+    h.type("q");
+    assert.strictEqual(h.exited, 0);
+    assert.strictEqual(h.t.grid, h.t.main);
+});
+
+test("less wraps and chops long lines", function () {
+    var long = new Array(26).join("ab");       // 50 characters
+    var h = openPager(20, 6, [{name: "(standard input)", content: long + "\nend\n"}], {});
+    assert.deepStrictEqual([h.t.row(0), h.t.row(1), h.t.row(2), h.t.row(3)], [long.substring(0, 20), long.substring(20, 40), long.substring(40), "end"]);
+    h.type("-S");
+    assert.deepStrictEqual([h.t.row(0), h.t.row(1)], [long.substring(0, 20), "end"]);
+    h.type(ESC + "[C");
+    assert.strictEqual(h.t.row(0), long.substring(10, 30));
+});
+
+test("less -R keeps colours, without it shows escapes", function () {
+    var text = ESC + "[31mred" + ESC + "[0m plain\n";
+    var h = openPager(30, 5, [{name: "-", content: text}], {raw: true});
+    assert.strictEqual(h.t.row(0), "red plain");
+    var g = openPager(30, 5, [{name: "-", content: text}], {});
+    assert.strictEqual(g.t.row(0), "^[[31mred^[[0m plain");
+});
+
+test("less -F prints a short text straight away", function () {
+    var h = openPager(40, 10, [{name: "-", content: "a\nb\n"}], {quitIfOneScreen: true});
+    assert.strictEqual(h.exited, 0);
+    assert.strictEqual(h.t.screen(), "a\nb");
+    assert.strictEqual(h.t.grid, h.t.main);
+});
+
+test("more prints page by page", function () {
+    var h = openPager(40, 6, [{name: "n.txt"}], {more: true, quitAtEnd: true, quitIfOneScreen: true}, {"n.txt": numbers(12)});
+    assert.strictEqual(h.t.grid, h.t.main);
+    assert.strictEqual(h.t.row(4), "line 5");
+    assert.ok(/--More--\(42%\)/.test(h.t.row(5)), h.t.row(5));
+    h.type("\r");
+    assert.ok(/line 6/.test(h.t.screen()));
+    h.type(" ");
+    assert.ok(/line 11/.test(h.t.screen()));
+    assert.strictEqual(h.exited, null);
+    h.type(" ");
+    assert.strictEqual(h.exited, 0);
+    assert.ok(/line 12$/.test(h.t.screen()), h.t.screen());
+});
+
+test("pager help and file switching", function () {
+    var h = openPager(60, 8, [{name: "a"}, {name: "b"}], {}, {a: "A\n", b: "B\n"});
+    assert.strictEqual(h.t.row(0), "A");
+    h.type(":n");
+    assert.strictEqual(h.t.row(0), "B");
+    h.type(":p");
+    assert.strictEqual(h.t.row(0), "A");
+    h.type("h");
+    assert.ok(/SUMMARY OF PAGER COMMANDS/.test(h.t.row(0)));
+    h.type("q");
+    assert.strictEqual(h.t.row(0), "A");
+    assert.strictEqual(h.exited, null);
+});
+
+// ── run ────────────────────────────────────────────────────────────────
+
+var failed = 0;
+tests.forEach(function (t) {
+    try {
+        t.fn();
+        console.log("ok    " + t.name);
+    } catch (e) {
+        failed++;
+        console.log("FAIL  " + t.name + "\n      " + String(e && e.stack || e).split("\n").slice(0, 4).join("\n      "));
+    }
+});
+console.log(failed ? failed + " of " + tests.length + " failed" : "all " + tests.length + " passed");
+process.exit(failed ? 1 : 0);
