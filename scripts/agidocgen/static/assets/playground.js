@@ -180,7 +180,7 @@
       llm: { mode: "fixed", reply: "", reasoning: "", rules: [{ match: "capital of France", reply: "The capital of France is Paris." }], error: "", model: "gpt-4o-mini", modelsText: "gpt-4o-mini, gpt-4o", chunkSize: 12, chunkDelayMs: 30 },
       cnn: { responses: {}, error: "" },
       sqlite: [{ fn: "query", match: "FROM notes", result: '[{"id": 1, "title": "First note"}, {"id": 2, "title": "Second note"}]' }],
-      sysinfo: { cpu: "", ram: "", network: "", disks: "" },
+      sysinfo: { cpu: "", ram: "", network: "", disks: "", host: "", load: "", processes: "" },
       generic: {},
       ws: { refuse: false, script: [{ afterMs: 300, text: "hello" }, { afterMs: 500, text: "ping" }], closeAfterMs: 1500 },
       schedulerDenied: false

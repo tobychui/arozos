@@ -1658,6 +1658,11 @@ var TermShell = (function () {
         if (has(APPLETS, name)) {
             return this.guard(name, io, function () { return APPLETS[name].fn(self.appletContext(name, args, io)); });
         }
+        // a path (./build.ash) runs that script in a subshell, like sh FILE:
+        // files on the virtual file system have no execute bit to check
+        if (name.indexOf("/") >= 0) {
+            return this.guard("sh", io, function () { return self.runScript(self.readScript(name), args, name, io, false); });
+        }
         io.err(name + ": command not found\n");
         return 127;
     };

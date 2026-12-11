@@ -43,7 +43,7 @@ import (
 */
 
 var (
-	AgiVersion string = "4.2" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "4.3" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")
@@ -74,6 +74,7 @@ type AgiSysInfo struct {
 	ScriptFolderDisabled  func(folder string) bool                                 //Reports whether every module of a source folder is switched off, can be nil
 	ModuleListProvider    func(username string) string                             //Returns JSON of accessible modules for a user
 	ExtIconRegisterParser func(ext, iconPath string)                               //Called when registerExtensionIcon() fires in an init.agi
+	DefaultUserGroup      func() string                                            //Group createUser() uses when none is given, can be nil
 	FileSystemRender      *metadata.RenderHandler
 	ShareManager          *share.Manager
 	NightlyManager        *nightly.TaskManager

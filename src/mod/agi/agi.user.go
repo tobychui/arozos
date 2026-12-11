@@ -103,6 +103,12 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 	})
 
 	//User Account Related
+	var accounts accountStore
+	if h := u.Parent(); h != nil && h.GetAuthAgent() != nil {
+		accounts = h.GetAuthAgent()
+	}
+	g.injectAccountFunctions(vm, u, accounts, r)
+
 	/*
 		userExists(username);
 	*/
@@ -130,6 +136,7 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 
 	/*
 		createUser(username, password, defaultGroup);
+		defaultGroup may be left out for the group new accounts get by default
 	*/
 	vm.Set("createUser", func(call otto.FunctionCall) otto.Value {
 		if u.IsAdmin() {
@@ -144,8 +151,8 @@ func (g *Gateway) injectUserFunctions(vm *otto.Otto, fsh *filesystem.FileSystemH
 				return g.RaiseError(vm, errNameAGI, errors.New("password is undefined"))
 			}
 
-			defaultGroup, err := call.Argument(2).ToString()
-			if err != nil || defaultGroup == "undefined" {
+			defaultGroup := g.newAccountGroup(argString(call, 2))
+			if defaultGroup == "" {
 				return g.RaiseError(vm, errNameAGI, errors.New("defaultGroup is undefined"))
 			}
 

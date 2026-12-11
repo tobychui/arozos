@@ -25,6 +25,9 @@ import (
 	    var cpu = sysinfo.getCPUUsage();          // float percentage 0-100
 	    var ram = sysinfo.getRAMUsage();           // {used, total, percent}
 	    var net = sysinfo.getNetworkUsage();       // {rxRate, txRate, rxTotal, txTotal}
+	    var load = sysinfo.getSystemLoad();        // {uptime, cores, load, cpu}, see agi.sysinfo.proc.go
+	    var host = sysinfo.getHostInfo();          // {os, arch, platform, kernel, cpu, threads}
+	    var procs = sysinfo.getProcesses();        // administrators only
 */
 
 // networkSample holds a single point-in-time reading of cumulative network bytes.
@@ -115,6 +118,7 @@ func (g *Gateway) injectSysinfoLibFunctions(payload *static.AgiLibInjectionPaylo
 			try { return JSON.parse(raw); } catch(e) { return []; }
 		};
 	`)
+	g.injectProcessFunctions(payload)
 }
 
 // getNetworkUsage returns byte rates and totals by delegating to the shared

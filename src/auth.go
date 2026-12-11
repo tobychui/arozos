@@ -44,6 +44,9 @@ func AuthInit() {
 		authAgent.AllowAutoLogin = false
 	}
 
+	//Password changes made through the agent (AGI changeUserPassword) reach the cluster origin
+	authAgent.OnPasswordChanged = clusterNotifyPasswordChanged
+
 	//Register the API endpoints for the authentication UI
 	http.HandleFunc("/system/auth/login", authAgent.HandleLogin)
 	http.HandleFunc("/system/auth/logout", authAgent.HandleLogout)

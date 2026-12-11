@@ -2,8 +2,9 @@
     Terminal Module Registration
 
     Registers the AGI Terminal as a Development tool.
-    Handles .agi and .js files so users can open scripts
-    directly from the file manager.
+    Handles .agi and .js files (loaded into the AGI REPL) and shell
+    scripts: .ash (ArozOS shell) runs in bash() mode at once, .sh (written
+    for Linux shells) asks first.  Opened from the file manager.
 */
 
 newDBTableIfNotExists("Terminal");
@@ -19,7 +20,7 @@ var moduleLaunchInfo = {
     LaunchFWDir: "Terminal/index.html",
     InitFWSize: [900, 580],
     SupportEmb: false,
-    SupportedExt: [".agi", ".js"]
+    SupportedExt: [".agi", ".js", ".ash", ".sh"]
 };
 
 registerModule(JSON.stringify(moduleLaunchInfo));

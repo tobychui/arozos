@@ -182,6 +182,22 @@
         return n;
     }
 
+    // the start of s that fits in cols columns
+    function cutWidth(s, cols) {
+        var n = 0;
+        for (var i = 0; i < s.length; i++) {
+            var cp = s.charCodeAt(i), len = 1;
+            if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < s.length) {
+                var lo = s.charCodeAt(i + 1);
+                if (lo >= 0xDC00 && lo <= 0xDFFF) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); len = 2; }
+            }
+            n += charWidth(cp);
+            if (n > cols) return s.substring(0, i);
+            i += len - 1;
+        }
+        return s;
+    }
+
     var ESC = String.fromCharCode(27);
     // text in an SGR colour, e.g. paint("01;34", name)
     function paint(code, text) { return code ? ESC + "[" + code + "m" + text + ESC + "[0m" : text; }
@@ -1024,7 +1040,7 @@
         readInput: readInput, splitLines: splitLines, joinLines: joinLines, utf8Length: utf8Length,
         eachInput: eachInput, walkTree: walkTree, removeTree: removeTree, copyTree: copyTree,
         basicToExtended: basicToExtended, regexEscape: regexEscape, countArg: countArg, errText: errText,
-        charWidth: charWidth, textWidth: textWidth, paint: paint, colorOption: colorOption,
+        charWidth: charWidth, textWidth: textWidth, cutWidth: cutWidth, paint: paint, colorOption: colorOption,
         columnize: columnize, lsColor: lsColor,
         lib: lib, utf8Encode: utf8Encode, utf8Decode: utf8Decode, hexToBytes: hexToBytes,
         base64Encode: base64Encode, base64Decode: base64Decode, inputBytes: inputBytes, writeText: writeText

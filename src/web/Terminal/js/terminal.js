@@ -6,10 +6,10 @@
     is described there.  This page says "hello" so the shell knows it is
     talking to an ANSI terminal, edits lines itself (lineedit.js), answers
     "input" requests of commands that read the keyboard, and runs the
-    full-screen apps (nano.js, pager.js) when the shell starts one.
+    full-screen apps (nano.js, pager.js, top.js) when the shell starts one.
 
     Needs: xterm.js and its fit addon, wcwidth.js, keys.js, lineedit.js,
-    screen.js, pager.js, nano.js, and ao_module.js for loading files.
+    screen.js, pager.js, nano.js, top.js, and ao_module.js for loading files.
 */
 (function () {
     "use strict";
@@ -25,6 +25,8 @@
         prompt: "$ ",
         pendingCode: null,
         pendingFiles: [],
+        // shell scripts opened with the page: {vpath, ask}
+        scripts: [],
         typeahead: [],
         app: null,
         histories: {repl: [], shell: []},
@@ -84,6 +86,7 @@
             if (term.buffer.active.cursorX !== 0) term.write("\r\n");
             afterWrite(function () {
                 if (ed.active || st.busy || st.app) return;
+                if (st.scripts.length) { nextScript(); return; }
                 ed.start({
                     prompt: st.shell ? st.prompt : paint("32", "> "),
                     history: history(),
@@ -234,7 +237,7 @@
     }
 
     function startApp(msg) {
-        var factory = msg.app === "nano" ? window.TermNano : msg.app === "pager" ? window.TermPager : null;
+        var factory = {nano: window.TermNano, pager: window.TermPager, top: window.TermTop}[msg.app] || null;
         if (!factory) { send({type: "app-exit", status: 127}); return; }
         var host = {
             write: function (s) { term.write(s); },
@@ -245,6 +248,10 @@
                 for (var k in args) if (Object.prototype.hasOwnProperty.call(args, k)) m[k] = args[k];
                 pendingReqs[id] = cb;
                 send(m);
+            },
+            later: function (fn, ms) {
+                var id = setTimeout(fn, ms);
+                return function () { clearTimeout(id); };
             },
             exit: function (status) {
                 st.app = null;
@@ -404,7 +411,8 @@
             "#  var x = 10; x * 2      variables persist",
             "#  requirelib(\"filelib\")  then use filelib.*",
             "#  sendResp() / echo()    output is captured",
-            "#  Open .agi files from the file manager to load them here.",
+            "#  Open .agi files from the file manager to load them here;",
+            "#  .ash shell scripts run in the shell (.sh ones ask first).",
             "#  bash()                 the shell: ls | grep x, nano, less, loops, ...",
             "#  bash(\"ls | wc -l\")     run one shell line, get its output"
         ].forEach(function (l) { line("sys", l); });
@@ -438,6 +446,61 @@
             fitSoon();
             term.focus();
         }, function () { line("err", "x Failed to read: " + vpath); });
+    }
+
+    // ── Shell scripts opened with the page ──────────────────────────────
+    //
+    // .ash (ArozOS shell) scripts run in the shell straight away; .sh
+    // scripts were written for Linux shells, which run programs this shell
+    // does not have, so the user is asked first.  Each runs from its own
+    // folder: cd there, then sh, typed on the prompt as if by the user.
+
+    function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+
+    function scriptCommand(vpath) {
+        var slash = vpath.lastIndexOf("/");
+        var dir = vpath.substring(0, slash), name = vpath.substring(slash + 1);
+        if (dir === "" || dir.charAt(dir.length - 1) === ":") dir += "/";
+        return "cd " + shQuote(dir) + " && sh " + shQuote(name);
+    }
+
+    // what the user would have typed, shown on its prompt, then run
+    function typeLine(text) {
+        term.write((st.shell ? st.prompt : paint("32", "> ")) + text + "\r\n");
+        submit(text);
+    }
+
+    function nextScript() {
+        var job = st.scripts[0], name = job.vpath.split("/").pop();
+        if (job.ask) {
+            line("sys", "# " + name + " is a Linux shell script.  The ArozOS shell runs most sh syntax and its own");
+            line("sys", "# commands (ls, grep, sed, awk, ...), but not the programs of a Linux system.");
+            ed.start({
+                prompt: "Run " + name + " here? [y/N] ",
+                history: [],
+                onSubmit: function (text) {
+                    if (/^\s*y(es)?\s*$/i.test(text)) job.ask = false;
+                    else { st.scripts.shift(); line("sys", "# " + name + " was not run."); }
+                    startPrompt();
+                },
+                onInterrupt: function () { st.scripts.shift(); startPrompt(); },
+                onEof: function () { st.scripts.shift(); startPrompt(); }
+            });
+            return;
+        }
+        if (!st.shell) {
+            if (job.entering) {
+                st.scripts.shift();
+                line("err", "x The shell did not start; " + name + " was not run.");
+                startPrompt();
+                return;
+            }
+            job.entering = true;
+            typeLine("bash()");
+            return;
+        }
+        st.scripts.shift();
+        typeLine(scriptCommand(job.vpath));
     }
 
     function cancelPending() {
@@ -514,9 +577,11 @@
 
         var list = ao_module_loadInputFiles();
         if (list != null) {
-            list.forEach(function (vpath) {
-                vpath = String(vpath).trim();
-                if (vpath && /\.(agi|js)$/.test(vpath)) st.pendingFiles.push(vpath);
+            // the file manager passes {filepath, filename}; plain paths are kept too
+            list.forEach(function (item) {
+                var vpath = String(item && typeof item === "object" ? item.filepath || "" : item).trim();
+                if (vpath && /\.(agi|js)$/i.test(vpath)) st.pendingFiles.push(vpath);
+                else if (vpath && /\.(ash|sh)$/i.test(vpath)) st.scripts.push({vpath: vpath, ask: /\.sh$/i.test(vpath)});
             });
         }
         // Escape (with nothing typed) drops a loaded file

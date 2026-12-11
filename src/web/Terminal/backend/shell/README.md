@@ -15,6 +15,8 @@ the user's virtual file system.
 | `system.js` | wget, curl, date, cal, uname, id, free |
 | `tools.js` | git (on the `git` library), sqlite3 (on the `sqlite` library) |
 | `interactive.js` | nano, less, more and tput |
+| `procs.js` | uptime, ps, top and neofetch (on `sysinfo`; the process list is for administrators) |
+| `accounts.js` | passwd, chpasswd, adduser, deluser (on the AGI account functions) |
 
 A new applet file must be added in two places: the `includes()` list in
 `../session.agi` and `terminalShellFiles` in
@@ -38,7 +40,8 @@ ANSI terminal (`Shell.terminal()`, `c.term` and `c.color` in applets):
   prompt). Without a terminal it reads as empty (`stdin.unattached`).
 - `nano` and `less` run in the page (`js/nano.js`, `js/pager.js`) and ask
   the applet for files (`c.runApp`, protocol at the top of
-  `interactive.js`). `more` prints on the normal screen page by page. They
+  `interactive.js`); `top` (`js/top.js`) asks `procs.js` for a reading
+  every few seconds and sorts, filters and scrolls it itself. `more` prints on the normal screen page by page. They
   print like `cat` when there is no terminal.
 - The page edits lines itself (`js/lineedit.js`: history, Ctrl+R, Tab,
   the readline keys) and keeps keys typed while a command runs for the next
@@ -66,6 +69,15 @@ are in `js/wcwidth.js` and `charWidth` in `applets.js`: change both.
    replace, cut / copy / paste, mark, undo / redo, go to line, insert a
    file, several files, DOS line endings, line numbers, view mode), `less`
    / `more`, `tput` and the interactive `sqlite3` prompt.
-5. Planned: `top` (needs a way to read the server's processes and load
-   repeatedly), and `adduser` / `passwd` on the hidden prompt (need an AGI
-   function for account changes that checks the caller's rights).
+5. Done: AGI 4.3 added `sysinfo.getSystemLoad()` (everyone) and
+   `sysinfo.getProcesses()` (administrators), read through gopsutil with no
+   programs started, and `changeUserPassword()` (your own with the current
+   password, throttled like logins; anyone's for administrators).
+   `uptime`, `ps` (`aux`, `-ef`, `-o`, `--sort`), `top` (in the page, or
+   `top -b` in a pipe), `passwd`, `chpasswd`, `adduser` and `deluser` use
+   them, and `neofetch` shows `sysinfo.getHostInfo()` beside a logo.
+   A path typed as a command (`./build.ash`) runs that script like `sh`,
+   and the Terminal opens `.ash` files from the File Manager by running
+   them in the shell, `.sh` files after asking (they were written for
+   Linux shells). Processes cannot be stopped: that would need a way to signal host
+   processes that only administrators reach, and a reason to offer it.

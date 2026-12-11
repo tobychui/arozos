@@ -208,10 +208,16 @@
         {
           "name": "createUser",
           "sig": "createUser(username, password, defaultGroup)",
-          "desc": "(Admin only) Create a new user account.",
+          "desc": "(Admin only) Create a new user account. Leave out defaultGroup for the group new accounts get by default (the one public registration uses).",
           "ret": "bool",
           "since": "1.2",
-          "example": "createUser(\"alice\", \"StrongPass\", \"default\");"
+          "example": "createUser(\"alice\", \"StrongPass\", \"default\");\ncreateUser(\"bob\", \"StrongPass\");",
+          "changes": [
+            {
+              "version": "4.3",
+              "note": "defaultGroup may be left out."
+            }
+          ]
         },
         {
           "name": "removeUser",
@@ -220,6 +226,14 @@
           "ret": "bool",
           "since": "1.2",
           "example": "removeUser(\"alice\");"
+        },
+        {
+          "name": "changeUserPassword",
+          "sig": "changeUserPassword(username, newPassword, oldPassword)",
+          "desc": "Change a password; returns true. Your own password needs the current one as oldPassword (even for an administrator; wrong guesses are slowed down like failed logins). An administrator sets anyone else's without it; other users get PermissionDenied. A wrong current password, an unknown user or an empty new password throw AGIError. In a cluster the change also reaches the identity origin.",
+          "ret": "bool",
+          "since": "4.3",
+          "example": "changeUserPassword(USERNAME, \"NewPass\", \"OldPass\");\nif (userIsAdmin()) changeUserPassword(\"alice\", \"Temp1234\");"
         },
         {
           "name": "editUser",
@@ -684,7 +698,7 @@
     {
       "id": "sysinfo",
       "name": "sysinfo",
-      "desc": "Real-time system resource information.",
+      "desc": "Real-time system resource information. getProcesses is for administrators.",
       "load": "requirelib(\"sysinfo\");",
       "functions": [
         {
@@ -718,6 +732,30 @@
           "ret": "object[]",
           "since": "3.2",
           "example": "requirelib(\"sysinfo\");\nvar disks = sysinfo.getDiskInfo();\nsendJSONResp(disks);"
+        },
+        {
+          "name": "sysinfo.getHostInfo",
+          "sig": "sysinfo.getHostInfo()",
+          "desc": "Return {os, arch, platform, kernel, cpu, threads} for every user: Go's names of the operating system and architecture (linux, arm64), the system's own name (Debian 12.5, Microsoft Windows 10 Pro, macOS 14.5), the kernel version, the processor model and the logical processors. Empty strings where a value is unknown.",
+          "ret": "object",
+          "since": "4.3",
+          "example": "requirelib(\"sysinfo\");\nvar h = sysinfo.getHostInfo();\necho(h.platform + \" on \" + h.cpu + \" (\" + h.threads + \" threads)\");"
+        },
+        {
+          "name": "sysinfo.getSystemLoad",
+          "sig": "sysinfo.getSystemLoad()",
+          "desc": "Return {uptime, cores, load, cpu} for every user: seconds since the host booted, logical processors, the 1, 5 and 15 minute load average (null on Windows) and cpu as {user, system, idle, iowait, other} in percent of all processors since the previous reading (null when unknown).",
+          "ret": "object",
+          "since": "4.3",
+          "example": "requirelib(\"sysinfo\");\nvar l = sysinfo.getSystemLoad();\necho(\"up \" + Math.floor(l.uptime / 3600) + \" h\");"
+        },
+        {
+          "name": "sysinfo.getProcesses",
+          "sig": "sysinfo.getProcesses()",
+          "desc": "(Admin only) Return every process of the host as {pid, ppid, name, user, command, state, cpu, time, rss, vms, mem, threads, started}: cpu is the percent of one processor since the previous reading, time processor seconds, rss and vms bytes, mem percent of the RAM, started unix milliseconds, state one letter (R S D Z T I L; Linux only, else \"\"). When the last reading is older than 30 seconds the call takes 0.4 s longer. Other users get PermissionDenied.",
+          "ret": "object[]",
+          "since": "4.3",
+          "example": "requirelib(\"sysinfo\");\nvar busy = sysinfo.getProcesses().sort(function (a, b) { return b.cpu - a.cpu; }).slice(0, 5);\nsendJSONResp(busy);"
         }
       ]
     },

@@ -407,7 +407,11 @@
         if (f.a || f.n) out.push(host);
         if (f.a || f.r) out.push(release);
         if (f.a || f.v) out.push(version);
-        if (f.a || f.m) out.push("unknown");
+        if (f.a || f.m) {
+            var hostInfo = null;
+            try { hostInfo = U.lib("sysinfo").getHostInfo(); } catch (e) { hostInfo = null; }
+            out.push(hostInfo && hostInfo.arch ? String(hostInfo.arch) : "unknown");
+        }
         if (f.a || f.o) out.push("AGI");
         c.out(out.join(" ") + "\n");
         return 0;

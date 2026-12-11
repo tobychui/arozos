@@ -18,7 +18,8 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 
 ## AGI Version
 
-- Runtime version: `4.2` (`AgiVersion` in `agi.go`)
+- Runtime version: `4.3` (`AgiVersion` in `agi.go`)
+- 4.3 added `changeUserPassword`, `sysinfo.getHostInfo`, `sysinfo.getSystemLoad` and `sysinfo.getProcesses`, and made the group of `createUser` optional.
 - 4.2 added the server side file operations `filelib.copy`, `rename`, `readRange`, `appendFile`, `setMtime` and `sha256`, and the `showHidden` argument of `filelib.readdir`.
 - 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` and `downloader` libraries and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text, and added the built-ins of newer JavaScript, such as `Map`, `Set`, `Array.from` and `padStart` (see [JavaScript language](#javascript-language)).
 
@@ -348,11 +349,25 @@ if (userExists("alice")) echo("exists");
 #### `createUser(username, password, defaultGroup)` (admin only)
 ```javascript
 createUser("alice", "StrongPass", "default");
+createUser("bob", "StrongPass");   // the group new accounts get by default (since 4.3)
 ```
 
 #### `removeUser(username)` (admin only)
 ```javascript
 removeUser("alice");
+```
+
+#### `changeUserPassword(username, newPassword, oldPassword)`
+Changes a password and returns `true`. Your own password needs the current one
+as `oldPassword` (even for an administrator; wrong guesses are slowed down like
+failed logins); an administrator sets anyone else's without it. Other users get
+`PermissionDenied` for someone else's account; a wrong current password, an
+unknown user or an empty new password throw `AGIError`. In a cluster the change
+also reaches the identity origin.
+
+```javascript
+changeUserPassword(USERNAME, "NewPass", "OldPass");
+if (userIsAdmin()) changeUserPassword("alice", "Temp1234");
 ```
 
 #### `editUser(...)`
@@ -865,6 +880,43 @@ Returns logical disk info array.
 
 ```javascript
 var disks = sysinfo.getDiskInfo();
+```
+
+### `sysinfo.getHostInfo()`
+Returns `{os, arch, platform, kernel, cpu, threads}` for every user: Go's names
+of the operating system and architecture (`linux`, `arm64`), the system's own
+name (`Debian 12.5`, `Microsoft Windows 10 Pro`, `macOS 14.5`), the kernel
+version, the processor model and the logical processors. Empty strings where a
+value is unknown. Read once, without starting programs.
+
+```javascript
+var h = sysinfo.getHostInfo();
+echo(h.platform + " on " + h.cpu + " (" + h.threads + " threads)");
+```
+
+### `sysinfo.getSystemLoad()`
+Returns `{uptime, cores, load, cpu}` for every user: seconds since the host
+booted, logical processors, the 1, 5 and 15 minute load average (`null` on
+Windows) and `cpu` as `{user, system, idle, iowait, other}` in percent of all
+processors since the previous reading (`null` when unknown).
+
+```javascript
+var l = sysinfo.getSystemLoad();
+echo("up " + Math.floor(l.uptime / 3600) + " h, " + l.cpu.idle.toFixed(1) + "% idle");
+```
+
+### `sysinfo.getProcesses()` (admin only)
+Returns every process of the host: `{pid, ppid, name, user, command, state, cpu,
+time, rss, vms, mem, threads, started}`. `cpu` is the percent of one processor
+used since the previous reading, `time` the processor seconds used so far, `rss`
+/ `vms` bytes, `mem` the resident memory in percent of the RAM, `started` unix
+milliseconds and `state` one letter (`R S D Z T I L`, Linux only, else `""`).
+Readings are shared by all callers; when the last one is older than 30 seconds
+the call takes 0.4 s longer to measure. Other users get `PermissionDenied`.
+
+```javascript
+var busy = sysinfo.getProcesses().sort(function (a, b) { return b.cpu - a.cpu; }).slice(0, 5);
+sendJSONResp(busy);
 ```
 
 ## ziplib API
@@ -3729,5 +3781,5 @@ This documentation covers all available AGI APIs with practical examples. For mo
 
 - A function that fails throws a named error and logs it (see [Errors](#errors)); yes/no answers such as `filelib.fileExists` still return `false`. Scripts written for AGI 3.x that test a result for `false` or `null` to detect failure must catch the error instead.
 - `git` and `email` report failures in their result objects (`{success: false, error}`) and log them, rather than throwing.
-- Admin-only APIs (`userExists`, `createUser`, `removeUser`, `audio`) throw for other users; check `userIsAdmin()` first when a script serves both.
+- Admin-only APIs (`userExists`, `createUser`, `removeUser`, `sysinfo.getProcesses`, `audio`) throw for other users; check `userIsAdmin()` first when a script serves both.
 - Errors from background work (`execd`, `websocket.onMessage`, `audio` with `wait: false`) are only logged: there is no script left to catch them.

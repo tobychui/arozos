@@ -758,13 +758,14 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 		name, _ := call.Argument(0).ToString()
 		pass, _ := call.Argument(1).ToString()
 		group, _ := call.Argument(2).ToString()
+		if group == "undefined" || group == "" {
+			group = "user" //the playground's default group for new accounts
+		}
 		switch {
 		case name == "undefined" || name == "":
 			return r.raise(vm, "AGIError", errors.New("username is undefined"))
 		case pass == "undefined":
 			return r.raise(vm, "AGIError", errors.New("password is undefined"))
-		case group == "undefined":
-			return r.raise(vm, "AGIError", errors.New("defaultGroup is undefined"))
 		case group != "administrator" && group != "user":
 			return r.raise(vm, "AGIError", errors.New(group+" user-group not exists"))
 		}
@@ -777,6 +778,38 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 		})
 		if err != nil {
 			return r.raise(vm, "AGIError", err)
+		}
+		return otto.TrueValue()
+	})
+	//The playground keeps no passwords: any current password but "" is accepted
+	vm.Set("changeUserPassword", func(call otto.FunctionCall) otto.Value {
+		arg := func(i int) string {
+			v := call.Argument(i)
+			if v.IsUndefined() || v.IsNull() {
+				return ""
+			}
+			s, _ := v.ToString()
+			return s
+		}
+		name, pass, old := arg(0), arg(1), arg(2)
+		switch {
+		case name == "":
+			return r.raise(vm, "AGIError", errors.New("username is undefined"))
+		case pass == "":
+			return r.raise(vm, "AGIError", errors.New("the new password cannot be empty"))
+		case name == u.Username:
+			if old == "" {
+				return r.raise(vm, "AGIError", errors.New("the current password is incorrect"))
+			}
+		case !u.Admin:
+			return r.raise(vm, "PermissionDenied", errors.New("Permission Denied: changing another user's password requires admin permission"))
+		default:
+			r.mu.Lock()
+			known := containsString(r.state.Users, name)
+			r.mu.Unlock()
+			if !known {
+				return r.raise(vm, "AGIError", errors.New("user "+name+" does not exist"))
+			}
 		}
 		return otto.TrueValue()
 	})

@@ -103,6 +103,22 @@ func (r *run) injectSysinfo(vm *otto.Otto) {
 	r.setJSONFunc(vm, "_sysinfo_getdisk", "sysinfo", "getDiskInfo", func() string {
 		return jsonOr(s.Disks, `[{"Device":"/dev/sda1","Fstype":"ext4","MountPoint":"/","Used":42949672960,"Available":85899345920,"Total":128849018880,"UsedPercent":33.3}]`)
 	})
+	r.setJSONFunc(vm, "_sysinfo_gethost", "sysinfo", "getHostInfo", func() string {
+		return jsonOr(s.Host, `{"os":"linux","arch":"arm64","platform":"Debian 12.5","kernel":"6.1.0-rpi7","cpu":"Cortex-A76","threads":4}`)
+	})
+	r.setJSONFunc(vm, "_sysinfo_getload", "sysinfo", "getSystemLoad", func() string {
+		return jsonOr(s.Load, `{"uptime":266707,"cores":4,"load":[0.42,0.35,0.3],"cpu":{"user":6.5,"system":2.1,"idle":90.9,"iowait":0.5,"other":0}}`)
+	})
+	vm.Set("_sysinfo_getprocs", func(call otto.FunctionCall) otto.Value {
+		if !r.req.User.Admin {
+			return r.raise(vm, "PermissionDenied", errors.New("Permission Denied: getProcesses requires admin permission"))
+		}
+		v := jsonOr(s.Procs, `[{"pid":1,"ppid":0,"name":"init","user":"root","command":"init","state":"S","cpu":0,"time":12.5,"rss":8388608,"vms":104857600,"mem":0.1,"threads":1,"started":1765000000000},`+
+			`{"pid":812,"ppid":1,"name":"arozos","user":"aroz","command":"./arozos -port 8080","state":"R","cpu":4.2,"time":3725.3,"rss":268435456,"vms":2147483648,"mem":3.1,"threads":24,"started":1765000100000}]`)
+		r.call("sysinfo", "getProcesses", "", v, "Services window")
+		out, _ := vm.ToValue(v)
+		return out
+	})
 	vm.Run(`
 		var sysinfo = {};
 		sysinfo.getCPUUsage = function() {
@@ -120,6 +136,9 @@ func (r *run) injectSysinfo(vm *otto.Otto) {
 			var raw = _sysinfo_getdisk();
 			try { return JSON.parse(raw); } catch(e) { return []; }
 		};
+		sysinfo.getHostInfo = function() { return JSON.parse(_sysinfo_gethost()); };
+		sysinfo.getSystemLoad = function() { return JSON.parse(_sysinfo_getload()); };
+		sysinfo.getProcesses = function() { return JSON.parse(_sysinfo_getprocs()); };
 	`)
 }
 

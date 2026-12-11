@@ -10,7 +10,7 @@ var assert = require("assert");
 var path = require("path");
 var js = function (f) { return require(path.join(__dirname, "..", "js", f)); };
 var W = js("wcwidth.js"), K = js("keys.js"), LineEditor = js("lineedit.js"), TermScreen = js("screen.js");
-var Nano = js("nano.js"), Pager = js("pager.js");
+var Nano = js("nano.js"), Pager = js("pager.js"), Top = js("top.js");
 
 var ESC = "\x1b";
 
@@ -510,6 +510,134 @@ test("pager help and file switching", function () {
     h.type("q");
     assert.strictEqual(h.t.row(0), "A");
     assert.strictEqual(h.exited, null);
+});
+
+// ── top ────────────────────────────────────────────────────────────────
+
+function topHost(cols, rows, readings) {
+    var t = new FakeTerm(cols, rows), h = {t: t, asked: [], exited: null, timers: [], cancelled: 0};
+    h.host = {
+        write: function (s) { t.write(s); },
+        cols: function () { return t.cols; },
+        rows: function () { return t.rows; },
+        request: function (op, args, cb) {
+            h.asked.push({op: op, commands: args.commands});
+            var next = readings.length > 1 ? readings.shift() : readings[0];
+            cb(next);
+        },
+        later: function (fn, ms) {
+            var timer = {fn: fn, ms: ms, live: true};
+            h.timers.push(timer);
+            return function () { timer.live = false; h.cancelled++; };
+        },
+        exit: function (st) { h.exited = st; }
+    };
+    h.tick = function () {
+        var live = h.timers.filter(function (x) { return x.live; });
+        assert.strictEqual(live.length, 1, "one refresh is waiting");
+        live[0].live = false;
+        live[0].fn();
+    };
+    return h;
+}
+
+function proc(pid, user, cpu, rss, state, name, command) {
+    return {pid: pid, user: user, cpu: cpu, mem: rss / 1000, rss: rss * 1024, time: pid, state: state, name: name, command: command};
+}
+
+var TOP_READING = {ok: true, admin: true, header: ["top - 10:00:00 up 1 day,  2:03", "Tasks:   3 total", "%Cpu(s): ...", "MiB Mem : ..."],
+    procs: [proc(1, "root", 0, 300, "S", "init", "init splash"), proc(42, "WORKGROUP\\toby", 12.5, 100, "R", "arozos", "./arozos -port 8080"),
+        proc(7, "root", 0.5, 200, "S", "sshd", "sshd -D")]};
+
+function openTop(cols, rows, readings, options) {
+    var h = topHost(cols, rows, readings);
+    h.app = Top.create(h.host, {options: options || {}});
+    h.app.start();
+    h.type = function (s) { typeInto(h.app, s); };
+    return h;
+}
+
+test("top draws a reading and refreshes", function () {
+    var h = openTop(60, 10, [TOP_READING]);
+    assert.strictEqual(h.t.grid, h.t.altGrid);
+    assert.strictEqual(h.t.row(0), "top - 10:00:00 up 1 day,  2:03");
+    assert.strictEqual(h.t.row(5), "    PID USER      %CPU  %MEM      RES S     TIME+ COMMAND");
+    assert.strictEqual(h.t.row(6), "     42 toby      12.5   0.1      100 R   0:42.00 arozos");
+    assert.strictEqual(h.t.row(7), "      7 root       0.5   0.2      200 S   0:07.00 sshd");
+    assert.deepStrictEqual(h.asked, [{op: "sample", commands: false}]);
+    assert.strictEqual(h.timers[0].ms, 3000);
+    h.tick();
+    assert.strictEqual(h.asked.length, 2);
+    h.type("q");
+    assert.strictEqual(h.exited, 0);
+    assert.strictEqual(h.t.grid, h.t.main);
+    assert.strictEqual(h.timers.filter(function (x) { return x.live; }).length, 0, "the next refresh is cancelled");
+});
+
+test("top sorts, filters and scrolls", function () {
+    var h = openTop(60, 8, [TOP_READING]);
+    h.type("N");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "1");
+    h.type("R");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "42");
+    h.type("M");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "1", "most memory first");
+    h.type("<");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "42", "%CPU is left of %MEM");
+    // two process rows fit: scroll down one
+    h.type(ESC + "[B");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "7");
+    h.type("i");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "42", "idle ones hidden");
+    assert.strictEqual(h.t.row(7).trim().split(/\s+/)[0], "7");
+    h.type("i");
+    h.type("u");
+    assert.strictEqual(h.t.row(4), "Which user (blank for all)");
+    h.type("toby\r");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "42");
+    assert.strictEqual(h.t.row(7), "");
+    h.type("uWORKGROUP\\toby\r");
+    assert.strictEqual(h.t.row(6).trim().split(/\s+/)[0], "42", "the full name matches too");
+    h.type("u\r");
+    assert.strictEqual(h.t.row(7).trim().split(/\s+/)[0], "7");
+});
+
+test("top command lines, delay and help", function () {
+    var h = openTop(40, 10, [TOP_READING]);
+    assert.strictEqual(h.t.row(6), "     42 toby      12.5   0.1      100 R", "rows are cut to the width");
+    h.type("c");
+    assert.deepStrictEqual(h.asked[1], {op: "sample", commands: true});
+    assert.strictEqual(h.cancelled, 1, "the waiting refresh made way");
+    h.type("d0.1\r");
+    assert.ok(/shortest delay/.test(h.t.row(4)), h.t.row(4));
+    assert.strictEqual(h.timers[h.timers.length - 1].ms, 500);
+    h.type("dx\r");
+    assert.strictEqual(h.t.row(4), "Unacceptable floating point");
+    h.type("k");
+    assert.ok(/cannot be stopped/.test(h.t.row(4)));
+    h.type("h");
+    assert.strictEqual(h.t.row(0), "Help for top");
+    h.type("x");
+    assert.ok(/^top - /.test(h.t.row(0)));
+    h.type("\x03");
+    assert.strictEqual(h.exited, 0);
+});
+
+test("top for users who are not administrators, and -n", function () {
+    var h = openTop(60, 10, [{ok: true, admin: false, header: ["top - 10:00:00 up 5 min", "%Cpu(s): ..."], procs: null,
+        note: "The process list is for administrators."}], {iterations: 2, delay: 1});
+    assert.strictEqual(h.t.row(3), "The process list is for administrators.");
+    assert.strictEqual(h.timers[0].ms, 1000);
+    assert.strictEqual(h.exited, null);
+    h.tick();
+    assert.strictEqual(h.exited, 0, "-n 2 leaves after the second reading");
+});
+
+test("top shows a failed reading and keeps going", function () {
+    var h = openTop(60, 10, [{ok: false, error: "the sysinfo library is not available"}, TOP_READING]);
+    assert.strictEqual(h.t.row(1), "the sysinfo library is not available");
+    h.tick();
+    assert.strictEqual(h.t.row(0), "top - 10:00:00 up 1 day,  2:03");
 });
 
 // ── run ────────────────────────────────────────────────────────────────

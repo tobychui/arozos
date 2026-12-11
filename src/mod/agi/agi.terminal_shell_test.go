@@ -15,7 +15,7 @@ import (
 // JavaScript.  These tests load it into a VM with a real filelib, as
 // session.agi does, and run command lines against a temporary drive "test:/".
 
-var terminalShellFiles = []string{"shell.js", "applets.js", "text.js", "awk.js", "files.js", "archive.js", "system.js", "tools.js", "interactive.js"}
+var terminalShellFiles = []string{"shell.js", "applets.js", "text.js", "awk.js", "files.js", "archive.js", "system.js", "tools.js", "interactive.js", "procs.js", "accounts.js"}
 
 // terminalShellLibs are the AGI libraries loaded into the test VM; the sqlite
 // test adds its library on the platforms that have it.
@@ -190,6 +190,10 @@ func TestTerminalShell(t *testing.T) {
 			lines: []string{`. lib.sh arg1; greet bob; echo $V`}, out: "hi bob\narg1\n"},
 		{name: "sh script", files: map[string]string{"s.sh": "#!/bin/sh\necho in script $1\nexit 4\necho never\n"},
 			lines: []string{`sh s.sh x; echo $?`}, out: "in script x\n4\n"},
+		{name: "script run by its path", files: map[string]string{"tools/build.ash": "echo $0 got $1\nexit 3\n"},
+			lines: []string{`./tools/build.ash x; echo $?; cd tools; ./build.ash; echo $?`}, out: "./tools/build.ash got x\n3\n./build.ash got\n3\n"},
+		{name: "missing script path", lines: []string{`./nope.ash`}, err: "sh: ./nope.ash: No such file or directory", status: 127},
+		{name: "folder as a script", files: map[string]string{"d/": ""}, lines: []string{`./d`}, err: "sh: ./d: Is a directory", status: 126},
 		{name: "sh -c", lines: []string{`sh -c 'echo $0 $1' zero one`}, out: "zero one\n"},
 		{name: "crlf script", files: map[string]string{"c.sh": "echo a\r\necho b\r\n"}, lines: []string{`sh c.sh`}, out: "a\nb\n"},
 

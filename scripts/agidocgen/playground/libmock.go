@@ -84,6 +84,9 @@ type SysinfoMock struct {
 	RAM     string `json:"ram"`
 	Network string `json:"network"`
 	Disks   string `json:"disks"`
+	Host    string `json:"host"`
+	Load    string `json:"load"`
+	Procs   string `json:"processes"`
 }
 
 // matchURL: exact, * wildcards or /regex/.

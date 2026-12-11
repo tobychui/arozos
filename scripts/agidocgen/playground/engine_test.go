@@ -314,6 +314,47 @@ func TestUserFunctions(t *testing.T) {
 	}
 }
 
+func TestUserAccountChanges(t *testing.T) {
+	admin := func(r *Request) { r.User.Admin = true; r.User.Username = "alice"; r.State.Users = []string{"bob"} }
+	user := func(r *Request) { r.User.Username = "alice"; r.State.Users = []string{"bob"} }
+	try := func(call string) string {
+		return `try { sendResp(String(` + call + `)); } catch (e) { sendResp(e.name + ": " + e.message); }`
+	}
+	cases := []struct {
+		name string
+		code string
+		mod  func(*Request)
+		want string
+	}{
+		{"default group", try(`createUser("carol", "pw") && userExists("carol")`), admin, "true"},
+		{"own password", try(`changeUserPassword("alice", "new", "old")`), user, "true"},
+		{"own without the current", try(`changeUserPassword("alice", "new")`), user, "AGIError: the current password is incorrect"},
+		{"another as admin", try(`changeUserPassword("bob", "new")`), admin, "true"},
+		{"another as user", try(`changeUserPassword("bob", "new")`), user, "PermissionDenied: Permission Denied: changing another user's password requires admin permission"},
+		{"unknown", try(`changeUserPassword("zed", "new")`), admin, "AGIError: user zed does not exist"},
+		{"empty", try(`changeUserPassword("bob", "")`), admin, "AGIError: the new password cannot be empty"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if res := runCode(t, tc.code, nil, tc.mod); res.Response != tc.want {
+				t.Errorf("got %q, want %q", res.Response, tc.want)
+			}
+		})
+	}
+}
+
+func TestSysinfoProcesses(t *testing.T) {
+	code := `requirelib("sysinfo"); var l = sysinfo.getSystemLoad(); if (sysinfo.getHostInfo().arch !== "arm64") throw new Error("host");
+		var p; try { p = sysinfo.getProcesses().length; } catch (e) { p = e.name; }
+		sendResp(l.cores + "," + l.load.length + "," + p);`
+	if res := runCode(t, code, nil, nil); res.Response != "4,3,PermissionDenied" {
+		t.Errorf("user: %q", res.Response)
+	}
+	if res := runCode(t, code, nil, func(r *Request) { r.User.Admin = true }); res.Response != "4,3,2" {
+		t.Errorf("admin: %q", res.Response)
+	}
+}
+
 func TestHTTPMock(t *testing.T) {
 	mocks := Mocks{HTTP: HTTPMock{Rules: []HTTPRule{
 		{Method: "GET", URL: "https://api.example.com/users/*", Body: `{"id":7}`},

@@ -67,6 +67,7 @@ func AGIInit() {
 		ScriptFolderDisabled:  moduleHandler.IsSourceFolderDisabled,
 		ExtIconRegisterParser: moduleHandler.RegisterExtIcon,
 		ModuleListProvider:    moduleHandler.GetModuleListJSONForUser,
+		DefaultUserGroup:      agiDefaultUserGroup,
 		PackageManager:        packageManager,
 		Logger:                systemWideLogger,
 		UserHandler:           userHandler,
@@ -145,4 +146,13 @@ func AGIInit() {
 	externalAGIRouter.HandleFunc("/api/ajgi/stats", gw.GetEndpointStats)
 
 	AGIGateway = gw
+}
+
+// agiDefaultUserGroup is the group createUser() gives a new account when the
+// script names none: the one public registration uses
+func agiDefaultUserGroup() string {
+	if registerHandler == nil {
+		return ""
+	}
+	return registerHandler.GetDefaultUserGroup()
 }

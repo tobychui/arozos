@@ -129,6 +129,8 @@ includes("shell/archive.js");
 includes("shell/system.js");
 includes("shell/tools.js");
 includes("shell/interactive.js");
+includes("shell/procs.js");
+includes("shell/accounts.js");
 
 var _shellMode    = false;
 var _sh           = null;

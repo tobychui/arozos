@@ -72,6 +72,9 @@ type AuthAgent struct {
 	//Optional external login decision (cluster identity), consulted before the local table
 	ForwardAuth ForwardAuthHandler
 
+	//Optional, told about every password ChangePassword stores (cluster identity)
+	OnPasswordChanged func(username string, passwordHash string)
+
 	//Logger
 	Logger *authlogger.Logger
 
@@ -285,7 +288,6 @@ func (a *AuthAgent) ValidateUsernameAndPasswordWithReason(username string, passw
 	err := a.Database.Read("auth", "passhash/"+username, &passwordInDB)
 	if err != nil {
 		//User not found or db exception
-		//log.Println("[System Auth] " + username + " login with incorrect password")
 		return false, "Invalid username or password"
 	}
 

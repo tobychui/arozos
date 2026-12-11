@@ -197,6 +197,9 @@
         <label>getRAMUsage()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.ram" placeholder='{"used":3221225472,"total":8589934592,"percent":37.5}'></label>
         <label>getNetworkUsage()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.network" placeholder='{"rxRate":125000,"txRate":48000,...}'></label>
         <label>getDiskInfo()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.disks" placeholder='[{"Device":"/dev/sda1",...}]'></label>
+        <label>getHostInfo()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.host" placeholder='{"os":"linux","arch":"arm64","platform":"Debian 12.5",...}'></label>
+        <label>getSystemLoad()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.load" placeholder='{"uptime":266707,"cores":4,"load":[0.42,0.35,0.3],...}'></label>
+        <label>getProcesses()<input type="text" class="pg-mono" data-bind="mocks.sysinfo.processes" placeholder='[{"pid":812,"name":"arozos","cpu":4.2,...}]'></label>
       </div>
       <h4>scheduler</h4>
       <label class="pg-check"><input type="checkbox" data-bind="mocks.schedulerDenied"> The user may not register scheduled tasks</label>
