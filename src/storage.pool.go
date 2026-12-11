@@ -598,11 +598,59 @@ func HandleStoragePoolRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	//Optional clean up before the drive goes: "trash" empties the trash bin,
+	//"all" also removes every .metadata folder (thumbnails, version history)
+	cleanup, _ := utils.PostPara(r, "cleanup")
+	var cleaned *fs.CleanupResult
+	switch cleanup {
+	case "", "none":
+	case "trash", "all":
+		result, err := cleanDriveBeforeRemoval(groupname, uuid, cleanup == "all")
+		if err != nil {
+			//Nothing is removed, so the admin can retry or remove without cleaning
+			utils.SendErrorResponse(w, "The drive was not removed. "+err.Error())
+			return
+		}
+		cleaned = &result
+	default:
+		utils.SendErrorResponse(w, "Invalid cleanup option")
+		return
+	}
+
 	if err := removeDrive(groupname, uuid); err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
-	utils.SendOK(w)
+	if cleaned == nil {
+		utils.SendOK(w)
+		return
+	}
+	js, _ := json.Marshal(cleaned)
+	utils.SendJSONResponse(w, string(js))
+}
+
+// cleanDriveBeforeRemoval empties the trash bin of a mounted drive and, with
+// includeMetadata, removes its .metadata folders, so it can be used elsewhere
+func cleanDriveBeforeRemoval(groupname string, uuid string, includeMetadata bool) (fs.CleanupResult, error) {
+	pool, err := GetStoragePoolByOwner(groupname)
+	if err != nil {
+		return fs.CleanupResult{}, errors.New("Storage pool not found")
+	}
+	fsh, err := pool.GetFsHandlerByUUID(uuid)
+	if err != nil || fsh.Closed {
+		return fs.CleanupResult{}, errors.New("Start the drive before cleaning it up")
+	}
+	if fsh.ReadOnly {
+		return fs.CleanupResult{}, errors.New("A read only drive cannot be cleaned up")
+	}
+
+	result, err := fsh.CleanArozData(includeMetadata)
+	if err != nil {
+		systemWideLogger.PrintAndLog("Storage", "Unable to clean up "+uuid+":/ before removing it", err)
+		return result, fmt.Errorf("%d folders could not be removed: %s", result.Failed, err.Error())
+	}
+	systemWideLogger.PrintAndLog("Storage", fmt.Sprintf("Cleaned up %s:/ before removing it: %d trash bins and %d .metadata folders removed", uuid, result.TrashFolders, result.MetadataFolders), nil)
+	return result, nil
 }
 
 // removeDrive takes a drive out of a pool's config, unmounts it and drops its

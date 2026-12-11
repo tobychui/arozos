@@ -20,6 +20,17 @@
 
         ssPrompt({title: "New path", value: "/media"}, function(value){ ... });
 
+    A confirm can offer a few choices, one of which is picked; the callback
+    gets the value of the picked one:
+
+        ssConfirm({
+            title: "Remove this drive?",
+            choices: [
+                {value: "none", label: "Just remove it", checked: true},
+                {value: "all", label: "Clean it up first", note: "Takes a while"}
+            ]
+        }, function(choice){ ... });
+
     The confirm and prompt callbacks only run if the user goes ahead. Text is
     shown as text, never as HTML, so a server message is safe to pass in.
 
@@ -108,6 +119,19 @@ body.dark .ss-dialog-back {
     color: var(--ssd-text);
 }
 .ss-dialog-input:focus { border-color: var(--ssd-accent); }
+.ss-dialog-choices { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+.ss-dialog-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+.ss-dialog-choice:hover { background: var(--ssd-hover); }
+.ss-dialog-choice input { flex: none; margin: 2px 0 0; accent-color: var(--ssd-accent); cursor: pointer; }
+.ss-dialog-choice-label { display: block; font-size: 12.5px; line-height: 1.4; color: var(--ssd-text); overflow-wrap: anywhere; }
+.ss-dialog-choice-note { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.45; color: var(--ssd-text-2); overflow-wrap: anywhere; }
 .ss-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .ss-dialog-btn {
     min-width: 64px;
@@ -209,6 +233,31 @@ body.dark .ss-dialog-back {
             dialog.appendChild(input);
         }
 
+        var radios = [];
+        if (spec.hasCancel && Array.isArray(options.choices) && options.choices.length > 0) {
+            var list = create('div', 'ss-dialog-choices');
+            list.setAttribute('role', 'radiogroup');
+            var picked = options.choices.some(function (choice) { return choice.checked; });
+            options.choices.forEach(function (choice, index) {
+                var row = create('label', 'ss-dialog-choice');
+                var radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = id + 'Choice';
+                radio.value = choice.value === undefined ? String(index) : choice.value;
+                radio.checked = picked ? !!choice.checked : index === 0;
+                var body = create('span', '');
+                body.appendChild(create('span', 'ss-dialog-choice-label', choice.label || ''));
+                if (choice.note) {
+                    body.appendChild(create('span', 'ss-dialog-choice-note', choice.note));
+                }
+                row.appendChild(radio);
+                row.appendChild(body);
+                list.appendChild(row);
+                radios.push(radio);
+            });
+            dialog.appendChild(list);
+        }
+
         var actions = create('div', 'ss-dialog-actions');
         var cancelButton = null;
         if (spec.hasCancel) {
@@ -229,8 +278,17 @@ body.dark .ss-dialog-back {
             }
         }
 
+        function pickedChoice() {
+            for (var i = 0; i < radios.length; i++) {
+                if (radios[i].checked) {
+                    return radios[i].value;
+                }
+            }
+            return undefined;
+        }
+
         function confirm() {
-            var value = input ? input.value : undefined;
+            var value = input ? input.value : pickedChoice();
             close();
             if (spec.confirm) {
                 spec.confirm(value);
@@ -264,7 +322,9 @@ body.dark .ss-dialog-back {
             } else if (event.key === 'Tab') {
                 //Stay inside the dialog
                 event.preventDefault();
-                var stops = [input, cancelButton, okButton].filter(Boolean);
+                //The arrow keys move between the choices, as in any radio group
+                var checked = radios.filter(function (radio) { return radio.checked; })[0] || radios[0];
+                var stops = [input, checked, cancelButton, okButton].filter(Boolean);
                 var next = stops.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1);
                 stops[(next + stops.length) % stops.length].focus();
             }

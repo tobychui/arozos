@@ -1209,18 +1209,75 @@
 
     /* Actions */
 
+    /*
+        Removing a drive. ArozOS keeps a trash bin and .metadata folders
+        (thumbnails, version history) on it; a running drive that can be
+        written to offers to clear them first, so it can go to another
+        computer clean.
+    */
     function confirmRemove(uuid, pool) {
-        ssConfirm({
+        var drive = null;
+        drives.forEach(function (d) {
+            if (d.uuid === uuid && d.pool === pool) drive = d;
+        });
+        var canClean = drive !== null && drive.state === "online" && !drive.readOnly;
+        var text = T("sp/remove/text", "ArozOS stops using this drive. The files on it stay where they are.");
+        if (!canClean && drive !== null && drive.state === "stopped" && !drive.readOnly) {
+            text += "\n\n" + T("sp/remove/startfirst", "Start the drive first to empty its trash bin or clear its cache before removing it.");
+        }
+
+        var options = {
             title: fill(T("sp/remove/title", "Remove {drive}?"), { drive: uuid + ":/" }),
-            text: T("sp/remove/text", "ArozOS stops using this drive. The files on it stay where they are."),
+            text: text,
             confirmLabel: T("sp/remove", "Remove"),
             cancelLabel: T("sp/cancel", "Cancel"),
             danger: true
-        }, function () {
-            $.post(URLS.remove, { uuid: uuid, group: pool }, function (data) {
+        };
+        if (canClean) {
+            options.choices = [
+                {
+                    value: "none",
+                    label: T("sp/remove/keep", "Keep the trash bin and cache"),
+                    note: T("sp/remove/keep/note", "The drive comes back as it was if you add it again."),
+                    checked: true
+                },
+                {
+                    value: "trash",
+                    label: T("sp/remove/trash", "Empty the trash bin first"),
+                    note: T("sp/remove/trash/note", "Deleted files waiting in the trash bin of this drive are removed for good.")
+                },
+                {
+                    value: "all",
+                    label: T("sp/remove/all", "Remove all ArozOS data first"),
+                    note: T("sp/remove/all/note", "Empties the trash bin and deletes every .metadata folder: thumbnails, file version history and other cache. Use this before taking the drive to another computer.")
+                }
+            ];
+        }
+
+        ssConfirm(options, function (cleanup) {
+            var request = { uuid: uuid, group: pool };
+            if (cleanup === "trash" || cleanup === "all") {
+                request.cleanup = cleanup;
+                notify(T("sp/remove/cleaning", "Cleaning up the drive. This can take a while on a big drive."));
+            }
+            $.post(URLS.remove, request, function (data) {
                 if (data && data.error !== undefined) {
                     notify(data.error, false);
+                } else if (data && data.trashFolders !== undefined && cleanup === "trash") {
+                    notify(fill(T("sp/remove/cleanedtrash", "{drive} removed. Emptied {trash} trash bins."), {
+                        drive: uuid + ":/",
+                        trash: data.trashFolders
+                    }));
+                } else if (data && data.trashFolders !== undefined) {
+                    notify(fill(T("sp/remove/cleaned", "{drive} removed. Emptied {trash} trash bins and cleared {metadata} .metadata folders."), {
+                        drive: uuid + ":/",
+                        trash: data.trashFolders,
+                        metadata: data.metadataFolders
+                    }));
                 }
+                loadDrives();
+            }).fail(function () {
+                notify(T("sp/failed", "The server did not answer"), false);
                 loadDrives();
             });
         });
