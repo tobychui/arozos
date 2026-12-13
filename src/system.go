@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	uuid "github.com/satori/go.uuid"
@@ -73,8 +72,6 @@ func SystemIDInit() {
 		})
 	}
 
-	http.HandleFunc("/system/info/license", systemHandleListLicense)
-
 	//Handle health check ping
 	http.HandleFunc("/system/id/ping", systemIdHandlePing)
 
@@ -128,20 +125,6 @@ func systemIdGetSystemUUID() string {
 	}
 
 	return string(fileUUID)
-}
-
-func systemHandleListLicense(w http.ResponseWriter, r *http.Request) {
-	licenses, _ := filepath.Glob("./web/SystemAO/info/license/*.txt")
-	results := [][]string{}
-	for _, file := range licenses {
-		fileName := filepath.Base(file)
-		name := strings.TrimSuffix(fileName, filepath.Ext(fileName))
-		content, _ := os.ReadFile(file)
-		results = append(results, []string{name, string(content)})
-	}
-
-	js, _ := json.Marshal(results)
-	utils.SendJSONResponse(w, string(js))
 }
 
 func systemIdHandleRequest(w http.ResponseWriter, r *http.Request) {

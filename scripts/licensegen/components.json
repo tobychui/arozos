@@ -1,0 +1,69 @@
+{
+ "goOverrides": {
+  "github.com/golang/freetype": { "license": "FTL", "copyright": "Copyright 2010 The Freetype-Go Authors", "files": ["LICENSE", "licenses/ftl.txt"] },
+  "github.com/xi2/xz": { "license": "Public Domain", "files": ["LICENSE"] }
+ },
+ "fontLicenses": { "Chiron GoRound TC": "OFL-1.1" },
+ "fontDirs": [
+  { "dir": "web/Office/common/fonts", "usedBy": "Office" },
+  { "dir": "web/Yoru no Hana/assets/fonts", "usedBy": "Yoru no Hana" },
+  { "dir": "system/locale/fonts", "usedBy": "System Fonts" },
+  { "dir": "system/share/fonts", "usedBy": "File sharing" }
+ ],
+ "components": [
+  {"name": "jQuery", "version": "3.4.1", "category": "web", "license": "MIT", "url": "https://jquery.com/", "copyright": "Copyright (c) OpenJS Foundation and other contributors", "usedBy": ["Desktop", "System pages", "Web apps"]},
+  {"name": "jQuery (legacy)", "version": "1.3.2", "category": "web", "license": "MIT", "url": "https://jquery.com/", "copyright": "Copyright (c) 2009 John Resig", "usedBy": ["Code Studio"], "note": "Dual licensed MIT / GPL; used here under MIT."},
+  {"name": "Color Picker", "category": "web", "license": "MIT", "url": "https://www.eyecon.ro/colorpicker/", "copyright": "Copyright (c) Stefan Petre", "usedBy": ["Code Studio"], "note": "Dual licensed MIT / GPL; used here under MIT."},
+  {"name": "Semantic UI", "version": "2.4.2", "category": "web", "license": "MIT", "url": "https://github.com/Semantic-Org/Semantic-UI", "copyright": "Copyright (c) 2015 Semantic Org", "usedBy": ["Desktop", "System pages", "Web apps"]},
+  {"name": "Font Awesome Free (icons in Semantic UI)", "version": "5", "category": "web", "license": "CC-BY-4.0", "url": "https://fontawesome.com/license/free", "copyright": "Copyright (c) Fonticons, Inc.", "usedBy": ["Desktop", "System pages", "Web apps"], "note": "Icons are CC BY 4.0, the icon font files are under the SIL Open Font License 1.1."},
+  {"name": "Alpine.js", "version": "3.8.1", "category": "web", "license": "MIT", "url": "https://alpinejs.dev/", "copyright": "Copyright (c) 2019-2021 Caleb Porzio and contributors", "usedBy": ["Arozcast", "Musicify", "Photo"]},
+  {"name": "clipboard.js", "version": "2.0.6", "category": "web", "license": "MIT", "url": "https://clipboardjs.com/", "copyright": "Copyright (c) Zeno Rocha", "usedBy": ["System pages", "Serverless"]},
+  {"name": "html2canvas", "version": "1.4.1", "category": "web", "license": "MIT", "url": "https://html2canvas.hertzen.com/", "copyright": "Copyright (c) 2022 Niklas von Hertzen", "usedBy": ["Office", "System pages"]},
+  {"name": "QRCode.js", "category": "web", "license": "MIT", "url": "https://github.com/davidshimjs/qrcodejs", "copyright": "Copyright (c) 2012 davidshimjs", "usedBy": ["File Manager", "Drive"]},
+  {"name": "AOS (Animate On Scroll)", "category": "web", "license": "MIT", "url": "https://github.com/michalsnik/aos", "copyright": "Copyright (c) 2015 Michał Sajnóg", "usedBy": ["Web apps"]},
+  {"name": "forge SHA-256 (from node-forge)", "category": "web", "license": "BSD-3-Clause", "url": "https://github.com/digitalbazaar/forge", "copyright": "Copyright (c) 2010 Digital Bazaar, Inc.", "usedBy": ["File uploads"]},
+  {"name": "Skeleton", "version": "2.0.4", "category": "web", "license": "MIT", "url": "http://getskeleton.com/", "copyright": "Copyright (c) 2014 Dave Gamache", "usedBy": ["Web apps"]},
+  {"name": "normalize.css", "version": "3.0.2", "category": "web", "license": "MIT", "url": "https://necolas.github.io/normalize.css/", "copyright": "Copyright (c) Nicolas Gallagher and Jonathan Neal", "usedBy": ["Web apps"]},
+
+  {"name": "three.js", "version": "r185", "category": "web", "license": "MIT", "url": "https://threejs.org/", "usedBy": ["3D Modeler", "3D Viewer", "Blocky", "Gerber Viewer"], "files": ["web/3D Viewer/lib/three/LICENSE"]},
+  {"name": "PDF.js", "version": "2.7.570", "category": "web", "license": "Apache-2.0", "url": "https://mozilla.github.io/pdf.js/", "copyright": "Copyright 2020 Mozilla Foundation", "usedBy": ["Drive", "Office", "PDF Editor", "PDF Viewer"], "files": ["web/Drive/vendor/pdfjs/LICENSE"]},
+  {"name": "Adobe CMap resources", "category": "web", "license": "BSD-3-Clause", "url": "https://github.com/adobe-type-tools/cmap-resources", "copyright": "Copyright 1990-2009 Adobe Systems Incorporated", "usedBy": ["Drive", "Office", "PDF Editor", "PDF Viewer"], "files": ["web/PDF Viewer/cmaps/LICENSE"]},
+  {"name": "pdf-lib", "category": "web", "license": "MIT", "url": "https://pdf-lib.js.org/", "copyright": "Copyright (c) 2019 Andrew Dillon", "usedBy": ["Office", "PDF Editor", "Text"]},
+  {"name": "fontkit (@pdf-lib/fontkit)", "category": "web", "license": "MIT", "url": "https://github.com/Hopding/fontkit", "copyright": "Copyright (c) 2014 Devon Govett", "usedBy": ["Office", "PDF Editor"]},
+  {"name": "marked", "version": "12.0.0", "category": "web", "license": "MIT", "url": "https://marked.js.org/", "copyright": "Copyright (c) 2011-2024 Christopher Jeffrey", "usedBy": ["Drive", "Office", "Text"]},
+  {"name": "Turndown", "version": "7.2.0", "category": "web", "license": "MIT", "url": "https://github.com/mixmark-io/turndown", "copyright": "Copyright (c) 2017 Dom Christie", "usedBy": ["Text"]},
+  {"name": "turndown-plugin-gfm", "category": "web", "license": "MIT", "url": "https://github.com/mixmark-io/turndown-plugin-gfm", "copyright": "Copyright (c) 2017 Dom Christie", "usedBy": ["Text"]},
+  {"name": "Ace editor", "version": "1.3.3", "category": "web", "license": "BSD-3-Clause", "url": "https://ace.c9.io/", "copyright": "Copyright (c) 2010, Ajax.org B.V.", "usedBy": ["NotepadA", "Docker Manager"]},
+  {"name": "Monaco Editor", "version": "0.20.0", "category": "web", "license": "MIT", "url": "https://microsoft.github.io/monaco-editor/", "copyright": "Copyright (c) 2016 - present Microsoft Corporation", "usedBy": ["Code Studio"], "note": "Includes the Codicon icon font (CC BY 4.0) and the components in its third party notices.", "files": ["web/Code Studio/script/monaco/LICENSE", "web/Code Studio/script/monaco/ThirdPartyNotices.txt"]},
+  {"name": "xterm.js", "category": "web", "license": "MIT", "url": "https://xtermjs.org/", "copyright": "Copyright (c) 2017-2019, The xterm.js authors", "usedBy": ["Terminal", "Docker Manager"], "files": ["web/Terminal/script/xterm/LICENSE"]},
+  {"name": "SimpleMDE", "version": "1.11.2", "category": "web", "license": "MIT", "url": "https://github.com/sparksuite/simplemde-markdown-editor", "copyright": "Copyright (c) 2015 Sparksuite, Inc.", "usedBy": ["MDEditor"], "note": "Bundles CodeMirror (MIT, Marijn Haverbeke and others)."},
+  {"name": "Bulma", "version": "0.9.3", "category": "web", "license": "MIT", "url": "https://bulma.io/", "usedBy": ["Memo"], "files": ["web/Memo/script/bulma/LICENSE"]},
+  {"name": "Lightpick", "category": "web", "license": "MIT", "url": "https://github.com/wakirin/Lightpick", "copyright": "Copyright 2018 Rinat G.", "usedBy": ["Memo"], "files": ["web/Memo/script/lightpick/LICENSE"]},
+  {"name": "Moment.js", "version": "2.22.2 / 2.29.1", "category": "web", "license": "MIT", "url": "https://momentjs.com/", "copyright": "Copyright (c) JS Foundation and other contributors", "usedBy": ["Memo", "System pages"]},
+  {"name": "jsQR", "version": "1.4.0", "category": "web", "license": "Apache-2.0", "url": "https://github.com/cozmo/jsQR", "copyright": "Copyright Cosmo Wolfe", "usedBy": ["OTPAuth"], "files": ["web/Drive/vendor/pdfjs/LICENSE"]},
+  {"name": "RecordRTC", "version": "5.6.2", "category": "web", "license": "MIT", "url": "https://github.com/muaz-khan/RecordRTC", "copyright": "Copyright (c) Muaz Khan", "usedBy": ["Recorder"]},
+  {"name": "ag-psd", "version": "31.0.2", "category": "web", "license": "MIT", "url": "https://github.com/Agamnentzar/ag-psd", "copyright": "Copyright (c) 2016 Agamnentzar", "usedBy": ["Pixel Studio"], "note": "The bundle also contains pako (MIT and Zlib) and base64-js (MIT).", "files": ["web/Pixel Studio/js/vendor/ag-psd.LICENSE.txt"]},
+  {"name": "fflate", "category": "web", "license": "MIT", "url": "https://101arrowz.github.io/fflate", "copyright": "Copyright (c) 2026 Arjun Barrett", "usedBy": ["3D Viewer", "Pixel Studio"], "files": ["web/Pixel Studio/js/vendor/fflate.LICENSE.txt"]},
+  {"name": "jsCalendar", "version": "1.4.4", "category": "web", "license": "MIT", "url": "https://github.com/GramThanos/jsCalendar", "copyright": "Copyright (c) 2019 Grammatopoulos Athanasios-Vasileios", "usedBy": ["Desktop"]},
+  {"name": "Chart.js", "version": "2.9.3 / 3.2.1", "category": "web", "license": "MIT", "url": "https://www.chartjs.org/", "copyright": "Copyright (c) 2014-2021 Chart.js Contributors", "usedBy": ["System pages"]},
+  {"name": "UAParser.js", "version": "0.7.21", "category": "web", "license": "MIT", "url": "https://github.com/faisalman/ua-parser-js", "copyright": "Copyright (c) 2012-2019 Faisal Salman", "usedBy": ["System pages"], "note": "Dual licensed MIT / GPL; used here under MIT."},
+  {"name": "React, React DOM, JSS and helpers", "version": "16.13.1", "category": "web", "license": "MIT", "url": "https://react.dev/", "copyright": "Copyright (c) Facebook, Inc. and its affiliates", "usedBy": ["Photo"], "note": "Compiled into the files under Photo/static. Includes JSS (Oleg Isonen), object-assign (Sindre Sorhus) and classnames (Jed Watson), all MIT."},
+
+  {"name": "planegcs (FreeCAD sketch solver, WebAssembly)", "category": "engine", "license": "LGPL-2.1", "url": "https://github.com/Salusoft89/planegcs", "copyright": "Copyright (c) the FreeCAD and planegcs authors", "usedBy": ["3D Modeler"], "note": "A separate WebAssembly module loaded at run time; it can be replaced.", "files": ["web/3D Modeler/lib/planegcs/LICENSE"]},
+  {"name": "replicad OpenCascade build (WebAssembly)", "version": "1.2.1", "category": "engine", "license": "LGPL-2.1", "url": "https://github.com/sgenoud/replicad", "copyright": "Copyright (c) Open CASCADE SAS and the replicad authors", "usedBy": ["3D Modeler"], "note": "Open CASCADE Technology is LGPL-2.1 with an additional exception. A separate WebAssembly module loaded at run time; it can be replaced.", "files": ["web/3D Modeler/lib/occt/LICENSE"]},
+  {"name": "occt-import-js (WebAssembly)", "category": "engine", "license": "LGPL-2.1", "url": "https://github.com/kovacsv/occt-import-js", "copyright": "Copyright (c) Viktor Kovacs and Open CASCADE SAS", "usedBy": ["3D Viewer"], "note": "A separate WebAssembly module loaded at run time; it can be replaced.", "files": ["web/3D Viewer/lib/occt/license.occt-import-js.txt", "web/3D Viewer/lib/occt/license.occt.txt"]},
+  {"name": "Tesseract OCR (WebAssembly)", "version": "5.5.5", "category": "engine", "license": "Apache-2.0", "url": "https://github.com/tesseract-ocr/tesseract", "usedBy": ["Text recognition", "Photo"], "files": ["mod/ocr/engine/LICENSE-tesseract.txt"]},
+  {"name": "Leptonica (WebAssembly)", "version": "1.87.0", "category": "engine", "license": "BSD-2-Clause", "url": "http://www.leptonica.org/", "usedBy": ["Text recognition"], "files": ["mod/ocr/engine/LICENSE-leptonica.txt"]},
+  {"name": "Tesseract language data", "category": "engine", "license": "Apache-2.0", "url": "https://github.com/tesseract-ocr/tessdata_fast", "usedBy": ["Text recognition"], "note": "eng, chi_tra, jpn and deu.", "files": ["mod/ocr/tessdata/LICENSE"]},
+  {"name": "golang.org/x/net/webdav (modified)", "category": "go", "license": "BSD-3-Clause", "url": "https://pkg.go.dev/golang.org/x/net/webdav", "copyright": "Copyright (c) 2009 The Go Authors", "usedBy": ["Server"], "note": "Forked into mod/network/webdav.", "files": ["mod/network/webdav/LICENSE"]},
+  {"name": "koding/websocketproxy (modified)", "category": "go", "license": "MIT", "url": "https://github.com/koding/websocketproxy", "copyright": "Copyright (c) 2014 Koding, Inc.", "usedBy": ["Server"], "note": "Forked into mod/network/websocketproxy.", "files": ["mod/network/websocketproxy/LICENSE.md"]},
+
+  {"name": "Shippori Mincho", "category": "font", "license": "OFL-1.1", "url": "https://fonts.google.com/specimen/Shippori+Mincho", "copyright": "Copyright 2021 The Shippori Mincho Project Authors", "usedBy": ["Yoru no Hana"], "files": ["web/Office/common/fonts/OFL.txt"]},
+  {"name": "Lato", "category": "font", "license": "OFL-1.1", "url": "https://www.latofonts.com/", "copyright": "Copyright (c) 2010-2015 Łukasz Dziedzic", "usedBy": ["Desktop", "System pages"], "files": ["web/Office/common/fonts/OFL.txt"]},
+  {"name": "Raleway", "category": "font", "license": "OFL-1.1", "url": "https://fonts.google.com/specimen/Raleway", "copyright": "Copyright 2010 The Raleway Project Authors", "usedBy": ["Web apps"], "files": ["web/Office/common/fonts/OFL.txt"]},
+
+  {"name": "Japan wallpapers", "category": "media", "license": "CC-BY-NC-3.0", "url": "https://www.3sdesign.io", "copyright": "Contributed by Samuel 3s (www.3sdesign.io)", "usedBy": ["Desktop"], "note": "Non-commercial use only."},
+  {"name": "Nature wallpapers", "category": "media", "license": "CC-BY-SA-3.0", "copyright": "Contributed by Koton Ko (photo 0) and Thomas Yung (photos 1 - 3)", "usedBy": ["Desktop"]},
+  {"name": "Pixabay pictures", "category": "media", "license": "Pixabay", "url": "https://pixabay.com/", "copyright": "Copyright (c) the respective Pixabay contributors", "usedBy": ["Wallpapers and sample pictures"]}
+ ]
+}

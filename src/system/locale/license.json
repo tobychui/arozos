@@ -1,0 +1,107 @@
+{
+    "author": "tobychui",
+    "version": "1.0",
+    "keys": {
+        "en-us": {
+            "name": "English (US)",
+            "fontFamily": "Arial, Helvetica, sans-serif",
+            "strings": {
+                "license/desc": "Third party software, fonts and artwork that ship with ArozOS. Each keeps its own license.",
+                "license/search": "Search by name, license or app",
+                "license/usedby": "Used by",
+                "license/empty": "Nothing matches your search",
+                "license/failed": "Unable to load the license list",
+                "license/category/all": "All",
+                "license/category/web": "Web libraries",
+                "license/category/go": "Server (Go)",
+                "license/category/engine": "Engines and data",
+                "license/category/font": "Fonts",
+                "license/category/media": "Artwork"
+            }
+        },
+        "zh-tw": {
+            "name": "繁體中文（台灣）",
+            "fontFamily": "\"Microsoft JhengHei\",\"SimHei\", \"Apple LiGothic Medium\", \"STHeiti\"",
+            "strings": {
+                "license/desc": "ArozOS 隨附的第三方軟體、字型與美術素材，各自沿用其原有授權條款。",
+                "license/search": "依名稱、授權或應用程式搜尋",
+                "license/usedby": "使用於",
+                "license/empty": "沒有符合搜尋條件的項目",
+                "license/failed": "無法載入授權清單",
+                "license/category/all": "全部",
+                "license/category/web": "網頁函式庫",
+                "license/category/go": "伺服器 (Go)",
+                "license/category/engine": "引擎與資料",
+                "license/category/font": "字型",
+                "license/category/media": "美術素材"
+            }
+        },
+        "zh-hk": {
+            "name": "繁體中文（香港）",
+            "fontFamily": "\"Microsoft JhengHei\",\"SimHei\", \"Apple LiGothic Medium\", \"STHeiti\"",
+            "strings": {
+                "license/desc": "ArozOS 隨附的第三方軟件、字型及美術素材，各自沿用其原有授權條款。",
+                "license/search": "按名稱、授權或應用程式搜尋",
+                "license/usedby": "用於",
+                "license/empty": "沒有符合搜尋條件的項目",
+                "license/failed": "無法載入授權清單",
+                "license/category/all": "全部",
+                "license/category/web": "網頁程式庫",
+                "license/category/go": "伺服器 (Go)",
+                "license/category/engine": "引擎及資料",
+                "license/category/font": "字型",
+                "license/category/media": "美術素材"
+            }
+        },
+        "zh-cn": {
+            "name": "简体中文",
+            "strings": {
+                "license/desc": "ArozOS 附带的第三方软件、字体与美术素材，各自沿用其原有许可证。",
+                "license/search": "按名称、许可证或应用搜索",
+                "license/usedby": "用于",
+                "license/empty": "没有符合搜索条件的项目",
+                "license/failed": "无法加载许可证列表",
+                "license/category/all": "全部",
+                "license/category/web": "网页库",
+                "license/category/go": "服务器 (Go)",
+                "license/category/engine": "引擎与数据",
+                "license/category/font": "字体",
+                "license/category/media": "美术素材"
+            }
+        },
+        "ja-jp": {
+            "name": "日本語",
+            "fontFamily": "\"Meiryo UI\", \"Arial Unicode MS\", \"Hiragino Kaku Gothic Pro\"",
+            "strings": {
+                "license/desc": "ArozOS に同梱されているサードパーティのソフトウェア、フォント、アートワークです。それぞれ固有のライセンスに従います。",
+                "license/search": "名前、ライセンス、アプリで検索",
+                "license/usedby": "使用先",
+                "license/empty": "一致する項目はありません",
+                "license/failed": "ライセンス一覧を読み込めません",
+                "license/category/all": "すべて",
+                "license/category/web": "Web ライブラリ",
+                "license/category/go": "サーバー (Go)",
+                "license/category/engine": "エンジンとデータ",
+                "license/category/font": "フォント",
+                "license/category/media": "アートワーク"
+            }
+        },
+        "ko-kr": {
+            "name": "한국어",
+            "fontFamily": "\"Malgun Gothic\", \"Apple SD Gothic Neo\"",
+            "strings": {
+                "license/desc": "ArozOS에 포함된 서드파티 소프트웨어, 글꼴 및 아트워크입니다. 각각 고유한 라이선스를 따릅니다.",
+                "license/search": "이름, 라이선스 또는 앱으로 검색",
+                "license/usedby": "사용처",
+                "license/empty": "검색 결과가 없습니다",
+                "license/failed": "라이선스 목록을 불러올 수 없습니다",
+                "license/category/all": "전체",
+                "license/category/web": "웹 라이브러리",
+                "license/category/go": "서버 (Go)",
+                "license/category/engine": "엔진 및 데이터",
+                "license/category/font": "글꼴",
+                "license/category/media": "아트워크"
+            }
+        }
+    }
+}

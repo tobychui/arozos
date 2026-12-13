@@ -1,0 +1,8 @@
+Pixabay License
+
+{{copyright}}
+
+Content from Pixabay may be used, copied, modified and adapted free of charge,
+for commercial and non commercial purposes, without attribution. It may not be
+sold or redistributed on its own. The full terms are at:
+https://pixabay.com/service/license-summary/

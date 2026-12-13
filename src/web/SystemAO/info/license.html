@@ -1,32 +1,211 @@
 <!DOCTYPE html>
 <head>
-    <title>Licenses</title>
+    <title>Open Source</title>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0 user-scalable=no">
-    <link rel="stylesheet" href="../../script/semantic/semantic.min.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script type="text/javascript" src="../../script/jquery.min.js"></script>
-    <script type="text/javascript" src="../../script/semantic/semantic.min.js"></script>
-    <script type="text/javascript" src="../../script/ao_module.js"></script>
-    <style>
-    #sys-setting-page { padding: 20px; }
-    </style>
+    <script type="text/javascript" src="../../script/applocale.js"></script>
 </head>
 
 <body>
-    <div id="sys-setting-page">
-        <div class="ss-page-desc">This page shows all the licenses of the related open source resources used in this project.</div>
-        <div id="mainarea"></div>
-        <br><br>
+    <style>
+        #oss-root .oss-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+        #oss-root .oss-search {
+            flex: 1 1 220px; min-width: 0; height: 30px; padding: 0 10px; box-sizing: border-box;
+            border: 1px solid var(--ss-border-strong); border-radius: var(--ss-radius-sm);
+            background: var(--ss-field); color: var(--ss-text); font: inherit; font-size: 13px; outline: none;
+        }
+        #oss-root .oss-search:focus { border-color: var(--ss-accent); box-shadow: 0 0 0 3px var(--ss-focus); }
+        #oss-root .oss-filters { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 8px; background: var(--ss-surface-3); }
+        #oss-root .oss-filters button {
+            height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+            color: var(--ss-text-2); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+        }
+        #oss-root .oss-filters button.active { background: var(--ss-surface); color: var(--ss-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+        #oss-root .oss-filters button span { margin-left: 5px; color: var(--ss-muted); font-weight: 400; }
+
+        #oss-root .oss-section { margin-bottom: 18px; }
+        #oss-root .oss-section h4 { margin: 0 2px 6px; font-size: 12px; font-weight: 600; color: var(--ss-text-2); }
+        #oss-root .oss-list { background: var(--ss-surface); border: 1px solid var(--ss-border); border-radius: var(--ss-radius); overflow: hidden; }
+        #oss-root .oss-item + .oss-item { border-top: 1px solid var(--ss-border); }
+
+        #oss-root .oss-row {
+            display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 14px; border: 0;
+            background: transparent; color: var(--ss-text); font: inherit; text-align: left; cursor: pointer;
+        }
+        #oss-root .oss-row:hover { background: var(--ss-hover); }
+        #oss-root .oss-row:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }
+        #oss-root .oss-main { flex: 1; min-width: 0; }
+        #oss-root .oss-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+        #oss-root .oss-version { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--ss-muted); }
+        #oss-root .oss-sub { margin-top: 1px; font-size: 11.5px; color: var(--ss-text-3); overflow-wrap: anywhere; }
+        #oss-root .oss-badge {
+            flex: 0 1 auto; max-width: 45%; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 500;
+            background: var(--ss-surface-3); color: var(--ss-text-2); text-align: center; overflow-wrap: anywhere;
+        }
+        #oss-root .oss-badge.copyleft { background: var(--ss-warning-soft); color: var(--ss-warning); }
+        #oss-root .oss-chevron { flex-shrink: 0; width: 12px; height: 12px; color: var(--ss-muted); transition: transform 0.12s; }
+        #oss-root .oss-item.open .oss-chevron { transform: rotate(90deg); }
+
+        #oss-root .oss-detail { padding: 2px 14px 14px; font-size: 12px; color: var(--ss-text-2); }
+        #oss-root .oss-detail p { margin: 0 0 8px; }
+        #oss-root .oss-detail a { color: var(--ss-link); overflow-wrap: anywhere; }
+        #oss-root .oss-detail pre {
+            max-height: 300px; margin: 8px 0 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+            border-radius: var(--ss-radius-sm); background: var(--ss-surface-2); color: var(--ss-text);
+            font-family: var(--ss-mono, monospace); font-size: 11.5px; line-height: 1.55;
+        }
+        #oss-root .oss-empty { padding: 30px 10px; text-align: center; font-size: 13px; color: var(--ss-muted); }
+    </style>
+
+    <div id="oss-root">
+        <div class="ss-page-desc" id="oss-desc">Third party software, fonts and artwork that ship with ArozOS. Each keeps its own license.</div>
+        <div class="oss-toolbar">
+            <input type="search" class="oss-search" id="oss-search" autocomplete="off" spellcheck="false" placeholder="Search by name, license or app">
+            <div class="oss-filters" id="oss-filters" role="group"></div>
+        </div>
+        <div id="oss-list"><div class="oss-empty">Loading</div></div>
     </div>
+
+    <script>
+    (function () {
+        var CATEGORIES = [
+            ['web', 'Web libraries'],
+            ['go', 'Server (Go)'],
+            ['engine', 'Engines and data'],
+            ['font', 'Fonts'],
+            ['media', 'Artwork']
+        ];
+        var CHEVRON = '<svg class="oss-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+        var root = document.getElementById('oss-root');
+        //Opened on its own there is no shell to bring the colour tokens in
+        if (!document.getElementById('detail-inner')) {
+            var tokens = document.createElement('link');
+            tokens.rel = 'stylesheet';
+            tokens.href = '../system_setting/tokens.css';
+            document.head.appendChild(tokens);
+            document.body.style.cssText = 'margin:0;padding:22px;background:var(--ss-bg);color:var(--ss-text);font-family:sans-serif';
+        }
+
+        var locale = typeof NewAppLocale === 'function' ? NewAppLocale() : null;
+        var data = null;
+        var filter = 'all';
+
+        function t(key, fallback) {
+            try { return locale.getString(key, fallback) || fallback; } catch (e) { return fallback; }
+        }
+
+        function element(tag, className, text) {
+            var node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text) node.textContent = text;
+            return node;
+        }
+
+        function detail(item) {
+            var box = element('div', 'oss-detail');
+            if (item.note) box.appendChild(element('p', '', item.note));
+            if (item.copyright) box.appendChild(element('p', '', item.copyright));
+            if (item.usedBy) box.appendChild(element('p', '', t('license/usedby', 'Used by') + ': ' + item.usedBy.join(', ')));
+            if (item.url && /^https?:\/\//i.test(item.url)) {
+                var link = element('a', '', item.url);
+                link.href = item.url;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                box.appendChild(link);
+            }
+            (item.texts || []).forEach(function (id) {
+                box.appendChild(element('pre', '', data.texts[id]));
+            });
+            return box;
+        }
+
+        function row(item) {
+            var box = element('div', 'oss-item');
+            var button = element('button', 'oss-row');
+            button.type = 'button';
+            button.setAttribute('aria-expanded', 'false');
+
+            var main = element('div', 'oss-main');
+            var name = element('div', 'oss-name', item.name);
+            if (item.version) name.appendChild(element('span', 'oss-version', item.version));
+            main.appendChild(name);
+            var sub = item.category === 'go' ? item.copyright : (item.usedBy || []).join(', ');
+            if (sub) main.appendChild(element('div', 'oss-sub', sub));
+
+            //Licenses that ask more of a redistributor than keeping the notice
+            var copyleft = /GPL|MPL|-SA-|-NC-/.test(item.license);
+            button.appendChild(main);
+            button.appendChild(element('span', 'oss-badge' + (copyleft ? ' copyleft' : ''), item.license));
+            button.insertAdjacentHTML('beforeend', CHEVRON);
+            button.addEventListener('click', function () {
+                var open = box.classList.toggle('open');
+                button.setAttribute('aria-expanded', String(open));
+                if (open) box.appendChild(detail(item));
+                else box.removeChild(box.lastChild);
+            });
+            box.appendChild(button);
+            return box;
+        }
+
+        function matches(item, words) {
+            var haystack = [item.name, item.license, item.copyright, item.note, (item.usedBy || []).join(' ')].join(' ').toLowerCase();
+            return words.every(function (word) { return haystack.indexOf(word) >= 0; });
+        }
+
+        function render() {
+            if (!data) return;
+            var words = document.getElementById('oss-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+            var found = data.components.filter(function (item) { return matches(item, words); });
+            var list = document.getElementById('oss-list');
+            var filters = document.getElementById('oss-filters');
+            list.textContent = '';
+            filters.textContent = '';
+
+            [['all', 'All']].concat(CATEGORIES).forEach(function (category) {
+                var count = found.filter(function (item) { return category[0] === 'all' || item.category === category[0]; }).length;
+                var button = element('button', category[0] === filter ? 'active' : '', t('license/category/' + category[0], category[1]));
+                button.type = 'button';
+                button.setAttribute('aria-pressed', String(category[0] === filter));
+                button.appendChild(element('span', '', String(count)));
+                button.addEventListener('click', function () {
+                    filter = category[0];
+                    render();
+                });
+                filters.appendChild(button);
+            });
+
+            CATEGORIES.forEach(function (category) {
+                if (filter !== 'all' && filter !== category[0]) return;
+                var items = found.filter(function (item) { return item.category === category[0]; });
+                if (!items.length) return;
+                var section = element('div', 'oss-section');
+                section.appendChild(element('h4', '', t('license/category/' + category[0], category[1])));
+                var card = element('div', 'oss-list');
+                items.forEach(function (item) { card.appendChild(row(item)); });
+                section.appendChild(card);
+                list.appendChild(section);
+            });
+            if (!list.firstChild) list.appendChild(element('div', 'oss-empty', t('license/empty', 'Nothing matches your search')));
+        }
+
+        function load() {
+            root.querySelector('#oss-desc').textContent = t('license/desc', root.querySelector('#oss-desc').textContent);
+            var search = document.getElementById('oss-search');
+            search.placeholder = t('license/search', search.placeholder);
+            search.addEventListener('input', render);
+            $.getJSON('../info/license/licenses.json').done(function (result) {
+                data = result;
+                render();
+            }).fail(function () {
+                document.getElementById('oss-list').textContent = t('license/failed', 'Unable to load the license list');
+            });
+        }
+
+        if (locale) locale.init('../locale/license.json', load, load);
+        else load();
+    })();
+    </script>
 </body>
-<script>
-    $.get("../../system/info/license", function(data){
-        data.forEach(license => {
-            $("#mainarea").append(`<div class="ui blue segment">
-                <h3>${license[0]}</h3>
-                <p>${license[1].split("\n").join("<br>")}</p>
-            </div>`)
-        });
-    });
-</script>
 </html>
