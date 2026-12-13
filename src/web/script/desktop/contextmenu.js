@@ -160,6 +160,9 @@ window.addEventListener("contextmenu",
             dockHideWindowList();
             dockMenuItem = $(clickTarget).closest(".dockItem");
             showMenu = dockBuildContextMenu(dockMenuItem);
+        } else if ($(clickTarget).closest("#desktopWidgets .dtWidget").length > 0){
+            //Weather / calendar widget: open, refresh, settings, remove (widgets.js)
+            showMenu = widgetBuildContextMenu($(clickTarget).closest(".dtWidget"));
         }
 
         if (showMenu){

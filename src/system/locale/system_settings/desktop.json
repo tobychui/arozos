@@ -143,7 +143,18 @@
                 "sm/sc/video": "影片",
                 "sm/sc/opens": "在檔案管理員中開啟 {folder}",
                 "sm/sc/missing": "你的主資料夾中沒有 {folder} 資料夾",
-                "ast/savefailed": "無法儲存"
+                "ast/savefailed": "無法儲存",
+                "wdg/desc": "顯示在桌面右上角的小工具，變更會即時儲存。",
+                "wdg/widgets": "小工具",
+                "wdg/weather": "天氣",
+                "wdg/weather/desc": "你所在位置或天氣應用程式中第一個地點的目前天氣與未來數小時預報。",
+                "wdg/weather/missing": "你的帳戶無法使用天氣應用程式。",
+                "wdg/calendar": "行事曆",
+                "wdg/calendar/desc": "今天的日期與行程，以及未來一週的安排。",
+                "wdg/calendar/missing": "你的帳戶無法使用行事曆應用程式，小工具只會顯示日期。",
+                "wdg/note": "桌面在前景時，小工具會以完整色彩顯示；開啟視窗時則變為半透明。在小工具上按右鍵可重新整理或移除。",
+                "wdg/saved": "已儲存",
+                "wdg/savefailed": "無法儲存"
             },
             "titles": {},
             "placeholder": {}
@@ -289,7 +300,18 @@
                 "sm/sc/video": "影片",
                 "sm/sc/opens": "在檔案管理員中開啟 {folder}",
                 "sm/sc/missing": "你的主資料夾中沒有 {folder} 資料夾",
-                "ast/savefailed": "無法儲存"
+                "ast/savefailed": "無法儲存",
+                "wdg/desc": "顯示在桌面右上角的小工具，變更會即時儲存。",
+                "wdg/widgets": "小工具",
+                "wdg/weather": "天氣",
+                "wdg/weather/desc": "你所在位置或天氣應用程式中第一個地點的目前天氣與未來數小時預報。",
+                "wdg/weather/missing": "你的帳戶無法使用天氣應用程式。",
+                "wdg/calendar": "行事曆",
+                "wdg/calendar/desc": "今天的日期與行程，以及未來一週的安排。",
+                "wdg/calendar/missing": "你的帳戶無法使用行事曆應用程式，小工具只會顯示日期。",
+                "wdg/note": "桌面在前景時，小工具會以完整色彩顯示；開啟視窗時則變為半透明。在小工具上按右鍵可重新整理或移除。",
+                "wdg/saved": "已儲存",
+                "wdg/savefailed": "無法儲存"
             },
             "titles": {},
             "placeholder": {}
@@ -435,7 +457,18 @@
                 "sm/sc/video": "视频",
                 "sm/sc/opens": "在文件管理器中打开 {folder}",
                 "sm/sc/missing": "你的主文件夹中没有 {folder} 文件夹",
-                "ast/savefailed": "无法保存"
+                "ast/savefailed": "无法保存",
+                "wdg/desc": "显示在桌面右上角的小组件，更改会立即保存。",
+                "wdg/widgets": "小组件",
+                "wdg/weather": "天气",
+                "wdg/weather/desc": "你所在位置或天气应用中第一个地点的当前天气与未来数小时预报。",
+                "wdg/weather/missing": "你的账户无法使用天气应用。",
+                "wdg/calendar": "日历",
+                "wdg/calendar/desc": "今天的日期与日程，以及未来一周的安排。",
+                "wdg/calendar/missing": "你的账户无法使用日历应用，小组件只会显示日期。",
+                "wdg/note": "桌面在前台时，小组件以完整色彩显示；打开窗口时则变为半透明。右键点击小组件可刷新或移除。",
+                "wdg/saved": "已保存",
+                "wdg/savefailed": "无法保存"
             },
             "titles": {},
             "placeholder": {}
@@ -581,7 +614,18 @@
                 "sm/sc/video": "Videos",
                 "sm/sc/opens": "Opens {folder} in the File Manager",
                 "sm/sc/missing": "There is no {folder} folder in your home folder",
-                "ast/savefailed": "Could not save"
+                "ast/savefailed": "Could not save",
+                "wdg/desc": "Widgets in the top right corner of the desktop. Changes are saved as you make them.",
+                "wdg/widgets": "Widgets",
+                "wdg/weather": "Weather",
+                "wdg/weather/desc": "The current conditions and the coming hours where you are, or at the first place in the Weather app.",
+                "wdg/weather/missing": "The Weather app is not available to your account.",
+                "wdg/calendar": "Calendar",
+                "wdg/calendar/desc": "Today's date and events, and what is coming up in the week ahead.",
+                "wdg/calendar/missing": "The Calendar app is not available to your account, so the widget shows the date only.",
+                "wdg/note": "Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to refresh or remove it.",
+                "wdg/saved": "Saved",
+                "wdg/savefailed": "Could not save"
             },
             "titles": {},
             "placeholder": {}
@@ -727,7 +771,18 @@
                 "sm/sc/video": "Videos",
                 "sm/sc/opens": "Opens {folder} in the File Manager",
                 "sm/sc/missing": "There is no {folder} folder in your home folder",
-                "ast/savefailed": "Could not save"
+                "ast/savefailed": "Could not save",
+                "wdg/desc": "Widgets in the top right corner of the desktop. Changes are saved as you make them.",
+                "wdg/widgets": "Widgets",
+                "wdg/weather": "Weather",
+                "wdg/weather/desc": "The current conditions and the coming hours where you are, or at the first place in the Weather app.",
+                "wdg/weather/missing": "The Weather app is not available to your account.",
+                "wdg/calendar": "Calendar",
+                "wdg/calendar/desc": "Today's date and events, and what is coming up in the week ahead.",
+                "wdg/calendar/missing": "The Calendar app is not available to your account, so the widget shows the date only.",
+                "wdg/note": "Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to refresh or remove it.",
+                "wdg/saved": "Saved",
+                "wdg/savefailed": "Could not save"
             },
             "titles": {},
             "placeholder": {}
@@ -873,7 +928,18 @@
                 "sm/sc/video": "ビデオ",
                 "sm/sc/opens": "ファイルマネージャーで {folder} を開きます",
                 "sm/sc/missing": "ホームフォルダーに {folder} フォルダーがありません",
-                "ast/savefailed": "保存できませんでした"
+                "ast/savefailed": "保存できませんでした",
+                "wdg/desc": "デスクトップの右上に表示するウィジェットです。変更はすぐに保存されます。",
+                "wdg/widgets": "ウィジェット",
+                "wdg/weather": "天気",
+                "wdg/weather/desc": "現在地、または天気アプリの最初の場所の現在の天気と数時間先の予報。",
+                "wdg/weather/missing": "お使いのアカウントでは天気アプリを利用できません。",
+                "wdg/calendar": "カレンダー",
+                "wdg/calendar/desc": "今日の日付と予定、そして今後1週間の予定。",
+                "wdg/calendar/missing": "お使いのアカウントではカレンダーアプリを利用できないため、ウィジェットには日付のみが表示されます。",
+                "wdg/note": "デスクトップが前面にあるときはフルカラーで表示され、ウィンドウを開いている間は半透明になります。ウィジェットを右クリックすると更新または削除できます。",
+                "wdg/saved": "保存しました",
+                "wdg/savefailed": "保存できませんでした"
             },
             "titles": {},
             "placeholder": {}
@@ -1019,7 +1085,18 @@
                 "sm/sc/video": "동영상",
                 "sm/sc/opens": "파일 관리자에서 {folder} 열기",
                 "sm/sc/missing": "홈 폴더에 {folder} 폴더가 없습니다",
-                "ast/savefailed": "저장할 수 없습니다"
+                "ast/savefailed": "저장할 수 없습니다",
+                "wdg/desc": "바탕 화면 오른쪽 위에 표시되는 위젯입니다. 변경 사항은 바로 저장됩니다.",
+                "wdg/widgets": "위젯",
+                "wdg/weather": "날씨",
+                "wdg/weather/desc": "현재 위치 또는 날씨 앱의 첫 번째 장소의 현재 날씨와 앞으로 몇 시간의 예보.",
+                "wdg/weather/missing": "사용자 계정에서 날씨 앱을 사용할 수 없습니다.",
+                "wdg/calendar": "캘린더",
+                "wdg/calendar/desc": "오늘 날짜와 일정, 그리고 앞으로 일주일의 일정.",
+                "wdg/calendar/missing": "사용자 계정에서 캘린더 앱을 사용할 수 없어 위젯에 날짜만 표시됩니다.",
+                "wdg/note": "바탕 화면이 앞에 있을 때는 선명한 색으로, 창이 열려 있을 때는 반투명하게 표시됩니다. 위젯을 오른쪽 클릭하면 새로 고치거나 제거할 수 있습니다.",
+                "wdg/saved": "저장됨",
+                "wdg/savefailed": "저장할 수 없음"
             },
             "titles": {},
             "placeholder": {}

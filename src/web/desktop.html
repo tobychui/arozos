@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="./script/desktop/notifications.css">
     <link rel="stylesheet" href="./script/desktop/quickaccess.css">
     <link rel="stylesheet" href="./script/desktop/backgroundtasks.css">
+    <link rel="stylesheet" href="./script/desktop/widgets.css">
     <script>
         //Force redirection if it is on mobile
         if( /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ) {
@@ -40,6 +41,9 @@
     <div id="bgwrapper" class="background-wrapper" allowdrop="true" ondrop="drop(event)" ondragstart="return false;" onclick="event.preventDefault(); hideAllContextMenus();" ondblclick="event.preventDefault();event.stopImmediatePropagation();" ondragover="allowDrop(event);"
         align="center" draggable="false">
     </div>
+
+    <!-- Weather and calendar widgets, off unless turned on in System Settings > Desktop > Widgets (script/desktop/widgets.js) -->
+    <div id="desktopWidgets" ondrop="drop(event)" ondragover="allowDrop(event);"></div>
 
     <!-- Transient notification toasts -->
     <div id="notificationToastContainer"></div>
@@ -287,6 +291,7 @@
     <script type="text/javascript" src="./script/desktop/contextmenu.js"></script>
     <script type="text/javascript" src="./script/desktop/fileactions.js"></script>
     <script type="text/javascript" src="./script/desktop/share.js"></script>
+    <script type="text/javascript" src="./script/desktop/widgets.js"></script>
     <script type="text/javascript" src="./script/desktop/boot.js"></script>
 </body>
 

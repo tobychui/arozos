@@ -1,0 +1,125 @@
+/*
+    Weather - forecast of one place, cached on the server
+
+    POST: lat, lon   decimal degrees
+          refresh    "true" to skip the cache (the app's refresh button)
+
+    Reply: {ok, fetched, cached, stale, nextUpdate, forecast, air}
+        forecast  the Open-Meteo forecast (metric units, local times of the
+                  place, 10 days of daily and hourly values)
+        air       Open-Meteo air quality (US AQI, PM2.5, PM10), or null
+
+    Every user shares one cache entry per place (coordinates rounded to two
+    decimals, about 1 km). An entry is reused for CACHE_TTL; the refresh
+    button skips it, but a place is never fetched twice within
+    REFRESH_FLOOR. When Open-Meteo cannot be reached, the last copy is sent
+    with stale: true.
+*/
+includes("common.js");
+requirelib("http");
+
+var CACHE_TTL = 30 * 60 * 1000;          //Periodic update: at most every 30 minutes
+var REFRESH_FLOOR = 60 * 1000;           //A manual refresh fetches at most once a minute
+var KEEP_FOR = 3 * 24 * 60 * 60 * 1000;  //Unused entries are deleted after three days
+
+var FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+var AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
+
+var CURRENT_FIELDS = "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation," +
+    "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
+    "visibility,dew_point_2m,uv_index";
+var HOURLY_FIELDS = "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m," +
+    "precipitation_probability,precipitation,weather_code,pressure_msl,visibility," +
+    "wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day";
+var DAILY_FIELDS = "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max," +
+    "apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum," +
+    "precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant";
+
+function forecastURL(lat, lon){
+    return FORECAST_URL + "?latitude=" + lat + "&longitude=" + lon +
+        "&current=" + CURRENT_FIELDS +
+        "&hourly=" + HOURLY_FIELDS +
+        "&daily=" + DAILY_FIELDS +
+        "&timezone=auto&forecast_days=10";
+}
+
+function airURL(lat, lon){
+    return AIR_URL + "?latitude=" + lat + "&longitude=" + lon +
+        "&current=us_aqi,pm2_5,pm10&hourly=us_aqi&timezone=auto&forecast_days=5";
+}
+
+function reply(entry, cached, stale, error){
+    var out = {
+        ok: true,
+        fetched: entry.fetched,
+        cached: cached,
+        stale: stale,
+        nextUpdate: entry.fetched + CACHE_TTL,
+        forecast: entry.forecast,
+        air: entry.air || null
+    };
+    if (error){
+        out.error = error;
+    }
+    sendJSONResp(out);
+}
+
+function main(){
+    var lat = parseFloat(wxParam(lat_, ""));
+    var lon = parseFloat(wxParam(lon_, ""));
+    var force = wxParam(refresh_, "") === "true";
+    if (!wxValidCoordinates(lat, lon)){
+        sendJSONResp({ok: false, error: "invalid coordinates"});
+        return;
+    }
+
+    wxEnsureTable();
+    var rlat = wxRound(lat);
+    var rlon = wxRound(lon);
+    var key = "cache/" + rlat + "," + rlon;
+    var entry = wxRead(key);
+    var now = Date.now();
+    var age = entry ? now - entry.fetched : Infinity;
+
+    if (entry && age < (force ? REFRESH_FLOOR : CACHE_TTL)){
+        reply(entry, true, false);
+        return;
+    }
+
+    var forecast;
+    try {
+        forecast = wxFetchJSON(forecastURL(rlat, rlon));
+        if (!forecast || !forecast.hourly || !forecast.daily){
+            throw new Error("unexpected forecast reply");
+        }
+    } catch (e) {
+        if (entry){
+            reply(entry, true, true, String(e.message || e));
+        } else {
+            sendJSONResp({ok: false, error: "Weather service unreachable: " + (e.message || e)});
+        }
+        return;
+    }
+
+    //Air quality is a nice to have: keep the last copy when it fails
+    var air = null;
+    try {
+        air = wxFetchJSON(airURL(rlat, rlon));
+    } catch (e) {
+        air = entry && entry.air ? entry.air : null;
+    }
+
+    entry = {fetched: now, forecast: forecast, air: air};
+    wxWrite(key, entry);
+    wxIndexTouch(key, now + KEEP_FOR);
+    reply(entry, false, false);
+}
+
+/*
+    POST parameters arrive as globals (lat, lon, refresh). Copy them to
+    names of our own before main() declares locals with the same names.
+*/
+var lat_ = (typeof lat === "undefined") ? undefined : lat;
+var lon_ = (typeof lon === "undefined") ? undefined : lon;
+var refresh_ = (typeof refresh === "undefined") ? undefined : refresh;
+main();

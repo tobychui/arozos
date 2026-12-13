@@ -51,6 +51,7 @@ function initDesktop(){
     initUserDefinedThemeColor();
     initAssistiveAccess();
     initStartMenuLayout();
+    initDesktopWidgets();
     hookFloatWindowEvents();
     hookLaunchMenuEvents();
     initLauncherShortcuts();

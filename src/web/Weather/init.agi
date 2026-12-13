@@ -1,0 +1,30 @@
+/*
+    Weather
+
+    Forecasts, current conditions and details for the places a user follows,
+    from the free Open-Meteo API (no key needed). Every request goes through
+    the backend scripts in backend/, which keep one shared cache per place,
+    so the server stays well inside the free usage limits.
+
+    The desktop weather widget (script/desktop/widgets.js) reads the same
+    backend, so it needs this module to be loaded and allowed.
+*/
+
+var moduleLaunchInfo = {
+    Name: "Weather",
+    Desc: "Forecasts and conditions for the places you follow",
+    Group: "Utilities",
+    IconPath: "Weather/img/module_icon.svg",
+    Version: "1.0",
+    StartDir: "Weather/index.html",
+    SupportFW: true,
+    LaunchFWDir: "Weather/index.html",
+    SupportEmb: false,
+    InitFWSize: [1060, 700],
+    SupportedExt: []
+}
+
+registerModule(JSON.stringify(moduleLaunchInfo));
+
+//Cache, geocoding results and per user places all live in one table
+newDBTableIfNotExists("weather");

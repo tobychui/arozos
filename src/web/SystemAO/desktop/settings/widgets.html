@@ -1,0 +1,190 @@
+<!-- Desktop widget settings: loaded into SystemAO/system_setting/index.html as a fragment -->
+<style>
+#wdgRoot {
+    font-family: var(--ss-font, 'Segoe UI', system-ui, sans-serif);
+    color: var(--ss-text);
+}
+#wdgRoot .wdg-row-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    margin-right: -6px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#wdgRoot .wdg-row-icon svg { width: 22px; height: 22px; display: block; }
+#wdgRoot .wdg-row-icon.weather { background: linear-gradient(180deg, #2f7fd8, #6bb3f0); }
+#wdgRoot .wdg-row-icon.calendar { background: #ffffff; border: 1px solid var(--ss-border); }
+#wdgRoot .wdg-unavailable { color: var(--ss-warning); }
+#wdgRoot .ss-note { margin-top: 14px; }
+</style>
+
+<div id="wdgRoot">
+    <div class="ss-page-desc" locale="wdg/desc">Widgets in the top right corner of the desktop. Changes are saved as you make them.</div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="5.4" height="5.4" rx="1.3"/><rect x="8.8" y="1.8" width="5.4" height="5.4" rx="1.3"/><rect x="1.8" y="8.8" width="12.4" height="5.4" rx="1.3"/></svg>
+            <span locale="wdg/widgets">Widgets</span>
+        </div>
+        <div class="ss-card">
+            <div class="ss-row" id="wdgWeatherRow">
+                <div class="wdg-row-icon weather" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4" fill="#ffd43b"/><path d="M8.5 19h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 19z" fill="#ffffff"/></svg>
+                </div>
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/weather">Weather</div>
+                    <div class="ss-row-desc" id="wdgWeatherDesc" locale="wdg/weather/desc">The current conditions and the coming hours where you are, or at the first place in the Weather app.</div>
+                </div>
+                <label class="ss-switch">
+                    <input type="checkbox" id="wdgWeather" data-widget="weather">
+                    <span class="ss-track"></span>
+                </label>
+            </div>
+            <div class="ss-row" id="wdgCalendarRow">
+                <div class="wdg-row-icon calendar" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#ffffff" stroke="#c9c9cc"/><path d="M3 9h18V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z" fill="#ff3b30"/><text x="12" y="18.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1d1d1f" font-family="system-ui, sans-serif" id="wdgCalendarDay">13</text></svg>
+                </div>
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/calendar">Calendar</div>
+                    <div class="ss-row-desc" id="wdgCalendarDesc" locale="wdg/calendar/desc">Today's date and events, and what is coming up in the week ahead.</div>
+                </div>
+                <label class="ss-switch">
+                    <input type="checkbox" id="wdgCalendar" data-widget="calendar">
+                    <span class="ss-track"></span>
+                </label>
+            </div>
+        </div>
+        <div class="ss-note">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 5h.01"/></svg>
+            <span locale="wdg/note">Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to refresh or remove it.</span>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    /*
+        Desktop widget settings.
+
+        Each widget is a desktop preference, "widget-weather" and
+        "widget-calendar" ("true" when on; removed when off, so both stay off
+        for an account that never opened this page). The desktop reads them
+        on start (initDesktopWidgets in script/desktop/widgets.js).
+
+        A desktop that is already open is told at once: directly through
+        setDesktopWidget when this page runs inside it, and through
+        localStorage (desktop/widgetsChanged) for a desktop in another tab.
+
+        The weather widget reads the Weather app's backend and the calendar
+        widget the Calendar app's events, so a switch is greyed out while the
+        account cannot use that app.
+    */
+    var wdgLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
+        init: function (f, cb) { cb(); },
+        translate: function () {},
+        getString: function (k, fallback) { return fallback; }
+    };
+
+    function wdgStr(key, fallback) {
+        return (wdgLocale && wdgLocale.getString) ? wdgLocale.getString(key, fallback) : fallback;
+    }
+
+    var PREF_URL = "../../system/desktop/preference";
+    var WIDGETS = {
+        weather: { pref: "widget-weather", module: "Weather", input: "#wdgWeather", desc: "#wdgWeatherDesc",
+            missing: ["wdg/weather/missing", "The Weather app is not available to your account."] },
+        calendar: { pref: "widget-calendar", module: "Calendar", input: "#wdgCalendar", desc: "#wdgCalendarDesc",
+            missing: ["wdg/calendar/missing", "The Calendar app is not available to your account, so the widget shows the date only."] }
+    };
+
+    function wdgReadPref(key, cb) {
+        $.ajax({ url: PREF_URL, method: "POST", data: { preference: key },
+            success: function (d) { cb(typeof d === "string" ? d : ""); },
+            error: function () { cb(""); } });
+    }
+
+    function wdgWritePref(key, enabled, done) {
+        var data = enabled ? { preference: key, value: "true" } : { preference: key, remove: "true" };
+        $.ajax({ url: PREF_URL, method: "POST", data: data,
+            success: function (d) {
+                if (d != null && d.error !== undefined) {
+                    done(false);
+                    return;
+                }
+                done(true);
+            },
+            error: function () { done(false); } });
+    }
+
+    function wdgTellDesktop(name, enabled) {
+        try {
+            if (typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop &&
+                typeof parent.setDesktopWidget === "function") {
+                parent.setDesktopWidget(name, enabled);
+            }
+        } catch (e) {}
+        try {
+            localStorage.setItem("desktop/widgetsChanged",
+                JSON.stringify({ widget: name, enabled: enabled, ts: Date.now() }));
+        } catch (e) {}
+    }
+
+    function wdgShow(name, enabled) {
+        var w = WIDGETS[name];
+        $(w.input).prop("checked", enabled);
+    }
+
+    $("#wdgRoot input[data-widget]").on("change", function () {
+        var name = $(this).attr("data-widget");
+        var enabled = this.checked;
+        wdgShow(name, enabled);
+        wdgWritePref(WIDGETS[name].pref, enabled, function (ok) {
+            if (!ok) {
+                wdgShow(name, !enabled);
+                if (typeof msgbox === "function") msgbox(wdgStr("wdg/savefailed", "Could not save"), false);
+                return;
+            }
+            wdgTellDesktop(name, enabled);
+            if (typeof msgbox === "function") msgbox(wdgStr("wdg/saved", "Saved"), true, 1500);
+        });
+    });
+
+    //Grey out a widget whose app this account cannot open
+    function wdgCheckModules() {
+        $.ajax({ url: "../../system/modules/list", dataType: "json",
+            success: function (list) {
+                var names = (Array.isArray(list) ? list : []).map(function (m) { return m.Name; });
+                Object.keys(WIDGETS).forEach(function (name) {
+                    var w = WIDGETS[name];
+                    if (names.indexOf(w.module) >= 0) return;
+                    $(w.desc).addClass("wdg-unavailable").text(wdgStr(w.missing[0], w.missing[1]));
+                    //The weather widget has nothing to show without its app; the calendar still has the date
+                    if (name === "weather" && !$(w.input).prop("checked")) {
+                        $(w.input).prop("disabled", true);
+                    }
+                });
+            } });
+    }
+
+    $("#wdgCalendarDay").text(new Date().getDate());
+
+    function wdgStart() {
+        wdgLocale.translate();
+        var pending = 0;
+        Object.keys(WIDGETS).forEach(function (name) {
+            pending++;
+            wdgReadPref(WIDGETS[name].pref, function (v) {
+                wdgShow(name, v === "true");
+                pending--;
+                if (pending === 0) wdgCheckModules();
+            });
+        });
+    }
+
+    //Built-in English strings when the locale file cannot be read
+    wdgLocale.init("../locale/system_settings/desktop.json", wdgStart, wdgStart);
+})();
+</script>

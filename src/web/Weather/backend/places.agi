@@ -1,0 +1,130 @@
+/*
+    Weather - the places and units of the signed in user
+
+    POST: op    "get" (default) or "save"
+          data  for "save": JSON {places: [...], units: {...}, useLocation, lastLocation}
+
+    Reply: {ok, places, units, useLocation, lastLocation, saved}
+        saved is false when the user never saved anything, so the app can
+        pick a first place for them.
+
+    Stored per user in the "weather" table under user/<username>. Every
+    value is checked and trimmed before it is written.
+*/
+includes("common.js");
+
+var MAX_PLACES = 30;
+var UNIT_CHOICES = {
+    temp: ["c", "f"],
+    wind: ["kmh", "mph", "ms", "kn", "bft"],
+    precip: ["mm", "in"],
+    pressure: ["hpa", "inhg", "mmhg"],
+    distance: ["km", "mi"]
+};
+
+function text(value, max){
+    value = (value === undefined || value === null) ? "" : String(value);
+    value = value.replace(/[\u0000-\u001f]/g, "");
+    return value.length > max ? value.substring(0, max) : value;
+}
+
+function cleanPlace(p){
+    if (!p || typeof p !== "object"){
+        return null;
+    }
+    var lat = parseFloat(p.lat);
+    var lon = parseFloat(p.lon);
+    if (!wxValidCoordinates(lat, lon)){
+        return null;
+    }
+    var tz = text(p.timezone, 64);
+    if (!/^[A-Za-z0-9_\/+\-]*$/.test(tz)){
+        tz = "";
+    }
+    return {
+        id: text(p.id, 64) || (wxRound(lat) + "," + wxRound(lon)),
+        name: text(p.name, 100) || (wxRound(lat) + ", " + wxRound(lon)),
+        admin1: text(p.admin1, 100),
+        country: text(p.country, 100),
+        lat: lat,
+        lon: lon,
+        timezone: tz
+    };
+}
+
+function cleanUnits(u){
+    var out = {};
+    u = (u && typeof u === "object") ? u : {};
+    Object.keys(UNIT_CHOICES).forEach(function(k){
+        if (UNIT_CHOICES[k].indexOf(String(u[k])) >= 0){
+            out[k] = String(u[k]);
+        }
+    });
+    return out;
+}
+
+function cleanPrefs(data){
+    var out = {places: [], units: cleanUnits(data.units), useLocation: data.useLocation !== false, lastLocation: null};
+    var seen = {};
+    (Array.isArray(data.places) ? data.places : []).forEach(function(p){
+        var place = cleanPlace(p);
+        if (place && !seen[place.id] && out.places.length < MAX_PLACES){
+            seen[place.id] = true;
+            out.places.push(place);
+        }
+    });
+    if (data.lastLocation && typeof data.lastLocation === "object"){
+        var lat = parseFloat(data.lastLocation.lat);
+        var lon = parseFloat(data.lastLocation.lon);
+        if (wxValidCoordinates(lat, lon)){
+            //Rounded: a forecast needs no more, and the user's exact position is not kept
+            out.lastLocation = {lat: parseFloat(wxRound(lat)), lon: parseFloat(wxRound(lon)), at: Date.now()};
+        }
+    }
+    return out;
+}
+
+function main(op, data){
+    wxEnsureTable();
+    var key = "user/" + USERNAME;
+
+    if (op === "save"){
+        var parsed;
+        try {
+            parsed = JSON.parse(data);
+        } catch (e) {
+            sendJSONResp({ok: false, error: "invalid data"});
+            return;
+        }
+        if (!parsed || typeof parsed !== "object"){
+            sendJSONResp({ok: false, error: "invalid data"});
+            return;
+        }
+        var prefs = cleanPrefs(parsed);
+        if (!prefs.lastLocation){
+            //Keep the last known position when the app did not send one
+            var old = wxRead(key);
+            if (old && old.lastLocation){
+                prefs.lastLocation = old.lastLocation;
+            }
+        }
+        wxWrite(key, prefs);
+        prefs.ok = true;
+        prefs.saved = true;
+        sendJSONResp(prefs);
+        return;
+    }
+
+    var stored = wxRead(key);
+    if (!stored){
+        sendJSONResp({ok: true, saved: false, places: [], units: {}, useLocation: true, lastLocation: null});
+        return;
+    }
+    var out = cleanPrefs(stored);
+    out.lastLocation = stored.lastLocation || null;
+    out.ok = true;
+    out.saved = true;
+    sendJSONResp(out);
+}
+
+main(typeof op === "undefined" ? "get" : String(op), typeof data === "undefined" ? "" : String(data));

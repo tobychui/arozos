@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="wxBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f8cf0"/>
+      <stop offset="1" stop-color="#7cc0f7"/>
+    </linearGradient>
+    <linearGradient id="wxSun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe066"/>
+      <stop offset="1" stop-color="#ffc21a"/>
+    </linearGradient>
+    <linearGradient id="wxCloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6eef8"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="27" fill="url(#wxBg)"/>
+  <circle cx="50" cy="50" r="21" fill="url(#wxSun)"/>
+  <g fill="url(#wxCloud)">
+    <circle cx="52" cy="84" r="15"/>
+    <circle cx="74" cy="70" r="21"/>
+    <circle cx="94" cy="84" r="14"/>
+    <rect x="37" y="80" width="71" height="19" rx="9.5"/>
+  </g>
+</svg>

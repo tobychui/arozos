@@ -1,0 +1,94 @@
+/*
+    Weather - find places by name (Open-Meteo geocoding), cached
+
+    POST: q      the name typed, 2 to 80 characters
+          lang   the user's language (en, zh, ja, ...), for the place names
+
+    Reply: {ok, results: [{id, name, admin1, admin2, country, countryCode,
+            lat, lon, timezone}]}
+
+    Place names do not change, so an answer is kept for 30 days and shared
+    by every user who types the same text in the same language.
+*/
+includes("common.js");
+requirelib("http");
+
+var GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
+var GEO_TTL = 30 * 24 * 60 * 60 * 1000;
+
+function clip(value, max){
+    value = (value === undefined || value === null) ? "" : String(value);
+    return value.length > max ? value.substring(0, max) : value;
+}
+
+//Some names list their spellings ("臺灣省 or 台灣省"): keep the first
+function placeName(value){
+    return String(value || "").split(" or ")[0].trim();
+}
+
+function tidy(results){
+    return (results || []).map(function(r){
+        r.name = placeName(r.name);
+        r.admin1 = placeName(r.admin1);
+        r.admin2 = placeName(r.admin2);
+        r.country = placeName(r.country);
+        return r;
+    });
+}
+
+function main(query, lang){
+    query = String(query || "").replace(/\s+/g, " ").trim();
+    if (query.length < 2 || query.length > 80){
+        sendJSONResp({ok: true, results: []});
+        return;
+    }
+    lang = wxLanguage(lang);
+
+    wxEnsureTable();
+    var key = "geo/" + lang + "/" + query.toLowerCase();
+    var cached = wxRead(key);
+    var now = Date.now();
+    if (cached && now - cached.fetched < GEO_TTL){
+        sendJSONResp({ok: true, cached: true, results: tidy(cached.results)});
+        return;
+    }
+
+    var data;
+    try {
+        data = wxFetchJSON(GEO_URL + "?name=" + encodeURIComponent(query) +
+            "&count=10&language=" + lang + "&format=json");
+    } catch (e) {
+        if (cached){
+            sendJSONResp({ok: true, cached: true, stale: true, results: tidy(cached.results)});
+        } else {
+            sendJSONResp({ok: false, error: "Place search unreachable: " + (e.message || e)});
+        }
+        return;
+    }
+
+    var results = [];
+    (data.results || []).forEach(function(r){
+        var lat = parseFloat(r.latitude);
+        var lon = parseFloat(r.longitude);
+        if (!wxValidCoordinates(lat, lon)){
+            return;
+        }
+        results.push({
+            id: String(r.id || (wxRound(lat) + "," + wxRound(lon))),
+            name: clip(placeName(r.name), 100),
+            admin1: clip(placeName(r.admin1), 100),
+            admin2: clip(placeName(r.admin2), 100),
+            country: clip(placeName(r.country), 100),
+            countryCode: clip(r.country_code, 4),
+            lat: lat,
+            lon: lon,
+            timezone: clip(r.timezone, 64)
+        });
+    });
+
+    wxWrite(key, {fetched: now, results: results});
+    wxIndexTouch(key, now + GEO_TTL);
+    sendJSONResp({ok: true, cached: false, results: results});
+}
+
+main(typeof q === "undefined" ? "" : q, typeof lang === "undefined" ? "en" : lang);

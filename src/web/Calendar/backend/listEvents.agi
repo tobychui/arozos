@@ -1,0 +1,58 @@
+/*
+    Calendar - events in a time range, read only
+
+    POST: from, to   epoch milliseconds (to at most 62 days after from)
+
+    Reply: {events: [...]} the events that overlap the range, sorted by
+    start. Used by the desktop calendar widget; unlike init.agi it creates
+    nothing, so a user who never opened Calendar keeps an untouched
+    Document folder.
+*/
+requirelib("filelib");
+
+var evPath = "user:/Document/Calendar/events.json";
+
+function main(fromText, toText){
+    var from = parseFloat(fromText);
+    var to = parseFloat(toText);
+    if (!isFinite(from) || !isFinite(to) || to <= from){
+        sendJSONResp({events: [], error: "invalid range"});
+        return;
+    }
+    to = Math.min(to, from + 62 * 86400000);
+
+    var events = [];
+    if (filelib.fileExists(evPath)){
+        try {
+            var parsed = JSON.parse(filelib.readFile(evPath));
+            if (Array.isArray(parsed)){
+                events = parsed;
+            }
+        } catch (e) {}
+    }
+
+    var out = events.filter(function(ev){
+        var s = new Date(ev.start).getTime();
+        var e = new Date(ev.end).getTime();
+        if (!isFinite(s)){
+            return false;
+        }
+        if (!isFinite(e) || e < s){
+            e = s;
+        }
+        return s < to && e >= from;
+    }).map(function(ev){
+        return {
+            id: ev.id,
+            title: ev.title || "",
+            start: new Date(ev.start).getTime(),
+            end: new Date(ev.end).getTime(),
+            allDay: !!ev.allDay,
+            color: ev.color || "blue"
+        };
+    });
+    out.sort(function(a, b){ return a.start - b.start; });
+    sendJSONResp({events: out});
+}
+
+main(typeof from === "undefined" ? "" : String(from), typeof to === "undefined" ? "" : String(to));

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1f4f8f">
+    <title>Weather</title>
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <link rel="stylesheet" href="css/weather.css">
+</head>
+<body>
+<div id="app">
+    <!-- Places: search and the list (a full screen list on phones) -->
+    <aside id="sidebar">
+        <div class="sb-head">
+            <button class="icon-btn" id="sbClose" title="Hide sidebar">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg>
+            </button>
+            <div class="sb-title" locale="app/title">Weather</div>
+            <button class="text-btn" id="editBtn" locale="list/edit">Edit</button>
+        </div>
+        <div class="search" id="searchBox">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+            <input id="searchInput" type="search" placeholder="Search for a city" autocomplete="off" spellcheck="false">
+            <button class="clear" id="searchClear" title="Clear">
+                <svg viewBox="0 0 10 10" stroke="#1d3557" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>
+            </button>
+        </div>
+        <div class="search-results" id="searchResults"></div>
+        <div class="place-list" id="placeList"></div>
+        <div class="sb-foot">
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener" locale="foot/source">Weather data by Open-Meteo.com</a>
+        </div>
+    </aside>
+
+    <main id="main" class="sky-clear">
+        <div class="sky-layer" id="skyLayer"></div>
+        <div class="topbar">
+            <button class="icon-btn" id="sbOpen" title="Show sidebar">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg>
+            </button>
+            <div class="topbar-title" id="topTitle"><div class="tt-name"></div><div class="tt-line"></div></div>
+            <div class="spacer"></div>
+            <span class="updated" id="updated"></span>
+            <div class="preview-actions">
+                <button class="text-btn" id="previewCancel" locale="preview/cancel">Cancel</button>
+                <button class="text-btn primary" id="previewAdd" locale="preview/add">Add</button>
+            </div>
+            <button class="icon-btn" id="refreshBtn" title="Refresh">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16.2 3.2v3.6h-3.6"/></svg>
+            </button>
+            <button class="icon-btn" id="moreBtn" title="Units and options">
+                <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>
+            </button>
+        </div>
+        <div class="content">
+            <div class="scroller" id="scroller">
+                <div class="inner">
+                    <section class="hero" id="hero"></section>
+                    <div id="cards"></div>
+                    <footer class="foot">
+                        <a href="https://open-meteo.com/" target="_blank" rel="noopener" locale="foot/source">Weather data by Open-Meteo.com</a>
+                        <div id="footUpdated"></div>
+                    </footer>
+                </div>
+            </div>
+            <!-- Details of a card: part of this window, beside or over the cards -->
+            <section id="detail" aria-hidden="true">
+                <div class="dt-inner">
+                    <div class="dt-head">
+                        <div style="width:32px"></div>
+                        <div class="dt-type"><select id="dtType" aria-label="Detail"></select></div>
+                        <button class="icon-btn" id="dtClose" title="Close">
+                            <svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+                        </button>
+                    </div>
+                    <div class="dt-days" id="dtDays"></div>
+                    <div class="dt-datebar">
+                        <button class="icon-btn" id="dtPrev" title="Previous day">
+                            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5L4.5 7 9 11.5"/></svg>
+                        </button>
+                        <div class="dt-date" id="dtDate"></div>
+                        <button class="icon-btn" id="dtNext" title="Next day">
+                            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg>
+                        </button>
+                    </div>
+                    <div class="dt-body" id="dtBody"></div>
+                </div>
+            </section>
+        </div>
+        <nav class="mobile-bar">
+            <button class="icon-btn" id="mobMore" title="Units and options">
+                <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>
+            </button>
+            <div class="dots" id="dots"></div>
+            <button class="icon-btn" id="mobList" title="Places">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 5h10M7 10h10M7 15h10"/><circle cx="3.5" cy="5" r=".6" fill="currentColor"/><circle cx="3.5" cy="10" r=".6" fill="currentColor"/><circle cx="3.5" cy="15" r=".6" fill="currentColor"/></svg>
+            </button>
+        </nav>
+    </main>
+
+    <div class="menu" id="menu"></div>
+    <div id="toast"></div>
+</div>
+
+<script src="js/weathercore.js"></script>
+<script src="js/astro.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

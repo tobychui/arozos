@@ -1,0 +1,453 @@
+/*
+    ArozOS Desktop - Widgets
+
+    The weather and calendar widgets in the top right corner of the
+    desktop (script/desktop/widgets.js). Two looks:
+
+        solid           the desktop has the focus (no window open, or only
+                        minimized ones): the weather widget shows the sky
+                        of the conditions, the calendar a white card
+        .glass          a window is open: both turn into tinted glass with
+                        white text and single colour icons
+
+    The widgets sit above the wallpaper and below the desktop icons and
+    every window (no z-index; DOM order does the layering).
+
+    Part of desktop.html, see README.md in this folder for the load order.
+*/
+
+#desktopWidgets {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    width: 344px;
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+    font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+}
+
+#desktopWidgets.active {
+    display: flex;
+}
+
+/* No room for them on small screens */
+@media (max-width: 760px), (max-height: 460px) {
+    #desktopWidgets.active {
+        display: none;
+    }
+}
+
+.dtWidget {
+    position: relative;
+    height: 164px;
+    border-radius: 22px;
+    padding: 15px 17px 14px;
+    overflow: hidden;
+    cursor: pointer;
+    color: #fff;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+    transition: background-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease, backdrop-filter 0.35s ease;
+    box-sizing: border-box;
+    --wx-sun: #ffd60a;
+    --wx-moon: #f2f2f7;
+    --wx-cloud: #ffffff;
+    --wx-cloud2: #e3e7ee;
+    --wx-rain: #64d2ff;
+    --wx-snow: #ffffff;
+    --wx-bolt: #ffd60a;
+    --wx-line: #ffffff;
+}
+
+.dtWidget .wgMsg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    font-size: 13.5px;
+    font-weight: 600;
+    opacity: 0.8;
+    line-height: 1.45;
+}
+
+/* The sky layer fades between the solid and the glass look */
+.dtWidget .wgSky {
+    position: absolute;
+    inset: 0;
+    transition: opacity 0.35s ease;
+    z-index: 0;
+}
+
+.dtWidget > *:not(.wgSky) {
+    position: relative;
+    z-index: 1;
+}
+
+.dtWidget .wxi {
+    width: 1em;
+    height: 1em;
+    display: inline-block;
+    vertical-align: middle;
+    overflow: visible;
+}
+
+/*
+    Weather
+*/
+.wgWeather .wgTop {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    height: 72px;
+}
+
+.wgWeather .wgPlace {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 170px;
+}
+
+.wgWeather .wgPlace svg {
+    width: 11px;
+    height: 11px;
+    margin-left: 4px;
+    vertical-align: 0;
+}
+
+.wgWeather .wgTemp {
+    font-size: 44px;
+    font-weight: 300;
+    line-height: 50px;
+    letter-spacing: -1px;
+}
+
+.wgWeather .wgRight {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.wgWeather .wgRight .wxi {
+    font-size: 22px;
+    margin-bottom: 2px;
+}
+
+.wgWeather .wgCond {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 17px;
+}
+
+.wgWeather .wgHL {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    display: flex;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.wgWeather .wgHL .hl {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.wgWeather .wgHL.cjk {
+    font-size: 26px;
+    line-height: 30px;
+    font-weight: 400;
+}
+
+.wgWeather .wgHL.cjk .hl-lab {
+    display: inline-block;
+    width: 1em;
+    font-size: 11px;
+    line-height: 11px;
+    font-weight: 700;
+    word-break: break-all;
+    white-space: normal;
+    text-align: center;
+    margin-right: 2px;
+}
+
+.wgWeather .wgHours {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.wgWeather .wgHour {
+    flex: 1;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+.wgWeather .wgHour .t {
+    font-size: 11.5px;
+    line-height: 13px;
+    font-weight: 700;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.wgWeather .wgHour .wxi {
+    font-size: 20px;
+}
+
+.wgWeather .wgHour .v {
+    font-size: 14px;
+    line-height: 16px;
+    font-weight: 700;
+}
+
+/* Sky colours of the solid look (WeatherCore.skyKey) */
+.wsky-clear        { background: linear-gradient(180deg, #1f63bf, #4a92de); }
+.wsky-partly       { background: linear-gradient(180deg, #2a5b96, #5288c6); }
+.wsky-cloudy       { background: linear-gradient(180deg, #546a80, #7f93a6); }
+.wsky-fog          { background: linear-gradient(180deg, #6c7783, #959fa9); }
+.wsky-rain         { background: linear-gradient(180deg, #34435a, #56677e); }
+.wsky-thunder      { background: linear-gradient(180deg, #232836, #464e60); }
+.wsky-snow         { background: linear-gradient(180deg, #6d829b, #9aadc3); }
+.wsky-clear-night  { background: linear-gradient(180deg, #0a1430, #233462); }
+.wsky-partly-night { background: linear-gradient(180deg, #121b33, #34446a); }
+.wsky-cloudy-night { background: linear-gradient(180deg, #1b2230, #3b4659); }
+.wsky-fog-night    { background: linear-gradient(180deg, #262c37, #474f5d); }
+.wsky-rain-night   { background: linear-gradient(180deg, #121823, #333f50); }
+.wsky-snow-night   { background: linear-gradient(180deg, #212a3c, #4b576f); }
+.wsky-none         { background: linear-gradient(180deg, #2a5b96, #5288c6); }
+
+/*
+    Calendar
+*/
+.wgCalendar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 100%;
+    gap: 14px;
+    background: #ffffff;
+    color: #1d1d1f;
+}
+
+body.darkTheme .wgCalendar {
+    background: #1f1f22;
+    color: #f5f5f7;
+}
+
+.wgCalendar .wgCol {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.wgCalendar .wgDate {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+}
+
+.wgCalendar .wgDay {
+    font-size: 40px;
+    font-weight: 300;
+    line-height: 42px;
+    letter-spacing: -0.5px;
+}
+
+.wgCalendar .wgStack {
+    border-left: 1px solid rgba(0, 0, 0, 0.14);
+    padding-left: 7px;
+    margin-top: 3px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 17px;
+    width: 1.6em;
+    color: #6e6e73;
+    white-space: normal;
+    word-break: break-all;
+}
+
+.wgCalendar .wgStack.latin {
+    width: auto;
+    font-size: 12px;
+    line-height: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.wgCalendar .wgStack.weekday {
+    color: #ff3b30;
+}
+
+body.darkTheme .wgCalendar .wgStack {
+    border-left-color: rgba(255, 255, 255, 0.18);
+    color: #a1a1a6;
+}
+
+body.darkTheme .wgCalendar .wgStack.weekday {
+    color: #ff453a;
+}
+
+.wgCalendar .wgToday {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.wgCalendar .wgNone {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #8e8e93;
+    margin-bottom: 18px;
+}
+
+.wgCalendar .wgGroup {
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 700;
+    color: #8e8e93;
+    margin: 0 0 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgCalendar .wgGroup:not(:first-child) {
+    margin-top: 7px;
+}
+
+.wgCalendar .wgCol > .wgEvent + .wgEvent {
+    margin-top: 4px;
+}
+
+.wgCalendar .wgEvent {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 11px;
+    padding: 0 9px 0 3px;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    background: var(--ev-bg);
+    color: var(--ev-text);
+}
+
+.wgCalendar .wgEvent .dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--ev-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wgCalendar .wgEvent .dot svg {
+    width: 10px;
+    height: 10px;
+}
+
+.wgCalendar .wgEvent .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+}
+
+.wgCalendar .wgEvent .time {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+.wgCalendar .wgMore {
+    font-size: 11.5px;
+    line-height: 14px;
+    font-weight: 700;
+    color: #8e8e93;
+    margin-top: 3px;
+}
+
+/*
+    Glass: a window is open
+*/
+#desktopWidgets.glass .dtWidget {
+    background: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    --wx-sun: rgba(255, 255, 255, 0.95);
+    --wx-moon: rgba(255, 255, 255, 0.95);
+    --wx-cloud: rgba(255, 255, 255, 0.95);
+    --wx-cloud2: rgba(255, 255, 255, 0.85);
+    --wx-rain: rgba(255, 255, 255, 0.95);
+    --wx-bolt: rgba(255, 255, 255, 0.95);
+}
+
+#desktopWidgets.glass .wgSky {
+    opacity: 0;
+}
+
+#desktopWidgets.glass .wgCalendar .wgStack,
+#desktopWidgets.glass .wgCalendar .wgStack.weekday,
+#desktopWidgets.glass .wgCalendar .wgNone,
+#desktopWidgets.glass .wgCalendar .wgGroup,
+#desktopWidgets.glass .wgCalendar .wgMore {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+#desktopWidgets.glass .wgCalendar .wgStack {
+    border-left-color: rgba(255, 255, 255, 0.3);
+}
+
+#desktopWidgets.glass .wgCalendar .wgStack.weekday {
+    color: #fff;
+}
+
+#desktopWidgets.glass .wgCalendar .wgEvent {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+#desktopWidgets.glass .wgCalendar .wgEvent .dot {
+    background: rgba(255, 255, 255, 0.9);
+}
+
+#desktopWidgets.glass .wgCalendar .wgEvent .dot svg {
+    stroke: rgba(40, 60, 90, 0.85);
+}
+
+/* Browsers without backdrop-filter: darker glass, so the text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    #desktopWidgets.glass .dtWidget {
+        background: rgba(40, 48, 60, 0.6);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dtWidget, .dtWidget .wgSky {
+        transition: none;
+    }
+}
