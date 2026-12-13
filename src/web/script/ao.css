@@ -49,10 +49,11 @@ body.darkTheme .ui.basic.button:hover{
     background-color: var(--body_background_active) !important;
 }
 
-body.darkTheme span:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *), 
-body.darkTheme div:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *), 
-body.darkTheme p:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *), 
-body.darkTheme i:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *){
+/* Desktop widgets keep their own colours (widgets.css); :where adds no specificity */
+body.darkTheme span:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *):not(:where(#desktopWidgets *)), 
+body.darkTheme div:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *):not(:where(#desktopWidgets *)), 
+body.darkTheme p:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *):not(:where(#desktopWidgets *)), 
+body.darkTheme i:not(.ui.message *):not(.ui.label *):not(.ui.dropdown *):not(:where(#desktopWidgets *)){
    color: var(--text_color);
 }
 

@@ -25,7 +25,7 @@ calendar style; the desktop no longer loads the shared `script/contextmenu.css`)
 | `notifications.css` | notification centre and calendar card (`#notificationCenter`), toasts |
 | `quickaccess.css` | quick access panel (tray server icon), a column of cards: status, controls, storage |
 | `backgroundtasks.css` | background task panel: rows with progress (a sliding bar when the size is unknown), pause / resume, cancel |
-| `widgets.css` | weather and calendar widgets in the top right corner (`#desktopWidgets`): the solid look while the desktop has the focus, `.glass` while a window is open |
+| `widgets.css` | widgets in the top right corner (`#desktopWidgets`, a grid of 164px squares: default widgets span two, `.small` ones one): the solid look while the desktop has the focus, `.glass` while a window is open |
 
 Scripts (at the end of `<body>`, after the markup):
 
@@ -52,7 +52,7 @@ Scripts (at the end of `<body>`, after the markup):
 | `contextmenu.js` | right click menus, sub menus, the menu building API, placement, hover and keyboard handling |
 | `fileactions.js` | the actions behind the menus: open with, download, zip, rename, delete, copy / cut / paste, new items |
 | `share.js` | share links of desktop files |
-| `widgets.js` | weather and calendar widgets, both off unless turned on in System Settings > Desktop > Widgets (preferences `widget-weather`, `widget-calendar`): loads `Weather/js/weathercore.js` and the Weather locale on first use and reads the Weather app's cached forecasts, lists events through `Calendar/backend/listEvents.agi`, switches to glass while any window is shown, widget menus |
+| `widgets.js` | weather, calendar, clock, notes, notification, system status, storage, RAID and file operation widgets, all off unless turned on in System Settings > Desktop > Widgets (preferences `widget-<name>`: `true` for the default size, `small` for the small one): loads `Weather/js/weathercore.js` and the Weather locale on first use and reads the Weather app's cached forecasts, lists events through `Calendar/backend/listEvents.agi` and notes through `Notes/backend/recent.agi`, reads the Clock app's world clock from localStorage, follows the cards of `#notificationlist` (notifications.js) with a MutationObserver, reads `system/disk/raid/list` (administrators), gets the file operations from `updateBackgroundgTaskList` (`widgetFilesUpdate`), lays the widgets out above the dock, switches to glass while any window is shown, widget menus (size, refresh, remove) |
 | `boot.js` | **last**: loads the locale, runs `initDesktop`, requests the first background task list |
 
 ## Rules
@@ -68,7 +68,7 @@ Scripts (at the end of `<body>`, after the markup):
    | `launch.js` | `openModule`, `openFileWithModule`, `openContainerAppShortcut` |
    | `theme.js` | `initTheme`, `setThemeColor`, `toggleDesktopTheme`, `setAssistiveTitles` |
    | `dock.js` | `setStartMenuLayout` (System Settings > Desktop & Themes > Start Menu) |
-   | `widgets.js` | `setDesktopWidget` (System Settings > Desktop & Themes > Widgets) |
+   | `widgets.js` | `setDesktopWidget(name, enabled, size)` (System Settings > Desktop & Themes > Widgets) |
    | `launcher.js` | `launcherSetShortcuts` (the same settings page) |
    | `wallpaper.js` | `changeDesktopTheme`, `initBackgroundSwitchingAnimation` |
    | `backgroundtasks.js` | `startFileOperation`, `openFileOperationDialog` |

@@ -783,8 +783,13 @@
 
                     renderNoteList();
 
-                    // Auto-open the last viewed note
-                    if (meta.lastOpened) {
+                    // Open the note named in the address (#note=<id>, the
+                    // desktop notes widget), else the last viewed note
+                    var wanted = (/^#note=([a-zA-Z0-9_-]+)$/.exec(window.location.hash) || [])[1];
+                    var known = wanted && notes.some(function (n) { return n.id === wanted; });
+                    if (known) {
+                        selectNote(wanted);
+                    } else if (meta.lastOpened) {
                         selectNote(meta.lastOpened);
                     }
                 });

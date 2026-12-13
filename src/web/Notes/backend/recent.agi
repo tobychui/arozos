@@ -1,0 +1,77 @@
+/*
+    Notes - the latest notes, read only
+
+    POST: count (optional, 1 to 6, default 4)
+
+    Reply: {notes: [{id, title, updatedAt, preview}], total} the most
+    recently changed notes, newest first, with the text after the title
+    line as a short preview. Used by the desktop notes widget; unlike
+    init.agi it creates nothing, so a user who never opened Notes keeps an
+    untouched Document folder.
+*/
+requirelib("filelib");
+
+var notesDir = "user:/Document/Notes";
+var metaPath = notesDir + "/meta.json";
+
+function preview(content){
+    var lines = String(content || "").split("\n");
+    var rest = [];
+    var titleSeen = false;
+    for (var i = 0; i < lines.length; i++){
+        var line = lines[i].trim();
+        if (line.length == 0){
+            continue;
+        }
+        if (!titleSeen){
+            //The first line is the title (write.agi)
+            titleSeen = true;
+            continue;
+        }
+        rest.push(line);
+        if (rest.join(" ").length > 200){
+            break;
+        }
+    }
+    var text = rest.join(" ").replace(/\s+/g, " ");
+    return text.length > 200 ? text.substring(0, 200) : text;
+}
+
+function main(countText){
+    var count = parseInt(countText, 10);
+    if (!(count >= 1 && count <= 6)){
+        count = 4;
+    }
+
+    var notes = [];
+    if (filelib.fileExists(metaPath)){
+        try {
+            var meta = JSON.parse(filelib.readFile(metaPath));
+            if (meta && Array.isArray(meta.notes)){
+                notes = meta.notes;
+            }
+        } catch (e) {}
+    }
+
+    notes = notes.filter(function(n){
+        return n && typeof n.id == "string" && /^[a-zA-Z0-9_-]+$/.test(n.id);
+    });
+    notes.sort(function(a, b){
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+
+    var out = notes.slice(0, count).map(function(n){
+        var text = "";
+        var path = notesDir + "/" + n.id + ".txt";
+        try {
+            if (filelib.fileExists(path)){
+                text = preview(filelib.readFile(path));
+            }
+        } catch (e) {}
+        return {id: n.id, title: n.title || "", updatedAt: n.updatedAt || 0, preview: text};
+    });
+
+    sendJSONResp({notes: out, total: notes.length});
+}
+
+main(typeof count == "undefined" ? "" : count);

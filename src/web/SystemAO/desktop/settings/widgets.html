@@ -16,8 +16,17 @@
 }
 #wdgRoot .wdg-row-icon svg { width: 22px; height: 22px; display: block; }
 #wdgRoot .wdg-row-icon.weather { background: linear-gradient(180deg, #2f7fd8, #6bb3f0); }
-#wdgRoot .wdg-row-icon.calendar { background: #ffffff; border: 1px solid var(--ss-border); }
+#wdgRoot .wdg-row-icon.calendar,
+#wdgRoot .wdg-row-icon.clock { background: #ffffff; border: 1px solid var(--ss-border); }
+#wdgRoot .wdg-row-icon.notes { background: linear-gradient(180deg, #ffd84d, #f5b700); }
+#wdgRoot .wdg-row-icon.notifications { background: linear-gradient(180deg, #ff6961, #ff3b30); }
+#wdgRoot .wdg-row-icon.system { background: linear-gradient(160deg, #3a3f48, #16181d); }
+#wdgRoot .wdg-row-icon.storage { background: linear-gradient(180deg, #3d9bff, #0a6fdc); }
+#wdgRoot .wdg-row-icon.raid { background: linear-gradient(180deg, #4cd964, #23a645); }
+#wdgRoot .wdg-row-icon.files { background: linear-gradient(180deg, #5ab0ff, #1f7ae0); }
 #wdgRoot .wdg-unavailable { color: var(--ss-warning); }
+#wdgRoot .ss-row .ss-segmented { flex-shrink: 0; }
+#wdgRoot .ss-row .ss-segmented[hidden] { display: none; }
 #wdgRoot .ss-note { margin-top: 14px; }
 </style>
 
@@ -27,39 +36,20 @@
     <div class="ss-section">
         <div class="ss-section-title">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="5.4" height="5.4" rx="1.3"/><rect x="8.8" y="1.8" width="5.4" height="5.4" rx="1.3"/><rect x="1.8" y="8.8" width="12.4" height="5.4" rx="1.3"/></svg>
-            <span locale="wdg/widgets">Widgets</span>
+            <span locale="wdg/apps">Apps</span>
         </div>
-        <div class="ss-card">
-            <div class="ss-row" id="wdgWeatherRow">
-                <div class="wdg-row-icon weather" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4" fill="#ffd43b"/><path d="M8.5 19h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 19z" fill="#ffffff"/></svg>
-                </div>
-                <div class="ss-row-text">
-                    <div class="ss-row-label" locale="wdg/weather">Weather</div>
-                    <div class="ss-row-desc" id="wdgWeatherDesc" locale="wdg/weather/desc">The current conditions and the coming hours where you are, or at the first place in the Weather app.</div>
-                </div>
-                <label class="ss-switch">
-                    <input type="checkbox" id="wdgWeather" data-widget="weather">
-                    <span class="ss-track"></span>
-                </label>
-            </div>
-            <div class="ss-row" id="wdgCalendarRow">
-                <div class="wdg-row-icon calendar" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#ffffff" stroke="#c9c9cc"/><path d="M3 9h18V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z" fill="#ff3b30"/><text x="12" y="18.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1d1d1f" font-family="system-ui, sans-serif" id="wdgCalendarDay">13</text></svg>
-                </div>
-                <div class="ss-row-text">
-                    <div class="ss-row-label" locale="wdg/calendar">Calendar</div>
-                    <div class="ss-row-desc" id="wdgCalendarDesc" locale="wdg/calendar/desc">Today's date and events, and what is coming up in the week ahead.</div>
-                </div>
-                <label class="ss-switch">
-                    <input type="checkbox" id="wdgCalendar" data-widget="calendar">
-                    <span class="ss-track"></span>
-                </label>
-            </div>
+        <div class="ss-card" id="wdgApps"></div>
+    </div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.4"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>
+            <span locale="wdg/system">System</span>
         </div>
+        <div class="ss-card" id="wdgSystem"></div>
         <div class="ss-note">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 5h.01"/></svg>
-            <span locale="wdg/note">Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to refresh or remove it.</span>
+            <span locale="wdg/note">Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to change its size, refresh or remove it.</span>
         </div>
     </div>
 </div>
@@ -69,18 +59,20 @@
     /*
         Desktop widget settings.
 
-        Each widget is a desktop preference, "widget-weather" and
-        "widget-calendar" ("true" when on; removed when off, so both stay off
-        for an account that never opened this page). The desktop reads them
-        on start (initDesktopWidgets in script/desktop/widgets.js).
+        Each widget is a desktop preference, "widget-<name>": "true" for the
+        default size, "small" for the small one, removed when off (so every
+        widget stays off for an account that never opened this page). The
+        desktop reads them on start (initDesktopWidgets in
+        script/desktop/widgets.js).
 
         A desktop that is already open is told at once: directly through
         setDesktopWidget when this page runs inside it, and through
         localStorage (desktop/widgetsChanged) for a desktop in another tab.
 
-        The weather widget reads the Weather app's backend and the calendar
-        widget the Calendar app's events, so a switch is greyed out while the
-        account cannot use that app.
+        Widgets that read an app (Weather, Calendar, Notes) say so while the
+        account cannot use that app, and the switch of one with nothing to
+        show without it is greyed out. So does RAID where the server has no
+        RAID management or the account is not an administrator.
     */
     var wdgLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
         init: function (f, cb) { cb(); },
@@ -93,21 +85,84 @@
     }
 
     var PREF_URL = "../../system/desktop/preference";
-    var WIDGETS = {
-        weather: { pref: "widget-weather", module: "Weather", input: "#wdgWeather", desc: "#wdgWeatherDesc",
-            missing: ["wdg/weather/missing", "The Weather app is not available to your account."] },
-        calendar: { pref: "widget-calendar", module: "Calendar", input: "#wdgCalendar", desc: "#wdgCalendarDesc",
-            missing: ["wdg/calendar/missing", "The Calendar app is not available to your account, so the widget shows the date only."] }
+
+    var ICONS = {
+        weather: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4" fill="#ffd43b"/><path d="M8.5 19h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 19z" fill="#ffffff"/></svg>',
+        calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#ffffff" stroke="#c9c9cc"/><path d="M3 9h18V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z" fill="#ff3b30"/><text x="12" y="18.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1d1d1f" font-family="system-ui, sans-serif" class="wdg-today">1</text></svg>',
+        clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f2f2f7" stroke="#c9c9cc"/><path d="M12 6.6V12l3.6 2.2" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round"/><path d="M12 12 8.4 15.6" stroke="#ff9500" stroke-width="1" stroke-linecap="round"/><circle cx="12" cy="12" r="1.2" fill="#1d1d1f"/></svg>',
+        notes: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.4" fill="rgba(255,255,255,.22)"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5"/></svg>',
+        system: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="7.5" stroke="rgba(255,255,255,.18)"/><path d="M12 4.5a7.5 7.5 0 0 1 7.2 9.6" stroke="#30d158"/><path d="M19.2 14.1A7.5 7.5 0 0 1 9 18.9" stroke="#0a84ff"/></svg>',
+        storage: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M3.5 13.5h17"/><circle cx="16.8" cy="16" r=".9" fill="#ffffff" stroke="none"/></svg>',
+        files: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 7.2c0-1.1.9-2 2-2h3.8l2 2.2h7.2c1.1 0 2 .9 2 2v7.4c0 1.1-.9 2-2 2H5.5c-1.1 0-2-.9-2-2z"/><path d="m9.6 13.4 2.4 2.3 2.4-2.3M12 15.7V10"/></svg>',
+        notifications: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6.4 16.6V11a5.6 5.6 0 0 1 11.2 0v5.6l1.6 1.7H4.8z" fill="rgba(255,255,255,.22)"/><path d="M10.2 20.6a2 2 0 0 0 3.6 0"/></svg>',
+        raid: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M7.4 7.5h2M7.4 16.5h2"/><circle cx="16.4" cy="7.5" r=".9" fill="#ffffff" stroke="none"/><circle cx="16.4" cy="16.5" r=".9" fill="#ffffff" stroke="none"/></svg>'
     };
 
-    function wdgReadPref(key, cb) {
-        $.ajax({ url: PREF_URL, method: "POST", data: { preference: key },
-            success: function (d) { cb(typeof d === "string" ? d : ""); },
-            error: function () { cb(""); } });
+    //Shown in this order; card: where the row goes; module: the app it reads ("" for none)
+    var WIDGETS = {
+        weather: { card: "#wdgApps", module: "Weather", label: ["wdg/weather", "Weather"],
+            desc: ["wdg/weather/desc", "The current conditions and the coming hours where you are, or at the first place in the Weather app."],
+            missing: ["wdg/weather/missing", "The Weather app is not available to your account."], needsModule: true },
+        calendar: { card: "#wdgApps", module: "Calendar", label: ["wdg/calendar", "Calendar"],
+            desc: ["wdg/calendar/desc", "Today's date and events, and what is coming up in the week ahead."],
+            missing: ["wdg/calendar/missing", "The Calendar app is not available to your account, so the widget shows the date only."] },
+        clock: { card: "#wdgApps", module: "", label: ["wdg/clock", "Clock"],
+            desc: ["wdg/clock/desc", "The time here and in the cities of the Clock app's world clock."] },
+        notes: { card: "#wdgApps", module: "Notes", label: ["wdg/notes", "Notes"],
+            desc: ["wdg/notes/desc", "Your latest notes from the Notes app."],
+            missing: ["wdg/notes/missing", "The Notes app is not available to your account."], needsModule: true },
+        notifications: { card: "#wdgSystem", module: "", label: ["wdg/notifications", "Notifications"],
+            desc: ["wdg/notifications/desc", "Your latest desktop notifications, with how many are waiting."] },
+        system: { card: "#wdgSystem", module: "", label: ["wdg/sysstatus", "System Status"],
+            desc: ["wdg/sysstatus/desc", "Processor, memory and network use of the server over the last half hour."] },
+        storage: { card: "#wdgSystem", module: "", label: ["wdg/storage", "Storage"],
+            desc: ["wdg/storage/desc", "Your storage quota and the free space on your drives."] },
+        raid: { card: "#wdgSystem", module: "", label: ["wdg/raid", "RAID Status"],
+            desc: ["wdg/raid/desc", "The health of the server's RAID arrays and their disks, and the progress of a rebuild."] },
+        files: { card: "#wdgSystem", module: "", label: ["wdg/files", "File Operations"],
+            desc: ["wdg/files/desc", "Copies, moves, archives and downloads in progress, and shortcuts to your folders while nothing runs."] }
+    };
+
+    var wdgState = {}; //name -> {enabled, size}
+
+    function wdgBuildRows() {
+        Object.keys(WIDGETS).forEach(function (name) {
+            var w = WIDGETS[name];
+            var row = $('<div class="ss-row"></div>').attr("data-row", name);
+            row.append($('<div class="wdg-row-icon" aria-hidden="true"></div>').addClass(name).html(ICONS[name]));
+            var text = $('<div class="ss-row-text"></div>');
+            text.append($('<div class="ss-row-label"></div>').attr("locale", w.label[0]).text(w.label[1]));
+            text.append($('<div class="ss-row-desc"></div>').attr("locale", w.desc[0]).text(w.desc[1]));
+            row.append(text);
+            var seg = $('<div class="ss-segmented" role="radiogroup" hidden></div>').attr("data-widget", name);
+            seg.append($('<button type="button" role="radio" data-size="small" locale="wdg/size/small">Small</button>'));
+            seg.append($('<button type="button" role="radio" data-size="default" locale="wdg/size/default">Default</button>'));
+            row.append(seg);
+            var toggle = $('<label class="ss-switch"><input type="checkbox"><span class="ss-track"></span></label>');
+            toggle.find("input").attr("data-widget", name);
+            row.append(toggle);
+            $(w.card).append(row);
+        });
+        $("#wdgRoot .wdg-today").text(new Date().getDate());
     }
 
-    function wdgWritePref(key, enabled, done) {
-        var data = enabled ? { preference: key, value: "true" } : { preference: key, remove: "true" };
+    //"true" or "default": the default size; "small": the small size
+    function wdgParse(value) {
+        if (value === "small") return { enabled: true, size: "small" };
+        if (value === "true" || value === "default") return { enabled: true, size: "default" };
+        return { enabled: false, size: "default" };
+    }
+
+    function wdgReadPref(name, cb) {
+        $.ajax({ url: PREF_URL, method: "POST", data: { preference: "widget-" + name },
+            success: function (d) { cb(wdgParse(typeof d === "string" ? d : "")); },
+            error: function () { cb(wdgParse("")); } });
+    }
+
+    function wdgWritePref(name, state, done) {
+        var data = state.enabled ?
+            { preference: "widget-" + name, value: state.size === "small" ? "small" : "true" } :
+            { preference: "widget-" + name, remove: "true" };
         $.ajax({ url: PREF_URL, method: "POST", data: data,
             success: function (d) {
                 if (d != null && d.error !== undefined) {
@@ -119,67 +174,116 @@
             error: function () { done(false); } });
     }
 
-    function wdgTellDesktop(name, enabled) {
+    function wdgTellDesktop(name, state) {
         try {
             if (typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop &&
                 typeof parent.setDesktopWidget === "function") {
-                parent.setDesktopWidget(name, enabled);
+                parent.setDesktopWidget(name, state.enabled, state.size);
             }
         } catch (e) {}
         try {
             localStorage.setItem("desktop/widgetsChanged",
-                JSON.stringify({ widget: name, enabled: enabled, ts: Date.now() }));
+                JSON.stringify({ widget: name, enabled: state.enabled, size: state.size, ts: Date.now() }));
         } catch (e) {}
     }
 
-    function wdgShow(name, enabled) {
-        var w = WIDGETS[name];
-        $(w.input).prop("checked", enabled);
+    function wdgShow(name) {
+        var state = wdgState[name] || { enabled: false, size: "default" };
+        var row = $('#wdgRoot [data-row="' + name + '"]');
+        row.find("input[data-widget]").prop("checked", state.enabled);
+        var seg = row.find(".ss-segmented");
+        seg.prop("hidden", !state.enabled);
+        seg.find("button").each(function () {
+            var on = $(this).attr("data-size") === state.size;
+            $(this).toggleClass("active", on).attr("aria-checked", on ? "true" : "false");
+        });
     }
 
-    $("#wdgRoot input[data-widget]").on("change", function () {
-        var name = $(this).attr("data-widget");
-        var enabled = this.checked;
-        wdgShow(name, enabled);
-        wdgWritePref(WIDGETS[name].pref, enabled, function (ok) {
+    function wdgSave(name, next) {
+        var before = wdgState[name];
+        wdgState[name] = next;
+        wdgShow(name);
+        wdgWritePref(name, next, function (ok) {
             if (!ok) {
-                wdgShow(name, !enabled);
+                wdgState[name] = before;
+                wdgShow(name);
                 if (typeof msgbox === "function") msgbox(wdgStr("wdg/savefailed", "Could not save"), false);
                 return;
             }
-            wdgTellDesktop(name, enabled);
+            wdgTellDesktop(name, next);
             if (typeof msgbox === "function") msgbox(wdgStr("wdg/saved", "Saved"), true, 1500);
         });
-    });
+    }
 
-    //Grey out a widget whose app this account cannot open
+    function wdgBind() {
+        $("#wdgRoot").on("change", "input[data-widget]", function () {
+            var name = $(this).attr("data-widget");
+            var state = wdgState[name] || { enabled: false, size: "default" };
+            wdgSave(name, { enabled: this.checked, size: state.size });
+        });
+        $("#wdgRoot").on("click", ".ss-segmented button", function () {
+            var name = $(this).closest(".ss-segmented").attr("data-widget");
+            var size = $(this).attr("data-size") === "small" ? "small" : "default";
+            var state = wdgState[name] || { enabled: false, size: "default" };
+            if (!state.enabled || state.size === size) return;
+            wdgSave(name, { enabled: true, size: size });
+        });
+    }
+
+    //Say so when a widget's app is out of reach; grey out one that has nothing to show without it
     function wdgCheckModules() {
         $.ajax({ url: "../../system/modules/list", dataType: "json",
             success: function (list) {
                 var names = (Array.isArray(list) ? list : []).map(function (m) { return m.Name; });
                 Object.keys(WIDGETS).forEach(function (name) {
                     var w = WIDGETS[name];
-                    if (names.indexOf(w.module) >= 0) return;
-                    $(w.desc).addClass("wdg-unavailable").text(wdgStr(w.missing[0], w.missing[1]));
-                    //The weather widget has nothing to show without its app; the calendar still has the date
-                    if (name === "weather" && !$(w.input).prop("checked")) {
-                        $(w.input).prop("disabled", true);
+                    if (!w.module || names.indexOf(w.module) >= 0) return;
+                    var row = $('#wdgRoot [data-row="' + name + '"]');
+                    row.find(".ss-row-desc").addClass("wdg-unavailable").text(wdgStr(w.missing[0], w.missing[1]));
+                    if (w.needsModule && !(wdgState[name] && wdgState[name].enabled)) {
+                        row.find("input[data-widget]").prop("disabled", true);
                     }
                 });
             } });
     }
 
-    $("#wdgCalendarDay").text(new Date().getDate());
+    //RAID needs RAID management on the server (Linux, mdadm, root) and an administrator
+    function wdgCheckRaid() {
+        var say = function (key, text) {
+            var row = $('#wdgRoot [data-row="raid"]');
+            row.find(".ss-row-desc").addClass("wdg-unavailable").text(wdgStr(key, text));
+            if (!(wdgState.raid && wdgState.raid.enabled)) {
+                row.find("input[data-widget]").prop("disabled", true);
+            }
+        };
+        $.ajax({ url: "../../system/disk/raid/list", dataType: "json",
+            success: function (d) {
+                if (d != null && !Array.isArray(d) && d.error !== undefined) {
+                    say("wdg/raid/admin", "Only administrators can see the RAID status.");
+                }
+            },
+            error: function (xhr) {
+                if (xhr.status === 404) {
+                    say("wdg/raid/unavailable", "RAID management is not available on this server. It needs Linux with mdadm.");
+                }
+            } });
+    }
 
     function wdgStart() {
+        wdgBuildRows();
+        wdgBind();
         wdgLocale.translate();
-        var pending = 0;
-        Object.keys(WIDGETS).forEach(function (name) {
-            pending++;
-            wdgReadPref(WIDGETS[name].pref, function (v) {
-                wdgShow(name, v === "true");
+        var names = Object.keys(WIDGETS);
+        var pending = names.length;
+        names.forEach(function (name) {
+            wdgReadPref(name, function (state) {
+                wdgState[name] = state;
+                wdgShow(name);
                 pending--;
-                if (pending === 0) wdgCheckModules();
+                if (pending === 0) {
+                    wdgCheckModules();
+                    wdgCheckRaid();
+                }
             });
         });
     }

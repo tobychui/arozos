@@ -156,6 +156,10 @@ function updateBackgroundgTaskList(){
             return a.ID < b.ID ? -1 : (a.ID > b.ID ? 1 : 0);
         });
         renderBackgroundTasks(tasks, downloads);
+        if (typeof widgetFilesUpdate == "function"){
+            //The file operations widget (widgets.js)
+            widgetFilesUpdate(tasks, downloads);
+        }
 
         if (rapidIntervalTaskListing != undefined){
             clearTimeout(rapidIntervalTaskListing);

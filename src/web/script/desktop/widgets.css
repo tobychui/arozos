@@ -1,14 +1,22 @@
 /*
     ArozOS Desktop - Widgets
 
-    The weather and calendar widgets in the top right corner of the
-    desktop (script/desktop/widgets.js). Two looks:
+    The widgets in the top right corner of the desktop
+    (script/desktop/widgets.js). Two sizes on a grid of 164px squares:
+    a default widget spans two squares, a .small one is a single square.
+    widgetsLayout places them (grid-row / grid-column set inline).
+
+    Two looks:
 
         solid           the desktop has the focus (no window open, or only
-                        minimized ones): the weather widget shows the sky
-                        of the conditions, the calendar a white card
-        .glass          a window is open: both turn into tinted glass with
-                        white text and single colour icons
+                        minimized ones): weather shows the sky of the
+                        conditions, system a dark card, the others a white
+                        card (dark in the dark theme)
+        .glass          a window is open: every widget turns into tinted
+                        glass with white text and single colour icons
+
+    The cards share a few colours through custom properties (--wg-muted,
+    --wg-line, --wg-track), so the glass look only changes those.
 
     The widgets sit above the wallpaper and below the desktop icons and
     every window (no z-index; DOM order does the layering).
@@ -20,9 +28,9 @@
     position: fixed;
     top: 18px;
     right: 18px;
-    width: 344px;
     display: none;
-    flex-direction: column;
+    grid-auto-columns: 164px;
+    grid-auto-rows: 164px;
     gap: 16px;
     font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -30,7 +38,7 @@
 }
 
 #desktopWidgets.active {
-    display: flex;
+    display: grid;
 }
 
 /* No room for them on small screens */
@@ -43,6 +51,7 @@
 .dtWidget {
     position: relative;
     height: 164px;
+    min-width: 0;
     border-radius: 22px;
     padding: 15px 17px 14px;
     overflow: hidden;
@@ -51,6 +60,10 @@
     box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
     transition: background-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease, backdrop-filter 0.35s ease;
     box-sizing: border-box;
+    --wg-muted: #8e8e93;
+    --wg-line: rgba(0, 0, 0, 0.1);
+    --wg-track: rgba(0, 0, 0, 0.08);
+    --wg-accent: #0a84ff;
     --wx-sun: #ffd60a;
     --wx-moon: #f2f2f7;
     --wx-cloud: #ffffff;
@@ -59,6 +72,10 @@
     --wx-snow: #ffffff;
     --wx-bolt: #ffd60a;
     --wx-line: #ffffff;
+}
+
+.dtWidget.small {
+    padding: 14px 15px 13px;
 }
 
 .dtWidget .wgMsg {
@@ -73,6 +90,11 @@
     font-weight: 600;
     opacity: 0.8;
     line-height: 1.45;
+}
+
+.dtWidget.small .wgMsg {
+    padding: 14px;
+    font-size: 12.5px;
 }
 
 /* The sky layer fades between the solid and the glass look */
@@ -94,6 +116,145 @@
     display: inline-block;
     vertical-align: middle;
     overflow: visible;
+}
+
+/* The white cards (dark in the dark theme) */
+.wgCalendar, .wgClock, .wgNotes, .wgNotify, .wgStorage, .wgRaid, .wgFiles {
+    background: #ffffff;
+    color: #1d1d1f;
+}
+
+body.darkTheme .wgCalendar,
+body.darkTheme .wgClock,
+body.darkTheme .wgNotes,
+body.darkTheme .wgNotify,
+body.darkTheme .wgStorage,
+body.darkTheme .wgRaid,
+body.darkTheme .wgFiles {
+    background: #1f1f22;
+    color: #f5f5f7;
+    --wg-muted: #98989d;
+    --wg-line: rgba(255, 255, 255, 0.12);
+    --wg-track: rgba(255, 255, 255, 0.12);
+}
+
+.wgNotes, .wgNotify, .wgStorage, .wgRaid, .wgFiles, .wgSystem {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Header row of the card widgets: icon, title and a note on the right */
+.dtWidget .wgHead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 18px;
+    flex-shrink: 0;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.dtWidget .wgHead svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    color: var(--wg-accent);
+}
+
+.dtWidget .wgHead .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dtWidget .wgHead .aside {
+    margin-left: auto;
+    padding-left: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--wg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dtWidget .wgEmpty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--wg-muted);
+}
+
+/* Rings (system, storage, a running task) */
+.dtWidget .wgRing {
+    position: relative;
+    flex-shrink: 0;
+    --ring: var(--wg-accent);
+}
+
+.dtWidget .wgRing svg {
+    display: block;
+}
+
+.dtWidget .wgRing circle {
+    fill: none;
+    stroke-width: 10;
+}
+
+.dtWidget .wgRing circle.bg {
+    stroke: var(--wg-track);
+}
+
+.dtWidget .wgRing circle.fg {
+    stroke: var(--ring);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease, stroke 0.35s ease;
+}
+
+.dtWidget .wgRingLabel {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+}
+
+.dtWidget .wgRingLabel .pct {
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.65;
+    margin-left: 1px;
+}
+
+/* Bars (storage, file operations) */
+.dtWidget .wgBar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--wg-track);
+    overflow: hidden;
+}
+
+.dtWidget .wgBar .fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--wg-accent);
+    transition: width 0.5s ease, background-color 0.35s ease;
+}
+
+.dtWidget .wgMore {
+    font-size: 11.5px;
+    line-height: 14px;
+    font-weight: 700;
+    color: var(--wg-muted);
+    margin-top: 3px;
 }
 
 /*
@@ -215,6 +376,42 @@
     font-weight: 700;
 }
 
+/* Small: place and temperature on top, the conditions at the bottom */
+.wgWeather.small .wgPlace {
+    max-width: 100%;
+    font-size: 14px;
+}
+
+.wgWeather.small .wgTemp {
+    font-size: 42px;
+    line-height: 48px;
+}
+
+.wgWeather.small .wgSmallBottom {
+    position: absolute;
+    left: 15px;
+    right: 15px;
+    bottom: 13px;
+}
+
+.wgWeather.small .wgSmallBottom .wxi {
+    font-size: 20px;
+    margin-bottom: 3px;
+}
+
+.wgWeather.small .wgCond {
+    font-size: 13px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgWeather.small .wgHL {
+    font-size: 13px;
+    line-height: 17px;
+}
+
 /* Sky colours of the solid look (WeatherCore.skyKey) */
 .wsky-clear        { background: linear-gradient(180deg, #1f63bf, #4a92de); }
 .wsky-partly       { background: linear-gradient(180deg, #2a5b96, #5288c6); }
@@ -239,13 +436,10 @@
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 100%;
     gap: 14px;
-    background: #ffffff;
-    color: #1d1d1f;
 }
 
-body.darkTheme .wgCalendar {
-    background: #1f1f22;
-    color: #f5f5f7;
+.wgCalendar.small {
+    grid-template-columns: 1fr;
 }
 
 .wgCalendar .wgCol {
@@ -291,7 +485,8 @@ body.darkTheme .wgCalendar {
     white-space: nowrap;
 }
 
-.wgCalendar .wgStack.weekday {
+.wgCalendar .wgStack.weekday,
+.wgCalendar .wgSmallHead .weekday {
     color: #ff3b30;
 }
 
@@ -300,8 +495,29 @@ body.darkTheme .wgCalendar .wgStack {
     color: #a1a1a6;
 }
 
-body.darkTheme .wgCalendar .wgStack.weekday {
+body.darkTheme .wgCalendar .wgStack.weekday,
+body.darkTheme .wgCalendar .wgSmallHead .weekday {
     color: #ff453a;
+}
+
+.wgCalendar .wgSmallHead {
+    display: flex;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 15px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.wgCalendar .wgSmallHead .lunar {
+    color: var(--wg-muted);
+}
+
+.wgCalendar.small .wgDay {
+    font-size: 38px;
+    line-height: 42px;
 }
 
 .wgCalendar .wgToday {
@@ -311,18 +527,27 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     gap: 5px;
 }
 
+.wgCalendar.small .wgToday {
+    gap: 4px;
+}
+
 .wgCalendar .wgNone {
     font-size: 13.5px;
     font-weight: 600;
-    color: #8e8e93;
+    color: var(--wg-muted);
     margin-bottom: 18px;
+}
+
+.wgCalendar.small .wgNone {
+    font-size: 12.5px;
+    margin-bottom: 4px;
 }
 
 .wgCalendar .wgGroup {
     font-size: 12px;
     line-height: 15px;
     font-weight: 700;
-    color: #8e8e93;
+    color: var(--wg-muted);
     margin: 0 0 4px;
     white-space: nowrap;
     overflow: hidden;
@@ -331,6 +556,10 @@ body.darkTheme .wgCalendar .wgStack.weekday {
 
 .wgCalendar .wgGroup:not(:first-child) {
     margin-top: 7px;
+}
+
+.wgCalendar.small .wgGroup {
+    margin: 0;
 }
 
 .wgCalendar .wgCol > .wgEvent + .wgEvent {
@@ -353,6 +582,11 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     color: var(--ev-text);
 }
 
+.wgCalendar.small .wgEvent {
+    height: 21px;
+    font-size: 12.5px;
+}
+
 .wgCalendar .wgEvent .dot {
     width: 18px;
     height: 18px;
@@ -362,6 +596,11 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+.wgCalendar.small .wgEvent .dot {
+    width: 16px;
+    height: 16px;
 }
 
 .wgCalendar .wgEvent .dot svg {
@@ -381,12 +620,1186 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     opacity: 0.75;
 }
 
-.wgCalendar .wgMore {
-    font-size: 11.5px;
-    line-height: 14px;
+/*
+    Clock: day faces are light, night faces dark
+*/
+.wgClock {
+    --face: #f2f2f7;
+    --face-ink: #1d1d1f;
+    --face-night: #1d1d1f;
+    --face-night-ink: #ffffff;
+    --face-edge: transparent;
+    --face-second: #ff9500;
+}
+
+body.darkTheme .wgClock {
+    --face: #e9e9ee;
+    --face-night: #0c0c0e;
+    --face-edge: rgba(255, 255, 255, 0.12);
+}
+
+.wgClock .wgFace {
+    display: block;
+    overflow: visible;
+}
+
+.wgClock .wgFace .dial {
+    fill: var(--face);
+    stroke: var(--face-edge);
+    stroke-width: 1;
+    transition: fill 0.35s ease;
+}
+
+.wgClock .wgFace .marks text {
+    fill: var(--face-ink);
+    font-size: 13px;
+    font-weight: 600;
+    text-anchor: middle;
+    font-family: inherit;
+}
+
+.wgClock .wgFace .marks line {
+    stroke: var(--face-ink);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+
+.wgClock .wgFace .lab {
+    fill: var(--wg-muted);
+    font-size: 8.5px;
     font-weight: 700;
-    color: #8e8e93;
-    margin-top: 3px;
+    text-anchor: middle;
+    font-family: inherit;
+}
+
+.wgClock .wgFace .hh,
+.wgClock .wgFace .mh {
+    stroke: var(--face-ink);
+    stroke-linecap: round;
+}
+
+.wgClock .wgFace .hh {
+    stroke-width: 4.4;
+}
+
+.wgClock .wgFace .mh {
+    stroke-width: 3;
+}
+
+.wgClock .wgFace .sh {
+    stroke: var(--face-second);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+}
+
+.wgClock .wgFace .hub {
+    fill: var(--face-ink);
+}
+
+.wgClock .wgFace .hub2 {
+    fill: var(--face-second);
+}
+
+.wgClock .wgFace.night .dial {
+    fill: var(--face-night);
+}
+
+.wgClock .wgFace.night .marks text,
+.wgClock .wgFace.night .hub {
+    fill: var(--face-night-ink);
+}
+
+.wgClock .wgFace.night .marks line,
+.wgClock .wgFace.night .hh,
+.wgClock .wgFace.night .mh {
+    stroke: var(--face-night-ink);
+}
+
+.wgClock.small {
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wgClock.small .wgFace {
+    width: 140px;
+    height: 140px;
+}
+
+.wgClock .wgClockRow {
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
+
+.wgClock .wgClockCell {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.wgClock .wgClockCell .wgFace {
+    width: 66px;
+    height: 66px;
+}
+
+.wgClock .wgClockName {
+    margin-top: 8px;
+    max-width: 100%;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgClock .wgClockOff {
+    max-width: 100%;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgClock .wgClockSolo {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    height: 100%;
+}
+
+.wgClock .wgClockSolo .wgFace {
+    width: 122px;
+    height: 122px;
+    flex-shrink: 0;
+}
+
+.wgClock .wgClockText {
+    min-width: 0;
+}
+
+.wgClock .wgClockTime {
+    font-size: 34px;
+    font-weight: 300;
+    line-height: 40px;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+}
+
+.wgClock .wgClockDate {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 17px;
+}
+
+.wgClock .wgClockCity {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--wg-muted);
+}
+
+.wgClock .wgClockHint {
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+}
+
+/*
+    Notes
+*/
+.wgNotes {
+    --wg-accent: #e0a800;
+}
+
+.wgNotes .wgHead .title {
+    color: var(--wg-accent);
+}
+
+.wgNotes .wgNote {
+    margin-top: 8px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.wgNotes .wgNoteTitle {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgNotes .wgNote .wgNoteTitle {
+    font-size: 14px;
+    line-height: 18px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-word;
+}
+
+.wgNotes .wgNoteDate {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 15px;
+    color: var(--wg-muted);
+}
+
+.wgNotes .wgNoteText {
+    margin-top: 2px;
+    font-size: 12.5px;
+    line-height: 16px;
+    color: var(--wg-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.wgNotes .wgNoteList {
+    margin-top: 2px;
+}
+
+.wgNotes .wgNoteRow {
+    padding: 3px 0;
+    min-width: 0;
+}
+
+.wgNotes .wgNoteRow + .wgNoteRow {
+    border-top: 0.5px solid var(--wg-line);
+}
+
+.wgNotes .wgNoteLine {
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgNotes .wgNoteLine .date {
+    font-weight: 700;
+    margin-right: 6px;
+}
+
+/*
+    Notifications
+*/
+.wgNotify {
+    --wg-accent: #ff3b30;
+}
+
+.wgNotify .wgHead .title {
+    color: var(--wg-accent);
+}
+
+/* The count as a badge on the small widget */
+.wgNotify.small .wgHead .aside {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: #ff3b30;
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.wgNotify .wgNotifyIcon {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0a84ff;
+    color: #fff;
+}
+
+.wgNotify .wgNotifyIcon.high {
+    background: #ff3b30;
+}
+
+.wgNotify .wgNotifyIcon.info {
+    background: #5e5ce6;
+}
+
+.wgNotify .wgNotifyIcon i.icon {
+    margin: 0;
+    width: auto;
+    height: auto;
+    font-size: 11px;
+    line-height: 1;
+}
+
+.wgNotify .time {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+}
+
+.wgNotify .wgNotifyList {
+    margin-top: 2px;
+}
+
+.wgNotify .wgNotifyRow {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 3px 0;
+    min-width: 0;
+}
+
+.wgNotify .wgNotifyRow + .wgNotifyRow {
+    border-top: 0.5px solid var(--wg-line);
+}
+
+.wgNotify .wgNotifyRow .body {
+    flex: 1;
+    min-width: 0;
+}
+
+.wgNotify .wgNotifyRow .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 16px;
+}
+
+.wgNotify .wgNotifyRow .name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgNotify .wgNotifyRow .text {
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Dismiss, on hover */
+.wgNotify .wgNotifyRow .x {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--wg-track);
+    color: var(--wg-muted);
+}
+
+.wgNotify .wgNotifyRow .x i.icon {
+    margin: 0;
+    width: auto;
+    height: auto;
+    font-size: 10px;
+    line-height: 1;
+}
+
+.wgNotify .wgNotifyRow:hover .x {
+    display: flex;
+}
+
+.wgNotify .wgNotifyRow:hover .body {
+    padding-right: 26px;
+}
+
+.wgNotify .wgNotifyRow .x:hover {
+    color: inherit;
+}
+
+.wgNotify .wgNotifyMain {
+    margin-top: 8px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.wgNotify .wgNotifyMain .top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.wgNotify .wgNotifyMain .name {
+    margin-top: 6px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 17px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.wgNotify .wgNotifyMain .text {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--wg-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+/* Nothing to show (notifications, RAID): a glyph and a line */
+.dtWidget .wgNone {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    color: var(--wg-muted);
+}
+
+.dtWidget .wgNone .glyph svg {
+    display: block;
+    width: 34px;
+    height: 34px;
+    opacity: 0.75;
+}
+
+.dtWidget .wgNone .text {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+}
+
+/*
+    System: a dark card in the solid look
+*/
+.wgSystem {
+    background: linear-gradient(160deg, #2c3038, #15171c);
+    color: #ffffff;
+    --wg-muted: rgba(255, 255, 255, 0.6);
+    --wg-line: rgba(255, 255, 255, 0.12);
+    --wg-track: rgba(255, 255, 255, 0.14);
+    --wg-accent: #30d158;
+    --cpu: #30d158;
+    --ram: #0a84ff;
+}
+
+.wgSystem .wgRing.cpu {
+    --ring: var(--cpu);
+}
+
+.wgSystem .wgRing.ram {
+    --ring: var(--ram);
+}
+
+.wgSystem .wgGauges {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.wgSystem .wgGauge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.wgSystem .wgGauge .lab {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 13px;
+    color: var(--wg-muted);
+}
+
+.wgSystem .wgNet {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    white-space: nowrap;
+}
+
+.wgSystem .wgNet .down {
+    color: var(--cpu);
+}
+
+.wgSystem .wgNet .up {
+    color: var(--ram);
+}
+
+.wgSystem .wgSysBody {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    min-height: 0;
+}
+
+.wgSystem .wgSysBody .wgGauges {
+    margin-top: 2px;
+    gap: 10px;
+}
+
+.wgSystem .wgSysSide {
+    flex: 1;
+    min-width: 0;
+}
+
+.wgSystem .wgChart {
+    display: block;
+    width: 100%;
+    height: 58px;
+}
+
+.wgSystem .wgChart .grid {
+    stroke: var(--wg-line);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    vector-effect: non-scaling-stroke;
+}
+
+.wgSystem .wgChart .cpu {
+    fill: none;
+    stroke: var(--cpu);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.wgSystem .wgChart .cpuArea {
+    fill: var(--cpu);
+    opacity: 0.18;
+}
+
+.wgSystem .wgChart .ram {
+    fill: none;
+    stroke: var(--ram);
+    stroke-width: 1.4;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.wgSystem .wgSysSide .wgNet {
+    justify-content: flex-start;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.wgSystem .wgMem {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/*
+    Storage
+*/
+/* Over three quarters full: orange; over nine tenths: red */
+.wgStorage .wgRing.high {
+    --ring: #ff9f0a;
+}
+
+.wgStorage .wgRing.full {
+    --ring: #ff3b30;
+}
+
+.wgStorage .wgBar.high .fill {
+    background-color: #ff9f0a;
+}
+
+.wgStorage .wgBar.full .fill {
+    background-color: #ff3b30;
+}
+
+.wgStorage .wgStoreMain {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.wgStorage .wgStoreText {
+    margin-top: 6px;
+    text-align: center;
+    max-width: 100%;
+}
+
+.wgStorage .wgStoreText .free {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+}
+
+.wgStorage .wgStoreText .of {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+}
+
+.wgStorage .wgStoreOne {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin: auto 0;
+    padding-left: 4px;
+}
+
+.wgStorage .wgStoreOne .wgRingLabel {
+    font-size: 19px;
+}
+
+.wgStorage .wgStoreFacts {
+    flex: 1;
+    min-width: 0;
+}
+
+.wgStorage .wgStoreFacts .name {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 19px;
+    margin-bottom: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgStorage .wgStoreFacts .fact {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    line-height: 19px;
+    white-space: nowrap;
+}
+
+.wgStorage .wgStoreFacts .k {
+    flex: 1;
+    color: var(--wg-muted);
+    font-weight: 600;
+}
+
+.wgStorage .wgStoreFacts .v {
+    font-weight: 700;
+}
+
+.wgStorage .wgStoreFacts .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.wgStorage .wgStoreFacts .dot.used {
+    background: var(--wg-accent);
+}
+
+.wgStorage .wgStoreOne.high .dot.used {
+    background: #ff9f0a;
+}
+
+.wgStorage .wgStoreOne.full .dot.used {
+    background: #ff3b30;
+}
+
+.wgStorage .wgStoreFacts .dot.free {
+    background: var(--wg-track);
+    box-shadow: inset 0 0 0 1px var(--wg-line);
+}
+
+.wgStorage .wgStoreFacts .dot.total {
+    visibility: hidden;
+}
+
+#desktopWidgets.glass .wgStorage .wgStoreOne .dot.used {
+    background: rgba(255, 255, 255, 0.95);
+}
+
+.wgStorage .wgStoreList {
+    margin-top: 8px;
+}
+
+.wgStorage .wgStoreRow + .wgStoreRow {
+    margin-top: 9px;
+}
+
+.wgStorage .wgStoreRow .line,
+.wgFiles .wgTask .line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 5px;
+    line-height: 16px;
+}
+
+.wgStorage .wgStoreRow .name,
+.wgFiles .wgTask .name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgStorage .wgStoreRow .value,
+.wgFiles .wgTask .value {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--wg-muted);
+    white-space: nowrap;
+}
+
+.wgStorage .wgStoreRow .wgBar {
+    height: 7px;
+}
+
+/*
+    RAID: green healthy, orange degraded or rebuilding, red failed, blue checking
+*/
+.wgRaid {
+    --ok: #30d158;
+    --warn: #ff9f0a;
+    --bad: #ff3b30;
+    --busy: #0a84ff;
+}
+
+.wgRaid .state.healthy { color: var(--ok); }
+.wgRaid .state.degraded,
+.wgRaid .state.rebuilding { color: var(--warn); }
+.wgRaid .state.failed { color: var(--bad); }
+.wgRaid .state.checking { color: var(--busy); }
+
+.wgRaid .wgRaidBadge {
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ok);
+    color: #fff;
+    transition: background-color 0.35s ease;
+}
+
+.wgRaid .wgRaidBadge.degraded,
+.wgRaid .wgRaidBadge.rebuilding { background: var(--warn); }
+.wgRaid .wgRaidBadge.failed { background: var(--bad); }
+.wgRaid .wgRaidBadge.checking { background: var(--busy); }
+
+.wgRaid .wgRaidBadge svg {
+    display: block;
+    width: 58%;
+    height: 58%;
+}
+
+.wgRaid .wgRing.raid.rebuilding { --ring: var(--warn); }
+.wgRaid .wgRing.raid.checking { --ring: var(--busy); }
+
+/* Member disks: one chip each */
+.wgRaid .members {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.wgRaid .wgDisks {
+    display: flex;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.wgRaid .wgDisk {
+    width: 8px;
+    height: 14px;
+    border-radius: 2.5px;
+    background: var(--ok);
+}
+
+.wgRaid .wgDisk.bad { background: var(--bad); }
+.wgRaid .wgDisk.spare { background: var(--busy); }
+.wgRaid .wgDisk.gone {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--wg-muted);
+    opacity: 0.6;
+}
+
+.wgRaid .wgDisk.sync {
+    background: var(--warn);
+    animation: wgDiskSync 1.4s ease-in-out infinite;
+}
+
+@keyframes wgDiskSync {
+    50% { opacity: 0.35; }
+}
+
+.wgRaid .wgDiskCount {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Small: the worst array */
+.wgRaid .wgRaidMain {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 2px;
+}
+
+.wgRaid .wgRaidMain .state {
+    margin-top: 7px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 17px;
+    white-space: nowrap;
+}
+
+.wgRaid .wgRaidMain .sub {
+    max-width: 100%;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Default with one array */
+.wgRaid .wgRaidOne {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin: auto 0;
+    padding-left: 4px;
+}
+
+.wgRaid .wgRaidOne .wgRingLabel {
+    font-size: 18px;
+}
+
+.wgRaid .wgRaidOne .facts {
+    flex: 1;
+    min-width: 0;
+}
+
+.wgRaid .wgRaidOne .name {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 19px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgRaid .wgRaidOne .state {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.wgRaid .wgRaidOne .meta {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--wg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgRaid .wgRaidOne .members {
+    margin-top: 7px;
+}
+
+/* Default with several arrays */
+.wgRaid .wgRaidList {
+    margin-top: 8px;
+}
+
+.wgRaid .wgRaidRow + .wgRaidRow {
+    margin-top: 7px;
+}
+
+.wgRaid .wgRaidRow .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 16px;
+    white-space: nowrap;
+}
+
+.wgRaid .wgRaidRow .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--ok);
+}
+
+.wgRaid .wgRaidRow.degraded .dot,
+.wgRaid .wgRaidRow.rebuilding .dot { background: var(--warn); }
+.wgRaid .wgRaidRow.failed .dot { background: var(--bad); }
+.wgRaid .wgRaidRow.checking .dot { background: var(--busy); }
+
+.wgRaid .wgRaidRow .name {
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.wgRaid .wgRaidRow .meta {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--wg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgRaid .wgRaidRow .state {
+    flex-shrink: 0;
+    font-weight: 700;
+    color: var(--ok);
+}
+
+.wgRaid .wgRaidRow.degraded .state,
+.wgRaid .wgRaidRow.rebuilding .state { color: var(--warn); }
+.wgRaid .wgRaidRow.failed .state { color: var(--bad); }
+.wgRaid .wgRaidRow.checking .state { color: var(--busy); }
+
+.wgRaid .wgRaidRow .members {
+    margin: 3px 0 0 14px;
+}
+
+.wgRaid .wgRaidRow .wgDisk {
+    width: 7px;
+    height: 11px;
+    border-radius: 2px;
+}
+
+.wgRaid .wgRaidRow .wgBar {
+    margin: 6px 0 4px 14px;
+}
+
+.wgRaid .wgRaidRow.rebuilding .wgBar .fill { background-color: var(--warn); }
+.wgRaid .wgRaidRow.checking .wgBar .fill { background-color: var(--busy); }
+
+/*
+    File operations
+*/
+.wgFiles .wgFolders {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: auto 0;
+}
+
+.wgFiles.small .wgFolders {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 8px;
+    margin: auto 0 0;
+}
+
+.wgFiles .wgFolder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.wgFiles.small .wgFolder {
+    gap: 3px;
+}
+
+.wgFiles .wgFolder .tile {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--tile);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease, background-color 0.35s ease;
+}
+
+.wgFiles.small .wgFolder .tile {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+}
+
+.wgFiles .wgFolder:hover .tile {
+    transform: scale(1.06);
+}
+
+.wgFiles .wgFolder .tile i.icon {
+    margin: 0;
+    width: auto;
+    height: auto;
+    font-size: 22px;
+    line-height: 1;
+}
+
+.wgFiles.small .wgFolder .tile i.icon {
+    font-size: 17px;
+}
+
+.wgFiles .wgFolder .name {
+    max-width: 100%;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgFiles.small .wgFolder .name {
+    font-size: 11px;
+    line-height: 13px;
+}
+
+.wgFiles .wgTaskList {
+    margin-top: 8px;
+}
+
+.wgFiles .wgTask {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.wgFiles .wgTask + .wgTask {
+    margin-top: 6px;
+}
+
+.wgFiles .wgTask > i.icon,
+.wgFiles .wgRingLabel i.icon {
+    margin: 0;
+    width: 18px;
+    height: auto;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--wg-accent);
+    flex-shrink: 0;
+}
+
+.wgFiles .wgRingLabel i.icon {
+    width: auto;
+    font-size: 20px;
+}
+
+.wgFiles .wgTask .body {
+    flex: 1;
+    min-width: 0;
+}
+
+.wgFiles .wgTask .line {
+    margin-bottom: 4px;
+}
+
+.wgFiles .wgTask .name {
+    font-size: 12.5px;
+}
+
+.wgFiles .wgTask .wgBar {
+    height: 5px;
+}
+
+/* No size to measure against: a sliding bar */
+.wgFiles .wgTask.indeterminate .wgBar .fill {
+    width: 30% !important;
+    animation: wgSlide 1.2s linear infinite;
+}
+
+@keyframes wgSlide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(340%); }
+}
+
+.wgFiles .wgTaskMain {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.wgFiles .wgTaskText {
+    margin-top: 6px;
+    width: 100%;
+    text-align: center;
+}
+
+.wgFiles .wgTaskText .name {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wgFiles .wgTaskText .state {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 13px;
+    color: var(--wg-muted);
 }
 
 /*
@@ -398,6 +1811,10 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     -webkit-backdrop-filter: blur(26px) saturate(150%);
     color: #fff;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    --wg-muted: rgba(255, 255, 255, 0.72);
+    --wg-line: rgba(255, 255, 255, 0.22);
+    --wg-track: rgba(255, 255, 255, 0.22);
+    --wg-accent: rgba(255, 255, 255, 0.95);
     --wx-sun: rgba(255, 255, 255, 0.95);
     --wx-moon: rgba(255, 255, 255, 0.95);
     --wx-cloud: rgba(255, 255, 255, 0.95);
@@ -412,9 +1829,7 @@ body.darkTheme .wgCalendar .wgStack.weekday {
 
 #desktopWidgets.glass .wgCalendar .wgStack,
 #desktopWidgets.glass .wgCalendar .wgStack.weekday,
-#desktopWidgets.glass .wgCalendar .wgNone,
-#desktopWidgets.glass .wgCalendar .wgGroup,
-#desktopWidgets.glass .wgCalendar .wgMore {
+#desktopWidgets.glass .wgCalendar .wgSmallHead .weekday {
     color: rgba(255, 255, 255, 0.72);
 }
 
@@ -422,7 +1837,8 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     border-left-color: rgba(255, 255, 255, 0.3);
 }
 
-#desktopWidgets.glass .wgCalendar .wgStack.weekday {
+#desktopWidgets.glass .wgCalendar .wgStack.weekday,
+#desktopWidgets.glass .wgCalendar .wgSmallHead .weekday {
     color: #fff;
 }
 
@@ -439,6 +1855,52 @@ body.darkTheme .wgCalendar .wgStack.weekday {
     stroke: rgba(40, 60, 90, 0.85);
 }
 
+#desktopWidgets.glass .wgClock {
+    --face: rgba(255, 255, 255, 0.88);
+    --face-ink: #1d1d1f;
+    --face-night: rgba(0, 0, 0, 0.32);
+    --face-night-ink: #ffffff;
+    --face-edge: rgba(255, 255, 255, 0.35);
+    --face-second: #ff9500;
+}
+
+#desktopWidgets.glass .wgNotes .wgHead .title,
+#desktopWidgets.glass .wgNotify .wgHead .title {
+    color: #fff;
+}
+
+#desktopWidgets.glass .wgNotify .wgNotifyIcon {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+/* Healthy goes white with the rest; a problem keeps its colour */
+#desktopWidgets.glass .wgRaid {
+    --ok: rgba(255, 255, 255, 0.95);
+}
+
+#desktopWidgets.glass .wgRaid .wgRaidBadge.healthy {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+#desktopWidgets.glass .wgSystem {
+    --cpu: rgba(255, 255, 255, 0.95);
+    --ram: rgba(255, 255, 255, 0.6);
+}
+
+#desktopWidgets.glass .wgStorage .wgRing.high,
+#desktopWidgets.glass .wgStorage .wgRing.full {
+    --ring: rgba(255, 255, 255, 0.95);
+}
+
+#desktopWidgets.glass .wgStorage .wgBar.high .fill,
+#desktopWidgets.glass .wgStorage .wgBar.full .fill {
+    background-color: rgba(255, 255, 255, 0.95);
+}
+
+#desktopWidgets.glass .wgFiles .wgFolder .tile {
+    background: rgba(255, 255, 255, 0.22);
+}
+
 /* Browsers without backdrop-filter: darker glass, so the text stays readable */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     #desktopWidgets.glass .dtWidget {
@@ -447,7 +1909,12 @@ body.darkTheme .wgCalendar .wgStack.weekday {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .dtWidget, .dtWidget .wgSky {
+    .dtWidget, .dtWidget .wgSky, .dtWidget .wgRing circle.fg, .dtWidget .wgBar .fill {
         transition: none;
+    }
+
+    .wgFiles .wgTask.indeterminate .wgBar .fill,
+    .wgRaid .wgDisk.sync {
+        animation: none;
     }
 }
