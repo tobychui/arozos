@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os/exec"
 	"runtime"
 	"strings"
 
@@ -50,28 +51,49 @@ func WiFiInit() {
 			router.HandleFunc("/system/network/power", network_wifi_handleWiFiPower)
 		}
 
-		//Register WiFi Settings if system have WiFi interface
-		wlanInterfaces, _ := wifiManager.GetWirelessInterfaces()
-		if len(wlanInterfaces) > 0 {
-			//Contain at least 1 wireless interface Register System Settings
-			registerSetting(settingModule{
+		//Register WiFi Settings if system have WiFi interface, else list them
+		//as unavailable with what is missing
+		iwMissing := wifiToolMissing()
+		var wlanInterfaces []string
+		if !iwMissing {
+			wlanInterfaces, _ = wifiManager.GetWirelessInterfaces()
+		}
+		why, unavailable := wifiUnavailable(runtime.GOOS, iwMissing, wlanInterfaces)
+		for _, page := range []settingModule{
+			{
 				Name:     "WiFi Info",
 				Desc:     "Current Connected WiFi Information",
 				IconPath: "SystemAO/network/img/WiFi.png",
 				Group:    "Network",
 				StartDir: "SystemAO/network/wifiinfo.html",
-			})
-			registerSetting(settingModule{
+			},
+			{
 				Name:         "WiFi Settings",
 				Desc:         "Set up WiFi connections",
 				IconPath:     "SystemAO/network/img/WiFi.png",
 				Group:        "Network",
 				StartDir:     "SystemAO/network/wifi.html",
 				RequireAdmin: true,
-			})
+			},
+		} {
+			if unavailable {
+				registerUnavailableSetting(page, why)
+			} else {
+				registerSetting(page)
+			}
 		}
 	}
 
+}
+
+// wifiToolMissing reports whether iw, which the Linux WiFi backend uses to
+// list and scan adapters, is missing. Other platforms do not use it.
+func wifiToolMissing() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	_, err := exec.LookPath("iw")
+	return err != nil
 }
 
 func network_wifi_handleWiFiPower(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@
 package raid
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
@@ -521,8 +522,19 @@ func TestNewRaidManagerNonLinux(t *testing.T) {
 		t.Skip("this test targets non-Linux platforms")
 	}
 	_, err := NewRaidManager(Options{})
-	if err == nil {
-		t.Error("expected error on non-Linux platform, got nil")
+	if !errors.Is(err, ErrUnsupportedPlatform) {
+		t.Errorf("expected ErrUnsupportedPlatform on non-Linux platform, got %v", err)
+	}
+}
+
+// TestNewRaidManagerLinuxError verifies a Linux host without mdadm gets the
+// error that names it.
+func TestNewRaidManagerLinuxError(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux-only")
+	}
+	if _, err := NewRaidManager(Options{}); err != nil && !errors.Is(err, ErrMdadmNotInstalled) {
+		t.Errorf("expected nil or ErrMdadmNotInstalled, got %v", err)
 	}
 }
 

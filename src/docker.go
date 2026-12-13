@@ -6,16 +6,18 @@ package main
 	Top-level wiring for the optional Docker management feature. Mirrors the
 	shape of disk.go's RAIDServiceInit: build the manager, and only when it
 	constructs successfully (Docker is actually usable on this host) register the
-	settings page, the admin-only HTTP endpoints and the desktop app. When Docker
-	is absent / the daemon is unreachable, the whole feature stays invisible and
-	the server boots normally.
+	admin-only HTTP endpoints and the desktop app. When Docker is absent / the
+	daemon is unreachable, the settings pages are listed as unavailable (with
+	what to install, see setting.unavailable.go) and the server boots normally.
 
 	Gated additionally by the -enable_docker flag (default true) so an admin can
-	hard-disable the feature even on a host that has Docker installed.
+	hard-disable the feature even on a host that has Docker installed; then the
+	pages stay hidden.
 */
 
 import (
 	"net/http"
+	"runtime"
 
 	"imuslab.com/arozos/mod/docker"
 	module "imuslab.com/arozos/mod/modules"
@@ -33,39 +35,49 @@ func DockerServiceInit() {
 		Logger:       systemWideLogger,
 		StackBaseDir: "./system/docker/stacks",
 	})
+	//The "Containers" settings group tabs in display order:
+	//Docker Daemon -> Docker Engine -> Docker List.
+	pages := []settingModule{
+		{
+			Name:         "Docker Daemon",
+			Desc:         "Start, stop and configure the Docker daemon service",
+			IconPath:     "SystemAO/docker/img/small_icon.svg",
+			Group:        "Container",
+			StartDir:     "SystemAO/docker/daemon.html",
+			RequireAdmin: true,
+		},
+		{
+			Name:         "Docker Engine",
+			Desc:         "Docker version, daemon status, disk usage and cleanup",
+			IconPath:     "SystemAO/docker/img/small_icon.svg",
+			Group:        "Container",
+			StartDir:     "SystemAO/docker/index.html",
+			RequireAdmin: true,
+		},
+		{
+			Name:         "Docker List",
+			Desc:         "Running containers overview and quick access to Docker Manager",
+			IconPath:     "SystemAO/docker/img/small_icon.svg",
+			Group:        "Container",
+			StartDir:     "SystemAO/docker/list.html",
+			RequireAdmin: true,
+		},
+	}
+
 	if err != nil {
-		//Docker not usable on this host. Log once and leave the feature off.
+		//Docker not usable on this host. Log once, list the pages as unavailable
+		//and leave the rest of the feature off.
 		systemWideLogger.PrintAndLog("Docker", "Docker management unavailable on this host: "+err.Error(), nil)
+		why := dockerUnavailable(runtime.GOOS, err)
+		for _, page := range pages {
+			registerUnavailableSetting(page, why)
+		}
 		return
 	}
 	dockerManager = dm
-
-	//Register the "Containers" settings group tabs in display order:
-	//Docker Daemon -> Docker Engine -> Docker List.
-	registerSetting(settingModule{
-		Name:         "Docker Daemon",
-		Desc:         "Start, stop and configure the Docker daemon service",
-		IconPath:     "SystemAO/docker/img/small_icon.svg",
-		Group:        "Container",
-		StartDir:     "SystemAO/docker/daemon.html",
-		RequireAdmin: true,
-	})
-	registerSetting(settingModule{
-		Name:         "Docker Engine",
-		Desc:         "Docker version, daemon status, disk usage and cleanup",
-		IconPath:     "SystemAO/docker/img/small_icon.svg",
-		Group:        "Container",
-		StartDir:     "SystemAO/docker/index.html",
-		RequireAdmin: true,
-	})
-	registerSetting(settingModule{
-		Name:         "Docker List",
-		Desc:         "Running containers overview and quick access to Docker Manager",
-		IconPath:     "SystemAO/docker/img/small_icon.svg",
-		Group:        "Container",
-		StartDir:     "SystemAO/docker/list.html",
-		RequireAdmin: true,
-	})
+	for _, page := range pages {
+		registerSetting(page)
+	}
 
 	//Admin-only router. Docker access is effectively root on the host, so every
 	//endpoint is restricted to administrators.

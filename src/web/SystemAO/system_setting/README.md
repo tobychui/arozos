@@ -21,6 +21,21 @@ the shell document.
 - **Page header**: breadcrumb (group) and title (page name) come from the
   shell. Pages must not repeat the title; keep a one line description at most.
 
+## Pages this host cannot run
+
+A page whose feature the host lacks (Docker, mdadm, smartctl, a WiFi
+adapter, the update launcher, root) is not hidden. Go registers it with
+`registerUnavailableSetting(page, why)`, and the listing carries
+`Unavailable: {Code, Reason, Fix, Command, Link}`; the explanations live in
+`src/setting.unavailable.go`. The sidebar shows the page muted with an off
+mark. Opening it puts a notice on top (reason, what to install, a command
+to copy, a guide link) and an "Unavailable" badge in the header; the page
+below is the page's own markup and styles, translated with its locale file
+but with every script removed, greyed out and `inert`. Pages switched off
+with a start parameter (`-enable_docker`, `-enable_hwman`, ...) stay
+hidden. A new `Code` needs `unavailable/<code>/reason` and `.../fix` in
+every language of `system_settings.json` (a Go test checks this).
+
 ## Writing a page
 
 - **Colours**: use the `--ss-*` tokens from `tokens.css` (they switch with

@@ -8,6 +8,7 @@ package main
 
 import (
 	"net/http"
+	"runtime"
 
 	"imuslab.com/arozos/mod/disk/diskcapacity"
 	"imuslab.com/arozos/mod/disk/diskmg"
@@ -17,6 +18,30 @@ import (
 	sortfile "imuslab.com/arozos/mod/disk/sortfile"
 	prout "imuslab.com/arozos/mod/prouter"
 	"imuslab.com/arozos/mod/utils"
+)
+
+// raidManagerErr is why raidManager could not start, shown on the RAID page
+var raidManagerErr error
+
+// The settings pages of SMART and RAID, listed as unavailable when the host
+// cannot run them
+var (
+	diskSmartSetting = settingModule{
+		Name:         "Disk SMART",
+		Desc:         "HardDisk Health Checking",
+		IconPath:     "SystemAO/disk/smart/img/small_icon.png",
+		Group:        "Disk",
+		StartDir:     "SystemAO/disk/smart/smart.html",
+		RequireAdmin: true,
+	}
+	diskRaidSetting = settingModule{
+		Name:         "RAID",
+		Desc:         "Providing basic mdadm features",
+		IconPath:     "SystemAO/disk/raid/img/small_icon.png",
+		Group:        "Disk",
+		StartDir:     "SystemAO/disk/raid/index.html",
+		RequireAdmin: true,
+	}
 )
 
 func RAIDServiceInit() {
@@ -35,6 +60,7 @@ func RAIDServiceInit() {
 
 		} else {
 			//Unable to start RAID manager. Skip it.
+			raidManagerErr = err
 			systemWideLogger.PrintAndLog("RAID", "Unable to start RAID manager", err)
 		}
 
@@ -116,18 +142,12 @@ func DiskServiceInit() {
 		if *allow_hardware_management {
 			smartListener, err := smart.NewSmartListener()
 			if err != nil {
-				//Listener creation failed
+				//Listener creation failed. List the page with what is missing
 				systemWideLogger.PrintAndLog("Disk", "Failed to create SMART listener: "+err.Error(), err)
+				registerUnavailableSetting(diskSmartSetting, smartUnavailable(runtime.GOOS, err))
 			} else {
 				//Listener created. Register endpoints
-				registerSetting(settingModule{
-					Name:         "Disk SMART",
-					Desc:         "HardDisk Health Checking",
-					IconPath:     "SystemAO/disk/smart/img/small_icon.png",
-					Group:        "Disk",
-					StartDir:     "SystemAO/disk/smart/smart.html",
-					RequireAdmin: true,
-				})
+				registerSetting(diskSmartSetting)
 
 				authRouter.HandleFunc("/system/disk/smart/getSMART", smartListener.GetSMART)
 			}
@@ -135,16 +155,12 @@ func DiskServiceInit() {
 			/*
 				RAID Manager endpoints
 			*/
-			if raidManager != nil {
+			if raidManager == nil {
+				//No mdadm or not Linux. List the page with what is missing
+				registerUnavailableSetting(diskRaidSetting, raidUnavailable(raidManagerErr))
+			} else {
 				//Register endpoints and settings for this host
-				registerSetting(settingModule{
-					Name:         "RAID",
-					Desc:         "Providing basic mdadm features",
-					IconPath:     "SystemAO/disk/raid/img/small_icon.png",
-					Group:        "Disk",
-					StartDir:     "SystemAO/disk/raid/index.html",
-					RequireAdmin: true,
-				})
+				registerSetting(diskRaidSetting)
 
 				/* RAID storage pool function */
 				adminRouter.HandleFunc("/system/disk/raid/overview", raidManager.HandleRenderOverview)
@@ -213,6 +229,11 @@ func DiskServiceInit() {
 			})
 		}
 
+	} else if *allow_hardware_management {
+		//Not root: SMART and RAID cannot run. List them with what is missing,
+		//a missing tool first since running as root alone would not help.
+		registerUnavailableSetting(diskSmartSetting, smartUnavailable(runtime.GOOS, smart.CheckAvailable()))
+		registerUnavailableSetting(diskRaidSetting, raidUnavailable(raidManagerErr))
 	}
 
 	// Read-only Disk Manager endpoints — no sudo required (diskutil works unprivileged on macOS;

@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"errors"
 	"os/exec"
 	"testing"
 )
@@ -27,6 +28,27 @@ func TestDetectDockerCLI(t *testing.T) {
 			t.Error("detectDockerCLI() returned nil with docker absent, want error")
 		}
 	}
+}
+
+// TestDetectErrorsAreTyped checks that a host without docker and an
+// unreachable daemon give the errors callers tell apart with errors.Is.
+func TestDetectErrorsAreTyped(t *testing.T) {
+	t.Run("no docker on PATH", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		if err := detectDockerCLI(); !errors.Is(err, ErrDockerNotInstalled) {
+			t.Errorf("detectDockerCLI() = %v, want ErrDockerNotInstalled", err)
+		}
+		if _, err := NewDockerManager(Options{}); !errors.Is(err, ErrDockerNotInstalled) {
+			t.Errorf("NewDockerManager() = %v, want ErrDockerNotInstalled", err)
+		}
+	})
+	t.Run("daemon not answering", func(t *testing.T) {
+		//Port 1 refuses at once; without docker the exec itself fails
+		t.Setenv("DOCKER_HOST", "tcp://127.0.0.1:1")
+		if _, err := detectDockerEngine(); !errors.Is(err, ErrDaemonUnreachable) {
+			t.Errorf("detectDockerEngine() = %v, want ErrDaemonUnreachable", err)
+		}
+	})
 }
 
 // TestDetectDockerEngine only asserts the contract when docker is present, since

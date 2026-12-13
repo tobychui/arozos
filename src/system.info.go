@@ -142,17 +142,18 @@ func SystemInfoInit() {
 		http.ServeFile(w, r, imgsrc)
 	})
 
+	updatesSetting := settingModule{
+		Name:         "Updates",
+		Desc:         "Perform ArozOS Updates",
+		IconPath:     "SystemAO/updates/img/update.png",
+		Group:        "Info",
+		StartDir:     "SystemAO/updates/index.html",
+		RequireAdmin: true,
+	}
 	go func() {
 		if updates.CheckLauncherPortResponsive() {
 			//Launcher port is responsive. Assume launcher exists
-			registerSetting(settingModule{
-				Name:         "Updates",
-				Desc:         "Perform ArozOS Updates",
-				IconPath:     "SystemAO/updates/img/update.png",
-				Group:        "Info",
-				StartDir:     "SystemAO/updates/index.html",
-				RequireAdmin: true,
-			})
+			registerSetting(updatesSetting)
 
 			//Register Update Functions
 			adminRouter.HandleFunc("/system/update/download", updates.HandleUpdateDownloadRequest)
@@ -183,6 +184,9 @@ func SystemInfoInit() {
 				}
 
 			})
+		} else {
+			//No launcher: list the page with how to get one
+			registerUnavailableSetting(updatesSetting, updatesUnavailable())
 		}
 	}()
 

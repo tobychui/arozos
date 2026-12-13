@@ -24,10 +24,17 @@ import (
 	"strings"
 )
 
+// The errors NewDockerManager wraps, so callers can tell a host without
+// Docker from one whose daemon is stopped or refuses this user.
+var (
+	ErrDockerNotInstalled = errors.New("docker CLI not found in system PATH")
+	ErrDaemonUnreachable  = errors.New("docker daemon not reachable")
+)
+
 // detectDockerCLI checks whether the docker client binary is resolvable on PATH.
 func detectDockerCLI() error {
 	if _, err := exec.LookPath("docker"); err != nil {
-		return errors.New("docker CLI not found in system PATH")
+		return ErrDockerNotInstalled
 	}
 	return nil
 }
@@ -40,13 +47,13 @@ func detectDockerCLI() error {
 func detectDockerEngine() (string, error) {
 	out, err := runDocker("info", "--format", "{{json .ServerVersion}}")
 	if err != nil {
-		return "", fmt.Errorf("docker daemon not reachable: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", ErrDaemonUnreachable, err.Error())
 	}
 
 	version := strings.TrimSpace(string(out))
 	version = strings.Trim(version, "\"")
 	if version == "" || version == "null" {
-		return "", errors.New("docker daemon not reachable: empty server version")
+		return "", fmt.Errorf("%w: empty server version", ErrDaemonUnreachable)
 	}
 	return version, nil
 }

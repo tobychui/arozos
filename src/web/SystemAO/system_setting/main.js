@@ -49,6 +49,10 @@ var GROUP_STYLE = {
 };
 var GROUP_FALLBACK = { tone: 'gray', icon: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/>' };
 
+/* Marks a page this host cannot run (Unavailable in the listing) */
+var OFF_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M3.95 12.05l8.1-8.1"/></svg>';
+var EXTERNAL_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h3v3M10 2L5.5 6.5M8.5 7v2.5a.5.5 0 0 1-.5.5H2.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5H5"/></svg>';
+
 var CHEVRON_SVG = '<svg class="sb-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
 
 var sbState    = readSidebarState();
@@ -274,6 +278,9 @@ function renderTree() {
         var name = groupName(g);
         var $group = $('<div class="sb-group"></div>').attr('data-group', g.Group);
         if (sbState.collapsed[g.Group]) $group.addClass('collapsed');
+        //A group whose every page is unavailable here (e.g. Containers without Docker)
+        var mods = g.Modules || [];
+        $group.toggleClass('unavailable', mods.length > 0 && mods.every(function (s) { return !!s.Unavailable; }));
 
         var $head = $('<div class="sb-group-head" role="button" tabindex="0"></div>')
             .attr('title', name)
@@ -299,8 +306,16 @@ function itemElement(g, s) {
         .attr('data-group', g.Group)
         .attr('data-name', s.Name)
         .attr('title', getSubcatDesc(s) || name)
-        .text(name);
+        .append($('<span class="sb-item-label"></span>').text(name));
     $item.data('label', name);
+    if (s.Unavailable) {
+        //Still listed and opened, read only, so the user learns what is missing
+        var off = str('shell/unavailable', 'Unavailable');
+        $item.addClass('unavailable')
+            .attr('title', off + ': ' + unavailableText(s.Unavailable, 'reason'))
+            .attr('aria-label', name + ', ' + off)
+            .append($('<span class="sb-off"></span>').html(OFF_SVG));
+    }
     $item.on('click', function () { openPage(g, s); });
     $item.on('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); openPage(g, s); }
@@ -411,12 +426,14 @@ function loadContent(moduleInfo) {
     $.ajax({ url: '../../' + moduleInfo.StartDir, dataType: 'html', cache: false })
         .done(function (html) {
             if (token !== loadToken) return;
+            if (moduleInfo.Unavailable) { showUnavailable(moduleInfo, html, token); return; }
             $inner.html(stripSharedAssets(html));
             adoptPageActions();
             injectIME();
         })
         .fail(function () {
             if (token !== loadToken) return;
+            if (moduleInfo.Unavailable) { showUnavailable(moduleInfo, '', token); return; }
             $inner.html(errorState(str('shell/page_failed', 'This page could not be loaded.'), true));
             $inner.find('.ss-retry').on('click', function () { loadContent(moduleInfo); });
         });
@@ -433,6 +450,105 @@ var SHARED_STYLE = /<link\b[^>]*\bhref\s*=\s*["'][^"']*\/semantic(\.min)?\.css["
 
 function stripSharedAssets(html) {
     return String(html).replace(SHARED_SCRIPT, '').replace(SHARED_STYLE, '');
+}
+
+/* ══════════════════════════════════════════════
+   Pages this host cannot run
+   ══════════════════════════════════════════════ */
+
+/*
+    The server lists a page whose feature this host lacks (no Docker, no
+    mdadm, not root, ...) with Unavailable = {Code, Reason, Fix, Command,
+    Link} instead of hiding it (setting.unavailable.go). Such a page opens
+    read only: a notice says why and what to install, and the page below is
+    shown greyed out and inert, without its scripts, whose endpoints do not
+    exist on this host.
+*/
+function unavailableText(u, part) {
+    var english = part === 'fix' ? u.Fix : u.Reason;
+    return u.Code ? str('unavailable/' + u.Code + '/' + part, english) : english;
+}
+
+function unavailableNotice(u) {
+    var $body = $('<div class="ss-unavailable-body"></div>');
+    $body.append($('<div class="ss-unavailable-reason"></div>').text(unavailableText(u, 'reason')));
+    var $fix = $('<div class="ss-unavailable-fix"></div>').append($('<span></span>').text(unavailableText(u, 'fix')));
+    if (u.Link && /^https:\/\//i.test(u.Link)) {
+        $fix.append(' ', $('<a class="ss-unavailable-link" target="_blank" rel="noopener noreferrer"></a>')
+            .attr('href', u.Link)
+            .text(str('shell/how_to_install', 'How to install'))
+            .append(EXTERNAL_SVG));
+    }
+    $body.append($fix);
+    if (u.Command) {
+        var $copy = $('<button type="button" class="ss-unavailable-copy"></button>').text(str('shell/copy', 'Copy'));
+        $copy.on('click', function () {
+            copyText(u.Command, function (ok) {
+                if (ok) msgbox(esc(str('shell/copied', 'Copied')));
+            });
+        });
+        $body.append($('<div class="ss-unavailable-cmd"></div>').append($('<code></code>').text(u.Command), $copy));
+    }
+    return $('<div class="ss-unavailable" role="note"></div>')
+        .append($('<span class="ss-unavailable-icon"></span>').html(OFF_SVG), $body);
+}
+
+function showUnavailable(moduleInfo, html, token) {
+    var $preview = $('<div class="ss-unavailable-page" inert></div>').append(inertPage(html));
+    //Header controls the page would hand over stay out of a read only page
+    $preview.find('[data-ss-page-actions]').remove();
+    $('#page-actions').empty().append($('<span class="ss-badge warning"></span>').text(str('shell/unavailable', 'Unavailable')));
+    $('#detail-inner').empty().append(unavailableNotice(moduleInfo.Unavailable), $preview);
+
+    //The page's own locale file translates the preview, as the page would
+    var m = /\.init\(\s*['"]([^'"]+\.json)['"]/.exec(String(html || ''));
+    if (m && typeof NewAppLocale === 'function') {
+        var pageLocale = NewAppLocale();
+        pageLocale.init(m[1], function () {
+            if (token === loadToken) pageLocale.translate();
+        });
+    }
+}
+
+/* The page's markup and styles, with no script, inline handler or shared style sheet */
+function inertPage(html) {
+    var doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    $(doc).find('script, noscript, iframe, object, embed').remove();
+    $(doc).find('link').filter(function () {
+        return !/stylesheet/i.test(this.rel || '') || /\/semantic(\.min)?\.css/i.test(this.getAttribute('href') || '');
+    }).remove();
+    $(doc).find('*').each(function () {
+        for (var i = this.attributes.length - 1; i >= 0; i--) {
+            var a = this.attributes[i];
+            if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) this.removeAttribute(a.name);
+        }
+    });
+    var nodes = [];
+    $(doc.head).children('style, link').each(function () { nodes.push(document.adoptNode(this)); });
+    $.each($.makeArray(doc.body.childNodes), function (i, node) { nodes.push(document.adoptNode(node)); });
+    return nodes;
+}
+
+function copyText(text, done) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(copyTextFallback(text)); });
+        return;
+    }
+    done(copyTextFallback(text));
+}
+
+function copyTextFallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
 }
 
 /* A page may hand controls to the header with an element marked data-ss-page-actions */
@@ -508,7 +624,7 @@ function applySearch(raw) {
             var itemText = (label + ' ' + (s ? s.Name + ' ' + (s.Desc || '') + ' ' + getSubcatDesc(s) : '')).toLowerCase();
             var hit = !searching || groupHit || itemText.indexOf(q) >= 0;
             $item.toggle(hit);
-            $item.html(searching ? highlight(label, q) : esc(label));
+            $item.find('.sb-item-label').html(searching ? highlight(label, q) : esc(label));
             if (hit) shown++;
         });
 

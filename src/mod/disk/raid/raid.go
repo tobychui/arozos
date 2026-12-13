@@ -26,17 +26,23 @@ type Manager struct {
 	Options *Options
 }
 
+// The errors NewRaidManager returns, so callers can tell the user what is missing
+var (
+	ErrUnsupportedPlatform = errors.New("ArozOS do not support RAID management on this platform")
+	ErrMdadmNotInstalled   = errors.New("mdadm not installed on this host")
+)
+
 // Create a new raid manager
 func NewRaidManager(options Options) (*Manager, error) {
 	//Check if platform is supported
 	if runtime.GOOS != "linux" {
-		return nil, errors.New("ArozOS do not support RAID management on this platform")
+		return nil, ErrUnsupportedPlatform
 	}
 
 	//Check if mdadm exists
 	mdadmExists, err := apt.PackageExists("mdadm")
 	if err != nil || !mdadmExists {
-		return nil, errors.New("mdadm not installed on this host")
+		return nil, ErrMdadmNotInstalled
 	}
 	return &Manager{
 		Options: &options,

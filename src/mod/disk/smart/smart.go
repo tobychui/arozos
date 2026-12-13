@@ -34,16 +34,11 @@ type SMARTListener struct {
 
 // DiskSmartInit Desktop script initiation
 func NewSmartListener() (*SMARTListener, error) {
-	smartExec := getBinary()
-
 	logger.PrintAndLog("Smart", "Starting SMART mointoring", nil)
 
-	if smartExec == "" {
-		return &SMARTListener{}, errors.New("not supported platform")
-	}
-
-	if !(utils.FileExists(smartExec)) {
-		return &SMARTListener{}, errors.New("smartctl not found")
+	smartExec, err := findSmartctl()
+	if err != nil {
+		return &SMARTListener{}, err
 	}
 
 	//Updated 5 June 2023: Try to chmod it if it is on linux so that
@@ -61,6 +56,32 @@ func NewSmartListener() (*SMARTListener, error) {
 		SystemSmartExecutable: smartExec,
 		DriveList:             driveList,
 	}, nil
+}
+
+// The errors NewSmartListener and CheckAvailable return
+var (
+	ErrUnsupportedPlatform = errors.New("not supported platform")
+	ErrSmartctlNotFound    = errors.New("smartctl not found")
+)
+
+// CheckAvailable reports whether a smartctl binary can be used on this host,
+// without scanning the disks.
+func CheckAvailable() error {
+	_, err := findSmartctl()
+	return err
+}
+
+// findSmartctl returns the smartctl binary to run: the system one, else the
+// one bundled for this platform.
+func findSmartctl() (string, error) {
+	smartExec := getBinary()
+	if smartExec == "" {
+		return "", ErrUnsupportedPlatform
+	}
+	if !utils.FileExists(smartExec) {
+		return "", ErrSmartctlNotFound
+	}
+	return smartExec, nil
 }
 
 // this function used for fetch available devices by using smartctl

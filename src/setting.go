@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"sync"
 
 	module "imuslab.com/arozos/mod/modules"
 	"imuslab.com/arozos/mod/utils"
@@ -17,6 +18,21 @@ type settingModule struct {
 	RequireAdmin bool   //If the setting require admin access.
 	//^ Enable this to hide this setting from non-admin users, but for API call, module has to handle admin check themselves.
 
+	//Set when this host cannot run the page (see setting.unavailable.go). The
+	//page is still listed, and opens read only under a notice.
+	Unavailable *settingUnavailable `json:",omitempty"`
+}
+
+// settingUnavailable says why a settings page cannot work on this host and
+// what would make it work. Code is the locale key the shell looks up under
+// unavailable/<code>/reason and unavailable/<code>/fix; Reason and Fix are
+// the English text.
+type settingUnavailable struct {
+	Code    string
+	Reason  string
+	Fix     string
+	Command string `json:",omitempty"` //A command that installs what is missing
+	Link    string `json:",omitempty"` //A guide to follow
 }
 
 type settingGroup struct {
@@ -27,7 +43,8 @@ type settingGroup struct {
 }
 
 var (
-	settingModules []settingModule
+	settingModules   []settingModule
+	settingModulesMu sync.RWMutex //Some pages register from goroutines (e.g. Updates)
 )
 
 func SystemSettingInit() {
@@ -125,10 +142,11 @@ func system_setting_getSettingGroups() []settingGroup {
 		},
 	}
 
-	//The "Containers" group only has content when Docker management is active
-	//(dockerManager is non-nil). Showing it otherwise would render an empty
-	//group whose listing returns no modules and breaks the settings UI.
-	if dockerManager != nil {
+	//The "Containers" group only has content when Docker management is on
+	//(its pages are listed even when Docker is missing, as unavailable).
+	//Showing it otherwise would render an empty group whose listing returns
+	//no modules and breaks the settings UI.
+	if settingGroupHasPages("Container") {
 		containerGroup := settingGroup{
 			Name:     "Containers",
 			Group:    "Container",
@@ -154,7 +172,33 @@ func system_setting_getSettingGroups() []settingGroup {
 }
 
 func registerSetting(thismodule settingModule) {
+	settingModulesMu.Lock()
 	settingModules = append(settingModules, thismodule)
+	settingModulesMu.Unlock()
+}
+
+// registerUnavailableSetting lists a page this host cannot run. It shows
+// greyed out and opens read only under a notice built from why.
+func registerUnavailableSetting(thismodule settingModule, why settingUnavailable) {
+	thismodule.Unavailable = &why
+	registerSetting(thismodule)
+}
+
+// listSettingModules returns a copy of the registered pages
+func listSettingModules() []settingModule {
+	settingModulesMu.RLock()
+	defer settingModulesMu.RUnlock()
+	return append([]settingModule{}, settingModules...)
+}
+
+// settingGroupHasPages reports whether any page was registered in a group
+func settingGroupHasPages(group string) bool {
+	for _, m := range listSettingModules() {
+		if m.Group == group {
+			return true
+		}
+	}
+	return false
 }
 
 // settingGroupTree is a setting group together with the pages in it that the
@@ -195,7 +239,7 @@ func system_setting_handleListing(w http.ResponseWriter, r *http.Request) {
 
 	//tree=true returns every group with its visible pages in one response
 	if asTree, _ := utils.GetPara(r, "tree"); asTree == "true" {
-		js, _ := json.Marshal(buildSettingTree(allSettingGroups, settingModules, userinfo.IsAdmin()))
+		js, _ := json.Marshal(buildSettingTree(allSettingGroups, listSettingModules(), userinfo.IsAdmin()))
 		utils.SendJSONResponse(w, string(js))
 		return
 	}
@@ -204,7 +248,7 @@ func system_setting_handleListing(w http.ResponseWriter, r *http.Request) {
 	if len(listGroup) > 0 {
 		//List the given group
 		var results []settingModule
-		for _, setMod := range settingModules {
+		for _, setMod := range listSettingModules() {
 			if setMod.Group == listGroup {
 				//Check if the module is admin only.
 				if setMod.RequireAdmin && userinfo.IsAdmin() {

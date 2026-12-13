@@ -2,6 +2,7 @@ package smart
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -165,6 +166,23 @@ func TestNewSmartListenerUnsupported(t *testing.T) {
 	_, err := NewSmartListener()
 	if err == nil {
 		t.Error("expected error on unsupported platform, got nil")
+	}
+}
+
+// TestCheckAvailableNamesWhatIsMissing checks the error of a host without a
+// system smartctl: unsupported where nothing is bundled, not found where the
+// bundled binary is absent (the package folder has no system/ copy).
+func TestCheckAvailableNamesWhatIsMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	want := ErrSmartctlNotFound
+	if getBinary() == "" {
+		want = ErrUnsupportedPlatform
+	}
+	if err := CheckAvailable(); !errors.Is(err, want) {
+		t.Errorf("CheckAvailable() = %v, want %v", err, want)
+	}
+	if _, err := NewSmartListener(); !errors.Is(err, want) {
+		t.Errorf("NewSmartListener() = %v, want %v", err, want)
 	}
 }
 
