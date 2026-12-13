@@ -8,6 +8,12 @@
     <script src="script/jquery.min.js"></script>
     <script src="script/ao_module.js"></script>
     <script src="script/applocale.js"></script>
+    <!-- Home screen: the desktop widgets and their layout -->
+    <link rel="stylesheet" href="script/desktop/widgets.css">
+    <script src="script/desktop/widgetlayout.js"></script>
+    <script src="script/desktop/widgets.js"></script>
+    <script src="script/mobile/homelayout.js"></script>
+    <script src="script/mobile/home.js"></script>
 <style>
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -45,43 +51,13 @@ body.dark-mode #backdrop-dim { background: rgba(0,0,0,0.52); }
     display: flex; flex-direction: column; align-items: center;
     padding-top: max(env(safe-area-inset-top), 20px);
 }
-#clock-widget {
-    margin-top: 14vh; text-align: center; color: #fff;
-    text-shadow: 0 2px 14px rgba(0,0,0,0.45); pointer-events: none;
-}
-#clock-time { font-size: clamp(60px, 18vw, 92px); font-weight: 100; letter-spacing: -2px; line-height: 1; }
-#clock-date { font-size: clamp(14px, 4vw, 18px); font-weight: 300; margin-top: 8px; opacity: 0.88; }
 #home-hint {
-    position: absolute; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 120px);
-    left: 0; right: 0; text-align: center;
+    flex-shrink: 0; padding-bottom: 6px; text-align: center;
     color: rgba(255,255,255,0.5); font-size: 11px; pointer-events: none;
     animation: hint 2.2s ease-in-out infinite;
 }
 @keyframes hint { 0%,100%{opacity:.5;transform:translateY(0)} 50%{opacity:.15;transform:translateY(-5px)} }
 #home-hint svg { display: block; margin: 0 auto 2px; }
-/* Dock */
-#dock {
-    position: absolute;
-    bottom: calc(max(env(safe-area-inset-bottom), 10px) + 8px);
-    left: 14px; right: 14px;
-}
-#dock-inner {
-    background: rgba(255,255,255,0.22);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border-radius: 26px; padding: 10px 6px;
-    display: grid; grid-template-columns: repeat(4,1fr);
-}
-body.dark-mode #dock-inner { background: rgba(0,0,0,0.38); }
-.dock-item {
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-    cursor: pointer; padding: 7px 4px; border-radius: 16px;
-    transition: opacity .15s; -webkit-tap-highlight-color: transparent;
-}
-.dock-item:active { opacity: .55; }
-.dock-item img { width: clamp(46px,13vw,60px); height: clamp(46px,13vw,60px); border-radius: 14px; object-fit: cover; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
-.dock-label { font-size: 10px; color: rgba(255,255,255,.9); text-shadow: 0 1px 3px rgba(0,0,0,.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 68px; text-align: center; }
-
 /* ── Section 2: Apps ── */
 #sec-apps { display: flex; flex-direction: column; }
 #apps-header {
@@ -191,7 +167,7 @@ body.dark-mode .folder-item{background:rgba(0,0,0,.28);border-color:rgba(255,255
 
 /* ── Page dots ── */
 #page-dots {
-    position:fixed; bottom:36px;
+    position:fixed; bottom:6px;
     left:50%; transform:translateX(-50%); display:flex; gap:7px; z-index:50; pointer-events:none;
 }
 .pd{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.35);transition:background .2s,transform .2s;}
@@ -313,6 +289,7 @@ body.dark-mode .fw-ctx-item+.fw-ctx-item{border-top-color:rgba(255,255,255,.08);
 body.dark-mode .fw-ctx-item.red{color:#ff6b6b;}
 .fw-ctx-item svg{flex-shrink:0;opacity:.75;}
 </style>
+<link rel="stylesheet" href="script/mobile/home.css">
 </head>
 <body>
 
@@ -378,6 +355,12 @@ body.dark-mode .fw-ctx-item.red{color:#ff6b6b;}
     <div class="cp-list-lbl">Other Accounts</div>
     <div id="cp-acc-list"></div>
     <div class="cp-btns">
+        <button class="cp-btn" onclick="cpClose();openHomeSettings();">
+            <span class="cp-btn-ic">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1.6"/><rect x="10" y="2" width="6" height="6" rx="1.6"/><rect x="2" y="10" width="14" height="6" rx="1.6"/></svg>
+            </span>
+            <span locale="mobile/editHome">Edit Home Screen</span>
+        </button>
         <button class="cp-btn" onclick="cpAddAccount()">
             <span class="cp-btn-ic">
                 <img class="cp-ic-b" src="SystemAO/desktop/img/icons/switch_user_black.svg">
@@ -400,24 +383,16 @@ body.dark-mode .fw-ctx-item.red{color:#ff6b6b;}
 
     <!-- Section 1: Home -->
     <div class="lp-section" id="sec-home">
-        <div id="clock-widget">
-            <div id="clock-time">00:00</div>
-            <div id="clock-date">Saturday, January 1</div>
+        <div id="home-scroll">
+            <div id="mobileHome"></div>
         </div>
         <div id="home-hint">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
                 <path d="M9 13V5M5 9L9 5L13 9" stroke="rgba(255,255,255,0.55)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            Swipe up for apps
+            <span locale="mobile/swipeUp">Swipe up for apps</span>
         </div>
-        <div id="dock">
-            <div id="dock-inner">
-                <div class="dock-item" onclick="launchShortcut(1)"><img id="d1" src="img/mobile/pending.svg"><span class="dock-label" id="dl1"></span></div>
-                <div class="dock-item" onclick="launchShortcut(2)"><img id="d2" src="img/mobile/pending.svg"><span class="dock-label" id="dl2"></span></div>
-                <div class="dock-item" onclick="launchShortcut(3)"><img id="d3" src="img/mobile/pending.svg"><span class="dock-label" id="dl3"></span></div>
-                <div class="dock-item" onclick="launchShortcut(4)"><img id="d4" src="img/mobile/pending.svg"><span class="dock-label" id="dl4"></span></div>
-            </div>
-        </div>
+        <div id="dock"></div>
     </div>
 
     <!-- Section 2: Apps -->
@@ -488,6 +463,10 @@ body.dark-mode .fw-ctx-item.red{color:#ff6b6b;}
     </button>
 </div>
 
+<!-- Home screen long press menu -->
+<div id="mh-menu-overlay"></div>
+<div id="mh-menu"></div>
+
 <!-- Connection indicator -->
 <div id="conndrop">
     <img src="SystemAO/desktop/icons/connlost.svg">
@@ -508,7 +487,6 @@ window.ime = null;
 var moduleInstalled = [];
 var desktopThemeList = [];
 var userInfo = {};
-var shortcuts = {1:null, 2:null, 3:null, 4:null};
 var currentSec = 0;
 var isDark = false;
 var isEditMode = false;
@@ -521,24 +499,22 @@ var isDragging = false;
 var _autoScrollRaf = null;
 var _autoScrollDir = 0;
 
-/* ── Locale ── */
-var mLoc = (typeof NewAppLocale === "function") ? NewAppLocale() : {getString:function(k,d){return d;},init:function(f,cb){if(cb)cb();},translate:function(){}};
-mLoc.init("SystemAO/locale/desktop.json", function(){ mLoc.translate(); });
-
-/* ── Clock data (must be defined before clockLoop() is called below) ── */
-var _mon=["January","February","March","April","May","June","July","August","September","October","November","December"];
-var _day=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+/* ── Locale (the global applocale, which the widgets read too) ── */
+var mLoc = applocale;
+mLoc.init("SystemAO/locale/desktop.json", function(){
+    mLoc.translate();
+    mobileHomeRender(); // widgets drawn before the strings arrived
+});
 
 /* ── Boot ── */
 initTheme();
 initBackdrop();
 initAccentColor();
 initModules();
-initShortcuts();
+mobileHomeInit();
 initUserInfo();
 initFiles();
 initStartupAudio();
-clockLoop();
 connCheck();
 goSec(0); // initialise section positions so they don't all stack at translateY(0)
 $.get("system/desktop/host", function(d){ if(d.Hostname) document.title = d.Hostname; });
@@ -554,6 +530,7 @@ function initTheme(){
 function setDarkMode(dark){
     isDark = dark;
     $("body").toggleClass("dark-mode", dark);
+    $("body").toggleClass("darkTheme", dark); // the widget styles of the desktop
     if(dark){
         // Panel is dark → use white icon; button shows "Light Mode" (click to leave dark)
         $("#cp-dark-ic").attr("src","SystemAO/desktop/img/icons/darkmode_white.svg");
@@ -614,6 +591,7 @@ function initModules(){
         var savedRm = localStorage.getItem("mobile/removedApps");
         if(savedRm){try{removedApps=JSON.parse(savedRm);}catch(e){removedApps=[];}}
         renderGrid("");
+        mobileHomeSetModules(data);
     }});
 }
 
@@ -853,23 +831,6 @@ function openUrlShortcut(url){
 }
 
 /* ─────────────────────────────────────────────
-   DOCK SHORTCUTS
-───────────────────────────────────────────── */
-function initShortcuts(){[1,2,3,4].forEach(function(i){initShortcut(i);});}
-function initShortcut(id){
-    pref("ao/mobile/shorcut/"+id,function(name){
-        if(!name){$("#d"+id).attr("src","img/mobile/pending.svg");return;}
-        $.get("system/modules/getLaunchPara?module="+encodeURIComponent(name),function(p){
-            if(p.error)return;
-            shortcuts[id]=p;
-            $("#d"+id).attr("src",p.IconPath||"img/system/service.png");
-            $("#dl"+id).text(p.Name);
-        });
-    });
-}
-function launchShortcut(id){if(shortcuts[id])openModule(shortcuts[id].Name);}
-
-/* ─────────────────────────────────────────────
    SECTION NAVIGATION
 ───────────────────────────────────────────── */
 function goSec(n){
@@ -888,9 +849,15 @@ var _sy=0;
 function _trackStart(e){_sy=e.touches?e.touches[0].clientY:e.clientY;}
 function _swipeDelta(e){var y=e.changedTouches?e.changedTouches[0].clientY:e.clientY;return _sy-y;}
 
-// Section 1: anywhere swipe up → section 2
-$("#sec-home").on("touchstart",function(e){_sy=e.touches[0].clientY;})
-              .on("touchend",function(e){if(_swipeDelta(e)>55)goSec(1);});
+// Section 1: swipe up → section 2, once a long home screen is scrolled to its end
+var _homeAtEnd=true;
+$("#sec-home").on("touchstart",function(e){
+        _sy=e.touches[0].clientY;
+        var h=document.getElementById("home-scroll");
+        // The dock and hint do not scroll, so a swipe there always turns the page
+        _homeAtEnd=!h.contains(e.target)||h.scrollTop+h.clientHeight>=h.scrollHeight-2;
+    })
+    .on("touchend",function(e){if(_homeAtEnd&&_swipeDelta(e)>55&&!$("#mh-menu").is(":visible"))goSec(1);});
 
 // Section 2 header: swipe down → sec 1, swipe up → sec 3
 $("#apps-header,#app-search-wrap").on("touchstart",function(e){_sy=e.touches[0].clientY;})
@@ -914,19 +881,6 @@ _fgw.addEventListener("touchstart",function(e){_sy=e.touches[0].clientY;},{passi
 _fgw.addEventListener("touchend",function(e){
     if(_fgw.scrollTop<=0&&(_sy-e.changedTouches[0].clientY)<-70)goSec(1);
 },{passive:true});
-
-/* ─────────────────────────────────────────────
-   CLOCK
-───────────────────────────────────────────── */
-var _mon=["January","February","March","April","May","June","July","August","September","October","November","December"];
-var _day=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-function clockLoop(){updateClock();setInterval(updateClock,15000);}
-function updateClock(){
-    var d=new Date();
-    $("#clock-time").text(pad2(d.getHours())+":"+pad2(d.getMinutes()));
-    $("#clock-date").text(_day[d.getDay()]+", "+_mon[d.getMonth()]+" "+d.getDate());
-}
-function pad2(n){return n<10?"0"+n:""+n;}
 
 /* ─────────────────────────────────────────────
    USER INFO
@@ -1059,6 +1013,7 @@ function fwBack(){
     // Close all windows and return to launchpad
     $(".floatWindowWrapper").each(function(){closeFwProcess($(this).attr("windowId"));});
     $("#fw-layer").removeClass("on");
+    mobileHomeCatchUp();
 }
 function fwFocus(wid){
     $(".floatWindowWrapper").removeClass("on").hide();
@@ -1075,6 +1030,7 @@ function closeFwProcess(wid){
     $(".fw-tab[data-wid='"+wid+"']").remove();
     if(!$(".floatWindowWrapper").length){
         $("#fw-layer").removeClass("on");
+        mobileHomeCatchUp();
     }else if(prev){
         fwFocus(prev);
     }else{

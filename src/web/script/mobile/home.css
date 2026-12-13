@@ -1,0 +1,198 @@
+/*
+    ArozOS Mobile - Home screen (mobile.html, first section)
+
+    The grid of apps and widgets, the dock and the long press menu. Widgets
+    are the desktop ones (script/desktop/widgets.css) drawn 164px high and
+    scaled to the grid; the clock is the home screen's own.
+*/
+
+#home-scroll {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    /* Room for the control panel button */
+    padding: calc(max(env(safe-area-inset-top), 14px) + 48px) 0 10px;
+}
+
+#mobileHome {
+    position: relative;
+    flex-shrink: 0;
+    margin: 0 auto;
+    font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
+#mobileHome[data-align="center"] { margin: auto; }
+#mobileHome[data-align="bottom"] { margin: auto auto 0; }
+
+.mh-cell {
+    position: absolute;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+}
+
+.mh-app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.mh-app:active { opacity: 0.6; }
+
+.mh-app img {
+    border-radius: 14px;
+    object-fit: cover;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+}
+
+.mh-app span {
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 14px;
+    color: rgba(255, 255, 255, 0.95);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Drawn at the desktop's height, then scaled to the cell */
+#mobileHome .dtWidget {
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+}
+
+/* The clock: large digits straight on the wallpaper */
+#mobileHome .dtWidget.mwClock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+    background: transparent;
+    box-shadow: none;
+    color: #fff;
+    text-align: center;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+
+.mwClock .time {
+    font-size: 92px;
+    font-weight: 100;
+    letter-spacing: -2px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.mwClock .date {
+    margin-top: 8px;
+    font-size: 17px;
+    font-weight: 300;
+    opacity: 0.9;
+}
+
+.mwClock.small .time { font-size: 52px; font-weight: 200; }
+.mwClock.small .date { font-size: 13px; font-weight: 500; }
+
+/* ── Dock ── */
+#dock {
+    flex-shrink: 0;
+    width: calc(100% - 28px);
+    max-width: 560px;
+    margin-bottom: calc(max(env(safe-area-inset-bottom), 10px) + 8px);
+}
+
+#dock:empty { display: none; }
+
+#dock-inner {
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 6px;
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.22);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+}
+
+body.dark-mode #dock-inner { background: rgba(0, 0, 0, 0.38); }
+
+.dock-item {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 2px;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+}
+
+.dock-item:active { opacity: 0.55; }
+
+.dock-item img {
+    width: clamp(44px, 12.5vw, 58px);
+    height: clamp(44px, 12.5vw, 58px);
+    border-radius: 14px;
+    object-fit: cover;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+}
+
+.dock-label {
+    max-width: 100%;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.9);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Long press menu ── */
+#mh-menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: none;
+}
+
+#mh-menu {
+    position: fixed;
+    z-index: 91;
+    display: none;
+    min-width: 220px;
+    max-height: calc(100% - 20px);
+    overflow-y: auto;
+    border-radius: 16px;
+    background: rgba(235, 235, 235, 0.94);
+    -webkit-backdrop-filter: blur(40px) saturate(200%);
+    backdrop-filter: blur(40px) saturate(200%);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32);
+    animation: fw-ctx-in 0.14s ease;
+}
+
+body.dark-mode #mh-menu { background: rgba(30, 30, 30, 0.96); }
+
+#mh-menu .fw-ctx-item .mh-check {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    opacity: 0;
+}
+
+#mh-menu .fw-ctx-item.checked .mh-check { opacity: 0.85; }

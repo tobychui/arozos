@@ -1,182 +1,1138 @@
-<!-- Mobile UX Settings — loaded into SystemAO/system_setting/index.html via jQuery .load() -->
+<!-- Mobile home screen settings: loaded into SystemAO/system_setting/index.html as a fragment -->
 <style>
-#mux-root {
-    --mux-text:   var(--ss-text);
-    --mux-dim:    var(--ss-text-2);
-    --mux-muted:  var(--ss-text-3);
-    --mux-border: var(--ss-border);
-    --mux-green:  var(--ss-accent);
-    font-family: var(--ss-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
-    font-size: 14px;
-    color: var(--mux-text);
-    padding: 0 0 4px;
+#muxRoot {
+    font-family: var(--ss-font, 'Segoe UI', system-ui, sans-serif);
+    color: var(--ss-text);
 }
-#mux-root h3.section-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--mux-text);
-    margin: 0 0 4px;
+
+/*
+    Preview: the phone's home screen drawn at its real size, then scaled to
+    the page. Tiles are placed by script/mobile/homelayout.js, the code the
+    phone places them with.
+*/
+#muxRoot .mux-stage { display: block; padding: 14px 14px 10px; }
+#muxRoot .mux-frame {
+    position: relative;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 22px;
+    box-shadow: 0 0 0 1px var(--ss-border-strong), 0 6px 18px rgba(0, 0, 0, 0.14);
+    user-select: none;
+    -webkit-user-select: none;
 }
-#mux-root .section-desc {
-    font-size: 11.5px;
-    color: var(--mux-muted);
-    margin: 0 0 12px;
+#muxRoot .mux-screen {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    background: linear-gradient(160deg, #24476f 0%, #4a79ab 55%, #9bbbd8 100%) center / cover no-repeat;
 }
-#mux-root .mux-section {
-    background: var(--ss-surface);
-    border: 1px solid var(--ss-border);
-    border-radius: var(--ss-radius);
-    padding: 14px 16px;
-    margin-bottom: 14px;
-}
-#mux-root .mux-section:last-child { margin-bottom: 0; }
-#mux-root .shortcut-label {
-    font-size: 12px;
-    color: var(--mux-dim);
-    margin-bottom: 4px;
-}
-#mux-root .shortcut-row { margin-bottom: 10px; }
-#mux-root .btn {
-    padding: 5px 14px;
-    border-radius: 4px;
-    border: 1px solid var(--mux-border);
-    background: var(--mux-green);
-    color: #fff;
-    font-size: 12px;
-    cursor: pointer;
-    display: inline-flex;
+#muxRoot .mux-grid { position: absolute; }
+#muxRoot .mux-tile {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 4px;
-    margin-top: 8px;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 18px;
+    cursor: grab;
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: left 0.22s ease, top 0.22s ease, width 0.22s ease, height 0.22s ease, transform 0.15s ease;
 }
-#mux-root .btn:hover { opacity: 0.85; }
-#mux-root .confirm-msg {
-    display: none;
-    margin-top: 8px;
-    padding: 8px 12px;
-    background: rgba(16,124,16,0.1);
-    border-radius: 4px;
+#muxRoot .mux-tile img { border-radius: 14px; object-fit: cover; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); pointer-events: none; }
+#muxRoot .mux-tile .label {
+    max-width: 100%;
+    padding: 0 4px;
     font-size: 12px;
-    color: var(--mux-green);
+    line-height: 15px;
+    color: #ffffff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-body.dark #mux-root .confirm-msg { background: rgba(16,124,16,0.15); }
-body.dark #mux-root .ui.selection.dropdown {
-    background: #3a3a3a;
-    border-color: rgba(255,255,255,0.15);
-    color: #f0f0f0;
+#muxRoot .mux-tile.widget { background: rgba(255, 255, 255, 0.92); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+#muxRoot .mux-tile.widget .label { color: #1d1d1f; text-shadow: none; font-weight: 600; font-size: 15px; }
+#muxRoot .mux-tile.widget.clock { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+#muxRoot .mux-tile.widget.clock .label { color: #ffffff; font-weight: 300; }
+#muxRoot .mux-tile.clock .mux-time { font-size: 64px; font-weight: 100; line-height: 1; color: #ffffff; }
+#muxRoot .mux-tile.clock.small .mux-time { font-size: 44px; font-weight: 200; }
+#muxRoot .mux-tile:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+#muxRoot .mux-tile.selected { outline: 3px solid #ffd60a; outline-offset: 2px; }
+#muxRoot .mux-tile.lifted {
+    z-index: 4;
+    cursor: grabbing;
+    transform: scale(1.07);
+    transition: transform 0.15s ease;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
 }
-body.dark #mux-root .ui.dropdown .menu {
-    background: #3a3a3a;
-    border-color: rgba(255,255,255,0.15);
+#muxRoot .mux-fold {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 2px dashed rgba(255, 255, 255, 0.7);
+    color: #ffffff;
+    font-size: 11px;
+    text-align: center;
+    pointer-events: none;
 }
-body.dark #mux-root .ui.dropdown .menu .item {
-    color: #f0f0f0;
-    border-top-color: rgba(255,255,255,0.08);
+#muxRoot .mux-fold span {
+    position: relative;
+    top: -9px;
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.62);
 }
-body.dark #mux-root .ui.dropdown .menu .item:hover {
-    background: rgba(255,255,255,0.08);
+#muxRoot .mux-dock {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 18px;
+    display: flex;
+    justify-content: space-around;
+    padding: 17px 6px;
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.26);
+}
+#muxRoot .mux-dock img { width: 52px; height: 52px; border-radius: 14px; object-fit: cover; }
+#muxRoot .mux-empty {
+    position: absolute;
+    left: 20%;
+    right: 20%;
+    top: 30%;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* What can be done with the selected item */
+#muxRoot .mux-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 58px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ss-border);
+    box-sizing: border-box;
+}
+/* A long home screen: the bar of the selected item stays in view */
+#muxRoot .mux-home-card { overflow: visible; }
+#muxRoot #muxHomeBar.active {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--ss-surface);
+    border-top: 1px solid var(--ss-border);
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.12);
+}
+#muxRoot .mux-bar .name {
+    flex: 1 1 100%;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#muxRoot .mux-bar .hint { font-size: 11.5px; line-height: 16px; color: var(--ss-text-3); text-align: center; }
+#muxRoot .mux-add { display: flex; gap: 10px; padding: 12px 14px; }
+#muxRoot .mux-add .ss-btn { flex: 1; height: 40px; }
+
+/* Dock slots */
+#muxRoot .mux-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 12px 10px 8px; }
+#muxRoot .mux-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    min-height: 82px;
+    padding: 8px 2px 4px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ss-text);
+    font: inherit;
+    font-size: 10.5px;
+    cursor: pointer;
+}
+#muxRoot .mux-slot img, #muxRoot .mux-slot .plus { width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0; }
+#muxRoot .mux-slot img { object-fit: cover; }
+#muxRoot .mux-slot .plus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1.5px dashed var(--ss-border-strong);
+    color: var(--ss-text-3);
+}
+#muxRoot .mux-slot span.label { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#muxRoot .mux-slot.selected { border-color: var(--ss-accent); background: var(--ss-accent-soft); }
+
+/* App and widget picker */
+#muxRoot .mux-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: none;
+    flex-direction: column;
+    background: var(--ss-bg);
+}
+#muxRoot .mux-sheet.open { display: flex; }
+#muxRoot .mux-sheet-head, #muxRoot .mux-sheet-tools, #muxRoot .mux-sheet-body {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding-left: 14px;
+    padding-right: 14px;
+    box-sizing: border-box;
+}
+#muxRoot .mux-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; }
+#muxRoot .mux-sheet-head h3 { margin: 0; font-size: 16px; }
+#muxRoot .mux-sheet-head .ss-btn { height: 36px; padding: 0 18px; }
+#muxRoot .mux-sheet-tools { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; padding-bottom: 8px; }
+#muxRoot .mux-sheet-tools .ss-segmented { display: flex; }
+#muxRoot .mux-sheet-tools .ss-segmented button { flex: 1; height: 32px; }
+#muxRoot #muxSearch {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 10px;
+    background: var(--ss-field);
+    color: var(--ss-text);
+    font: inherit;
+    font-size: 16px; /* smaller makes iOS zoom into the field */
+    outline: none;
+}
+#muxRoot #muxSearch:focus { box-shadow: 0 0 0 3px var(--ss-focus); }
+#muxRoot .mux-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; }
+#muxRoot .mux-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+#muxRoot .mux-app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 3px 8px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--ss-text);
+    font: inherit;
+    font-size: 11px;
+    line-height: 14px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#muxRoot .mux-app img { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; }
+#muxRoot .mux-app .label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 100%;
+    text-align: center;
+    word-break: break-word;
+}
+#muxRoot .mux-app .tick {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    width: 20px;
+    height: 20px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--ss-accent);
+    color: #ffffff;
+}
+#muxRoot .mux-app .tick svg { width: 11px; height: 11px; }
+#muxRoot .mux-app.on { border-color: var(--ss-accent); background: var(--ss-accent-soft); }
+#muxRoot .mux-app.on .tick { display: flex; }
+#muxRoot .mux-app:disabled { opacity: 0.35; cursor: default; }
+#muxRoot .mux-nomatch { padding: 30px 10px; text-align: center; font-size: 12.5px; color: var(--ss-text-3); }
+#muxRoot .mux-row-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+}
+#muxRoot .mux-row-icon svg { width: 21px; height: 21px; }
+/* Icon, text and switch in one line; the size picker below the text */
+#muxRoot #muxWidgets .ss-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px 12px; }
+#muxRoot #muxWidgets .ss-segmented { grid-column: 2 / 4; justify-self: start; }
+#muxRoot #muxWidgets .ss-segmented[hidden] { display: none; }
+
+/* Fingers need bigger targets than a mouse */
+@media (pointer: coarse), (max-width: 640px) {
+    #muxRoot .ss-btn { height: 40px; }
+    #muxRoot .ss-segmented button { height: 32px; min-width: 48px; }
+    #muxRoot .ss-switch { transform: scale(1.3); margin: 0 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #muxRoot .mux-tile { transition: none; }
 }
 </style>
 
-<div id="mux-root">
-    <div class="mux-section">
-        <h3 class="section-title" locale="mux/title">Mobile Desktop Shortcuts</h3>
-        <p class="section-desc" locale="mux/desc">Choose the four quick-launch shortcuts shown on the mobile desktop interface, ordered from left to right.</p>
+<div id="muxRoot">
+    <div class="ss-page-desc" locale="mux/desc">The first screen of the mobile interface: your apps, widgets and dock. Changes are saved as you make them.</div>
 
-        <div class="shortcut-row">
-            <div class="shortcut-label" locale="mux/sc1">Shortcut 1</div>
-            <div class="ui fluid search selection mux-dropbox dropdown">
-                <input type="hidden" id="mux-sc1">
-                <i class="dropdown icon"></i>
-                <div class="default text" locale="mux/sc1">Shortcut 1</div>
-                <div class="mux-applist menu"></div>
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3.8" y="1.6" width="8.4" height="12.8" rx="2"/><path d="M7 12.4h2"/></svg>
+            <span locale="mux/home">Home screen</span>
+        </div>
+        <div class="ss-card mux-home-card">
+            <div class="mux-stage">
+                <div class="mux-frame" id="muxFrame">
+                    <div class="mux-screen" id="muxScreen">
+                        <div class="mux-grid" id="muxGrid" role="list"></div>
+                        <div class="mux-empty" id="muxEmpty" locale="mux/empty" hidden>Nothing here yet. Add apps or widgets below.</div>
+                        <div class="mux-fold" id="muxFold" hidden><span locale="mux/fold">Scroll down on the phone for the rest</span></div>
+                        <div class="mux-dock" id="muxPreviewDock" aria-hidden="true"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="mux-bar" id="muxHomeBar"></div>
+            <div class="mux-add">
+                <button type="button" class="ss-btn primary" id="muxAddApps">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+                    <span locale="mux/addApps">Add apps</span>
+                </button>
+                <button type="button" class="ss-btn" id="muxAddWidgets">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="12" height="5" rx="1.2"/></svg>
+                    <span locale="mux/addWidgets">Add widgets</span>
+                </button>
             </div>
         </div>
-        <div class="shortcut-row">
-            <div class="shortcut-label" locale="mux/sc2">Shortcut 2</div>
-            <div class="ui fluid search selection mux-dropbox dropdown">
-                <input type="hidden" id="mux-sc2">
-                <i class="dropdown icon"></i>
-                <div class="default text" locale="mux/sc2">Shortcut 2</div>
-                <div class="mux-applist menu"></div>
-            </div>
-        </div>
-        <div class="shortcut-row">
-            <div class="shortcut-label" locale="mux/sc3">Shortcut 3</div>
-            <div class="ui fluid search selection mux-dropbox dropdown">
-                <input type="hidden" id="mux-sc3">
-                <i class="dropdown icon"></i>
-                <div class="default text" locale="mux/sc3">Shortcut 3</div>
-                <div class="mux-applist menu"></div>
-            </div>
-        </div>
-        <div class="shortcut-row">
-            <div class="shortcut-label" locale="mux/sc4">Shortcut 4</div>
-            <div class="ui fluid search selection mux-dropbox dropdown">
-                <input type="hidden" id="mux-sc4">
-                <i class="dropdown icon"></i>
-                <div class="default text" locale="mux/sc4">Shortcut 4</div>
-                <div class="mux-applist menu"></div>
-            </div>
-        </div>
+    </div>
 
-        <button class="btn" onclick="muxSaveShortcuts()">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 8.5L6 12.5L14 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span locale="mux/save">Save Shortcuts</span>
-        </button>
-        <div id="mux-save-confirm" class="confirm-msg"><span locale="mux/saved">Shortcuts saved. Open the mobile interface to see the changes.</span></div>
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="9" width="13" height="5" rx="2.5"/><circle cx="5" cy="11.5" r=".8" fill="currentColor"/><circle cx="8" cy="11.5" r=".8" fill="currentColor"/><circle cx="11" cy="11.5" r=".8" fill="currentColor"/></svg>
+            <span locale="mux/dock">Dock</span>
+        </div>
+        <div class="ss-card">
+            <div class="mux-slots" id="muxSlots"></div>
+            <div class="mux-bar" id="muxDockBar"></div>
+        </div>
+    </div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 2.5h12M4 6.5h8M4 9.5h8M2 13.5h12"/></svg>
+            <span locale="mux/layout">Layout</span>
+        </div>
+        <div class="ss-card">
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="mux/align">Position</div>
+                    <div class="ss-row-desc" locale="mux/align/desc">Where apps and widgets sit while they do not fill the screen.</div>
+                </div>
+                <div class="ss-segmented ss-control" id="muxAlign" role="radiogroup">
+                    <button type="button" role="radio" data-value="top" locale="mux/align/top">Top</button>
+                    <button type="button" role="radio" data-value="center" locale="mux/align/center">Middle</button>
+                    <button type="button" role="radio" data-value="bottom" locale="mux/align/bottom">Bottom</button>
+                </div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="mux/reset">Reset home screen</div>
+                    <div class="ss-row-desc" locale="mux/reset/desc">The clock and the default dock.</div>
+                </div>
+                <button type="button" class="ss-btn ss-control" id="muxReset" locale="mux/reset/button">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mux-sheet" id="muxSheet" role="dialog" aria-modal="true">
+        <div class="mux-sheet-head">
+            <h3 id="muxSheetTitle"></h3>
+            <button type="button" class="ss-btn primary" id="muxSheetDone" locale="mux/done">Done</button>
+        </div>
+        <div class="mux-sheet-tools">
+            <div class="ss-segmented" id="muxTabs" role="tablist">
+                <button type="button" role="tab" data-tab="apps" locale="mux/apps">Apps</button>
+                <button type="button" role="tab" data-tab="widgets" locale="mux/widgets">Widgets</button>
+            </div>
+            <input type="search" id="muxSearch" autocomplete="off" placeholder="Search apps">
+        </div>
+        <div class="mux-sheet-body">
+            <div class="mux-apps" id="muxApps"></div>
+            <div class="mux-nomatch" id="muxNoMatch" locale="mux/noMatch" hidden>No app matches.</div>
+            <div class="ss-card" id="muxWidgets" hidden></div>
+        </div>
     </div>
 </div>
 
 <script>
 (function () {
-    var muxLocale = NewAppLocale();
+    /*
+        Mobile home screen settings.
 
-    muxLocale.init("../locale/system_settings/desktop.json", function () {
-        muxLocale.translate();
-        muxLoadModules();
-    });
+        One desktop preference, "mobile-home" (see script/mobile/homelayout.js
+        for its shape). An account without it sees the default layout, built
+        from the four shortcuts of the earlier mobile desktop
+        (ao/mobile/shorcut/1-4) when it had picked any.
 
-    function muxReadPref(key, cb) {
-        $.ajax({ url: "../../system/desktop/preference", method: "POST",
-            data: { preference: key }, success: function (d) { if (cb) cb(d); } });
+        When this page runs in the mobile interface, the home screen behind
+        it is told at once through parent.mobileHomeReload; one in another
+        tab through localStorage (mobile/homeChanged). The preview then also
+        uses that phone's size and wallpaper.
+    */
+    var muxLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
+        init: function (f, cb) { cb(); },
+        translate: function () {},
+        getString: function (k, fallback) { return fallback; }
+    };
+
+    function muxStr(key, fallback) {
+        return (muxLocale && muxLocale.getString) ? muxLocale.getString(key, fallback) : fallback;
     }
 
-    function muxWritePref(key, value) {
-        $.ajax({ url: "../../system/desktop/preference", method: "POST",
-            data: { preference: key, value: value } });
+    var PREF_URL = "../../system/desktop/preference";
+    var LAYOUT_URL = "../../script/mobile/homelayout.js";
+
+    var ICONS = {
+        clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f2f2f7" stroke="#c9c9cc"/><path d="M12 6.6V12l3.6 2.2" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="1.2" fill="#1d1d1f"/></svg>',
+        weather: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4" fill="#ffd43b"/><path d="M8.5 19h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 19z" fill="#ffffff"/></svg>',
+        calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#ffffff" stroke="#c9c9cc"/><path d="M3 9h18V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z" fill="#ff3b30"/></svg>',
+        notes: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.4" fill="rgba(255,255,255,.22)"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5"/></svg>',
+        system: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="7.5" stroke="rgba(255,255,255,.18)"/><path d="M12 4.5a7.5 7.5 0 0 1 7.2 9.6" stroke="#30d158"/><path d="M19.2 14.1A7.5 7.5 0 0 1 9 18.9" stroke="#0a84ff"/></svg>',
+        storage: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M3.5 13.5h17"/><circle cx="16.8" cy="16" r=".9" fill="#ffffff" stroke="none"/></svg>',
+        raid: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M7.4 7.5h2M7.4 16.5h2"/></svg>'
+    };
+    var ICON_BG = {
+        clock: "#e9e9ee",
+        weather: "linear-gradient(180deg, #2f7fd8, #6bb3f0)",
+        calendar: "#e9e9ee",
+        notes: "linear-gradient(180deg, #ffd84d, #f5b700)",
+        system: "linear-gradient(160deg, #3a3f48, #16181d)",
+        storage: "linear-gradient(180deg, #3d9bff, #0a6fdc)",
+        raid: "linear-gradient(180deg, #4cd964, #23a645)"
+    };
+    var TICK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+    var ARROWS = {
+        up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>',
+        down: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>'
+    };
+
+    //name -> [label key, English, description key, English, module needed or ""]
+    var WIDGETS = {
+        clock: ["wdg/clock", "Clock", "mux/clock/desc", "The time and date in large digits.", ""],
+        weather: ["wdg/weather", "Weather", "wdg/weather/desc", "The current conditions and the coming hours where you are, or at the first place in the Weather app.", "Weather"],
+        calendar: ["wdg/calendar", "Calendar", "wdg/calendar/desc", "Today's date and events, and what is coming up in the week ahead.", ""],
+        notes: ["wdg/notes", "Notes", "wdg/notes/desc", "Your latest notes from the Notes app.", "Notes"],
+        system: ["wdg/sysstatus", "System Status", "wdg/sysstatus/desc", "Processor, memory and network use of the server over the last half hour.", ""],
+        storage: ["wdg/storage", "Storage", "wdg/storage/desc", "Your storage quota and the free space on your drives.", ""],
+        raid: ["wdg/raid", "RAID Status", "wdg/raid/desc", "The health of the server's RAID arrays and their disks, and the progress of a rebuild.", ""]
+    };
+
+    var muxLayout = null;
+    var muxModules = [];
+    var muxSelected = null;      //{area: "home"|"dock", key}
+    var muxDrag = null;
+    var muxSheetArea = "home";   //what the picker adds to
+    var muxSaveTimer = null;
+    var muxObserver = null;
+
+    function muxMobile() {
+        try {
+            if (window.parent !== window && typeof window.parent.mobileHomeReload === "function") return window.parent;
+        } catch (e) {}
+        return null;
     }
 
-    function muxLoadModules() {
-        $.get("../../system/modules/list", function (data) {
-            $(".mux-applist").html("");
-            data.forEach(function (app) {
-                if (app.Group !== "Interface Module" && app.Group !== "IME" && app.StartDir !== "") {
-                    $(".mux-applist").append('<div class="item" data-value="' + app.Name + '">' + app.Name + '</div>');
+    function muxIcon(path) {
+        if (!path) return "../../img/system/service.png";
+        return /^(https?:|data:|\/)/.test(path) ? path : "../../" + path;
+    }
+
+    function muxImg(mod) {
+        return $('<img alt="" draggable="false">').attr("src", muxIcon(mod && mod.IconPath))
+            .on("error", function () { this.onerror = null; this.src = "../../img/system/service.png"; });
+    }
+
+    function muxModule(name) {
+        for (var i = 0; i < muxModules.length; i++) {
+            if (muxModules[i].Name === name) return muxModules[i];
+        }
+        return null;
+    }
+
+    function muxWidgetName(name) {
+        return muxStr(WIDGETS[name][0], WIDGETS[name][1]);
+    }
+
+    function muxItemName(item) {
+        return item.type === "widget" ? muxWidgetName(item.name) : item.name;
+    }
+
+    function muxCopy() {
+        return JSON.parse(JSON.stringify(muxLayout));
+    }
+
+    //Items on the preview; pins of apps that are not installed now are kept but not shown
+    function muxShown(layout) {
+        return layout.home.filter(function (item) {
+            return item.type === "widget" || muxModule(item.name);
+        });
+    }
+
+    //A home list in the order of shown, the hidden pins after them
+    function muxWithOrder(layout, shown) {
+        var next = JSON.parse(JSON.stringify(layout));
+        var keys = shown.map(mobileHomeKey);
+        next.home = shown.concat(layout.home.filter(function (item) { return keys.indexOf(mobileHomeKey(item)) < 0; }));
+        return next;
+    }
+
+    /* ── Saving ── */
+
+    function muxSet(next) {
+        muxLayout = mobileHomeNormalize(next);
+        muxRender();
+        var phone = muxMobile();
+        if (phone) phone.mobileHomeReload(muxLayout);
+        clearTimeout(muxSaveTimer);
+        muxSaveTimer = setTimeout(muxWrite, 300);
+    }
+
+    function muxWrite() {
+        muxSaveTimer = null;
+        var failed = function () {
+            if (typeof msgbox === "function") msgbox(muxStr("mux/savefailed", "Could not save"), false);
+        };
+        $.ajax({ url: PREF_URL, method: "POST", data: { preference: MOBILE_HOME_PREF, value: JSON.stringify(muxLayout) },
+            success: function (d) {
+                if (d != null && d.error !== undefined) { failed(); return; }
+                try { localStorage.setItem("mobile/homeChanged", String(Date.now())); } catch (e) {}
+                if (typeof msgbox === "function") msgbox(muxStr("mux/saved", "Saved"), true, 1200);
+            },
+            error: failed });
+    }
+
+    /* ── Preview ── */
+
+    //The phone shown: the one behind this page, else a common phone size
+    function muxPhone() {
+        var phone = muxMobile();
+        if (phone) {
+            var backdrop = phone.document.getElementById("backdrop");
+            return {
+                width: phone.innerWidth,
+                height: phone.innerHeight,
+                wallpaper: backdrop ? phone.getComputedStyle(backdrop).backgroundImage : ""
+            };
+        }
+        return { width: 390, height: 780, wallpaper: "" };
+    }
+
+    function muxTile(item) {
+        var key = mobileHomeKey(item);
+        return $("#muxGrid .mux-tile").filter(function () { return $(this).attr("data-key") === key; });
+    }
+
+    /*
+        Draw the preview. shown: the order to draw (the one being dragged
+        into), skip: the key left under the finger
+    */
+    function muxRenderPreview(shown, skip) {
+        var phone = muxPhone();
+        var stage = $("#muxFrame").parent()[0];
+        if (!stage || !stage.clientWidth) return;
+        var m = mobileHomeMetrics(phone.width);
+        shown = shown || muxShown(muxLayout);
+        var placed = mobileHomePlace(shown, m.cols);
+        var gridH = placed.rows > 0 ? placed.rows * (m.rowH + m.gap) - m.gap : 0;
+
+        //The home area ends where the dock and the swipe hint begin
+        var top = 62, below = 150;
+        var room = Math.max(200, phone.height - top - below);
+        var offset = 0;
+        if (gridH < room) {
+            offset = muxLayout.align === "center" ? (room - gridH) / 2 : (muxLayout.align === "bottom" ? room - gridH : 0);
+        }
+        var height = top + Math.max(room, gridH) + below;
+        //As wide as the page allows, but short enough to leave the buttons in view
+        var scale = Math.min(Math.min(stage.clientWidth - 28, 340, phone.width) / phone.width,
+            Math.max(0.6, window.innerHeight * 0.58 / (top + room + below)));
+
+        $("#muxFrame").css({ width: (phone.width * scale) + "px", height: (height * scale) + "px" });
+        var screen = $("#muxScreen").css({ width: phone.width + "px", height: height + "px", transform: "scale(" + scale + ")" });
+        if (phone.wallpaper && phone.wallpaper !== "none") {
+            screen.css("background-image", phone.wallpaper);
+        }
+        $("#muxGrid").css({ left: ((phone.width - m.width) / 2) + "px", top: (top + offset) + "px", width: m.width + "px", height: gridH + "px" });
+        $("#muxEmpty").prop("hidden", shown.length > 0);
+        $("#muxFold").prop("hidden", gridH <= room).css("top", (top + room) + "px");
+
+        //Tiles are kept between renders, so they move and a drag keeps its element
+        var keep = {};
+        shown.forEach(function (item, i) {
+            var key = mobileHomeKey(item);
+            keep[key] = true;
+            var tile = muxTile(item);
+            if (tile.length === 0) {
+                tile = $('<div class="mux-tile" role="listitem" tabindex="0"></div>').attr("data-key", key)
+                    .addClass(item.type).appendTo("#muxGrid");
+            }
+            var content = item.type + "/" + item.size + "/" + m.icon;
+            if (tile.attr("data-content") !== content) {
+                tile.empty().attr("data-content", content);
+                if (item.type === "app") {
+                    tile.append(muxImg(muxModule(item.name)).css({ width: m.icon + "px", height: m.icon + "px" }));
+                } else {
+                    tile.addClass(item.name).toggleClass("small", item.size === "small");
+                    if (item.name === "clock") {
+                        var now = new Date();
+                        tile.append($('<span class="mux-time"></span>').text(
+                            ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2)));
+                    } else {
+                        tile.append($('<span class="mux-row-icon" aria-hidden="true"></span>').css("background", ICON_BG[item.name]).html(ICONS[item.name]));
+                    }
                 }
+                tile.append($('<span class="label"></span>').text(muxItemName(item)));
+            }
+            tile.attr("aria-label", muxItemName(item));
+            tile.toggleClass("selected", !!muxSelected && muxSelected.area === "home" && muxSelected.key === key);
+            if (key === skip) return;
+            var b = mobileHomeBox(placed.boxes[i], m);
+            tile.css({ left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+        });
+        $("#muxGrid .mux-tile").each(function () {
+            if (!keep[$(this).attr("data-key")]) $(this).remove();
+        });
+
+        var dock = $("#muxPreviewDock").empty();
+        muxLayout.dock.forEach(function (name) {
+            var mod = muxModule(name);
+            if (mod) dock.append(muxImg(mod));
+        });
+        dock.toggle(dock.children().length > 0);
+    }
+
+    /* ── The bar of the selected item ── */
+
+    function muxBarButton(html, label, run) {
+        return $('<button type="button" class="ss-btn"></button>').html(html).attr({ title: label, "aria-label": label }).on("click", run);
+    }
+
+    function muxRenderHomeBar() {
+        var bar = $("#muxHomeBar").empty().removeClass("active");
+        var shown = muxShown(muxLayout);
+        var index = -1;
+        if (muxSelected && muxSelected.area === "home") {
+            index = shown.map(mobileHomeKey).indexOf(muxSelected.key);
+        }
+        if (index < 0) {
+            bar.append($('<div class="hint"></div>').text(muxStr("mux/hint", "Tap an item to change it. Drag it to move it (on a touch screen, hold it first).")));
+            return;
+        }
+        var item = shown[index];
+        bar.addClass("active").append($('<div class="name"></div>').text(muxItemName(item)));
+        var move = function (step) {
+            muxSet(muxWithOrder(muxLayout, mobileHomeMove(shown, index, index + step)));
+        };
+        bar.append(muxBarButton(ARROWS.up, muxStr("mux/earlier", "Move earlier"), function () { move(-1); }).prop("disabled", index === 0));
+        bar.append(muxBarButton(ARROWS.down, muxStr("mux/later", "Move later"), function () { move(1); }).prop("disabled", index === shown.length - 1));
+        if (item.type === "widget") {
+            var seg = $('<div class="ss-segmented" role="radiogroup"></div>');
+            ["small", "default"].forEach(function (size) {
+                seg.append($('<button type="button" role="radio"></button>')
+                    .text(muxStr("wdg/size/" + size, size === "small" ? "Small" : "Default"))
+                    .toggleClass("active", item.size === size)
+                    .attr("aria-checked", item.size === size ? "true" : "false")
+                    .on("click", function () { muxSetSize(item.name, size); }));
+            });
+            bar.append(seg);
+        }
+        bar.append($('<button type="button" class="ss-btn danger-outline"></button>')
+            .text(muxStr("mux/remove", "Remove"))
+            .on("click", function () { muxRemove(item.type, item.name); }));
+    }
+
+    function muxRenderDock() {
+        var slots = $("#muxSlots").empty();
+        var dock = muxLayout.dock.filter(muxModule);
+        for (var i = 0; i < MOBILE_HOME_DOCK_MAX; i++) {
+            var slot = $('<button type="button" class="mux-slot"></button>').appendTo(slots);
+            if (i < dock.length) {
+                slot.attr("data-name", dock[i])
+                    .toggleClass("selected", !!muxSelected && muxSelected.area === "dock" && muxSelected.key === dock[i])
+                    .append(muxImg(muxModule(dock[i])))
+                    .append($('<span class="label"></span>').text(dock[i]));
+            } else {
+                slot.attr("aria-label", muxStr("mux/addDock", "Add to the dock"))
+                    .append('<span class="plus"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span>');
+            }
+        }
+
+        var bar = $("#muxDockBar").empty();
+        var index = muxSelected && muxSelected.area === "dock" ? dock.indexOf(muxSelected.key) : -1;
+        if (index < 0) {
+            bar.append($('<div class="hint"></div>').text(muxStr("mux/dockHint", "Up to 5 apps that stay at the bottom of the home screen. Tap one to move or remove it.")));
+            return;
+        }
+        bar.append($('<div class="name"></div>').text(dock[index]));
+        var move = function (step) {
+            var next = muxCopy();
+            next.dock = mobileHomeMove(dock, index, index + step)
+                .concat(muxLayout.dock.filter(function (n) { return dock.indexOf(n) < 0; }));
+            muxSet(next);
+        };
+        bar.append(muxBarButton(ARROWS.up, muxStr("mux/left", "Move left"), function () { move(-1); }).prop("disabled", index === 0));
+        bar.append(muxBarButton(ARROWS.down, muxStr("mux/right", "Move right"), function () { move(1); }).prop("disabled", index === dock.length - 1));
+        bar.append($('<button type="button" class="ss-btn danger-outline"></button>')
+            .text(muxStr("mux/remove", "Remove"))
+            .on("click", function () { muxDockToggle(dock[index]); }));
+    }
+
+    function muxRender() {
+        if (!muxLayout) return;
+        muxRenderPreview();
+        muxRenderHomeBar();
+        muxRenderDock();
+        $("#muxAlign button").each(function () {
+            var on = $(this).attr("data-value") === muxLayout.align;
+            $(this).toggleClass("active", on).attr("aria-checked", on ? "true" : "false");
+        });
+        if ($("#muxSheet").hasClass("open")) muxRenderSheet();
+    }
+
+    /* ── Changes ── */
+
+    function muxFind(layout, type, name) {
+        for (var i = 0; i < layout.home.length; i++) {
+            if (layout.home[i].type === type && layout.home[i].name === name) return i;
+        }
+        return -1;
+    }
+
+    function muxRemove(type, name) {
+        var next = muxCopy();
+        var i = muxFind(next, type, name);
+        if (i >= 0) next.home.splice(i, 1);
+        muxSet(next);
+    }
+
+    //Put an item on the home screen, or take it off
+    function muxToggle(type, name) {
+        if (muxFind(muxLayout, type, name) >= 0) {
+            muxRemove(type, name);
+            return;
+        }
+        var next = muxCopy();
+        next.home.push(type === "widget" ? { type: type, name: name, size: "default" } : { type: type, name: name });
+        muxSet(next);
+    }
+
+    function muxSetSize(name, size) {
+        var next = muxCopy();
+        var i = muxFind(next, "widget", name);
+        if (i < 0 || next.home[i].size === size) return;
+        next.home[i].size = size;
+        muxSet(next);
+    }
+
+    function muxDockToggle(name) {
+        var next = muxCopy();
+        var i = next.dock.indexOf(name);
+        if (i >= 0) {
+            next.dock.splice(i, 1);
+        } else {
+            //A pin of an app no longer installed must not hold a place
+            next.dock = next.dock.filter(muxModule);
+            if (next.dock.length >= MOBILE_HOME_DOCK_MAX) return;
+            next.dock.push(name);
+        }
+        muxSet(next);
+    }
+
+    /* ── Drag and tap on the preview ── */
+
+    function muxSelect(area, key) {
+        muxSelected = key ? { area: area, key: key } : null;
+        muxRender();
+    }
+
+    function muxLift() {
+        muxDrag.armed = true;
+        $(muxDrag.el).addClass("lifted");
+    }
+
+    function muxDragStart(e) {
+        if (e.button !== 0 || muxDrag) return;
+        muxDrag = {
+            el: this,
+            id: e.pointerId,
+            key: $(this).attr("data-key"),
+            x: e.clientX,
+            y: e.clientY,
+            //Where on the tile it was picked up, in phone px
+            grabX: 0,
+            grabY: 0,
+            px: e.clientX,
+            py: e.clientY,
+            scroller: muxScroller(),
+            frame: null,
+            scale: this.getBoundingClientRect().width / this.offsetWidth || 1,
+            armed: false,
+            moved: false,
+            timer: null,
+            base: muxShown(muxLayout),
+            order: null,
+            candidates: null
+        };
+        muxDrag.order = muxDrag.base;
+        var rect = this.getBoundingClientRect();
+        muxDrag.grabX = (e.clientX - rect.left) / muxDrag.scale;
+        muxDrag.grabY = (e.clientY - rect.top) / muxDrag.scale;
+        //A finger scrolls the page unless it rests on the tile first
+        if (e.pointerType === "mouse") {
+            muxDrag.armed = true;
+        } else {
+            muxDrag.timer = setTimeout(function () {
+                muxLift();
+                if (navigator.vibrate) navigator.vibrate(30);
+            }, 220);
+        }
+    }
+
+    function muxDragMove(e) {
+        var d = muxDrag;
+        if (!d || e.pointerId !== d.id) return;
+        var dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved) {
+            if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+            if (!d.armed) { //scrolling the page
+                clearTimeout(d.timer);
+                muxDrag = null;
+                return;
+            }
+            d.moved = true;
+            muxLift();
+            var m = mobileHomeMetrics(muxPhone().width);
+            var from = d.base.map(mobileHomeKey).indexOf(d.key);
+            d.candidates = d.base.map(function (unused, to) {
+                var order = mobileHomeMove(d.base, from, to);
+                var box = mobileHomeBox(mobileHomePlace(order, m.cols).boxes[to], m);
+                return { order: order, x: box.x + box.w / 2, y: box.y + box.h / 2 };
+            });
+        }
+        d.px = e.clientX;
+        d.py = e.clientY;
+        muxFollow();
+        if (!d.frame) d.frame = requestAnimationFrame(muxAutoScroll);
+    }
+
+    //Put the dragged tile under the pointer and make room at the nearest place
+    function muxFollow() {
+        var d = muxDrag;
+        var grid = document.getElementById("muxGrid").getBoundingClientRect();
+        var left = (d.px - grid.left) / d.scale - d.grabX, top = (d.py - grid.top) / d.scale - d.grabY;
+        $(d.el).css({ left: left + "px", top: top + "px" });
+        var cx = left + d.el.offsetWidth / 2, cy = top + d.el.offsetHeight / 2;
+        var best = null, bestDist = Infinity;
+        d.candidates.forEach(function (c) {
+            var dist = (c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy);
+            if (dist < bestDist) { bestDist = dist; best = c; }
+        });
+        if (best && best.order.map(mobileHomeKey).join() !== d.order.map(mobileHomeKey).join()) {
+            d.order = best.order;
+            muxRenderPreview(d.order, d.key);
+        }
+    }
+
+    //The box of this page that scrolls
+    function muxScroller() {
+        var el = document.getElementById("muxRoot").parentElement;
+        while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) {
+            el = el.parentElement;
+        }
+        return el || document.scrollingElement;
+    }
+
+    //While a tile is held near the top or bottom edge, the page scrolls
+    function muxAutoScroll() {
+        var d = muxDrag;
+        if (!d || !d.moved) return;
+        var box = d.scroller.getBoundingClientRect();
+        var top = Math.max(0, box.top), bottom = Math.min(window.innerHeight, box.bottom);
+        var step = d.py < top + 60 ? -7 : (d.py > bottom - 60 ? 7 : 0);
+        if (step !== 0) {
+            var before = d.scroller.scrollTop;
+            d.scroller.scrollTop += step;
+            if (d.scroller.scrollTop !== before) muxFollow();
+        }
+        d.frame = requestAnimationFrame(muxAutoScroll);
+    }
+
+    function muxDragEnd(e) {
+        var d = muxDrag;
+        if (!d || e.pointerId !== d.id) return;
+        muxDrag = null;
+        clearTimeout(d.timer);
+        cancelAnimationFrame(d.frame);
+        $(d.el).removeClass("lifted");
+        if (e.type === "pointercancel") {
+            muxRender();
+        } else if (d.moved) {
+            muxSelected = { area: "home", key: d.key };
+            muxSet(muxWithOrder(muxLayout, d.order));
+        } else {
+            muxSelect("home", muxSelected && muxSelected.key === d.key ? null : d.key);
+        }
+    }
+
+    //Keeps the page still while a lifted tile is moved by a finger
+    function muxHoldScroll(e) {
+        if (muxDrag && muxDrag.armed && e.cancelable) e.preventDefault();
+    }
+
+    function muxTileKey(e) {
+        var key = $(this).attr("data-key");
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            muxSelect("home", key);
+            return;
+        }
+        var step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        var shown = muxShown(muxLayout);
+        var i = shown.map(mobileHomeKey).indexOf(key);
+        muxSelected = { area: "home", key: key };
+        muxSet(muxWithOrder(muxLayout, mobileHomeMove(shown, i, i + step)));
+        var tile = muxTile(shown[i])[0];
+        if (tile) tile.focus();
+    }
+
+    /* ── Picker ── */
+
+    function muxOpenSheet(area, tab) {
+        muxSheetArea = area;
+        $("#muxSheetTitle").text(area === "dock" ? muxStr("mux/addDock", "Add to the dock") : muxStr("mux/addHome", "Add to the home screen"));
+        $("#muxTabs").toggle(area === "home");
+        $("#muxSearch").val("");
+        $("#muxSheet").addClass("open");
+        muxShowTab(tab);
+    }
+
+    function muxShowTab(tab) {
+        $("#muxTabs button").each(function () {
+            var on = $(this).attr("data-tab") === tab;
+            $(this).toggleClass("active", on).attr("aria-selected", on ? "true" : "false");
+        });
+        $("#muxSheet").attr("data-tab", tab);
+        muxRenderSheet();
+    }
+
+    /*
+        The picker is built when what it lists changes (opening it, a search)
+        and otherwise only updated, so the control just used keeps its focus
+        and the list its place.
+    */
+    function muxRenderSheet() {
+        var widgets = $("#muxSheet").attr("data-tab") === "widgets";
+        $("#muxApps, #muxSearch").toggle(!widgets);
+        $("#muxWidgets").prop("hidden", !widgets);
+        if (widgets) {
+            $("#muxNoMatch").prop("hidden", true);
+            muxRenderWidgetRows();
+            return;
+        }
+        var query = $.trim($("#muxSearch").val()).toLowerCase();
+        var dock = muxSheetArea === "dock";
+        var full = dock && muxLayout.dock.filter(muxModule).length >= MOBILE_HOME_DOCK_MAX;
+        var apps = muxModules.filter(mobileHomeIsApp).filter(function (mod) {
+            return mod.Name.toLowerCase().indexOf(query) >= 0;
+        }).sort(function (a, b) { return a.Name.localeCompare(b.Name); });
+        var grid = $("#muxApps");
+        var listed = apps.map(function (mod) { return mod.Name; }).join("\n");
+        if (grid.data("listed") !== listed) {
+            grid.empty().data("listed", listed);
+            apps.forEach(function (mod) {
+                $('<button type="button" class="mux-app"></button>')
+                    .attr("data-name", mod.Name)
+                    .append(muxImg(mod))
+                    .append($('<span class="label"></span>').text(mod.Name))
+                    .append($('<span class="tick"></span>').html(TICK))
+                    .appendTo(grid);
+            });
+        }
+        grid.children(".mux-app").each(function () {
+            var name = $(this).attr("data-name");
+            var on = dock ? muxLayout.dock.indexOf(name) >= 0 : muxFind(muxLayout, "app", name) >= 0;
+            $(this).toggleClass("on", on).attr("aria-pressed", on ? "true" : "false").prop("disabled", full && !on);
+        });
+        $("#muxNoMatch").prop("hidden", apps.length > 0);
+    }
+
+    function muxBuildWidgetRows() {
+        var list = $("#muxWidgets");
+        Object.keys(WIDGETS).forEach(function (name) {
+            var w = WIDGETS[name];
+            var row = $('<div class="ss-row"></div>').attr("data-widget", name);
+            row.append($('<div class="mux-row-icon" aria-hidden="true"></div>').css("background", ICON_BG[name]).html(ICONS[name]));
+            var missing = w[4] && !muxModule(w[4]);
+            row.append($('<div class="ss-row-text"></div>')
+                .append($('<div class="ss-row-label"></div>').text(muxWidgetName(name)))
+                .append($('<div class="ss-row-desc"></div>').text(missing ?
+                    muxStr("mux/noModule", "Its app is not available to your account.") : muxStr(w[2], w[3]))));
+            var toggle = $('<label class="ss-switch"><input type="checkbox"><span class="ss-track"></span></label>');
+            toggle.find("input").attr("aria-label", muxWidgetName(name));
+            row.append(toggle);
+            var seg = $('<div class="ss-segmented" role="radiogroup" hidden></div>');
+            ["small", "default"].forEach(function (size) {
+                seg.append($('<button type="button" role="radio"></button>').attr("data-size", size)
+                    .text(muxStr("wdg/size/" + size, size === "small" ? "Small" : "Default")));
+            });
+            row.append(seg);
+            list.append(row);
+        });
+    }
+
+    function muxRenderWidgetRows() {
+        if ($("#muxWidgets").children().length === 0) muxBuildWidgetRows();
+        $("#muxWidgets .ss-row").each(function () {
+            var name = $(this).attr("data-widget");
+            var i = muxFind(muxLayout, "widget", name);
+            var need = WIDGETS[name][4];
+            $(this).find("input").prop("checked", i >= 0).prop("disabled", !!need && !muxModule(need) && i < 0);
+            $(this).find(".ss-segmented").prop("hidden", i < 0).find("button").each(function () {
+                var on = i >= 0 && muxLayout.home[i].size === $(this).attr("data-size");
+                $(this).toggleClass("active", on).attr("aria-checked", on ? "true" : "false");
+            });
+        });
+    }
+
+    /* ── Start ── */
+
+    function muxBind() {
+        $("#muxGrid")
+            .on("pointerdown", ".mux-tile", muxDragStart)
+            .on("keydown", ".mux-tile", muxTileKey)
+            .on("contextmenu", function (e) { e.preventDefault(); });
+        $(document)
+            .on("pointermove.mux", muxDragMove)
+            .on("pointerup.mux pointercancel.mux", muxDragEnd);
+        document.getElementById("muxGrid").addEventListener("touchmove", muxHoldScroll, { passive: false });
+
+        $("#muxAddApps").on("click", function () { muxOpenSheet("home", "apps"); });
+        $("#muxAddWidgets").on("click", function () { muxOpenSheet("home", "widgets"); });
+        $("#muxSlots").on("click", ".mux-slot", function () {
+            var name = $(this).attr("data-name");
+            if (!name) {
+                muxOpenSheet("dock", "apps");
+                return;
+            }
+            muxSelect("dock", muxSelected && muxSelected.key === name ? null : name);
+        });
+        $("#muxAlign").on("click", "button", function () {
+            var next = muxCopy();
+            next.align = $(this).attr("data-value");
+            muxSet(next);
+        });
+        $("#muxReset").on("click", function () {
+            muxSelected = null;
+            muxSet(mobileHomeDefault([], muxModules.map(function (m) { return m.Name; })));
+        });
+
+        $("#muxSheetDone").on("click", function () { $("#muxSheet").removeClass("open"); });
+        $("#muxTabs").on("click", "button", function () { muxShowTab($(this).attr("data-tab")); });
+        $("#muxSearch").on("input", muxRenderSheet);
+        $("#muxApps").on("click", ".mux-app", function () {
+            var name = $(this).attr("data-name");
+            if (muxSheetArea === "dock") {
+                muxDockToggle(name);
+            } else {
+                muxToggle("app", name);
+            }
+        });
+        $("#muxWidgets")
+            .on("change", "input", function () { muxToggle("widget", $(this).closest(".ss-row").attr("data-widget")); })
+            .on("click", ".ss-segmented button", function () {
+                muxSetSize($(this).closest(".ss-row").attr("data-widget"), $(this).attr("data-size"));
             });
 
-            $(".mux-dropbox").dropdown();
+        //Follow the width of the settings window
+        var redraw = function () { if (!muxDrag && muxLayout) muxRenderPreview(); };
+        if (typeof ResizeObserver === "function") {
+            muxObserver = new ResizeObserver(redraw);
+            muxObserver.observe($("#muxFrame").parent()[0]);
+        } else {
+            $(window).on("resize.mux", redraw);
+        }
+        window.ssOnPageLeave = function () {
+            if (muxObserver) muxObserver.disconnect();
+            $(window).off("resize.mux");
+            $(document).off(".mux");
+            if (muxSaveTimer) {
+                clearTimeout(muxSaveTimer);
+                muxWrite();
+            }
+        };
+    }
 
-            muxReadPref("ao/mobile/shorcut/1", function (v) { if (v) { $("#mux-sc1").val(v); $("#mux-sc1").parent().dropdown("set selected", v); } });
-            muxReadPref("ao/mobile/shorcut/2", function (v) { if (v) { $("#mux-sc2").val(v); $("#mux-sc2").parent().dropdown("set selected", v); } });
-            muxReadPref("ao/mobile/shorcut/3", function (v) { if (v) { $("#mux-sc3").val(v); $("#mux-sc3").parent().dropdown("set selected", v); } });
-            muxReadPref("ao/mobile/shorcut/4", function (v) { if (v) { $("#mux-sc4").val(v); $("#mux-sc4").parent().dropdown("set selected", v); } });
+    function muxRead(key, cb) {
+        $.ajax({ url: PREF_URL, method: "POST", data: { preference: key },
+            success: function (d) { cb(typeof d === "string" ? d : ""); },
+            error: function () { cb(""); } });
+    }
+
+    //The saved layout, else the default one built from the old shortcuts
+    function muxLoadLayout(cb) {
+        muxRead(MOBILE_HOME_PREF, function (value) {
+            var saved = mobileHomeNormalize(value);
+            if (saved) {
+                cb(saved);
+                return;
+            }
+            var old = [], pending = 4;
+            [1, 2, 3, 4].forEach(function (i) {
+                muxRead("ao/mobile/shorcut/" + i, function (name) {
+                    old[i - 1] = name;
+                    if (--pending === 0) {
+                        cb(mobileHomeDefault(old, muxModules.map(function (m) { return m.Name; })));
+                    }
+                });
+            });
         });
     }
 
-    window.muxSaveShortcuts = function () {
-        var sc1 = $("#mux-sc1").val();
-        var sc2 = $("#mux-sc2").val();
-        var sc3 = $("#mux-sc3").val();
-        var sc4 = $("#mux-sc4").val();
-        if (sc1) muxWritePref("ao/mobile/shorcut/1", sc1);
-        if (sc2) muxWritePref("ao/mobile/shorcut/2", sc2);
-        if (sc3) muxWritePref("ao/mobile/shorcut/3", sc3);
-        if (sc4) muxWritePref("ao/mobile/shorcut/4", sc4);
-        $("#mux-save-confirm").stop(true).finish().slideDown("fast").delay(3000).slideUp("fast", function () {
-            if (ao_module_virtualDesktop && parent.initShortcuts) parent.initShortcuts();
-        });
-    };
-}());
+    function muxStart() {
+        muxLocale.translate();
+        $("#muxSearch").attr("placeholder", muxStr("mux/search", "Search apps"));
+        $.ajax({ url: LAYOUT_URL, dataType: "script", cache: true, success: function () {
+            $.ajax({ url: "../../system/modules/list", dataType: "json", success: function (list) {
+                muxModules = Array.isArray(list) ? list : [];
+                muxBind();
+                muxLoadLayout(function (layout) {
+                    muxLayout = layout;
+                    muxRender();
+                });
+            } });
+        } });
+    }
+
+    //Built-in English strings when the locale file cannot be read
+    muxLocale.init("../locale/system_settings/desktop.json", muxStart, muxStart);
+})();
 </script>

@@ -236,6 +236,11 @@
                 "widget/raid/admin": "只有管理員可以查看 RAID 狀態。",
                 "widget/raid/error": "無法讀取 RAID 狀態。",
                 "widget/raid/attentionOne": "{n} 個需要處理",
+                "mobile/swipeUp": "向上滑動開啟應用程式",
+                "mobile/editHome": "編輯主畫面",
+                "mobile/open": "開啟",
+                "mobile/removeHome": "從主畫面移除",
+                "mobile/removeDock": "從 Dock 移除",
                 "": ""
             },
             "placeholder": {
@@ -476,6 +481,11 @@
                 "widget/raid/admin": "只有管理員可以查看 RAID 狀態。",
                 "widget/raid/error": "無法讀取 RAID 狀態。",
                 "widget/raid/attentionOne": "{n} 個需要處理",
+                "mobile/swipeUp": "向上掃開啟應用程式",
+                "mobile/editHome": "編輯主畫面",
+                "mobile/open": "開啟",
+                "mobile/removeHome": "從主畫面移除",
+                "mobile/removeDock": "從 Dock 移除",
                 "": ""
             },
             "placeholder": {
@@ -716,6 +726,11 @@
                 "widget/raid/admin": "只有管理员可以查看 RAID 状态。",
                 "widget/raid/error": "无法读取 RAID 状态。",
                 "widget/raid/attentionOne": "{n} 个需要处理",
+                "mobile/swipeUp": "向上滑动打开应用",
+                "mobile/editHome": "编辑主屏幕",
+                "mobile/open": "打开",
+                "mobile/removeHome": "从主屏幕移除",
+                "mobile/removeDock": "从程序坞移除",
                 "": ""
             },
             "placeholder": {
@@ -957,6 +972,11 @@
                 "widget/raid/admin": "Only administrators can see the RAID status.",
                 "widget/raid/error": "Could not read the RAID status.",
                 "widget/raid/attentionOne": "{n} needs attention",
+                "mobile/swipeUp": "Swipe up for apps",
+                "mobile/editHome": "Edit Home Screen",
+                "mobile/open": "Open",
+                "mobile/removeHome": "Remove from Home Screen",
+                "mobile/removeDock": "Remove from Dock",
                 "": ""
             },
             "placeholder": {
@@ -1198,6 +1218,11 @@
                 "widget/raid/admin": "RAID の状態を見られるのは管理者だけです。",
                 "widget/raid/error": "RAID の状態を読み取れません。",
                 "widget/raid/attentionOne": "{n} 件の要対応",
+                "mobile/swipeUp": "上にスワイプしてアプリを表示",
+                "mobile/editHome": "ホーム画面を編集",
+                "mobile/open": "開く",
+                "mobile/removeHome": "ホーム画面から削除",
+                "mobile/removeDock": "Dock から削除",
                 "": ""
             },
             "placeholder": {
@@ -1439,6 +1464,11 @@
                 "widget/raid/admin": "관리자만 RAID 상태를 볼 수 있습니다.",
                 "widget/raid/error": "RAID 상태를 읽을 수 없습니다.",
                 "widget/raid/attentionOne": "{n}개 확인 필요",
+                "mobile/swipeUp": "위로 밀어 앱 보기",
+                "mobile/editHome": "홈 화면 편집",
+                "mobile/open": "열기",
+                "mobile/removeHome": "홈 화면에서 제거",
+                "mobile/removeDock": "Dock에서 제거",
                 "": ""
             },
             "placeholder": {

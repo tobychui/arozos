@@ -58,6 +58,8 @@
     is fetched while the page is hidden.
 
     Part of desktop.html, see README.md in this folder for the load order.
+    mobile.html loads it too, for the loaders and renderers only: its home
+    screen (script/mobile/home.js) creates the widget elements itself.
 */
 
 const DESKTOP_WIDGETS = ["weather", "calendar", "clock", "notes", "notifications", "system", "storage", "raid", "files"];
@@ -103,8 +105,9 @@ function widgetEsc(text){
     return $("<div></div>").text(text == null ? "" : String(text)).html();
 }
 
+//The mobile home screen (script/mobile/home.js) draws the same widgets in its own box, state.root
 function widgetEl(name){
-    return $('#desktopWidgets .dtWidget[data-widget="' + name + '"]');
+    return $((desktopWidgetState.root || "#desktopWidgets") + ' .dtWidget[data-widget="' + name + '"]');
 }
 
 function widgetSmall(name){
@@ -1870,9 +1873,12 @@ function widgetRaidRender(data){
     Clicks and the right click menu
 */
 $("#desktopWidgets").on("click", ".dtWidget", function(e){
-    var name = $(this).attr("data-widget");
-    var target = $(e.target);
-    switch (name){
+    widgetActivate($(this), $(e.target));
+});
+
+//What a click on a widget does; target is the element clicked inside it
+function widgetActivate(el, target){
+    switch (el.attr("data-widget")){
         case "weather":
             widgetOpenModule("Weather");
             break;
@@ -1918,14 +1924,14 @@ $("#desktopWidgets").on("click", ".dtWidget", function(e){
                 widgetOpenTask(task.attr("data-task"));
             } else if (folder.length){
                 openFolder(folder.attr("data-path"));
-            } else if ($(this).attr("data-state") == "running"){
+            } else if (el.attr("data-state") == "running"){
                 widgetOpenTask("");
             } else {
                 openFolder("user:/");
             }
             break;
     }
-});
+}
 
 //The "Open ..." row of each widget: [label key, English, module needed or "" for none]
 const WIDGET_OPEN_ROWS = {

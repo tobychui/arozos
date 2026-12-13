@@ -64,7 +64,7 @@ func DesktopInit() {
 		{Name: "Theme", Desc: "System Theme Color", StartDir: "SystemAO/desktop/settings/theme.html"},
 		{Name: "Start Menu", Desc: "Dock and app menu layout", StartDir: "SystemAO/desktop/settings/startmenu.html"},
 		{Name: "Widgets", Desc: "Desktop widgets and their arrangement", StartDir: "SystemAO/desktop/settings/widgets.html"},
-		{Name: "Mobile UX", Desc: "Mobile Desktop Shortcuts", StartDir: "SystemAO/desktop/settings/mobile_ux.html"},
+		{Name: "Mobile UX", Desc: "Mobile home screen apps and widgets", StartDir: "SystemAO/desktop/settings/mobile_ux.html"},
 		{Name: "Startup Interface", Desc: "Workspace opened after sign in", StartDir: "SystemAO/desktop/settings/interface.html"},
 		{Name: "System Fonts", Desc: "Fonts of the system interface", StartDir: "SystemAO/desktop/settings/fonts.html"},
 		{Name: "Assistive Access", Desc: "Readability aids for the desktop", StartDir: "SystemAO/desktop/settings/assistive.html"},
