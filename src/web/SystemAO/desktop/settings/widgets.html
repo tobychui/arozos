@@ -28,10 +28,238 @@
 #wdgRoot .ss-row .ss-segmented { flex-shrink: 0; }
 #wdgRoot .ss-row .ss-segmented[hidden] { display: none; }
 #wdgRoot .ss-note { margin-top: 14px; }
+#wdgRoot .ss-btn { flex-shrink: 0; }
+
+/*
+    Arrangement preview: the desktop at a small scale, the user's wallpaper,
+    dock and tray, and the turned on widgets where widgetLayoutPlace puts
+    them (script/desktop/widgetlayout.js, the code the desktop uses)
+*/
+#wdgRoot .wdg-preview-row { display: block; padding: 14px 14px 12px; }
+#wdgRoot .wdg-screen {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 10px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #7fa6d1 0%, #a9c3e2 50%, #d6e2ee 100%) center / cover no-repeat;
+    box-shadow: 0 0 0 1px var(--ss-border), 0 6px 18px rgba(0, 0, 0, 0.08);
+    user-select: none;
+    -webkit-user-select: none;
+}
+#wdgRoot .wdg-dock,
+#wdgRoot .wdg-tray {
+    position: absolute;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.42);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+#wdgRoot .wdg-dock { left: 26%; width: 48%; }
+#wdgRoot .wdg-tray { right: 1.2%; width: 12%; }
+#wdgRoot .wdg-screen.dark .wdg-dock,
+#wdgRoot .wdg-screen.dark .wdg-tray { background: rgba(30, 30, 32, 0.55); }
+
+#wdgRoot .wdg-mini {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 6px;
+    border-radius: var(--r, 7px);
+    background: #ffffff;
+    color: #1d1d1f;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: grab;
+    touch-action: none;
+    transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease,
+        opacity 0.25s ease, background-color 0.25s ease, color 0.25s ease, transform 0.15s ease;
+}
+#wdgRoot .wdg-mini .wdg-row-icon { width: 22px; height: 22px; margin: 0; border-radius: 6px; }
+#wdgRoot .wdg-mini .wdg-row-icon svg { width: 15px; height: 15px; }
+#wdgRoot .wdg-mini .label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wdgRoot .wdg-mini.small .label { display: none; }
+#wdgRoot .wdg-mini.weather { background: linear-gradient(180deg, #2f7fd8, #6bb3f0); color: #ffffff; }
+#wdgRoot .wdg-mini.system { background: linear-gradient(160deg, #3a3f48, #16181d); color: #ffffff; }
+#wdgRoot .wdg-screen.dark .wdg-mini:not(.weather):not(.system) { background: #1f1f22; color: #f5f5f7; }
+#wdgRoot .wdg-mini:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+#wdgRoot .wdg-mini.dragging {
+    z-index: 4;
+    cursor: grabbing;
+    transition: none;
+    transform: scale(1.05);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+/* Shown for a moment after the window setting changes */
+#wdgRoot .wdg-window {
+    position: absolute;
+    left: 22%;
+    top: 20%;
+    width: 42%;
+    height: 50%;
+    z-index: 3;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    transform: scale(0.96);
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+#wdgRoot .wdg-window::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 12%;
+    border-radius: 6px 6px 0 0;
+    background: rgba(0, 0, 0, 0.06);
+}
+#wdgRoot .wdg-screen.with-window .wdg-window { opacity: 1; transform: none; }
+#wdgRoot .wdg-screen.with-window.mode-glass .wdg-mini {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+#wdgRoot .wdg-screen.with-window.mode-hide .wdg-mini { opacity: 0; }
+
+/* Click an empty corner to move the widgets there */
+#wdgRoot .wdg-corner {
+    position: absolute;
+    z-index: 2;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1.5px dashed rgba(255, 255, 255, 0.95);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.22);
+    color: #ffffff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+#wdgRoot .wdg-corner svg { width: 12px; height: 12px; display: block; margin: auto; }
+#wdgRoot .wdg-screen:hover .wdg-corner:not(.active),
+#wdgRoot .wdg-corner:focus-visible { opacity: 1; }
+#wdgRoot .wdg-corner:hover { background: var(--ss-accent); }
+#wdgRoot .wdg-corner.active,
+#wdgRoot .wdg-screen.dragging .wdg-corner { display: none; }
+
+#wdgRoot .wdg-empty {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0 18%;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #ffffff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+#wdgRoot .wdg-screen.none .wdg-empty { display: flex; }
+#wdgRoot .wdg-hint {
+    max-width: 640px;
+    margin: 9px auto 0;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--ss-text-3);
+    text-align: center;
+}
+
+/* Corner picker: a little screen with the corner marked */
+#wdgRoot #wdgCorner button { min-width: 34px; padding: 0 7px; }
+#wdgRoot #wdgCorner svg { width: 18px; height: 13px; display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+    #wdgRoot .wdg-mini, #wdgRoot .wdg-window, #wdgRoot .wdg-corner { transition: none; }
+}
 </style>
 
 <div id="wdgRoot">
-    <div class="ss-page-desc" locale="wdg/desc">Widgets in the top right corner of the desktop. Changes are saved as you make them.</div>
+    <div class="ss-page-desc" locale="wdg/desc">Widgets on the desktop, arranged in the corner you choose. Changes are saved as you make them.</div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9.5" rx="1.6"/><rect x="9" y="4.4" width="3.8" height="2.4" rx=".6" fill="currentColor" stroke="none"/><rect x="9" y="7.6" width="3.8" height="2.4" rx=".6" fill="currentColor" stroke="none"/><path d="M5.5 14.5h5"/></svg>
+            <span locale="wdg/arrange">Arrangement</span>
+        </div>
+        <div class="ss-card">
+            <div class="ss-row wdg-preview-row">
+                <div class="wdg-screen none" id="wdgScreen">
+                    <div class="wdg-dock" aria-hidden="true"></div>
+                    <div class="wdg-tray" aria-hidden="true"></div>
+                    <div id="wdgMinis" role="list"></div>
+                    <div class="wdg-window" aria-hidden="true"></div>
+                    <button type="button" class="wdg-corner" data-corner="tl" style="transform: rotate(-90deg)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg></button>
+                    <button type="button" class="wdg-corner" data-corner="tr" style="transform: rotate(0deg)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg></button>
+                    <button type="button" class="wdg-corner" data-corner="bl" style="transform: rotate(180deg)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg></button>
+                    <button type="button" class="wdg-corner" data-corner="br" style="transform: rotate(90deg)"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4"/></svg></button>
+                    <div class="wdg-empty" locale="wdg/preview/empty">Turn on a widget below to place it here.</div>
+                </div>
+                <div class="wdg-hint" locale="wdg/preview/hint">Drag a widget to move it and double click it to change its size, or use the arrow keys and Enter. Click an empty corner to move them all there.</div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/corner">Corner</div>
+                    <div class="ss-row-desc" locale="wdg/corner/desc">Where the first widget goes. On the left, desktop icons stay in front of the widgets.</div>
+                </div>
+                <div class="ss-segmented" id="wdgCorner" role="radiogroup">
+                    <button type="button" role="radio" data-value="tl"><svg viewBox="0 0 18 13" fill="none" aria-hidden="true"><rect x="0.75" y="0.75" width="16.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"/><rect x="2.6" y="2.6" width="5" height="3.4" rx="0.8" fill="currentColor"/></svg></button>
+                    <button type="button" role="radio" data-value="tr"><svg viewBox="0 0 18 13" fill="none" aria-hidden="true"><rect x="0.75" y="0.75" width="16.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"/><rect x="10.4" y="2.6" width="5" height="3.4" rx="0.8" fill="currentColor"/></svg></button>
+                    <button type="button" role="radio" data-value="bl"><svg viewBox="0 0 18 13" fill="none" aria-hidden="true"><rect x="0.75" y="0.75" width="16.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"/><rect x="2.6" y="7" width="5" height="3.4" rx="0.8" fill="currentColor"/></svg></button>
+                    <button type="button" role="radio" data-value="br"><svg viewBox="0 0 18 13" fill="none" aria-hidden="true"><rect x="0.75" y="0.75" width="16.5" height="11.5" rx="2" stroke="currentColor" stroke-width="1.4"/><rect x="10.4" y="7" width="5" height="3.4" rx="0.8" fill="currentColor"/></svg></button>
+                </div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/flow">Arrange in</div>
+                    <div class="ss-row-desc" locale="wdg/flow/desc">Fill a column from the corner before starting the next one, or a row.</div>
+                </div>
+                <div class="ss-segmented" id="wdgFlow" role="radiogroup">
+                    <button type="button" role="radio" data-value="column" locale="wdg/flow/column">Columns</button>
+                    <button type="button" role="radio" data-value="row" locale="wdg/flow/row">Rows</button>
+                </div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/spacing">Spacing</div>
+                    <div class="ss-row-desc" locale="wdg/spacing/desc">Room between the widgets and around them.</div>
+                </div>
+                <div class="ss-segmented" id="wdgSpacing" role="radiogroup">
+                    <button type="button" role="radio" data-value="compact" locale="wdg/spacing/compact">Compact</button>
+                    <button type="button" role="radio" data-value="standard" locale="wdg/spacing/standard">Standard</button>
+                    <button type="button" role="radio" data-value="roomy" locale="wdg/spacing/roomy">Roomy</button>
+                </div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/windows">While a window is open</div>
+                    <div class="ss-row-desc" locale="wdg/windows/desc">Widgets stay behind windows. They can turn translucent, stay as they are or step aside.</div>
+                </div>
+                <div class="ss-segmented" id="wdgWindows" role="radiogroup">
+                    <button type="button" role="radio" data-value="glass" locale="wdg/windows/glass">Translucent</button>
+                    <button type="button" role="radio" data-value="solid" locale="wdg/windows/solid">Unchanged</button>
+                    <button type="button" role="radio" data-value="hide" locale="wdg/windows/hide">Hidden</button>
+                </div>
+            </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="wdg/reset">Reset arrangement</div>
+                    <div class="ss-row-desc" locale="wdg/reset/desc">The top right corner, in columns, with the default order and spacing.</div>
+                </div>
+                <button type="button" class="ss-btn" id="wdgReset" locale="wdg/reset/button">Reset</button>
+            </div>
+        </div>
+    </div>
 
     <div class="ss-section">
         <div class="ss-section-title">
@@ -49,7 +277,7 @@
         <div class="ss-card" id="wdgSystem"></div>
         <div class="ss-note">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 5h.01"/></svg>
-            <span locale="wdg/note">Widgets are drawn in full colour while the desktop is in front, and turn translucent while a window is open. Right click a widget to change its size, refresh or remove it.</span>
+            <span locale="wdg/note">Right click a widget on the desktop to change its size, refresh it or remove it.</span>
         </div>
     </div>
 </div>
@@ -73,6 +301,14 @@
         account cannot use that app, and the switch of one with nothing to
         show without it is greyed out. So does RAID where the server has no
         RAID management or the account is not an administrator.
+
+        Arrangement: one more preference, "widget-layout", a JSON object with
+        the order, corner, flow, spacing and window behaviour (removed while
+        it is the default). The preview places the turned on widgets with
+        widgetLayoutPlace from script/desktop/widgetlayout.js, the code the
+        desktop places them with, on the desktop's own screen size, dock and
+        wallpaper when this page runs inside the desktop. The desktop is told
+        through setDesktopWidgetLayout and desktop/widgetsChanged.
     */
     var wdgLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
         init: function (f, cb) { cb(); },
@@ -124,6 +360,17 @@
     };
 
     var wdgState = {}; //name -> {enabled, size}
+
+    //Every widget, in the desktop's default order (DESKTOP_WIDGETS in widgets.js)
+    var NAMES = Object.keys(WIDGETS);
+    var LAYOUT_URL = "../../script/desktop/widgetlayout.js";
+    var wdgLayout = null;      //the layout shown
+    var wdgLayoutSaved = null; //the layout the server has
+    var wdgLayoutTimer = null;
+    var wdgDrag = null;
+    var wdgPeekTimer = null;
+    var wdgPeekHover = false;
+    var wdgResize = null;
 
     function wdgBuildRows() {
         Object.keys(WIDGETS).forEach(function (name) {
@@ -187,6 +434,396 @@
         } catch (e) {}
     }
 
+    /* ── Arrangement ── */
+
+    //The desktop's screen: its own when this page runs inside it, else this display
+    function wdgScreen() {
+        try {
+            if (typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop &&
+                typeof parent.getDesktopWidgetScreen === "function") {
+                var d = parent.getDesktopWidgetScreen();
+                if (d && d.width > 0 && d.height > 0) return d;
+            }
+        } catch (e) {}
+        var w = window.screen && window.screen.width ? window.screen.width : 1920;
+        var h = window.screen && window.screen.height ? window.screen.height : 1080;
+        return { width: w, height: h, bottom: h - 62, wallpaper: "", dark: $("body").hasClass("dark") };
+    }
+
+    //The turned on widgets, in the order of the layout
+    function wdgShownNames(order) {
+        return (order || wdgLayout.order).filter(function (name) {
+            return wdgState[name] && wdgState[name].enabled;
+        });
+    }
+
+    function wdgItems(order) {
+        return wdgShownNames(order).map(function (name) {
+            return { name: name, small: wdgState[name].size === "small" };
+        });
+    }
+
+    function wdgMini(name) {
+        return $('#wdgMinis .wdg-mini[data-name="' + name + '"]');
+    }
+
+    function wdgSizeLabel(name) {
+        return wdgState[name] && wdgState[name].size === "small" ?
+            wdgStr("wdg/size/small", "Small") : wdgStr("wdg/size/default", "Default");
+    }
+
+    /*
+        Draw the preview. order: the order to show (the one being dragged
+        into), skip: a widget left where it is (under the pointer)
+    */
+    function wdgRenderPreview(order, skip) {
+        if (!wdgLayout || typeof widgetLayoutPlace !== "function") return;
+        var screen = wdgScreen();
+        var $screen = $("#wdgScreen");
+        var row = $screen.parent()[0];
+        var ratio = screen.width / screen.height;
+        var avail = Math.max(160, (row ? row.clientWidth : 600) - 28);
+        var w = Math.round(Math.min(avail, 640, 400 * ratio));
+        var h = Math.round(w / ratio);
+        var scale = w / screen.width;
+        $screen.css({ width: w + "px", height: h + "px", aspectRatio: "auto" });
+        if (screen.wallpaper && screen.wallpaper !== "none") {
+            $screen.css("background-image", screen.wallpaper);
+        }
+        $screen.toggleClass("dark", !!screen.dark);
+        $screen.attr("data-corner", wdgLayout.corner);
+        $screen.removeClass("mode-glass mode-solid mode-hide").addClass("mode-" + wdgLayout.windows);
+
+        //Dock and tray where the desktop has them, else in the strip below the free area
+        var bottom = screen.bottom > 0 ? screen.bottom : screen.height;
+        var strip = Math.max(0, screen.height - bottom);
+        var barH = Math.max(6, Math.min(strip - 8, 46) * scale);
+        var barTop = (bottom + Math.max(0, strip - Math.min(strip - 8, 46)) / 2) * scale;
+        [[".wdg-dock", screen.dock], [".wdg-tray", screen.tray]].forEach(function (bar) {
+            var r = bar[1];
+            $screen.find(bar[0]).css(r ? {
+                left: (r.x * scale) + "px", width: (r.w * scale) + "px",
+                top: (r.y * scale) + "px", height: (r.h * scale) + "px", right: "auto"
+            } : { top: barTop + "px", height: barH + "px" }).toggle(r ? true : strip > 0);
+        });
+
+        var items = wdgItems(order);
+        $screen.toggleClass("none", items.length === 0);
+        var placed = widgetLayoutPlace(items, wdgLayout, screen);
+
+        //Minis: one per shown widget, kept between renders so they move
+        var $minis = $("#wdgMinis");
+        var keep = {};
+        items.forEach(function (item) {
+            keep[item.name] = true;
+            var $m = wdgMini(item.name);
+            if ($m.length === 0) {
+                $m = $('<div class="wdg-mini" role="listitem" tabindex="0"></div>').attr("data-name", item.name).addClass(item.name);
+                $m.append($('<span class="wdg-row-icon" aria-hidden="true"></span>').addClass(item.name).html(ICONS[item.name]));
+                $m.append($('<span class="label"></span>'));
+                $minis.append($m);
+            }
+            var label = wdgStr(WIDGETS[item.name].label[0], WIDGETS[item.name].label[1]);
+            $m.toggleClass("small", item.small);
+            $m.find(".label").text(label);
+            $m.attr("aria-label", label + ", " + wdgSizeLabel(item.name));
+            $m.attr("title", label);
+            if (item.name === skip) return;
+            var b = placed.boxes[item.name];
+            $m.css({
+                left: (b.x * scale) + "px",
+                top: (b.y * scale) + "px",
+                width: (b.w * scale) + "px",
+                height: (b.h * scale) + "px",
+                "--r": Math.max(3, 22 * scale) + "px"
+            });
+        });
+        $minis.children(".wdg-mini").each(function () {
+            if (!keep[$(this).attr("data-name")]) $(this).remove();
+        });
+        $("#wdgRoot .wdg-today").text(new Date().getDate());
+
+        //Corner targets at the corners of the free area
+        var inset = (placed.margin * scale) + 4;
+        $screen.find(".wdg-corner").each(function () {
+            var c = $(this).attr("data-corner");
+            var right = c === "tr" || c === "br", low = c === "br" || c === "bl";
+            $(this).css({
+                left: right ? "auto" : inset + "px",
+                right: right ? inset + "px" : "auto",
+                top: low ? (bottom * scale - inset - 24) + "px" : inset + "px"
+            }).toggleClass("active", c === wdgLayout.corner);
+        });
+        $("#wdgReset").prop("disabled", widgetLayoutIsDefault(wdgLayout, NAMES));
+    }
+
+    function wdgShowOptions() {
+        ["corner", "flow", "spacing", "windows"].forEach(function (key) {
+            var id = "#wdg" + key.charAt(0).toUpperCase() + key.slice(1);
+            $(id + " button").each(function () {
+                var on = $(this).attr("data-value") === wdgLayout[key];
+                $(this).toggleClass("active", on).attr("aria-checked", on ? "true" : "false");
+            });
+        });
+    }
+
+    function wdgTellDesktopLayout(layout) {
+        try {
+            if (typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop &&
+                typeof parent.setDesktopWidgetLayout === "function") {
+                parent.setDesktopWidgetLayout(layout);
+            }
+        } catch (e) {}
+        try {
+            localStorage.setItem("desktop/widgetsChanged", JSON.stringify({ layout: layout, ts: Date.now() }));
+        } catch (e) {}
+    }
+
+    /*
+        Show a layout at once, tell the desktop, and save it a moment later,
+        so a run of arrow key presses is one write. The default layout is
+        stored as no preference at all.
+    */
+    function wdgSetLayout(next) {
+        wdgLayout = widgetLayoutNormalize(next, NAMES);
+        wdgShowOptions();
+        wdgRenderPreview();
+        wdgTellDesktopLayout(wdgLayout);
+        clearTimeout(wdgLayoutTimer);
+        wdgLayoutTimer = setTimeout(wdgWriteLayout, 350);
+    }
+
+    function wdgWriteLayout() {
+        wdgLayoutTimer = null;
+        var layout = wdgLayout;
+        var text = JSON.stringify(layout);
+        if (wdgLayoutSaved && JSON.stringify(wdgLayoutSaved) === text) return;
+        var data = widgetLayoutIsDefault(layout, NAMES) ?
+            { preference: "widget-layout", remove: "true" } :
+            { preference: "widget-layout", value: text };
+        $.ajax({ url: PREF_URL, method: "POST", data: data,
+            success: function (d) {
+                if (d != null && d.error !== undefined) { wdgLayoutFailed(); return; }
+                wdgLayoutSaved = layout;
+                if (typeof msgbox === "function") msgbox(wdgStr("wdg/saved", "Saved"), true, 1500);
+            },
+            error: wdgLayoutFailed });
+    }
+
+    function wdgLayoutFailed() {
+        if (wdgLayoutSaved) {
+            wdgLayout = wdgLayoutSaved;
+            wdgShowOptions();
+            wdgRenderPreview();
+            wdgTellDesktopLayout(wdgLayout);
+        }
+        if (typeof msgbox === "function") msgbox(wdgStr("wdg/savefailed", "Could not save"), false);
+    }
+
+    function wdgOption(key, value) {
+        if (!wdgLayout || wdgLayout[key] === value) return;
+        var next = $.extend({}, wdgLayout);
+        next[key] = value;
+        wdgSetLayout(next);
+        if (key === "windows") wdgPeekWindow(1800);
+    }
+
+    //Show a window on the preview for a moment, to show what the widgets do then
+    function wdgPeekWindow(ms) {
+        var $screen = $("#wdgScreen");
+        clearTimeout(wdgPeekTimer);
+        wdgPeekTimer = null;
+        $screen.addClass("with-window");
+        if (ms > 0) {
+            wdgPeekTimer = setTimeout(function () {
+                wdgPeekTimer = null;
+                if (!wdgPeekHover) $screen.removeClass("with-window");
+            }, ms);
+        }
+    }
+
+    //Where a widget would land at every place among the shown ones
+    function wdgCandidates(base, name) {
+        var shown = wdgShownNames(base);
+        var screen = wdgScreen();
+        var list = [];
+        for (var i = 0; i < shown.length; i++) {
+            var order = widgetLayoutMove(base, shown, name, i);
+            var box = widgetLayoutPlace(wdgItems(order), wdgLayout, screen).boxes[name];
+            list.push({ order: order, x: box.x + box.w / 2, y: box.y + box.h / 2 });
+        }
+        return list;
+    }
+
+    function wdgSameOrder(a, b) {
+        return a.join(",") === b.join(",");
+    }
+
+    function wdgToggleSize(name) {
+        var state = wdgState[name];
+        if (!state || !state.enabled) return;
+        wdgSave(name, { enabled: true, size: state.size === "small" ? "default" : "small" });
+    }
+
+    /*
+        Drag a mini: it follows the pointer, and the others make room at
+        the place nearest to it, worked out with the desktop's own layout
+    */
+    function wdgDragStart(e) {
+        if (e.button !== 0 || !wdgLayout) return;
+        var $m = $(this);
+        var screen = wdgScreen();
+        wdgDrag = {
+            name: $m.attr("data-name"),
+            el: this,
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            left: parseFloat($m.css("left")) || 0,
+            top: parseFloat($m.css("top")) || 0,
+            scale: $("#wdgScreen").width() / screen.width,
+            base: wdgLayout.order.slice(),
+            order: wdgLayout.order.slice(),
+            moved: false,
+            candidates: null
+        };
+        try { this.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+
+    function wdgDragMove(e) {
+        var d = wdgDrag;
+        if (!d || e.pointerId !== d.id) return;
+        var dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved) {
+            if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+            d.moved = true;
+            d.candidates = wdgCandidates(d.base, d.name);
+            $(d.el).addClass("dragging");
+            $("#wdgScreen").addClass("dragging");
+        }
+        var $screen = $("#wdgScreen");
+        var $m = $(d.el);
+        var left = Math.max(-$m.outerWidth() / 2, Math.min($screen.width() - $m.outerWidth() / 2, d.left + dx));
+        var top = Math.max(-$m.outerHeight() / 2, Math.min($screen.height() - $m.outerHeight() / 2, d.top + dy));
+        $m.css({ left: left + "px", top: top + "px" });
+        var cx = (left + $m.outerWidth() / 2) / d.scale, cy = (top + $m.outerHeight() / 2) / d.scale;
+        var best = null, bestDist = Infinity;
+        d.candidates.forEach(function (c) {
+            var dist = (c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy);
+            if (dist < bestDist) { bestDist = dist; best = c; }
+        });
+        if (best && !wdgSameOrder(best.order, d.order)) {
+            d.order = best.order;
+            wdgRenderPreview(d.order, d.name);
+        }
+    }
+
+    function wdgDragEnd(e) {
+        var d = wdgDrag;
+        if (!d || e.pointerId !== d.id) return;
+        wdgDrag = null;
+        $(d.el).removeClass("dragging");
+        $("#wdgScreen").removeClass("dragging");
+        if (!d.moved) return;
+        if (e.type === "pointercancel" || wdgSameOrder(d.order, d.base)) {
+            wdgRenderPreview();
+            return;
+        }
+        var next = $.extend({}, wdgLayout);
+        next.order = d.order;
+        wdgSetLayout(next);
+    }
+
+    //Arrow keys: the nearest place that way; Enter or Space: the other size
+    function wdgMiniKey(e) {
+        var name = $(this).attr("data-name");
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            wdgToggleSize(name);
+            return;
+        }
+        var dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        var here = widgetLayoutPlace(wdgItems(), wdgLayout, wdgScreen()).boxes[name];
+        if (!here) return;
+        var hx = here.x + here.w / 2, hy = here.y + here.h / 2;
+        var best = null, bestDist = Infinity;
+        wdgCandidates(wdgLayout.order, name).forEach(function (c) {
+            var mx = c.x - hx, my = c.y - hy;
+            var along = mx * dir[0] + my * dir[1];
+            var aside = Math.abs(mx * dir[1]) + Math.abs(my * dir[0]);
+            if (along < 1 || aside > along * 2) return;
+            var dist = along + aside * 2;
+            if (dist < bestDist) { bestDist = dist; best = c; }
+        });
+        if (!best) return;
+        var next = $.extend({}, wdgLayout);
+        next.order = best.order;
+        wdgSetLayout(next);
+        var el = wdgMini(name)[0];
+        if (el) el.focus();
+    }
+
+    function wdgBindArrange() {
+        $("#wdgMinis")
+            .on("pointerdown", ".wdg-mini", wdgDragStart)
+            .on("pointermove", ".wdg-mini", wdgDragMove)
+            .on("pointerup pointercancel", ".wdg-mini", wdgDragEnd)
+            .on("dblclick", ".wdg-mini", function () { wdgToggleSize($(this).attr("data-name")); })
+            .on("keydown", ".wdg-mini", wdgMiniKey);
+        $("#wdgScreen").on("click", ".wdg-corner", function () {
+            wdgOption("corner", $(this).attr("data-corner"));
+        });
+        $("#wdgCorner, #wdgFlow, #wdgSpacing, #wdgWindows").on("click", "button", function () {
+            var key = $(this).parent().attr("id").slice(3).toLowerCase();
+            wdgOption(key, $(this).attr("data-value"));
+        });
+        //The window stays on the preview while the pointer is on that row
+        $("#wdgWindows").closest(".ss-row")
+            .on("mouseenter", function () { wdgPeekHover = true; wdgPeekWindow(0); })
+            .on("mouseleave", function () {
+                wdgPeekHover = false;
+                if (!wdgPeekTimer) $("#wdgScreen").removeClass("with-window");
+            });
+        $("#wdgReset").on("click", function () {
+            wdgSetLayout(null);
+        });
+
+        //Corner names for the buttons that only hold a picture
+        var corners = { tl: ["wdg/corner/tl", "Top left"], tr: ["wdg/corner/tr", "Top right"],
+            bl: ["wdg/corner/bl", "Bottom left"], br: ["wdg/corner/br", "Bottom right"] };
+        Object.keys(corners).forEach(function (c) {
+            var text = wdgStr(corners[c][0], corners[c][1]);
+            $('#wdgCorner [data-value="' + c + '"], #wdgScreen .wdg-corner[data-corner="' + c + '"]')
+                .attr({ title: text, "aria-label": text });
+        });
+
+        //Follow the width of the settings window
+        var redraw = function () { if (!wdgDrag) wdgRenderPreview(); };
+        if (typeof ResizeObserver === "function") {
+            wdgResize = new ResizeObserver(redraw);
+            wdgResize.observe($("#wdgScreen").parent()[0]);
+        } else {
+            $(window).on("resize.wdg", redraw);
+        }
+        window.ssOnPageLeave = function () {
+            if (wdgResize) wdgResize.disconnect();
+            $(window).off("resize.wdg");
+            clearTimeout(wdgPeekTimer);
+            if (wdgLayoutTimer) {
+                clearTimeout(wdgLayoutTimer);
+                wdgWriteLayout();
+            }
+        };
+    }
+
+    function wdgReadLayout(cb) {
+        $.ajax({ url: PREF_URL, method: "POST", data: { preference: "widget-layout" },
+            success: function (d) { cb(typeof d === "string" ? d : null); },
+            error: function () { cb(null); } });
+    }
+
     function wdgShow(name) {
         var state = wdgState[name] || { enabled: false, size: "default" };
         var row = $('#wdgRoot [data-row="' + name + '"]');
@@ -197,6 +834,7 @@
             var on = $(this).attr("data-size") === state.size;
             $(this).toggleClass("active", on).attr("aria-checked", on ? "true" : "false");
         });
+        if (!wdgDrag) wdgRenderPreview();
     }
 
     function wdgSave(name, next) {
@@ -221,7 +859,7 @@
             var state = wdgState[name] || { enabled: false, size: "default" };
             wdgSave(name, { enabled: this.checked, size: state.size });
         });
-        $("#wdgRoot").on("click", ".ss-segmented button", function () {
+        $("#wdgRoot").on("click", ".ss-segmented[data-widget] button", function () {
             var name = $(this).closest(".ss-segmented").attr("data-widget");
             var size = $(this).attr("data-size") === "small" ? "small" : "default";
             var state = wdgState[name] || { enabled: false, size: "default" };
@@ -273,17 +911,37 @@
         wdgBuildRows();
         wdgBind();
         wdgLocale.translate();
-        var names = Object.keys(WIDGETS);
-        var pending = names.length;
-        names.forEach(function (name) {
+        var pending = NAMES.length + 2;
+        var done = function () {
+            pending--;
+            if (pending > 0) return;
+            wdgShowOptions();
+            wdgRenderPreview();
+            wdgCheckModules();
+            wdgCheckRaid();
+        };
+        //The desktop's layout code, then the saved layout
+        $.ajax({ url: LAYOUT_URL, dataType: "script", cache: true,
+            complete: function () {
+                if (typeof widgetLayoutNormalize !== "function") {
+                    $("#wdgScreen").closest(".ss-section").hide();
+                    done();
+                    done();
+                    return;
+                }
+                wdgBindArrange();
+                done();
+                wdgReadLayout(function (value) {
+                    wdgLayout = widgetLayoutNormalize(value, NAMES);
+                    wdgLayoutSaved = wdgLayout;
+                    done();
+                });
+            } });
+        NAMES.forEach(function (name) {
             wdgReadPref(name, function (state) {
                 wdgState[name] = state;
                 wdgShow(name);
-                pending--;
-                if (pending === 0) {
-                    wdgCheckModules();
-                    wdgCheckRaid();
-                }
+                done();
             });
         });
     }

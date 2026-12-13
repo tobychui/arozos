@@ -1,7 +1,7 @@
 /*
     ArozOS Desktop - Widgets
 
-    Widgets in the top right corner of the desktop, all off unless the user
+    Widgets on the desktop, in the corner the user picks, all off unless the user
     turns them on in System Settings > Desktop > Widgets (SystemAO/desktop/
     settings/widgets.html). Each is a desktop preference, "widget-<name>":
     "true" for the default size, "small" for the small one, removed when
@@ -42,22 +42,25 @@
                     calls widgetFilesUpdate after every listing), and
                     shortcuts to the user's folders while nothing runs.
 
-    Sizes: small is a square half the width of the default widget. The
-    widgets are placed on a grid (widgetsLayout): a default widget takes a
-    row, two small ones share one, and rows that do not fit above the dock
-    start a new column to the left.
+    Sizes: small is a square half the width of the default widget.
+
+    Arrangement: the preference "widget-layout" holds their order, the
+    corner they start from, whether they fill columns or rows, the spacing
+    and what they do while a window is open; the settings page arranges
+    them on a preview and calls setDesktopWidgetLayout. widgetsLayout
+    places them with widgetLayoutPlace (widgetlayout.js, shared with that
+    preview) in the space above the dock.
 
     Look: solid while the desktop has the focus (no window open, or only
-    minimized ones), glass while a window is open (#desktopWidgets.glass,
-    widgets.css). Windows are watched with MutationObservers, only while a
-    widget is on. Nothing is fetched while the page is hidden.
+    minimized ones); while a window is open glass (#desktopWidgets.glass,
+    widgets.css), unchanged, or hidden (.away), as the layout says. Windows
+    are watched with MutationObservers, only while a widget is on. Nothing
+    is fetched while the page is hidden.
 
     Part of desktop.html, see README.md in this folder for the load order.
 */
 
 const DESKTOP_WIDGETS = ["weather", "calendar", "clock", "notes", "notifications", "system", "storage", "raid", "files"];
-const WIDGET_UNIT = 164;
-const WIDGET_GAP = 16;
 
 /*
     Per widget: its class, the module it needs (none when it needs no app),
@@ -88,7 +91,8 @@ var desktopWidgetState = {
     clockCities: null,          //Its locale, once loaded
     focused: true,
     watching: false,
-    dayKey: ""
+    dayKey: "",
+    layout: widgetLayoutNormalize(null, DESKTOP_WIDGETS)
 };
 
 function widgetStr(key, fallback){
@@ -127,7 +131,22 @@ function widgetParsePref(value){
 }
 
 function initDesktopWidgets(){
-    var pending = DESKTOP_WIDGETS.length;
+    var pending = DESKTOP_WIDGETS.length + 1;
+    var done = function(){
+        pending--;
+        if (pending == 0){
+            desktopWidgetsApply();
+        }
+    };
+    $.ajax({
+        url: "system/desktop/preference",
+        method: "POST",
+        data: {preference: "widget-layout"},
+        success: function(data){
+            desktopWidgetState.layout = widgetLayoutNormalize(data, DESKTOP_WIDGETS);
+        },
+        complete: done
+    });
     DESKTOP_WIDGETS.forEach(function(name){
         desktopWidgetState.enabled[name] = false;
         desktopWidgetState.size[name] = "default";
@@ -140,12 +159,7 @@ function initDesktopWidgets(){
                 desktopWidgetState.enabled[name] = pref.enabled;
                 desktopWidgetState.size[name] = pref.size;
             },
-            complete: function(){
-                pending--;
-                if (pending == 0){
-                    desktopWidgetsApply();
-                }
-            }
+            complete: done
         });
     });
 
@@ -162,6 +176,10 @@ function initDesktopWidgets(){
         }
         try {
             var change = JSON.parse(e.newValue);
+            if (change.layout){
+                setDesktopWidgetLayout(change.layout);
+                return;
+            }
             if (DESKTOP_WIDGETS.indexOf(change.widget) >= 0){
                 setDesktopWidget(change.widget, change.enabled === true, change.size);
             }
@@ -206,6 +224,45 @@ function setDesktopWidget(name, enabled, size){
         }
     }
     desktopWidgetsApply();
+}
+
+//Called by System Settings > Desktop > Widgets with a layout (see widgetlayout.js)
+function setDesktopWidgetLayout(layout){
+    desktopWidgetState.layout = widgetLayoutNormalize(layout, DESKTOP_WIDGETS);
+    widgetsLayout();
+    widgetsUpdateFocus();
+}
+
+//The screen the widgets live on, for the arrangement preview of the settings page
+function getDesktopWidgetScreen(){
+    var frame = document.querySelector("#bgwrapper .backgroundFrame.showBackground") || document.querySelector("#bgwrapper .backgroundFrame");
+    var box = function(id){
+        var el = document.getElementById(id);
+        var r = el ? el.getBoundingClientRect() : null;
+        return (r && r.width > 0) ? {x: r.left, y: r.top, w: r.width, h: r.height} : null;
+    };
+    return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        bottom: widgetsFreeBottom(),
+        dock: box("navimenu"),
+        tray: box("dockTray"),
+        //Computed, so the address is absolute for a page at another path
+        wallpaper: frame ? getComputedStyle(frame).backgroundImage : "",
+        dark: document.body.classList.contains("darkTheme")
+    };
+}
+
+//Where the free space ends at the bottom: the top of the dock
+function widgetsFreeBottom(){
+    var dock = document.getElementById("navimenu");
+    if (dock){
+        var rect = dock.getBoundingClientRect();
+        if (rect.height > 0 && rect.top > window.innerHeight / 2){
+            return rect.top;
+        }
+    }
+    return window.innerHeight - (typeof getReservedBottom == "function" ? getReservedBottom() : 0);
 }
 
 function desktopWidgetsApply(){
@@ -289,65 +346,38 @@ function widgetMessage(name, text){
 }
 
 /*
-    Layout: a grid of WIDGET_UNIT squares. A default widget spans two
-    columns, two small widgets share a row, and the rows fill the height
-    above the dock before a new column starts to the left.
+    Layout: the boxes of widgetLayoutPlace (widgetlayout.js), in the order
+    and corner of the user's layout. Moves are animated once the widgets
+    have been placed the first time.
 */
 function widgetsLayout(){
     var box = $("#desktopWidgets");
-    var rows = [];
-    var open = null;
-    DESKTOP_WIDGETS.forEach(function(name){
-        if (!desktopWidgetState.enabled[name]){
-            return;
-        }
-        var item = {el: widgetEl(name), small: widgetSmall(name)};
-        if (item.el.length == 0){
-            return;
-        }
-        if (item.small){
-            if (open){
-                open.push(item);
-                open = null;
-            } else {
-                open = [item];
-                rows.push(open);
-            }
-        } else {
-            rows.push([item]);
+    var layout = desktopWidgetState.layout;
+    var items = [];
+    layout.order.forEach(function(name){
+        if (desktopWidgetState.enabled[name] && widgetEl(name).length > 0){
+            items.push({name: name, small: widgetSmall(name)});
         }
     });
-    if (rows.length == 0){
+    box.attr("data-corner", layout.corner);
+    if (items.length == 0){
         return;
     }
-
-    var top = parseFloat(box.css("top")) || 18;
-    var bottom = window.innerHeight;
-    var dock = document.getElementById("navimenu");
-    if (dock){
-        var rect = dock.getBoundingClientRect();
-        if (rect.height > 0 && rect.top > window.innerHeight / 2){
-            bottom = rect.top;
-        }
-    }
-    var perColumn = Math.max(1, Math.floor((bottom - top - 12 + WIDGET_GAP) / (WIDGET_UNIT + WIDGET_GAP)));
-    var columns = Math.ceil(rows.length / perColumn);
-    rows.forEach(function(row, index){
-        var column = Math.floor(index / perColumn); //0 is the rightmost
-        var firstTrack = (columns - 1 - column) * 2 + 1;
-        //A small widget alone on its row keeps to the right, by the screen edge
-        var shift = (row.length == 1 && row[0].small) ? 1 : 0;
-        row.forEach(function(item, k){
-            item.el.css({
-                gridRow: String(index % perColumn + 1),
-                gridColumn: item.small ? String(firstTrack + k + shift) : (firstTrack + " / span 2")
-            });
-        });
+    var placed = widgetLayoutPlace(items, layout, {width: window.innerWidth, height: window.innerHeight, bottom: widgetsFreeBottom()});
+    items.forEach(function(item){
+        var b = placed.boxes[item.name];
+        widgetEl(item.name).css({left: b.x + "px", top: b.y + "px", width: b.w + "px"});
     });
+    if (!box.hasClass("placed")){
+        requestAnimationFrame(function(){
+            box.addClass("placed");
+        });
+    }
 }
 
 /*
-    Focus: solid while no window is shown, glass while one is
+    Focus: solid while no window is shown; while one is, what the layout
+    says (glass, solid or hidden)
 */
 function widgetsWatchWindows(){
     if (desktopWidgetState.watching){
@@ -389,7 +419,8 @@ function widgetsUpdateFocus(){
         }
     });
     var focused = !anyShown;
-    $("#desktopWidgets").toggleClass("glass", !focused);
+    var mode = desktopWidgetState.layout.windows;
+    $("#desktopWidgets").toggleClass("glass", !focused && mode == "glass").toggleClass("away", !focused && mode == "hide");
     if (focused && !desktopWidgetState.focused){
         widgetsCatchUp(false);
     }

@@ -1,12 +1,13 @@
 /*
     ArozOS Desktop - Widgets
 
-    The widgets in the top right corner of the desktop
-    (script/desktop/widgets.js). Two sizes on a grid of 164px squares:
-    a default widget spans two squares, a .small one is a single square.
-    widgetsLayout places them (grid-row / grid-column set inline).
+    The widgets of the desktop (script/desktop/widgets.js). Two sizes on
+    a grid of 164px squares: a default widget spans two squares, a .small
+    one is a single square. #desktopWidgets covers the screen without
+    taking clicks; widgetsLayout places every widget (left, top and width
+    set inline, from widgetlayout.js) in the corner the user picked.
 
-    Two looks:
+    Looks:
 
         solid           the desktop has the focus (no window open, or only
                         minimized ones): weather shows the sky of the
@@ -14,6 +15,7 @@
                         card (dark in the dark theme)
         .glass          a window is open: every widget turns into tinted
                         glass with white text and single colour icons
+        .away           a window is open and the user wants them hidden
 
     The cards share a few colours through custom properties (--wg-muted,
     --wg-line, --wg-track), so the glass look only changes those.
@@ -26,19 +28,22 @@
 
 #desktopWidgets {
     position: fixed;
-    top: 18px;
-    right: 18px;
+    inset: 0;
     display: none;
-    grid-auto-columns: 164px;
-    grid-auto-rows: 164px;
-    gap: 16px;
+    pointer-events: none;
+    transition: opacity 0.3s ease, visibility 0.3s;
     font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
     -webkit-font-smoothing: antialiased;
     user-select: none;
 }
 
 #desktopWidgets.active {
-    display: grid;
+    display: block;
+}
+
+#desktopWidgets.away {
+    opacity: 0;
+    visibility: hidden;
 }
 
 /* No room for them on small screens */
@@ -49,7 +54,8 @@
 }
 
 .dtWidget {
-    position: relative;
+    position: absolute;
+    pointer-events: auto;
     height: 164px;
     min-width: 0;
     border-radius: 22px;
@@ -76,6 +82,12 @@
 
 .dtWidget.small {
     padding: 14px 15px 13px;
+}
+
+/* Moves between places once they have been placed the first time */
+#desktopWidgets.placed .dtWidget {
+    transition: background-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease, backdrop-filter 0.35s ease,
+        left 0.35s ease, top 0.35s ease, width 0.35s ease;
 }
 
 .dtWidget .wgMsg {
@@ -1909,7 +1921,7 @@ body.darkTheme .wgClock {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .dtWidget, .dtWidget .wgSky, .dtWidget .wgRing circle.fg, .dtWidget .wgBar .fill {
+    #desktopWidgets, #desktopWidgets.placed .dtWidget, .dtWidget, .dtWidget .wgSky, .dtWidget .wgRing circle.fg, .dtWidget .wgBar .fill {
         transition: none;
     }
 
