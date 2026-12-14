@@ -234,6 +234,24 @@ func (s *store) deleteRuns(jobID string) error {
 	return s.db.WriteBatch(ops)
 }
 
+// deleteRunsWhere deletes the run records drop matches and counts them.
+func (s *store) deleteRunsWhere(drop func(RunRecord) bool) (int, error) {
+	all, err := s.runs("")
+	if err != nil {
+		return 0, err
+	}
+	var ops []database.BatchOp
+	for _, r := range all {
+		if drop == nil || drop(r) {
+			ops = append(ops, database.BatchOp{Table: tableRuns, Key: r.JobID + "/" + r.Key, Delete: true})
+		}
+	}
+	if len(ops) == 0 {
+		return 0, nil
+	}
+	return len(ops), s.db.WriteBatch(ops)
+}
+
 func (s *store) settings() Settings {
 	st := defaultSettings()
 	if s.db.KeyExists(tableSettings, "settings") {

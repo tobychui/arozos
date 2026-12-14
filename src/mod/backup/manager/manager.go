@@ -924,6 +924,16 @@ func (m *Manager) Runs(jobID string, keep func(RunRecord) bool, limit int) ([]Ru
 	return out, nil
 }
 
+// ClearRuns deletes the run records drop matches (all of them when drop is
+// nil) and returns how many went. Only history goes: backups, snapshots and
+// each job's health stay, and runs still queued or running are not records
+// yet, so they are kept.
+func (m *Manager) ClearRuns(drop func(RunRecord) bool) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.st.deleteRunsWhere(drop)
+}
+
 // Run returns one run record.
 func (m *Manager) Run(jobID, key string) (RunRecord, bool) {
 	return m.st.run(jobID, key)

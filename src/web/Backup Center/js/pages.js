@@ -485,6 +485,7 @@ BC.pages.targets = function (el) {
 BC.pages.activity = function (el) {
     var filter = BC.state.activityFilter || "all";
     return BC.get("system/backup/runs/list", $.extend({ limit: 300 }, allParam())).then(function (runs) {
+        var any = (runs || []).length > 0;
         runs = (runs || []).filter(function (r) {
             if (filter === "problems") {
                 return ["errors", "stopped", "failed", "damaged", "suspect"].indexOf(r.status) >= 0;
@@ -497,7 +498,9 @@ BC.pages.activity = function (el) {
         var seg = '<div class="seg" id="activityFilter">' + [["all", "activity/all", "All"], ["problems", "activity/problems", "Problems"], ["checks", "activity/checks", "Checks"]].map(function (f) {
             return '<button type="button" data-filter="' + f[0] + '" class="' + (f[0] === filter ? "on" : "") + '">' + BC.esc(BC.T(f[1], f[2])) + "</button>";
         }).join("") + "</div>";
-        el.html('<div style="margin-bottom:12px">' + seg + '</div><div class="card">' + BC.runTable(runs, true) + "</div>");
+        var clear = '<button class="btn" data-act="clearActivity"' + (any ? "" : " disabled") + '><i class="eraser icon"></i><span class="hide-narrow">' +
+            BC.esc(BC.T("activity/clear", "Clear history")) + "</span></button>";
+        el.html('<div class="activity-bar">' + seg + '<div class="spacer"></div>' + clear + '</div><div class="card">' + BC.runTable(runs, true) + "</div>");
         return false;
     });
 };

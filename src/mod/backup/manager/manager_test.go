@@ -752,6 +752,46 @@ func TestRunHistoryIsCapped(t *testing.T) {
 	}
 }
 
+func TestClearRuns(t *testing.T) {
+	e := newEnv(t)
+	e.host.writeFiles(t, "data:/Docs", map[string]string{"a.txt": "alpha"})
+	a := e.add(e.job("A", "data:/Docs", "usb:/A"))
+	jb := e.job("B", "data:/Docs", "usb:/B")
+	jb.Owner = "bob"
+	b := e.add(jb)
+	e.runNow(a.ID)
+	e.runNow(a.ID)
+	e.runNow(b.ID)
+
+	tests := []struct {
+		name     string
+		drop     func(RunRecord) bool
+		want     int // records cleared
+		wantLeft int
+	}{
+		{"nothing matches", func(r RunRecord) bool { return r.Owner == "carol" }, 0, 3},
+		{"one owner", func(r RunRecord) bool { return r.Owner == "alice" }, 2, 1},
+		{"everything", nil, 1, 0},
+	}
+	for _, tt := range tests {
+		n, err := e.m.ClearRuns(tt.drop)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if n != tt.want {
+			t.Errorf("%s: cleared %d, want %d", tt.name, n, tt.want)
+		}
+		left, _ := e.m.Runs("", nil, 0)
+		if len(left) != tt.wantLeft {
+			t.Errorf("%s: %d records left, want %d", tt.name, len(left), tt.wantLeft)
+		}
+	}
+	// The job's health survives its history.
+	if v, _ := e.m.Job(a.ID); v.Health.Code != "ok" {
+		t.Errorf("health after clearing = %q, want ok", v.Health.Code)
+	}
+}
+
 func TestVPathHelpers(t *testing.T) {
 	cases := []struct {
 		a, b string

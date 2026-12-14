@@ -160,7 +160,11 @@ The integration is three pieces:
 - `src/web/Backup Center/` is the web app: Overview, Backups with the
   wizard, Restore, Locations, Activity and Settings. Its strings are in
   `locale/backup_center.json`. Running backups also show in the desktop's
-  background task panel (`script/desktop/backgroundtasks.js`, `bk:` rows).
+  background task panel (`script/desktop/backgroundtasks.js`, `bk:` rows),
+  and System Settings > Disk & Storage > Backups
+  (`SystemAO/disk/backups/backups.html`) lists them, every user's for an
+  administrator. Activity can be cleared (`runs/clear`); that removes
+  history only, never backups or a job's health.
 
 Versioned backups add:
 

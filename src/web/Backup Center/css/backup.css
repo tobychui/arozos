@@ -232,8 +232,16 @@ a {
     letter-spacing: -.01em;
 }
 
-.toolbar .spacer {
+.toolbar .spacer,
+.activity-bar .spacer {
     flex: 1;
+}
+
+.activity-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
 }
 
 .toolbar-actions {

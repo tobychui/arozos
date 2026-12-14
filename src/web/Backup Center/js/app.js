@@ -221,6 +221,23 @@ $(document).on("click", "[data-decide]", function () {
     send();
 });
 
+$(document).on("click", "[data-act=clearActivity]", function () {
+    var everyone = !!BC.state.all;
+    ssConfirm({
+        title: BC.T("activity/clearTitle", "Clear the activity history?"),
+        text: everyone ?
+            BC.T("activity/clearAllText", "Every finished run of every user is removed from this list. Backups, their snapshots and how each backup is doing stay as they are.") :
+            BC.T("activity/clearText", "Every finished run of your backups is removed from this list. Backups, their snapshots and how each backup is doing stay as they are."),
+        confirmLabel: BC.T("activity/clearConfirm", "Clear"),
+        danger: true
+    }, function () {
+        BC.post("system/backup/runs/clear", allParam()).then(function (res) {
+            BC.toast(BC.T("activity/cleared", "{n} runs cleared", { n: BC.count(res.cleared || 0) }));
+            BC.refresh();
+        }, BC.fail);
+    });
+});
+
 $(document).on("click", "#activityFilter [data-filter]", function () {
     BC.state.activityFilter = $(this).attr("data-filter");
     BC.refresh();

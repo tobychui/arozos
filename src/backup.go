@@ -67,6 +67,16 @@ func BackupCenterInit() {
 	backupManager = m
 	m.Start()
 
+	//The list of backups in System Settings > Disk & Storage: the user's
+	//own, or every user's for an administrator (the page asks with all=true)
+	registerSetting(settingModule{
+		Name:     "Backups",
+		Desc:     "Backups made in Backup Center",
+		IconPath: "Backup Center/img/module_icon.svg",
+		Group:    "Disk",
+		StartDir: "SystemAO/disk/backups/backups.html",
+	})
+
 	router := prout.NewModuleRouter(prout.RouterOption{
 		ModuleName:  backupModuleName,
 		UserHandler: userHandler,
@@ -95,6 +105,7 @@ func BackupCenterInit() {
 	backupSnapshotRoutes(router)
 	router.HandleFunc("/system/backup/runs/list", handleBackupRunList)
 	router.HandleFunc("/system/backup/runs/get", handleBackupRunGet)
+	router.HandleFunc("/system/backup/runs/clear", handleBackupRunClear)
 	router.HandleFunc("/system/backup/guard/pending", handleBackupPending)
 	router.HandleFunc("/system/backup/guard/decide", handleBackupDecide)
 	router.HandleFunc("/system/backup/targets/list", handleBackupTargets)
@@ -472,6 +483,26 @@ func handleBackupRunList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendBackupJSON(w, runs)
+}
+
+// handleBackupRunClear empties the run history (POST): the user's own
+// records, or with all=true for an administrator, everyone's. Backups and
+// their snapshots are not touched.
+func handleBackupRunClear(w http.ResponseWriter, r *http.Request) {
+	userinfo, ok := backupUser(w, r, true)
+	if !ok {
+		return
+	}
+	var drop func(backupmgr.RunRecord) bool
+	if backupScope(userinfo, r) != nil {
+		drop = func(rec backupmgr.RunRecord) bool { return rec.Owner == userinfo.Username }
+	}
+	n, err := backupManager.ClearRuns(drop)
+	if err != nil {
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+	sendBackupJSON(w, map[string]int{"cleared": n})
 }
 
 func handleBackupRunGet(w http.ResponseWriter, r *http.Request) {
