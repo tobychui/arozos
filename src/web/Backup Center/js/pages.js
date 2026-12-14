@@ -1,0 +1,643 @@
+/*
+    Backup Center - pages
+
+    Each page draws itself into #page and resolves with whether something
+    runs, which decides how soon app.js asks again.
+*/
+
+BC.pages = {};
+
+function allParam() {
+    return BC.state.all ? { all: "true" } : {};
+}
+
+/*
+    Pieces shared by several pages
+*/
+BC.jobCard = function (job) {
+    var sub = [BC.kindName(job.kind), BC.scheduleText(job.schedule)];
+    if (BC.state.all) {
+        sub.unshift(job.owner);
+    }
+    var last = BC.isZero(job.state.lastSuccess) ? BC.T("job/neverBackedUp", "Not backed up yet") :
+        BC.T("job/last", "Last backup {ago}", { ago: BC.ago(job.state.lastSuccess) });
+    var next = "";
+    if (!job.paused && !BC.isZero(job.next)) {
+        next = BC.T("job/next", "next {when}", { when: BC.until(job.next) });
+    }
+    var progress = "";
+    if (job.task && job.task.state === "running") {
+        progress = '<div>' + BC.bar(job.task.percent) + '<div class="sub" style="margin-top:6px">' +
+            BC.esc(BC.phaseText(job.task.phase) || BC.T("task/starting", "Starting")) +
+            (job.task.percent >= 0 ? " · " + Math.floor(job.task.percent) + "%" : "") + "</div></div>";
+    }
+    var action = job.task ?
+        '<button class="btn small" data-act="cancel" data-id="' + BC.esc(job.id) + '"><i class="stop icon"></i>' + BC.esc(BC.T("action/cancel", "Cancel")) + "</button>" :
+        '<button class="btn small" data-act="run" data-id="' + BC.esc(job.id) + '"><i class="play icon"></i>' + BC.esc(BC.T("action/runNow", "Run now")) + "</button>";
+    return '<div class="card job-card" data-open-job="' + BC.esc(job.id) + '">' +
+        '<div class="top">' + BC.kindIcon(job.kind) +
+        '<div style="flex:1;min-width:0"><div class="name" title="' + BC.esc(job.name) + '">' + BC.esc(job.name) + '</div><div class="sub">' + BC.esc(sub.join(" · ")) + "</div></div></div>" +
+        BC.route(job.source, job.target) + '<div class="status">' + BC.jobPill(job) + "</div>" + progress +
+        '<div class="foot"><span>' + BC.esc(last) + (next ? " · " + BC.esc(next) : "") + "</span>" + action + "</div></div>";
+};
+
+BC.route = function (from, to) {
+    return '<div class="route"><span class="p" title="' + BC.esc(from) + '">' + BC.esc(from) + '</span><i class="long arrow alternate right icon"></i>' +
+        '<span class="p" title="' + BC.esc(to) + '">' + BC.esc(to) + "</span></div>";
+};
+
+BC.findingText = function (f) {
+    var map = {
+        massDelete: ["guard/massDelete", "{n} files would be removed from the backup"],
+        massModify: ["guard/massModify", "{n} files would be replaced in the backup"],
+        scrambled: ["guard/scrambled", "{n} files now look scrambled, as files encrypted by ransomware do"],
+        bitRot: ["guard/bitRot", "{n} files changed while their date and size stayed the same, which disk damage can cause"]
+    };
+    var m = map[f.rule];
+    return m ? BC.T(m[0], m[1], { n: BC.count(f.count) }) : f.message;
+};
+
+BC.decisionCard = function (p) {
+    var findings = (p.report.findings || []).map(function (f) {
+        return "<li>" + BC.esc(BC.findingText(f)) + "</li>";
+    }).join("");
+    var samples = [], total = 0;
+    (p.report.findings || []).forEach(function (f) {
+        total += f.count || 0;
+        (f.samples || []).forEach(function (s) {
+            if (samples.length < 5) {
+                samples.push(s);
+            }
+        });
+    });
+    var sampleText = samples.map(BC.esc).join(", ");
+    if (total > samples.length) {
+        sampleText += BC.esc(BC.T("decide/more", " and {n} more", { n: BC.count(total - samples.length) }));
+    }
+    var st = p.report.stats || {};
+    var then = p.unattended === "apply" ? BC.T("decide/thenApply", "the backup goes ahead") : BC.T("decide/thenCancel", "the backup is stopped");
+    return '<div class="card decision" data-pending="' + BC.esc(p.jobId) + '">' +
+        '<i class="exclamation triangle icon big"></i><div style="flex:1;min-width:0">' +
+        "<h3>" + BC.esc(BC.T("decide/title", "“{name}” is waiting for you", { name: p.jobName })) + "</h3>" +
+        "<p>" + BC.esc(BC.T("decide/lead", "The safety checks paused this backup before it changed anything:")) + "</p>" +
+        "<ul>" + findings + "</ul>" +
+        (samples.length ? '<div class="samples"><span class="mono">' + sampleText + "</span></div>" : "") +
+        '<p class="muted">' + BC.esc(BC.T("decide/stats", "{files} files compared: {added} new, {modified} changed, {deleted} removed.", {
+            files: BC.count(st.files), added: BC.count(st.added), modified: BC.count(st.modified), deleted: BC.count(st.deleted)
+        })) + " " + BC.esc(BC.T("decide/deadline", "Without an answer by {when}, {then}.", { when: BC.date(p.deadline), then: then })) + "</p>" +
+        '<div class="actions">' +
+        '<button class="btn primary" data-decide="cancel" data-id="' + BC.esc(p.jobId) + '"><i class="stop icon"></i>' + BC.esc(BC.T("decide/cancel", "Stop this backup")) + "</button>" +
+        '<button class="btn" data-decide="skip" data-id="' + BC.esc(p.jobId) + '">' + BC.esc(BC.T("decide/skip", "Back up the rest, leave these out")) + "</button>" +
+        '<button class="btn danger" data-decide="apply" data-id="' + BC.esc(p.jobId) + '">' + BC.esc(BC.T("decide/apply", "These changes are expected, go ahead")) + "</button>" +
+        "</div></div></div>";
+};
+
+BC.taskRow = function (t) {
+    var whatKey = {
+        verify: ["task/checkingName", "Checking {name}"],
+        restore: ["task/restoringName", "Restoring from {name}"],
+        repair: ["task/repairingName", "Repairing {name}"]
+    }[t.kind] || ["task/backingUp", "Backing up {name}"];
+    var what = BC.T(whatKey[0], whatKey[1], { name: t.jobName });
+    var detail;
+    if (t.state === "queued") {
+        detail = BC.T("task/queuedLong", "Waiting for another backup to finish");
+    } else if (t.state === "waiting") {
+        detail = BC.T("task/waitingLong", "Waiting for your decision");
+    } else {
+        detail = BC.phaseText(t.phase);
+        if (t.filesTotal > 0) {
+            detail += " · " + BC.T("task/files", "{done} of {total} files", { done: BC.count(t.filesDone), total: BC.count(t.filesTotal) });
+        }
+        if (t.bytesTotal > 0) {
+            detail += " · " + BC.bytes(t.bytesDone) + " / " + BC.bytes(t.bytesTotal);
+        }
+    }
+    var pct = t.state === "running" && t.percent >= 0 ? Math.floor(t.percent) + "%" : "";
+    return '<div class="task">' + BC.taskIcon(t.kind) +
+        '<div class="body"><div class="line"><span class="what">' + BC.esc(what) + '</span><span class="where">' + BC.esc(detail) + '</span><span class="pct">' + pct + "</span></div>" +
+        (t.state === "running" ? BC.bar(t.percent) : "") +
+        (t.path && t.state === "running" ? '<div class="muted mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + BC.esc(t.path) + "</div>" : "") +
+        "</div>" +
+        '<button class="icon-btn" title="' + BC.esc(BC.T("action/cancel", "Cancel")) + '" data-act="cancel" data-id="' + BC.esc(t.jobId) + '"><i class="close icon"></i></button></div>';
+};
+
+// runChanges sums up what a run did, in one short line.
+BC.runChanges = function (r) {
+    if (r.task === "verify" && r.check) {
+        var ch = r.check;
+        var problems = (ch.damagedSnapshots || []).length + (ch.missingPacks || []).length + (ch.damagedPacks || []).length +
+            (ch.damagedObjects || []).length + (ch.errors || []).length + (ch.missingBlobs ? 1 : 0);
+        return problems ? (problems === 1 ? BC.T("run/problem1", "1 problem") : BC.T("run/problems", "{n} problems", { n: BC.count(problems) })) :
+            BC.T("run/packsRead", "{n} parts read", { n: BC.count(ch.packsRead) });
+    }
+    if (r.task === "restore") {
+        return BC.T("run/restored", "{n} restored", { n: BC.count((r.counts || {}).copied) });
+    }
+    if (r.task === "repair") {
+        return r.repair ? BC.T("run/reindexed", "Index rebuilt from {n} parts", { n: BC.count(r.repair.packs) }) : "";
+    }
+    if (r.task === "verify") {
+        var v = r.verify || {};
+        var bad = (v.damaged || 0) + (v.changed || 0) + (v.missing || 0);
+        if (bad === 1) {
+            return BC.T("run/problem1", "1 problem");
+        }
+        return bad ? BC.T("run/problems", "{n} problems", { n: BC.count(bad) }) : BC.T("run/checked", "{n} files checked", { n: BC.count(v.files) });
+    }
+    var c = r.counts || {};
+    var parts = [];
+    var copied = (c.copied || 0) + (c.replaced || 0) + (c.repaired || 0);
+    if (copied) {
+        parts.push(BC.T("run/copied", "{n} copied", { n: BC.count(copied) }));
+    }
+    if (c.removed) {
+        parts.push(BC.T("run/removed", "{n} removed", { n: BC.count(c.removed) }));
+    }
+    if (c.failed) {
+        parts.push(BC.T("run/failed", "{n} failed", { n: BC.count(c.failed) }));
+    }
+    if (r.forgotten) {
+        parts.push(r.forgotten === 1 ? BC.T("run/forgot1", "1 old snapshot removed") : BC.T("run/forgot", "{n} old snapshots removed", { n: BC.count(r.forgotten) }));
+    }
+    return parts.length ? parts.join(", ") : BC.T("run/noChanges", "No changes");
+};
+
+BC.runTable = function (runs, showJob) {
+    if (!runs || runs.length === 0) {
+        return '<div class="empty"><div class="big"><i class="list alternate outline icon"></i></div><h3>' +
+            BC.esc(BC.T("activity/emptyTitle", "Nothing here yet")) + "</h3><p>" +
+            BC.esc(BC.T("activity/emptyText", "Every backup and check shows up here when it finishes.")) + "</p></div>";
+    }
+    var rows = runs.map(function (r) {
+        var what = {
+            verify: BC.T("run/check", "Check"),
+            restore: BC.T("run/restore", "Restore"),
+            repair: BC.T("run/repair", "Repair")
+        }[r.task] || BC.T("run/backup", "Backup");
+        if (r.trigger === "schedule") {
+            what += '<small class="muted"> · ' + BC.esc(BC.T("run/scheduled", "scheduled")) + "</small>";
+        }
+        var job = showJob ? '<td class="c-job"><div class="cell-job">' + BC.taskIcon(r.task) + "<div><b>" + BC.esc(r.jobName) + "</b>" +
+            (BC.state.all ? "<small>" + BC.esc(r.owner) + "</small>" : "") + "</div></div></td>" : "";
+        return '<tr data-run="' + BC.esc(r.key) + '" data-job="' + BC.esc(r.jobId) + '">' +
+            '<td class="nowrap c-when">' + BC.esc(BC.date(r.started)) + "</td>" + job +
+            '<td class="c-what">' + what + '</td><td class="c-result">' + BC.statusPill(r.status) + "</td>" +
+            '<td class="hide-narrow">' + BC.esc(BC.runChanges(r)) + "</td>" +
+            '<td class="num hide-narrow">' + (r.task === "verify" || r.task === "repair" ? "-" : BC.esc(BC.bytes((r.counts || {}).bytesCopied))) + "</td>" +
+            '<td class="num hide-narrow">' + BC.esc(BC.duration(r.started, r.finished)) + "</td></tr>";
+    }).join("");
+    return '<table class="table runs' + (showJob ? "" : " nojob") + '"><thead><tr><th>' + BC.esc(BC.T("col/when", "When")) + "</th>" +
+        (showJob ? "<th>" + BC.esc(BC.T("col/backup", "Backup")) + "</th>" : "") +
+        "<th>" + BC.esc(BC.T("col/what", "What")) + "</th><th>" + BC.esc(BC.T("col/result", "Result")) + "</th>" +
+        '<th class="hide-narrow">' + BC.esc(BC.T("col/changes", "Changes")) + '</th><th class="num hide-narrow">' + BC.esc(BC.T("col/copied", "Copied")) + "</th>" +
+        '<th class="num hide-narrow">' + BC.esc(BC.T("col/duration", "Took")) + "</th></tr></thead><tbody>" + rows + "</tbody></table>";
+};
+
+BC.emptyJobs = function () {
+    return '<div class="card empty"><div class="big"><i class="shield alternate icon"></i></div><h3>' +
+        BC.esc(BC.T("empty/title", "Keep a second copy of your files")) + "</h3><p>" +
+        BC.esc(BC.T("empty/text", "Pick a folder and a disk to back it up to. Backup Center copies it there on the schedule you choose, checks before it removes anything, and can verify the copy later.")) +
+        '</p><button class="btn primary" data-act="new"><i class="plus icon"></i>' + BC.esc(BC.T("action/new", "New backup")) + "</button></div>";
+};
+
+/*
+    Overview
+*/
+BC.pages.overview = function (el) {
+    return BC.get("system/backup/overview", allParam()).then(function (o) {
+        BC.whoami(o);
+        var jobs = o.jobs || [];
+        $("#navJobsCount").text(jobs.length || "");
+        if (jobs.length === 0) {
+            el.html(BC.emptyJobs());
+            return false;
+        }
+        var rank = { error: 4, warning: 3, never: 2, ok: 1, paused: 0 };
+        var worst = "paused", bad = 0, lastOK = null, running = [], waiting = 0;
+        jobs.forEach(function (j) {
+            var lv = (j.health && j.health.level) || "never";
+            if (rank[lv] > rank[worst]) {
+                worst = lv;
+            }
+            if (lv === "error" || lv === "warning") {
+                bad++;
+            }
+            if (!BC.isZero(j.state.lastSuccess) && (!lastOK || new Date(j.state.lastSuccess) > new Date(lastOK))) {
+                lastOK = j.state.lastSuccess;
+            }
+            // A run waiting for a decision shows as its decision card instead
+            if (j.task && j.task.state !== "waiting") {
+                running.push(j.task);
+            } else if (j.task) {
+                waiting++;
+            }
+        });
+        // A decision to make outranks "up to date", not a real problem
+        if (waiting && rank[worst] < rank.warning) {
+            worst = "waiting";
+        }
+        var banner = {
+            ok: ["check circle", "overview/ok", "Your backups are up to date", "overview/okText", "Every backup finished on time. The last one finished {ago}."],
+            warning: ["exclamation circle", bad === 1 ? "overview/warning1" : "overview/warning", bad === 1 ? "1 backup needs a look" : "{n} backups need a look", "overview/warningText", "They still ran, but not everything went well. Open them to see what happened."],
+            error: ["times circle", bad === 1 ? "overview/error1" : "overview/error", bad === 1 ? "1 backup has a problem" : "{n} backups have problems", "overview/errorText", "Something is not backed up as it should be. Open the backups marked in red to see why."],
+            waiting: ["hand paper outline", waiting === 1 ? "overview/waiting1" : "overview/waiting", waiting === 1 ? "1 backup is waiting for you" : "{n} backups are waiting for you", "overview/waitingText", "The safety checks stopped before anything in the backup changed. Choose what to do below."],
+            never: ["clock outline", "overview/never", "Your backups have not run yet", "overview/neverText", "They run on their schedule, or press Run now to start one."],
+            paused: ["pause circle outline", "overview/paused", "Every backup is paused", "overview/pausedText", "Nothing is backed up until you resume them."]
+        }[worst];
+        var html = '<div class="card banner ' + worst + '"><div class="big"><i class="' + banner[0] + ' icon"></i></div><div>' +
+            "<h2>" + BC.esc(BC.T(banner[1], banner[2], { n: worst === "waiting" ? waiting : bad })) + "</h2><p>" + BC.esc(BC.T(banner[3], banner[4], { ago: BC.ago(lastOK) })) + "</p></div>" +
+            '<div class="stats"><div class="stat"><b>' + jobs.length + "</b><span>" + BC.esc(BC.T("overview/statJobs", "Backups")) + "</span></div>" +
+            '<div class="stat"><b>' + running.length + "</b><span>" + BC.esc(BC.T("overview/statRunning", "Running")) + "</span></div>" +
+            '<div class="stat"><b>' + BC.esc(lastOK ? BC.ago(lastOK) : "-") + "</b><span>" + BC.esc(BC.T("overview/statLast", "Last backup")) + "</span></div></div></div>";
+
+        if (o.pending && o.pending.length) {
+            html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/decisions", "Waiting for you")) + "</h2></div>" +
+                o.pending.map(BC.decisionCard).join("") + "</div>";
+        }
+        if (running.length) {
+            html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/running", "Running now")) + '</h2></div><div class="card">' +
+                running.map(BC.taskRow).join("") + "</div></div>";
+        }
+        html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/jobs", "Your backups")) + '</h2><a class="more" href="#jobs">' +
+            BC.esc(BC.T("overview/allJobs", "All backups")) + '</a></div><div class="grid">' + jobs.slice(0, 6).map(BC.jobCard).join("") + "</div></div>";
+        html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/recent", "Recent activity")) + '</h2><a class="more" href="#activity">' +
+            BC.esc(BC.T("overview/allActivity", "All activity")) + '</a></div><div class="card">' + BC.runTable(o.runs || [], true) + "</div></div>";
+        el.html(html);
+        return running.length > 0 || waiting > 0 || (o.pending || []).length > 0;
+    });
+};
+
+/*
+    Backups
+*/
+BC.pages.jobs = function (el) {
+    return BC.get("system/backup/jobs/list", allParam()).then(function (jobs) {
+        jobs = jobs || [];
+        $("#navJobsCount").text(jobs.length || "");
+        if (jobs.length === 0) {
+            el.html(BC.emptyJobs());
+            return false;
+        }
+        el.html('<div class="grid">' + jobs.map(BC.jobCard).join("") + "</div>");
+        return jobs.some(function (j) {
+            return !!j.task;
+        });
+    });
+};
+
+BC.deletionText = function (job) {
+    if (job.kind !== "sync") {
+        return BC.T("policy/mirror", "Removed from the backup too (kept {days} days in its recycle area)", { days: job.settings.recycleDays || 30 });
+    }
+    var s = job.settings;
+    var del = s.deletion === "follow" ? BC.T("policy/follow", "Removed from the backup too") :
+        s.deletion === "keepDays" ? BC.T("policy/keepDays", "Kept in the backup for {days} days", { days: s.keepDays }) :
+            BC.T("policy/keep", "Kept in the backup");
+    return del;
+};
+
+BC.overwriteText = function (job) {
+    if (job.kind === "sync" && job.settings.overwrite === "keepBoth") {
+        return BC.T("policy/keepBoth", "The old copy stays next to the new one");
+    }
+    return BC.T("policy/replace", "Replaced; the old copy waits {days} days in the recycle area", { days: job.settings.recycleDays || 30 });
+};
+
+// retentionText says which snapshots a versioned backup keeps.
+BC.retentionText = function (p) {
+    p = p || {};
+    var parts = [];
+    [["last", "keep/last", "the newest {n}"], ["hourly", "keep/hourly", "{n} hourly"], ["daily", "keep/daily", "{n} daily"], ["weekly", "keep/weekly", "{n} weekly"],
+        ["monthly", "keep/monthly", "{n} monthly"], ["yearly", "keep/yearly", "{n} yearly"]].forEach(function (k) {
+            if (p[k[0]]) {
+                parts.push(BC.T(k[1], k[2], { n: p[k[0]] }));
+            }
+        });
+    if (p.withinDays) {
+        parts.push(BC.T("keep/within", "all from the last {n} days", { n: p.withinDays }));
+    }
+    return parts.length ? parts.join(BC.T("keep/sep", ", ")) : BC.T("keep/all", "every snapshot");
+};
+
+BC.pages.job = function (el, id) {
+    return $.when(
+        BC.get("system/backup/jobs/get", { id: id }),
+        BC.get("system/backup/runs/list", { job: id, limit: 50 }),
+        BC.get("system/backup/guard/pending", allParam())
+    ).then(function (job, runs, pending) {
+        $("#pageTitle").text(job.name);
+        var versioned = job.kind === "versioned";
+        var acts = [];
+        if (job.task) {
+            acts.push('<button class="btn" data-act="cancel" data-id="' + BC.esc(job.id) + '"><i class="stop icon"></i>' + BC.esc(BC.T("action/cancel", "Cancel")) + "</button>");
+        } else {
+            acts.push('<button class="btn primary" data-act="run" data-id="' + BC.esc(job.id) + '"><i class="play icon"></i>' + BC.esc(BC.T("action/runNow", "Run now")) + "</button>");
+            acts.push('<button class="btn" data-act="verify" data-kind="' + BC.esc(job.kind) + '" data-id="' + BC.esc(job.id) + '"><i class="check square outline icon"></i>' + BC.esc(BC.T("action/verify", "Check backup")) + "</button>");
+        }
+        if (versioned) {
+            acts.unshift('<a class="btn" href="#restore=' + BC.esc(encodeURIComponent(job.id)) + '"><i class="undo icon"></i>' + BC.esc(BC.T("action/browse", "Restore")) + "</a>");
+            if (job.versioned.encrypted) {
+                acts.push('<button class="btn" data-act="keys" data-id="' + BC.esc(job.id) + '" title="' + BC.esc(BC.T("keys/title", "Encryption keys")) + '"><i class="key icon"></i></button>');
+            }
+            if (!job.task && job.health && job.health.code === "damaged") {
+                acts.push('<button class="btn" data-act="repair" data-id="' + BC.esc(job.id) + '"><i class="wrench icon"></i>' + BC.esc(BC.T("action/repair", "Repair")) + "</button>");
+            }
+        }
+        acts.push(job.paused ?
+            '<button class="btn" data-act="resume" data-id="' + BC.esc(job.id) + '"><i class="play circle outline icon"></i>' + BC.esc(BC.T("action/resume", "Resume")) + "</button>" :
+            '<button class="btn" data-act="pause" data-id="' + BC.esc(job.id) + '"><i class="pause circle outline icon"></i>' + BC.esc(BC.T("action/pause", "Pause")) + "</button>");
+        acts.push('<button class="btn" data-act="edit" data-id="' + BC.esc(job.id) + '"' + (job.task ? " disabled" : "") + '><i class="pencil alternate icon"></i>' + BC.esc(BC.T("action/edit", "Edit")) + "</button>");
+        acts.push('<button class="btn ghost danger" data-act="remove" data-id="' + BC.esc(job.id) + '" title="' + BC.esc(BC.T("action/remove", "Remove")) + '"' + (job.task ? " disabled" : "") + '><i class="trash alternate outline icon"></i></button>');
+
+        var facts = [
+            [BC.T("fact/source", "Backs up"), '<span class="mono">' + BC.esc(job.source) + "</span>"],
+            [BC.T("fact/target", "Into"), '<span class="mono">' + BC.esc(job.target) + "</span>"],
+            [BC.T("fact/schedule", "Runs"), BC.esc(BC.scheduleText(job.schedule))],
+            [BC.T("fact/next", "Next run"), BC.esc(job.paused ? BC.T("health/paused", "Paused") : (BC.isZero(job.next) ? "-" : BC.date(job.next) + " (" + BC.until(job.next) + ")"))],
+            [BC.T("fact/lastSuccess", "Last backup"), BC.esc(BC.isZero(job.state.lastSuccess) ? BC.T("time/never", "never") : BC.date(job.state.lastSuccess) + " (" + BC.ago(job.state.lastSuccess) + ")")],
+            [BC.T("fact/deleted", "Files deleted from the source"), BC.esc(BC.deletionText(job))],
+            [BC.T("fact/changed", "Changed files"), BC.esc(BC.overwriteText(job))],
+            [BC.T("fact/exclude", "Left out"), BC.esc((job.settings.exclude || []).join(", ") || BC.T("fact/nothing", "Nothing"))]
+        ];
+        if (versioned) {
+            facts.splice(5, 3,
+                [BC.T("fact/keeps", "Keeps"), BC.esc(BC.retentionText(job.versioned.retention))],
+                [BC.T("fact/encryption", "Encryption"), BC.esc(job.versioned.encrypted ? BC.T("fact/encrypted", "Encrypted, AES-256") : BC.T("fact/notEncrypted", "Not encrypted"))],
+                [BC.T("fact/exclude", "Left out"), BC.esc((job.versioned.exclude || []).join(", ") || BC.T("fact/nothing", "Nothing"))]);
+        }
+        if (BC.state.all || job.owner !== BC.state.me) {
+            facts.unshift([BC.T("fact/owner", "Owner"), BC.esc(job.owner)]);
+        }
+        var html = '<div class="card"><div class="detail-head">' + BC.kindIcon(job.kind) +
+            '<div style="min-width:0"><h2>' + BC.esc(job.name) + '</h2><div class="row">' + BC.jobPill(job) + '<span class="muted">' + BC.esc(BC.kindName(job.kind)) + "</span></div></div>" +
+            '<div class="actions">' + acts.join("") + "</div></div>" +
+            '<div class="facts">' + facts.map(function (f) {
+                return '<div class="fact"><span>' + BC.esc(f[0]) + "</span><b>" + f[1] + "</b></div>";
+            }).join("") + "</div></div>";
+        var mine = (pending || []).filter(function (p) {
+            return p.jobId === job.id;
+        });
+        if (mine.length) {
+            html += '<div class="section">' + mine.map(BC.decisionCard).join("") + "</div>";
+        }
+        if (job.task) {
+            html += '<div class="section"><div class="card">' + BC.taskRow(job.task) + "</div></div>";
+        }
+        if (job.health && (job.health.level === "error" || job.health.level === "warning") && job.health.reason) {
+            var fix = {
+                damaged: versioned ? BC.T("fix/damagedVersioned", "Press Repair to rebuild the index from the data that is still good. Files whose stored data is damaged are stored again by the next backup; older snapshots that need it stay damaged.") :
+                    BC.T("fix/damaged", "To repair it, press Check backup and choose to fix damaged files: the next backup copies them again."),
+                suspect: BC.T("fix/suspect", "Its snapshot was kept, and the last good one pinned so it is never removed. Open Restore to compare them, and restore from the good one if files were encrypted or deleted by mistake."),
+                failed: BC.T("fix/failed", "Open the last run below to see why."),
+                fileErrors: BC.T("fix/fileErrors", "Open the last run below to see which files, and why."),
+                stopped: BC.T("fix/stopped", "Run it again and answer the safety check, or open the last run below to see what it found.")
+            }[job.health.code] || "";
+            html += '<div class="section"><div class="note ' + (job.health.level === "error" ? "bad" : "warn") + '"><i class="info circle icon"></i><div><b>' +
+                BC.esc(BC.healthText(job.health)) + "</b>" + (fix ? "<br>" + BC.esc(fix) : "") + "</div></div></div>";
+        }
+        html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("job/history", "History")) + '</h2></div><div class="card">' +
+            BC.runTable(runs || [], false) + "</div></div>";
+        el.html(html);
+        return !!job.task || mine.length > 0;
+    });
+};
+
+/*
+    Locations: where each backup lives
+*/
+BC.diskIcon = function (kind) {
+    var file = kind === "network" ? "disk-network" : (kind === "backup" ? "disk-backup" : "disk");
+    return '<img class="disk" src="img/' + file + '.svg" alt="">';
+};
+
+BC.kindLabel = function (kind) {
+    return kind === "network" ? BC.T("drive/network", "Network drive") :
+        kind === "backup" ? BC.T("drive/backup", "Backup disk") : BC.T("drive/local", "Local disk");
+};
+
+// spaceClass colours a disk's used-space bar: green, then amber, then red.
+BC.spaceClass = function (used) {
+    return "space" + (used > 95 ? " full" : (used > 85 ? " tight" : ""));
+};
+
+BC.spaceBar = function (d) {
+    if (!d || d.total <= 0) {
+        return '<div class="muted" style="font-size:12.5px">' + BC.esc(BC.T("drive/spaceUnknown", "Free space unknown")) + "</div>";
+    }
+    var used = Math.max(0, Math.min(100, (1 - d.free / d.total) * 100));
+    var cls = BC.spaceClass(used);
+    return '<div class="space-line"><span>' + BC.esc(BC.T("drive/free", "{free} free of {total}", { free: BC.bytes(d.free), total: BC.bytes(d.total) })) +
+        "</span><span>" + Math.round(used) + "%</span></div>" + BC.bar(used, cls);
+};
+
+BC.pages.targets = function (el) {
+    return BC.get("system/backup/targets/list", allParam()).then(function (list) {
+        list = list || [];
+        if (list.length === 0) {
+            el.html(BC.emptyJobs());
+            return false;
+        }
+        var html = '<div class="note"><i class="life ring outline icon"></i><div>' +
+            BC.esc(BC.T("targets/lead", "Each backup is a plain copy of your files, readable without this server. Put the arozbackup restore tool next to it, and you can check, repair and restore the backup on any computer, even if this server is gone.")) +
+            "</div></div>";
+        if (!BC.state.tools) {
+            html += '<div class="note warn"><i class="exclamation triangle icon"></i><div>' +
+                BC.esc(BC.T("targets/noTools", "This server has no copy of the restore tool, so it cannot put one on your disks. Download arozbackup from the ArozOS releases page.")) + "</div></div>";
+        }
+        html += '<div class="grid">' + list.map(function (t) {
+            var d = t.drive;
+            var verified;
+            if (t.verified) {
+                var good = t.verified.status === "verified";
+                var line = good ? BC.T("targets/checkedOK", "Checked {ago}: all good", { ago: BC.ago(t.verified.finished) }) :
+                    t.verified.status === "damaged" ? BC.T("targets/checkedBad", "Checked {ago}: problems found", { ago: BC.ago(t.verified.finished) }) :
+                        BC.T("targets/checkFailed", "The last check did not finish ({ago})", { ago: BC.ago(t.verified.finished) });
+                verified = '<div class="' + (good ? "good" : "bad") + '"><i class="' + (good ? "check circle" : "exclamation circle") + ' icon"></i>' + BC.esc(line) + "</div>";
+            } else {
+                verified = '<div><i class="question circle outline icon"></i>' + BC.esc(BC.T("targets/neverChecked", "Never checked")) + "</div>";
+            }
+            var tool = t.tools && t.tools.length ?
+                '<div class="good"><i class="check circle icon"></i>' + BC.esc(BC.T("targets/toolHere", "Restore tool on this disk ({n} systems)", { n: t.tools.length })) + "</div>" :
+                '<div><i class="circle outline icon"></i>' + BC.esc(BC.T("targets/toolMissing", "No restore tool on this disk")) + "</div>";
+            return '<div class="card target">' +
+                '<div class="top">' + BC.diskIcon(d ? d.kind : "local") + '<div style="flex:1;min-width:0"><div class="name">' + BC.esc(d ? d.name : BC.driveName(t.target)) +
+                '</div><div class="muted mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + BC.esc(t.target) + '">' + BC.esc(t.target) + "</div></div>" +
+                (d ? '<span class="pill idle">' + BC.esc(BC.kindLabel(d.kind)) + "</span>" : '<span class="pill error">' + BC.esc(BC.T("targets/offline", "Not reachable")) + "</span>") + "</div>" +
+                (t.error ? '<div class="note bad" style="margin:0"><i class="plug icon"></i><div>' + BC.esc(t.error) + "</div></div>" : BC.spaceBar(d)) +
+                '<div class="info"><div><i class="' + BC.kindGlyph(t.kind) + ' icon"></i>' +
+                BC.esc(BC.T("targets/holds", "{kind} of “{name}”", { kind: BC.kindName(t.kind), name: t.jobName })) + "</div>" + verified + tool + "</div>" +
+                '<div class="actions">' +
+                '<button class="btn small" data-act="verify" data-kind="' + BC.esc(t.kind) + '" data-id="' + BC.esc(t.jobId) + '"' + (t.error ? " disabled" : "") + '><i class="check square outline icon"></i>' + BC.esc(BC.T("action/verify", "Check backup")) + "</button>" +
+                '<button class="btn small" data-act="tool" data-id="' + BC.esc(t.jobId) + '"' + (t.error || !BC.state.tools ? " disabled" : "") + '><i class="life ring outline icon"></i>' +
+                BC.esc(t.tools && t.tools.length ? BC.T("action/toolAgain", "Update restore tool") : BC.T("action/tool", "Put restore tool here")) + "</button>" +
+                '<button class="btn small ghost" data-act="open" data-path="' + BC.esc(t.target) + '"' + (t.error || (d && d.kind === "backup") ? " disabled" : "") + '><i class="folder open outline icon"></i>' + BC.esc(BC.T("action/open", "Open")) + "</button>" +
+                "</div></div>";
+        }).join("") + "</div>";
+        el.html(html);
+        return false;
+    });
+};
+
+/*
+    Activity
+*/
+BC.pages.activity = function (el) {
+    var filter = BC.state.activityFilter || "all";
+    return BC.get("system/backup/runs/list", $.extend({ limit: 300 }, allParam())).then(function (runs) {
+        runs = (runs || []).filter(function (r) {
+            if (filter === "problems") {
+                return ["errors", "stopped", "failed", "damaged", "suspect"].indexOf(r.status) >= 0;
+            }
+            if (filter === "checks") {
+                return r.task === "verify";
+            }
+            return true;
+        });
+        var seg = '<div class="seg" id="activityFilter">' + [["all", "activity/all", "All"], ["problems", "activity/problems", "Problems"], ["checks", "activity/checks", "Checks"]].map(function (f) {
+            return '<button type="button" data-filter="' + f[0] + '" class="' + (f[0] === filter ? "on" : "") + '">' + BC.esc(BC.T(f[1], f[2])) + "</button>";
+        }).join("") + "</div>";
+        el.html('<div style="margin-bottom:12px">' + seg + '</div><div class="card">' + BC.runTable(runs, true) + "</div>");
+        return false;
+    });
+};
+
+/*
+    Settings (administrators)
+*/
+BC.pages.settings = function (el) {
+    return BC.get("system/backup/settings").then(function (s) {
+        var mb = s.limit > 0 ? Math.round(s.limit / 1048576 * 10) / 10 : "";
+        el.html('<div class="card" style="padding:20px 22px;max-width:640px">' +
+            '<div class="field"><label for="setWorkers">' + BC.esc(BC.T("settings/workers", "Backups that run at the same time")) + "</label>" +
+            '<input class="input narrow" id="setWorkers" type="number" min="1" max="8" value="' + BC.esc(s.workers) + '">' +
+            '<div class="hint">' + BC.esc(BC.T("settings/workersHint", "Others wait in the queue. Backups to the same disk compete for it, so 1 or 2 is usually fastest.")) + "</div></div>" +
+            '<div class="field"><label for="setLimit">' + BC.esc(BC.T("settings/limit", "Speed limit for every backup")) + "</label>" +
+            '<div class="row"><input class="input narrow" id="setLimit" type="number" min="0" step="0.5" value="' + BC.esc(mb) + '" placeholder="0"><span class="muted">MB/s</span></div>' +
+            '<div class="hint">' + BC.esc(BC.T("settings/limitHint", "Empty or 0 for no limit. A backup with a lower limit of its own keeps it.")) + "</div></div>" +
+            '<button class="btn primary" id="saveSettings"><i class="save icon"></i>' + BC.esc(BC.T("action/save", "Save")) + "</button></div>" +
+            '<div class="section"><div class="note" style="max-width:640px"><i class="hdd outline icon"></i><div>' +
+            BC.esc(BC.T("settings/backupDisk", "To set a disk aside for backups, give it the Backup disk layout in System Settings > Storage Pools. Such a disk is left out of File Manager and every file server: only Backup Center writes to it, so nothing else can change or encrypt the backups on it.")) +
+            "</div></div></div>");
+        $("#saveSettings").on("click", function () {
+            var limit = parseFloat($("#setLimit").val()) || 0;
+            BC.post("system/backup/settings", {
+                workers: parseInt($("#setWorkers").val(), 10) || 2,
+                limit: Math.round(Math.max(0, limit) * 1048576)
+            }).then(function () {
+                BC.toast(BC.T("settings/saved", "Settings saved"));
+            }, BC.fail);
+        });
+        return false;
+    });
+};
+
+/*
+    The details of one run
+*/
+BC.showRun = function (jobId, key) {
+    BC.get("system/backup/runs/get", { job: jobId, key: key }).then(function (r) {
+        var verify = r.task === "verify";
+        var counts;
+        if (verify && r.check) {
+            var ch = r.check;
+            counts = [[ch.snapshots, BC.T("count/snapshots", "Snapshots")], [ch.packs, BC.T("count/packs", "Parts")], [ch.packsRead, BC.T("count/packsRead", "Parts read")],
+                [null, BC.T("count/bytesRead", "Read"), BC.bytes(ch.bytesRead)]];
+            [["damagedSnapshots", "count/damagedSnapshots", "Damaged snapshots"], ["missingPacks", "count/missingPacks", "Missing parts"],
+                ["damagedPacks", "count/damagedPacks", "Damaged parts"], ["damagedObjects", "count/damagedObjects", "Damaged records"]].forEach(function (k) {
+                    if ((ch[k[0]] || []).length) {
+                        counts.push([ch[k[0]].length, BC.T(k[1], k[2])]);
+                    }
+                });
+            if (ch.missingBlobs) {
+                counts.push([ch.missingBlobs, BC.T("count/missingBlobs", "Missing pieces")]);
+            }
+        } else if (r.task === "restore") {
+            var rc = r.restore || {};
+            counts = [[rc.files, BC.T("count/restored", "Restored")], [rc.renamed, BC.T("count/renamed", "Kept both")], [rc.unchanged, BC.T("count/sameThere", "Already there")],
+                [rc.skipped, BC.T("count/skippedThere", "Left alone")], [null, BC.T("count/bytes", "Copied"), BC.bytes(rc.bytes)]];
+        } else if (r.task === "repair") {
+            var rr = r.repair || {};
+            counts = [[rr.packs, BC.T("count/packs", "Parts")], [rr.blobs, BC.T("count/blobs", "Pieces indexed")], [rr.damaged, BC.T("count/damagedPacks", "Damaged parts")]];
+        } else if (r.stats) {
+            var st = r.stats;
+            counts = [[st.new, BC.T("count/copied", "New")], [st.changed, BC.T("count/replaced", "Changed")], [st.removed, BC.T("count/removed", "Removed")],
+                [st.unchanged, BC.T("count/unchanged", "Unchanged")], [null, BC.T("count/size", "Snapshot size"), BC.bytes(st.bytes)],
+                [null, BC.T("count/stored", "Newly stored"), BC.bytes(st.storedBytes)]];
+            if (st.errors) {
+                counts.push([st.errors, BC.T("count/failed", "Failed")]);
+            }
+            if (r.forgotten) {
+                counts.push([r.forgotten, BC.T("count/forgotten", "Old snapshots removed")]);
+            }
+            if (r.prune) {
+                counts.push([null, BC.T("count/freed", "Space freed"), BC.bytes(r.prune.bytesDeleted || 0)]);
+            }
+        } else if (verify) {
+            var v = r.verify || {};
+            counts = [[v.files, BC.T("count/checked", "Files checked")], [v.ok, BC.T("count/ok", "Good")], [v.damaged, BC.T("count/damaged", "Damaged")],
+                [v.changed, BC.T("count/changedOnDisk", "Changed on the disk")], [v.missing, BC.T("count/missing", "Missing")]];
+            if (v.marked) {
+                counts.push([v.marked, BC.T("count/marked", "Marked for repair")]);
+            }
+        } else {
+            var c = r.counts || {};
+            counts = [[c.copied, BC.T("count/copied", "New")], [c.replaced, BC.T("count/replaced", "Changed")], [c.removed, BC.T("count/removed", "Removed")],
+                [c.unchanged, BC.T("count/unchanged", "Unchanged")]];
+            [["moved", "count/moved", "Moved"], ["repaired", "count/repaired", "Repaired"], ["keptDeleted", "count/keptDeleted", "Kept after deletion"],
+                ["keptVersions", "count/keptVersions", "Old versions kept"], ["skipped", "count/skipped", "Left out"], ["failed", "count/failed", "Failed"],
+                ["adopted", "count/adopted", "Already there"]].forEach(function (k) {
+                    if (c[k[0]]) {
+                        counts.push([c[k[0]], BC.T(k[1], k[2])]);
+                    }
+                });
+            counts.push([null, BC.T("count/bytes", "Copied"), BC.bytes(c.bytesCopied)]);
+        }
+        var body = '<div class="row" style="margin-bottom:14px">' + BC.statusPill(r.status) + '<span class="muted">' +
+            BC.esc(BC.date(r.started) + " · " + BC.duration(r.started, r.finished) + " · " +
+                (r.trigger === "schedule" ? BC.T("run/byschedule", "Started by its schedule") : BC.T("run/bymanual", "Started by hand"))) + "</span></div>" +
+            BC.route(r.source, r.target) + '<div style="height:14px"></div>' +
+            '<div class="counts">' + counts.map(function (c) {
+                return "<div><b>" + BC.esc(c[2] !== undefined ? c[2] : BC.count(c[0])) + "</b><span>" + BC.esc(c[1]) + "</span></div>";
+            }).join("") + "</div>";
+        if (r.error) {
+            body += '<div class="note bad"><i class="times circle icon"></i><div>' + BC.esc(r.error) + "</div></div>";
+        }
+        if (r.restoreTo) {
+            body += '<div class="note"><i class="map marker alternate icon"></i><div>' + BC.esc(BC.T("run/restoredTo", "Restored into {to}", { to: r.restoreTo })) + "</div></div>";
+        }
+        if (r.guard && r.guard.findings && r.guard.findings.length) {
+            var d = { apply: BC.T("decision/apply", "You let it go ahead."), skip: BC.T("decision/skip", "These changes were left out."), cancel: BC.T("decision/cancel", "The backup was stopped.") }[r.decision] || "";
+            if (r.status === "suspect") {
+                d = BC.T("decision/suspect", "The snapshot was kept and flagged, and the last good one pinned.");
+            }
+            body += '<div class="note warn"><i class="shield alternate icon"></i><div><b>' + BC.esc(BC.T("run/guard", "The safety checks found:")) + "</b><br>" +
+                r.guard.findings.map(function (f) {
+                    return BC.esc(BC.findingText(f));
+                }).join("<br>") + (d ? "<br>" + BC.esc(d) : "") + "</div></div>";
+        }
+        (r.warnings || []).forEach(function (w) {
+            body += '<div class="note warn"><i class="info circle icon"></i><div>' + BC.esc(w) + "</div></div>";
+        });
+        var list = (r.errors || []).map(function (e) {
+            return '<div><span class="mono">' + BC.esc(e.path) + "</span>" + BC.esc(e.message) + (e.err ? ' <span class="muted">' + BC.esc(e.err) + "</span>" : "") + "</div>";
+        });
+        if (verify && r.verify && r.verify.examples) {
+            list = list.concat(r.verify.examples.map(function (p) {
+                return '<div class="mono">' + BC.esc(p) + "</div>";
+            }));
+        }
+        if (list.length) {
+            body += '<div class="field"><div class="label">' + BC.esc(BC.T("run/files", "Files that need a look")) + '</div><div class="errlist">' + list.join("") + "</div></div>";
+        }
+        var titleKey = {
+            verify: ["run/checkOf", "Check of {name}"],
+            restore: ["run/restoreOf", "Restore from {name}"],
+            repair: ["run/repairOf", "Repair of {name}"]
+        }[r.task] || ["run/backupOf", "Backup of {name}"];
+        var title = BC.T(titleKey[0], titleKey[1]).split("{name}").join(r.jobName);
+        BC.openLayer('<div class="dialog narrow"><div class="dialog-head">' + BC.taskIcon(r.task) + "<h2>" + BC.esc(title) +
+            '</h2><button class="icon-btn" data-close><i class="close icon"></i></button></div><div class="dialog-body">' + body +
+            '</div><div class="dialog-foot"><div class="spacer"></div><button class="btn" data-close>' + BC.esc(BC.T("action/close", "Close")) + "</button></div></div>");
+    }, BC.fail);
+};

@@ -440,6 +440,59 @@ per pool "other permission" and bridging a drive into another pool.
 - **After a rule change** call `driveAccessChanged()`: it clears the per user
   quota managers and updates the Samba shares.
 
+## What Backup Center is
+
+Mirror, sync and versioned backups of a user's folders to another drive,
+run by the server on a schedule, with safety checks that stop a run before
+it removes or rewrites much of a backup (mass deletion, files that look
+encrypted, bit rot). Versioned backups keep deduplicated, optionally
+encrypted snapshots with retention rules. Every user has it (group System
+Tools).
+
+- **Where it lives:** the engine and `arozbackup`, the restore command, in
+  [`src/mod/backup/`](src/mod/backup/) (read its `README.md`, `FORMAT.md`
+  and `PROPOSAL.md` first; section 8 lists what each phase built
+  differently from the plan). Jobs, schedules, the run queue, guard
+  decisions and run history are in `mod/backup/manager/`, stored in
+  `system/backup/backup.db` (never `ao.db`). The host and the
+  `/system/backup/*` endpoints are in [`src/backup.go`](src/backup.go), the
+  web app in [`src/web/Backup Center/`](src/web/Backup%20Center/), and
+  running backups also show as `bk:` rows in the desktop background task
+  panel.
+- **The engine stays apart:** nothing in `mod/backup` except `manager/`
+  imports the rest of ArozOS (`imports_test.go`), so `arozbackup` builds and
+  restores without a server. It never makes backups.
+- **Access:** a job belongs to the user who made it. Every run resolves its
+  folders again through `backupHost.Resolve` and the adapter asks
+  `CanRead` / `CanWrite` as the owner on every operation, so a drive the
+  owner lost access to fails the run. `share:/`, `tmp:/` and unmounted
+  drives are refused. Admins may list every user's jobs (`all=true`).
+- **Backup disks:** a drive whose layout (Storage Pools) is `backup` keeps a
+  folder per user and is left out of `GetAllFileSystemHandler`, so File
+  Manager, the file servers and AGI never see it; Backup Center reaches it
+  through `GetBackupDrives` / `GetBackupDriveFromVirtualPath`. Anything new
+  that lists drives for backups must use those, and nothing else should.
+- **Restore tool in releases:** `make backuptools` (run by `make web`)
+  builds `arozbackup` for every platform into `dist/` and into
+  `system/backup/tools/` of `web.tar.gz`; Backup Center copies those files
+  into `.arozbackup/tools/` of a backup on request.
+- **Versioned backups and restoring:** the repository engine is
+  `mod/backup/repo`, run by `manager/versioned.go`. A tripped safety check
+  never pauses a versioned run: the snapshot is marked suspect and the last
+  good one pinned. Passphrases are sealed in `system/backup/` (`manager/secrets.go`)
+  for scheduled runs and never sent to the browser; the user gets a recovery
+  kit instead. The read side (snapshots, search, diff, restore, the File
+  Manager properties Backups tab, import of a backup found on a disk) is
+  [`src/backup.snapshots.go`](src/backup.snapshots.go).
+- **The `snapshots:/` drive:** a read-only drive
+  ([`src/mod/filesystem/abstractions/snapshotfs/`](src/mod/filesystem/abstractions/snapshotfs/),
+  mounted by [`src/backup.drive.go`](src/backup.drive.go)) listing each
+  versioned backup and its snapshots as folders, so apps open backed up
+  files in place. It is mounted only while the user has a versioned backup,
+  and `snapshots` is a reserved storage id. The File Manager greys out
+  writes there through a drive view
+  ([`js/explorer/snapshots.js`](src/web/SystemAO/file_system/js/explorer/snapshots.js)).
+
 ## What the built-in SMB server is
 
 A pure Go SMB 2.1 to 3.1.1 server, so Windows Explorer can open ArozOS drives
@@ -845,6 +898,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/storage/smbserver/aroz/`](src/mod/storage/smbserver/aroz/) — the ArozOS backend of the built-in SMB server; the protocol itself is the `github.com/tobychui/smbsrv` module (see "What the built-in SMB server is").
 - [`src/mod/fileservers/servers/syncserv/`](src/mod/fileservers/servers/syncserv/) — the Sync Server file server: `/api/syncserver/upload` for phone automations (an iOS Shortcut every night). It is deliberately outside the session router and signs every request in itself (`Username` header plus `Authorization: Bearer`, or `X-User-Name` plus `X-User-Cred` behind proxies that strip `Authorization`, with a per user sync password or the login password). Each user picks a folder, type and date folders, and skip or replace; files are matched by name, and names received in the last 30 days are remembered. Wired in [`src/syncserver.go`](src/syncserver.go).
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
+- [`src/mod/backup/`](src/mod/backup/) — the Backup Center engine (mirror / sync, and the versioned repository in `repo/`), its ArozOS side `manager/`, and `cmd/arozbackup`, the restore command that ships with releases and runs without a server (see "What Backup Center is"). The engine must not import the rest of ArozOS (only `manager/` may; `imports_test.go` enforces it), and the command never makes backups. Read its `README.md`, `FORMAT.md` and `PROPOSAL.md` (decisions in section 11).
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
 - [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).

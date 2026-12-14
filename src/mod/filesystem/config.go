@@ -13,7 +13,7 @@ type FileSystemOption struct {
 	Uuid       string `json:"uuid"`                 //UUID of this device, e.g. S1
 	Path       string `json:"path"`                 //Path for the storage root
 	Access     string `json:"access,omitempty"`     //Access right, allow {readonly, readwrite}
-	Hierarchy  string `json:"hierarchy"`            //Folder hierarchy, allow {public, user}
+	Hierarchy  string `json:"hierarchy"`            //Folder hierarchy, allow {public, user, backup}
 	Automount  bool   `json:"automount"`            //Automount this device if exists
 	Filesystem string `json:"filesystem,omitempty"` //Support {"ext4","ext2", "ext3", "fat", "vfat", "ntfs"}
 	Mountdev   string `json:"mountdev,omitempty"`   //Device file (e.g. /dev/sda1)
@@ -43,7 +43,7 @@ func ValidateOption(options *FileSystemOption) error {
 	}
 
 	//Check if uuid is reserved by system
-	if inSlice([]string{"user", "tmp", "network", "cluster", "share"}, options.Uuid) {
+	if inSlice([]string{"user", "tmp", "network", "cluster", "share", "snapshots"}, options.Uuid) {
 		return errors.New("This File System Handler UUID is reserved by the system")
 	}
 
@@ -57,7 +57,7 @@ func ValidateOption(options *FileSystemOption) error {
 	}
 
 	//Check if hierarchy is supported
-	if !inSlice([]string{"user", "public"}, options.Hierarchy) {
+	if !inSlice([]string{"user", "public", "backup"}, options.Hierarchy) {
 		return errors.New("Not supported hierarchy: " + options.Hierarchy)
 	}
 

@@ -10,6 +10,12 @@ arch = $(word 2, $(temp))
 OCR_ENGINE := mod/ocr/engine/tesseract.wasm.gz
 OCR_SCRIPTS := ../scripts/tesseract
 
+# arozbackup, the restore tool of Backup Center (mod/backup/cmd/arozbackup).
+# backuptools builds it for every platform into ./dist/ as release assets;
+# web.tar.gz also carries them in system/backup/tools/, where Backup Center
+# finds the copies it puts onto backup disks.
+BACKUP_TOOL := ./mod/backup/cmd/arozbackup
+
 all:  web.tar.gz $(PLATFORMS) fixwindows arozos_file_checksum.sha1
 
 binary: $(PLATFORMS)
@@ -20,6 +26,7 @@ web: web.tar.gz
 
 clean: 
 	rm -f arozos_*_*
+	rm -f arozbackup_*_*
 	rm -f web.tar.gz
 
 ocr-engine: $(OCR_ENGINE)
@@ -38,6 +45,16 @@ $(PLATFORMS): $(OCR_ENGINE)
 	@echo "Building $(os)/$(arch)"
 #	GOROOT_FINAL=Git/ GOOS=$(os) GOARCH=$(arch) GOARM=6 go build -o './dist/arozos_$(os)_$(arch)'  -ldflags "-s -w" -trimpath
 	GOROOT_FINAL=Git/ GOOS=$(os) GOARCH=$(arch) $(if $(filter linux/arm,$(os)/$(arch)),GOARM=6,) go build -o './dist/arozos_$(os)_$(arch)'  -ldflags "-s -w" -trimpath
+
+backuptools:
+	@echo "Building the arozbackup restore tool"
+	@mkdir -p ./dist
+	@for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; \
+		if [ "$$os" = "windows" ]; then ext=.exe; fi; \
+		echo "  $$os/$$arch"; \
+		GOOS=$$os GOARCH=$$arch GOARM=6 go build -o "./dist/arozbackup_$${os}_$${arch}$$ext" -ldflags "-s -w" -trimpath $(BACKUP_TOOL) || exit 1; \
+	done
 
 fixwindows:
 	-mv ./dist/arozos_windows_amd64 ./dist/arozos_windows_amd64.exe
@@ -72,6 +89,7 @@ web.tar.gz:
 	-rm -rf ./dist/system/cluster/
 	-rm ./dist/system/cluster.db
 	-rm ./dist/system/telegram_conf.json
+	-rm -rf ./dist/system/backup/
 	
 	@ echo "Remove ip2country, todo: Add binary base searching for this function"
 	-rm -rf "./dist/system/ip2country"
@@ -81,6 +99,11 @@ web.tar.gz:
 	-rm -rf "./dist/web/Label Maker"
 	-rm -rf "./dist/web/Dummy"
 	
+
+	@echo "Adding the restore tool that Backup Center puts onto backup disks"
+	$(MAKE) backuptools
+	mkdir -p ./dist/system/backup/tools
+	cp ./dist/arozbackup_* ./dist/system/backup/tools/
 
 	@echo "Creating tarball for all required files"
 	-rm ./dist/web.tar.gz

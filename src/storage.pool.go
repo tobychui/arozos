@@ -1036,14 +1036,14 @@ func prepareDriveRule(uuid string, home string, rule *access.Rule) error {
 	if err := rule.Validate(); err != nil {
 		return err
 	}
-	if uuid == access.ShareDriveID {
+	if uuid == access.ShareDriveID || uuid == access.SnapshotsDriveID {
 		//The drive is read only, so it is either visible or hidden
 		if rule.Other == access.ReadWrite {
-			return errors.New("share:/ is read only")
+			return errors.New(uuid + ":/ is read only")
 		}
 		for _, level := range rule.Groups {
 			if level == access.ReadWrite {
-				return errors.New("share:/ is read only")
+				return errors.New(uuid + ":/ is read only")
 			}
 		}
 	}

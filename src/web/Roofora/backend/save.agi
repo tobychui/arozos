@@ -1,0 +1,121 @@
+/*
+    Roofora - save backend
+
+    One city per user, kept in user:/.appdata/Roofora/:
+        city.json       - the current save
+        city.prev.json  - the save before it, kept as a fallback
+        city.reset.json - the city that was there before "Start over",
+                          never loaded again, only kept in case it is missed
+
+    A save is written to a temporary file first, the current file is moved
+    to city.prev.json, then the temporary file takes its place, so an
+    interrupted save always leaves a readable city behind. A load falls
+    back to city.prev.json when city.json is missing or unreadable.
+
+    POST parameters:
+        action  - load | save | reset
+        data    - the city as JSON (save)
+
+    Responses are { ok: true, ... } or { ok: false, error }.
+*/
+
+var DIR = "user:/.appdata/Roofora/";
+var FILE = DIR + "city.json";
+var PREV = DIR + "city.prev.json";
+var TEMP = DIR + "city.tmp.json";
+var RESET = DIR + "city.reset.json";
+var MAX_SIZE = 4 * 1024 * 1024;
+
+function respond(obj) {
+    sendJSONResp(JSON.stringify(obj));
+}
+
+function fail(msg) {
+    respond({ ok: false, error: msg });
+}
+
+function ensureDir() {
+    if (!filelib.fileExists(DIR)) {
+        filelib.mkdir(DIR);
+    }
+}
+
+//A save must parse and look like a Roofora city
+function validCity(text) {
+    if (typeof text !== "string" || text.length < 2 || text.length > MAX_SIZE) {
+        return false;
+    }
+    try {
+        var c = JSON.parse(text);
+        return c !== null && typeof c === "object" && c.version === 1 && c.cells instanceof Array && c.residents instanceof Array;
+    } catch (e) {
+        return false;
+    }
+}
+
+function readCity(path) {
+    if (!filelib.fileExists(path)) {
+        return "";
+    }
+    var text = filelib.readFile(path);
+    return validCity(text) ? text : "";
+}
+
+function removeIfExists(path) {
+    if (filelib.fileExists(path)) {
+        filelib.deleteFile(path);
+    }
+}
+
+function main() {
+    if (!requirelib("filelib")) {
+        fail("filelib unavailable");
+        return;
+    }
+    if (typeof action === "undefined") {
+        fail("action is required");
+        return;
+    }
+
+    if (action === "load") {
+        var text = readCity(FILE);
+        if (text === "") {
+            text = readCity(PREV);
+        }
+        respond({ ok: true, data: text, user: USERNAME });
+        return;
+    }
+
+    if (action === "save") {
+        if (typeof data === "undefined" || !validCity(data)) {
+            fail("not a valid city");
+            return;
+        }
+        ensureDir();
+        filelib.writeFile(TEMP, data);
+        if (filelib.fileExists(FILE)) {
+            filelib.rename(FILE, PREV, true);
+        }
+        filelib.rename(TEMP, FILE, true);
+        respond({ ok: true });
+        return;
+    }
+
+    if (action === "reset") {
+        removeIfExists(TEMP);
+        removeIfExists(PREV);
+        if (filelib.fileExists(FILE)) {
+            filelib.rename(FILE, RESET, true);
+        }
+        respond({ ok: true });
+        return;
+    }
+
+    fail("unknown action");
+}
+
+try {
+    main();
+} catch (e) {
+    fail(String(e));
+}

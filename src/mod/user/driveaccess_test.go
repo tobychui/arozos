@@ -197,3 +197,36 @@ func TestResetQuotaManagers(t *testing.T) {
 		return true
 	})
 }
+
+// A drive set aside for the Backup Center is left out of the ordinary list,
+// so nothing but the Backup Center reaches it, while its access rules still
+// apply.
+func TestBackupDrivesAreListedApart(t *testing.T) {
+	cases := []struct {
+		name   string
+		rules  ruleMap
+		group  string
+		listed bool
+	}{
+		{"open to everyone", nil, "guests", true},
+		{"closed to guests", ruleMap{"vault": {Other: access.None}}, "guests", false},
+		{"granted to family", ruleMap{"vault": {Other: access.None, Groups: map[string]string{"family": access.ReadWrite}}}, "family", true},
+	}
+	for _, c := range cases {
+		u := newDriveTestUser(c.rules, c.group)
+		u.HomeDirectories.Storages = append(u.HomeDirectories.Storages, &fs.FileSystemHandler{UUID: "vault", Hierarchy: "backup"})
+		if ids := driveIDs(u.GetAllFileSystemHandler()); ids["vault"] {
+			t.Errorf("%s: a backup drive is in the ordinary list", c.name)
+		}
+		if _, err := u.GetFileSystemHandlerFromVirtualPath("vault:/x"); err == nil {
+			t.Errorf("%s: a backup drive resolves as an ordinary drive", c.name)
+		}
+		if ids := driveIDs(u.GetBackupDrives()); ids["vault"] != c.listed || ids["media"] {
+			t.Errorf("%s: backup drives %v, want vault listed %v and nothing else", c.name, ids, c.listed)
+		}
+		_, err := u.GetBackupDriveFromVirtualPath("vault:/x")
+		if (err == nil) != c.listed {
+			t.Errorf("%s: GetBackupDriveFromVirtualPath error %v", c.name, err)
+		}
+	}
+}

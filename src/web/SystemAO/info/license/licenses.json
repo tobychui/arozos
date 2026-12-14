@@ -4686,6 +4686,7 @@
   "github.com/minio/sha256-simd",
   "github.com/power-devops/perfstat",
   "golang.org/x/mod",
+  "golang.org/x/term",
   "golang.org/x/tools"
  ]
 }

@@ -102,10 +102,12 @@ function openFileOperationDialog(){
 */
 var rapidIntervalTaskListing = undefined;
 var backgroundTaskBusy = {}; //row key (oprid, or "dl:" + download id) -> true while a pause / resume / cancel is on its way
-var backgroundTaskLast = {files: [], downloads: []}; //Last good answer of each list, used when one request fails
+var backgroundTaskLast = {files: [], downloads: [], backups: []}; //Last good answer of each list, used when one request fails
 
 var BACKGROUND_DOWNLOADER_MODULE = "Web Downloader";
 var BACKGROUND_DOWNLOAD_PREFIX = "dl:";
+var BACKGROUND_BACKUP_MODULE = "Backup Center";
+var BACKGROUND_BACKUP_PREFIX = "bk:";
 
 var BACKGROUND_TASK_ICONS = {
     "copy": "copy outline",
@@ -138,15 +140,17 @@ function fetchBackgroundTaskList(url){
 function updateBackgroundgTaskList(){
     $.when(
         fetchBackgroundTaskList("system/file_system/ongoing"),
-        fetchBackgroundTaskList("system/downloader/tasks")
-    ).done(function(tasks, downloads){
-        if (tasks == null && downloads == null){
+        fetchBackgroundTaskList("system/downloader/tasks"),
+        fetchBackgroundTaskList("system/backup/tasks")
+    ).done(function(tasks, downloads, backups){
+        if (tasks == null && downloads == null && backups == null){
             //The server is unreachable: leave the panel as it is
             return;
         }
         tasks = (tasks == null) ? backgroundTaskLast.files : tasks;
         downloads = (downloads == null) ? backgroundTaskLast.downloads : downloads;
-        backgroundTaskLast = {files: tasks, downloads: downloads};
+        backups = (backups == null) ? backgroundTaskLast.backups : backups;
+        backgroundTaskLast = {files: tasks, downloads: downloads, backups: backups};
 
         tasks.sort(function(a, b){
             var byStart = (a.StartTime || 0) - (b.StartTime || 0);
@@ -155,7 +159,7 @@ function updateBackgroundgTaskList(){
             }
             return a.ID < b.ID ? -1 : (a.ID > b.ID ? 1 : 0);
         });
-        renderBackgroundTasks(tasks, downloads);
+        renderBackgroundTasks(tasks, downloads, backups);
         if (typeof widgetFilesUpdate == "function"){
             //The file operations widget (widgets.js)
             widgetFilesUpdate(tasks, downloads);
@@ -165,12 +169,14 @@ function updateBackgroundgTaskList(){
             clearTimeout(rapidIntervalTaskListing);
             rapidIntervalTaskListing = undefined;
         }
-        if (tasks.length + downloads.length > 0){
+        if (tasks.length + downloads.length + backups.length > 0){
             //Spinning while something moves, a pause sign when all of it waits
             var moving = tasks.some(function(task){
                 return backgroundTaskState(task) != "paused";
             }) || downloads.some(function(download){
                 return download.state == "running";
+            }) || backups.some(function(backup){
+                return backup.state == "running" || backup.state == "canceling";
             });
             rapidIntervalTaskListing = setTimeout(function(){
                 updateBackgroundgTaskList();
@@ -208,12 +214,12 @@ function backgroundTaskState(task){
     return "running";
 }
 
-function renderBackgroundTasks(tasks, downloads=[]){
+function renderBackgroundTasks(tasks, downloads=[], backups=[]){
     var list = $("#btList");
     //The details dialog shows file operations only
     $("#btShowDetails").toggle(tasks.length > 0);
 
-    if (tasks.length + downloads.length == 0){
+    if (tasks.length + downloads.length + backups.length == 0){
         backgroundTaskBusy = {};
         var empty = list.children(".btEmpty");
         if (empty.length == 0){
@@ -250,6 +256,17 @@ function renderBackgroundTasks(tasks, downloads=[]){
         }
         updateBackgroundDownloadRow(row, download);
     });
+    backups.forEach(function(backup){
+        var key = BACKGROUND_BACKUP_PREFIX + backup.id;
+        shown[key] = true;
+        var row = findBackgroundTaskRow(key);
+        if (row.length == 0){
+            row = createBackgroundTaskRow(key);
+            row.attr("data-kind", "backup");
+            list.append(row);
+        }
+        updateBackgroundBackupRow(row, backup);
+    });
     //Operations that finished leave the list
     list.children(".btRow").each(function(){
         var oprid = $(this).attr("data-oprid");
@@ -268,6 +285,10 @@ function findBackgroundTaskRow(key){
 
 function isBackgroundDownloadKey(key){
     return String(key).indexOf(BACKGROUND_DOWNLOAD_PREFIX) == 0;
+}
+
+function isBackgroundBackupKey(key){
+    return String(key).indexOf(BACKGROUND_BACKUP_PREFIX) == 0;
 }
 
 function createBackgroundTaskRow(oprid){
@@ -396,6 +417,51 @@ function updateBackgroundDownloadRow(row, download){
         .attr("title", applocale.getString("backgroundTasks/cancel", "Cancel"));
 }
 
+//A backup or check of the Backup Center: queued, running, waiting for the
+//owner's decision on a safety check, or stopping. Backups cannot pause.
+function updateBackgroundBackupRow(row, backup){
+    var key = BACKGROUND_BACKUP_PREFIX + backup.id;
+    var busy = backgroundTaskBusy[key] === true;
+    var state = String(backup.state || "");
+    var verify = backup.kind == "verify";
+    var percent = parseFloat(backup.percent);
+    var known = isFinite(percent) && percent >= 0;
+    percent = known ? Math.max(0, Math.min(100, Math.floor(percent))) : 0;
+
+    var iconClass = (verify ? "check square outline" : "history") + " icon";
+    var icon = row.find(".btIcon i");
+    if (icon.attr("class") != iconClass){
+        icon.attr("class", iconClass);
+    }
+    var verb = verify ?
+        applocale.getString("backgroundTasks/op/verify", "Checking") :
+        applocale.getString("backgroundTasks/op/backup", "Backing up");
+    var name = (verb + " " + String(backup.name || "")).trim();
+    setBackgroundTaskText(row.find(".btName"), name);
+    row.find(".btName").attr("title", name);
+    var path = backgroundTaskName(backup.source) + "  \u2192  " + backgroundTaskName(backup.target);
+    setBackgroundTaskText(row.find(".btPath"), path);
+    row.find(".btPath").attr("title", String(backup.source || "") + "  \u2192  " + String(backup.target || ""));
+
+    var stateText = known ? percent + "%" : "";
+    if (state == "queued"){
+        stateText = applocale.getString("backgroundTasks/queued", "Queued");
+    }else if (state == "waiting"){
+        stateText = applocale.getString("backgroundTasks/waiting", "Needs you");
+    }else if (state == "canceling"){
+        stateText = applocale.getString("backgroundTasks/stopping", "Stopping");
+    }
+    setBackgroundTaskText(row.find(".btState"), stateText);
+    row.find(".btFill").css("width", percent + "%");
+    row.toggleClass("indeterminate", !known && state == "running");
+    row.toggleClass("paused", state == "queued" || state == "waiting");
+    row.toggleClass("stopping", state == "canceling");
+    row.toggleClass("busy", busy);
+    row.find(".btPause").hide();
+    row.find(".btCancel").toggleClass("disabled", busy || state == "canceling")
+        .attr("title", applocale.getString("backgroundTasks/cancel", "Cancel"));
+}
+
 //Text that changes every second: only touch the DOM when it did
 function setBackgroundTaskText(element, text){
     if (element.text() != text){
@@ -416,6 +482,11 @@ function sendBackgroundTaskControl(oprid, flag){
         request = {
             url: "system/downloader/tasks",
             data: {"id": String(oprid).substring(BACKGROUND_DOWNLOAD_PREFIX.length), "flag": flag}
+        };
+    }else if (isBackgroundBackupKey(oprid)){
+        request = {
+            url: "system/backup/tasks",
+            data: {"id": String(oprid).substring(BACKGROUND_BACKUP_PREFIX.length), "flag": flag}
         };
     }
     $.ajax({
@@ -486,6 +557,11 @@ $("#btList").on("click", ".btRow", function(){
     if (isBackgroundDownloadKey($(this).attr("data-oprid"))){
         hideBackgroundTaskPanel();
         openModule(BACKGROUND_DOWNLOADER_MODULE);
+        return;
+    }
+    if (isBackgroundBackupKey($(this).attr("data-oprid"))){
+        hideBackgroundTaskPanel();
+        openModule(BACKGROUND_BACKUP_MODULE);
         return;
     }
     openFileOperationDialog();

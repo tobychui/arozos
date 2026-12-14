@@ -10,6 +10,7 @@
         <script type="text/javascript" src="../../script/applocale.js"></script>
         <link rel="stylesheet" href="dialog.css">
         <script type="text/javascript" src="js/dialog.js"></script>
+        <script type="text/javascript" src="../../script/ssdialog.js"></script>
     </head>
     <body class="whiteTheme">
         <div class="dialog">
@@ -18,6 +19,7 @@
                 <div class="dlgTab" tab="permission" onclick="switchTab('permission');" locale="tab/permission">Permissions</div>
                 <div class="dlgTab" tab="versions" onclick="switchTab('versions');" locale="tab/versions">Versions</div>
                 <div class="dlgTab" tab="storage" id="storageTab" style="display:none;" onclick="switchTab('storage');" locale="tab/storage">Storage</div>
+                <div class="dlgTab" tab="backups" id="backupsTab" style="display:none;" onclick="switchTab('backups');" locale="tab/backups">Backups</div>
             </div>
             <div class="dialogBody">
                 <!-- Basic -->
@@ -120,6 +122,15 @@
                     </div>
                 </div>
 
+                <!-- Backups: versions kept by the user's versioned backups -->
+                <div class="dlgPage" id="page_backups">
+                    <div class="dlgNotice">
+                        <i class="info circle icon"></i>
+                        <span locale="backups/desc">Copies kept by your versioned backups in Backup Center. Restoring never overwrites the current file unless you ask it to.</span>
+                    </div>
+                    <div id="backupsList"></div>
+                </div>
+
                 <!-- Storage: where the file physically is, for drives that know -->
                 <div class="dlgPage" id="page_storage">
                     <div id="storageFields"></div>
@@ -136,7 +147,10 @@
                     <i class="trash icon"></i> <span locale="versions/removeAll">Delete All Versions</span>
                 </button>
                 <div class="spacer"></div>
-                <button class="dlgBtn footerBasic footerVersions footerStorage" onclick="ao_module_close();" locale="button/close">Close</button>
+                <button class="dlgBtn footerBackups" style="display:none;" onclick="openBackupCenter();">
+                    <i class="history icon"></i> <span locale="backups/open">Backup Center</span>
+                </button>
+                <button class="dlgBtn footerBasic footerVersions footerStorage footerBackups" onclick="ao_module_close();" locale="button/close">Close</button>
                 <button class="dlgBtn footerPermission" style="display:none;" onclick="ao_module_close();" locale="button/cancel">Cancel</button>
                 <button id="permApplyBtn" class="dlgBtn primary footerPermission" style="display:none;" onclick="applyPermission();" locale="button/confirm">OK</button>
             </div>
@@ -213,6 +227,7 @@
                 loadHostInfo();
                 initFileProperties();
                 loadStorageInfo();
+                loadBackupVersions();
             });
 
             /* ---------------------------------------------------------------
@@ -225,7 +240,7 @@
                 $(".dlgPage").removeClass("active");
                 $("#page_" + tabName).addClass("active");
 
-                $(".footerBasic, .footerVersions, .footerPermission, .footerStorage").hide();
+                $(".footerBasic, .footerVersions, .footerPermission, .footerStorage, .footerBackups").hide();
                 if (tabName == "permission"){
                     $(".footerPermission").show();
                     if (!permissionLoaded){
@@ -233,6 +248,8 @@
                     }
                 }else if (tabName == "storage"){
                     $(".footerStorage").show();
+                }else if (tabName == "backups"){
+                    $(".footerBackups").show();
                 }else if (tabName == "versions"){
                     $(".footerVersions").show();
                     if (!versionsSupported()){
@@ -783,6 +800,192 @@
 
             function hideLoader(){
                 $("#dlgLoader").hide();
+            }
+
+            /* ---------------------------------------------------------------
+                Backups tab
+
+                The versions of this file or folder that the user's own
+                versioned backups (Backup Center) hold, newest first. The tab
+                only appears when a backup covers the path. A restore is queued
+                in the Backup Center and lands next to the current item, or
+                replaces it when asked; the desktop notifies when it is done.
+            --------------------------------------------------------------- */
+            var backupVersions = [];
+
+            function loadBackupVersions(){
+                if (files.length != 1 || files[0].indexOf("snapshots:/") == 0){
+                    return;
+                }
+                $.ajax({
+                    url: "../../system/backup/fileversions",
+                    data: {path: files[0]},
+                    method: "GET",
+                    success: function(data){
+                        if (!Array.isArray(data) || data.length == 0){
+                            return;
+                        }
+                        backupVersions = data;
+                        renderBackupVersions();
+                        $("#backupsTab").show();
+                    }
+                });
+            }
+
+            function backupTime(value){
+                var d = new Date(value);
+                if (isNaN(d.getTime()) || d.getFullYear() < 1980){
+                    return "-";
+                }
+                return d.toLocaleString(undefined, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+            }
+
+            function renderBackupVersions(){
+                var html = "";
+                for (var i = 0; i < backupVersions.length; i++){
+                    var job = backupVersions[i];
+                    html += '<div class="dlgSectionLabel">' + dlgEscape(job.name) + "</div>";
+                    if (job.error){
+                        html += '<div class="dlgEmpty"><i class="exclamation triangle icon"></i><div>' + dlgEscape(job.error) + "</div></div>";
+                        continue;
+                    }
+                    if (job.versions.length == 0){
+                        html += '<div class="dlgEmpty"><div>' +
+                            dlgEscape(applocale.getString("backups/none", "No snapshot holds this item yet.")) + "</div></div>";
+                        continue;
+                    }
+                    html += '<div class="dlgList">';
+                    for (var k = 0; k < job.versions.length; k++){
+                        html += backupVersionRowHTML(i, k, job.versions[k]);
+                    }
+                    html += "</div>";
+                }
+                $("#backupsList").html(html);
+            }
+
+            function backupVersionRowHTML(jobIndex, index, v){
+                var isDir = v.type == "dir";
+                var sub = "";
+                if (v.count > 1){
+                    sub = applocale.getString("backups/kept/many", "In {0} snapshots since {1}")
+                        .replace("{0}", v.count).replace("{1}", backupTime(v.first));
+                }else{
+                    sub = applocale.getString("backups/kept/one", "In 1 snapshot");
+                }
+                if (!isDir){
+                    sub += " \u00b7 " + applocale.getString("backups/modified", "Modified {0}").replace("{0}", backupTime(v.mtime));
+                }
+                return '<div class="dlgListRow static">' +
+                    '<div class="rowIcon"><i class="' + (isDir ? "folder outline" : "file outline") + ' icon"></i></div>' +
+                    '<div class="rowText">' +
+                        '<div class="rowTitle">' + dlgEscape(backupTime(v.time)) + (index == 0 ? ' <span class="dim">' +
+                            dlgEscape(applocale.getString("backups/latest", "(latest backup)")) + "</span>" : "") + "</div>" +
+                        '<div class="rowSub">' + dlgEscape(sub) + "</div>" +
+                    "</div>" +
+                    '<div class="rowMeta">' + (isDir ? "" : dlgEscape(dlgBytesToSize(v.size))) + "</div>" +
+                    '<button class="dlgIconBtn" job="' + jobIndex + '" ver="' + index + '" onclick="openBackupRowMenu(this);">' +
+                        '<i class="ellipsis horizontal icon"></i></button>' +
+                    "</div>";
+            }
+
+            function openBackupRowMenu(button){
+                var j = parseInt($(button).attr("job"));
+                var k = parseInt($(button).attr("ver"));
+                var v = backupVersions[j].versions[k];
+                var item = function(action, icon, key, text, danger){
+                    return '<div class="dlgMenuItem' + (danger ? " danger" : "") + '" onclick="backupVersionAction(\'' + action + "'," + j + "," + k + ');">' +
+                        '<i class="' + icon + ' icon"></i>' + dlgEscape(applocale.getString(key, text)) + "</div>";
+                };
+                var html = "";
+                if (v.drivePath){
+                    html += item("show", "folder open outline", "backups/action/show", "Show in snapshots:/");
+                }
+                html += item("download", "download", "backups/action/download", v.type == "dir" ? "Download as zip" : "Download");
+                html += item("keepBoth", "history", "backups/action/restore", "Restore next to the current one");
+                html += item("overwrite", "undo", "backups/action/replace", "Restore and replace the current one", true);
+
+                var menu = $("#rowMenu");
+                menu.html(html).show();
+                var offset = $(button).offset();
+                var left = offset.left + $(button).outerWidth() - menu.outerWidth();
+                var top = offset.top + $(button).outerHeight() + 4;
+                if (left < 8){
+                    left = 8;
+                }
+                if (top + menu.outerHeight() > $(window).height() - 8){
+                    top = offset.top - menu.outerHeight() - 4;
+                }
+                menu.css({left: left + "px", top: top + "px"});
+            }
+
+            function backupVersionAction(action, j, k){
+                $("#rowMenu").hide();
+                var job = backupVersions[j];
+                var v = job.versions[k];
+                if (action == "show"){
+                    var cut = v.drivePath.lastIndexOf("/");
+                    ao_module_openPath(v.drivePath.substring(0, cut), v.drivePath.substring(cut + 1));
+                    return;
+                }
+                if (action == "download"){
+                    window.open("../../system/backup/snapshots/download?job=" + encodeURIComponent(job.job) +
+                        "&snapshot=" + encodeURIComponent(v.snapshot) + "&path=" + encodeURIComponent(job.path));
+                    return;
+                }
+                var restore = function(){
+                    //The parent folder in the snapshot is dropped, so the item
+                    //lands in the folder it is in now
+                    var cut = job.path.lastIndexOf("/");
+                    var base = cut < 0 ? "" : job.path.substring(0, cut);
+                    var target = files[0].replace(/\/+$/, "");
+                    var to = target.substring(0, target.lastIndexOf("/"));
+                    if (to.indexOf(":") == to.length - 1){
+                        to += "/";
+                    }
+                    var failed = function(){
+                        ssAlert(applocale.getString("backups/failed", "The restore could not start"));
+                    };
+                    $.ajax({url: "../../system/csrf/new", method: "GET", cache: false}).done(function(token){
+                        $.ajax({
+                            url: "../../system/backup/snapshots/restore",
+                            method: "POST",
+                            data: {job: job.job, snapshot: v.snapshot, paths: JSON.stringify([job.path]), base: base,
+                                to: to, conflict: action, csrft: String(token).replace(/"/g, "").trim()},
+                            success: function(data){
+                                if (data && data.error){
+                                    ssAlert({title: applocale.getString("backups/failed", "The restore could not start"), text: data.error});
+                                    return;
+                                }
+                                dlgToast(applocale.getString("backups/started", "Restore started. You will be notified when it is done."));
+                            },
+                            error: failed
+                        });
+                    }).fail(failed);
+                };
+                if (action == "overwrite"){
+                    ssConfirm({
+                        title: applocale.getString("backups/replace/title", "Replace the current one?"),
+                        text: applocale.getString("backups/replace/text", "The current version is overwritten by the one from {0}. Files that are only in the current folder are kept.").replace("{0}", backupTime(v.time)),
+                        confirmLabel: applocale.getString("backups/replace/ok", "Replace"),
+                        danger: true
+                    }, restore);
+                }else{
+                    restore();
+                }
+            }
+
+            function openBackupCenter(){
+                if (ao_module_virtualDesktop){
+                    parent.newFloatWindow({
+                        url: "Backup Center/index.html#restore",
+                        appicon: "Backup Center/img/module_icon.svg",
+                        width: 1080,
+                        height: 680,
+                        title: "Backup Center"
+                    });
+                }else{
+                    window.open(ao_root + "Backup Center/index.html#restore");
+                }
             }
 
             /* ---------------------------------------------------------------

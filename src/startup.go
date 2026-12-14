@@ -126,14 +126,13 @@ func RunStartup() {
 	DesktopInit()      //Start Desktop
 	LocaleInit()       //System locale files (./system/locale) and the system font library
 
-	//StorageDaemonInit() //Start File System handler daemon (for backup and other sync process)
-
 	//8 Start AGI and Subservice modules (Must start after module)
 	SharedSpaceInit()  //Shared collaboration space manager, must start before MeetRoom and AGI
 	MeetRoomInit()     //MeetRoom video conferencing signaling backend, before AGI so the meetroom lib can bind
 	notificationInit() //Notification system core + agents, must start before AGI so the notification lib can bind
 	OCREngineInit()    //Text recognition engine, before AGI so the ocr lib can bind
 	DownloaderInit()   //Download manager (Web Downloader), before AGI so the downloader lib can bind
+	BackupCenterInit() //Backup Center jobs and scheduler (mod/backup/manager), after the drives are mounted
 	AGIInit()          //ArOZ Javascript Gateway Interface, must start after fs
 	SchedulerInit()    //Start System Scheudler
 	SubserviceInit()   //Subservice Handler

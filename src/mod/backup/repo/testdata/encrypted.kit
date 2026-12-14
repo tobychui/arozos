@@ -1,0 +1,17 @@
+ArozOS Backup Center recovery kit
+
+Backup:       fixture
+Repository:   9289ae6b06be4d6168fdd3955094995d
+Created:      2026-12-01 09:00 UTC
+Recovery key: NSN6-KVSH-V6JI-AFR6-IYTD-6XNV-SXK2-7BMT-UJAY-XHEV-CBYB-XX7C-BS6Q
+
+This key opens the encrypted backup above when the passphrase is lost.
+Keep it somewhere safe and away from the backup disk: anyone who has it
+and the disk can read the backup.
+
+To restore without ArozOS, get the arozbackup tool (it is in the backup's
+.arozbackup/tools folder if it was put there, and in every ArozOS release)
+and run:
+
+  arozbackup snapshots <backup folder> --recovery-kit <this file>
+  arozbackup restore <backup folder> latest --to <folder> --recovery-kit <this file>

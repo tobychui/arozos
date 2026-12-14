@@ -57,6 +57,8 @@
         share:      S + '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
         //A folder with a person in front of it - the "Shared with me" drive
         sharedWithMe: S + '<path d="M11 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><circle cx="17.5" cy="14.5" r="2.5"/><path d="M13.5 21a4 4 0 0 1 8 0"/></svg>',
+        //A folder with a clock in front of it - the "Backup snapshots" drive
+        snapshots:  S + '<path d="M11 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><circle cx="17" cy="16.5" r="4.5"/><path d="M17 14.5v2l1.5 1"/></svg>',
         info:       S + '<circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>',
         selectAll:  S + '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
         clearSel:   S + '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
