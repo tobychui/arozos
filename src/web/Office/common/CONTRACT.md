@@ -665,6 +665,15 @@ What the framework then does:
 All three apps declare `saveFormats`; Sheets is the reference implementation
 (`sheets/sheets_io.js`, `SAVE_FORMATS`).
 
+**A file named after the wrong format (`sniffImport`).** Some programs write
+tab separated text into a `.csv`. `sniffImport(text, ext)` gets the text of
+every file opened through `importers` and returns null, or
+`{ext, title, message, yes, no}` to ask whether to reopen it as `ext` (plain
+strings, escaped by the framework). On yes the file is read by the importer of
+`ext` and, until another one is opened, saved, autosaved and named in the
+banner as that format, under its own file name. A format picked in Save as
+always wins.
+
 ## Import formats (`importFormats`) — reading what is never written
 
 Some formats can be read but not written back, and must not become the
