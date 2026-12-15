@@ -70,3 +70,4 @@ src/system/smb/secret.key
 /docs/agi/
 /src/system/downloader
 src/system/backup/backup.db
+src/system/backup/secret.key
