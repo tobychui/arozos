@@ -67,7 +67,7 @@ func cmdKeyList(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fs.Usage()
 		return exitUsage
 	}
-	tree, err := openLocation(pos[0])
+	tree, err := openLocation(ctx, pos[0], stderr)
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -105,7 +105,7 @@ func cmdKeyList(ctx context.Context, args []string, stdout, stderr io.Writer) in
 
 // openKeyRepo opens a location writable and unlocks its repository.
 func openKeyRepo(ctx context.Context, location string, sf *secretFlags, stderr io.Writer) (*keyRepo, error) {
-	tree, err := openWritable(location)
+	tree, err := openWritable(ctx, location, stderr)
 	if err != nil {
 		return nil, err
 	}

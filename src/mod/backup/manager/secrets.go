@@ -79,7 +79,18 @@ func openSealer(dir string) (*sealer, error) {
 // seal encrypts a secret for one job; the job id is bound in, so a sealed
 // secret copied to another job does not open.
 func (s *sealer) seal(jobID string, sec sealedSecret) (string, error) {
-	plain, err := json.Marshal(sec)
+	return s.sealValue(jobID, sec)
+}
+
+func (s *sealer) open(jobID, sealed string) (sealedSecret, error) {
+	var sec sealedSecret
+	err := s.openValue(jobID, sealed, &sec)
+	return sec, err
+}
+
+// sealValue encrypts v as JSON, bound to the key it is stored under.
+func (s *sealer) sealValue(bound string, v any) (string, error) {
+	plain, err := json.Marshal(v)
 	if err != nil {
 		return "", err
 	}
@@ -87,25 +98,25 @@ func (s *sealer) seal(jobID string, sec sealedSecret) (string, error) {
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return "", err
 	}
-	box := s.aead.Seal(nonce, nonce, plain, []byte(jobID))
+	box := s.aead.Seal(nonce, nonce, plain, []byte(bound))
 	return base64.StdEncoding.EncodeToString(box), nil
 }
 
-func (s *sealer) open(jobID, sealed string) (sealedSecret, error) {
-	var sec sealedSecret
+// openValue decrypts what sealValue sealed under the same key into v.
+func (s *sealer) openValue(bound, sealed string, v any) error {
 	box, err := base64.StdEncoding.DecodeString(sealed)
 	if err != nil || len(box) < s.aead.NonceSize() {
-		return sec, ErrNoSecret
+		return ErrNoSecret
 	}
 	n := s.aead.NonceSize()
-	plain, err := s.aead.Open(nil, box[:n], box[n:], []byte(jobID))
+	plain, err := s.aead.Open(nil, box[:n], box[n:], []byte(bound))
 	if err != nil {
-		return sec, ErrNoSecret
+		return ErrNoSecret
 	}
-	if err := json.Unmarshal(plain, &sec); err != nil {
-		return sec, ErrNoSecret
+	if err := json.Unmarshal(plain, v); err != nil {
+		return ErrNoSecret
 	}
-	return sec, nil
+	return nil
 }
 
 // secretOf returns the saved secret of a job.

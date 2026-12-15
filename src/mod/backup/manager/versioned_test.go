@@ -48,6 +48,12 @@ func TestVersionedJob(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		e := versionedEnv(t)
 		e.host.writeFiles(t, "user:/Photos", map[string]string{"a.jpg": "photo a", "trip/b.jpg": "photo b"})
+		// A restored copy is named after the date of the version it holds.
+		fi, err := os.Stat(e.host.path("user", "Photos/a.jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		copyName := "user:/Photos/a (" + fi.ModTime().UTC().Format("2006-01-02") + ").jpg"
 		v := e.add(e.versionedJob("Photos", "user:/Photos", "usb:/Backup", encrypted))
 		if (v.RecoveryKit != "") != encrypted {
 			t.Fatalf("encrypted %v: recovery kit %q", encrypted, v.RecoveryKit)
@@ -83,7 +89,7 @@ func TestVersionedJob(t *testing.T) {
 		if rec.Task != TaskRestore || rec.Status != "ok" || rec.Restore == nil || rec.Restore.Renamed != 1 {
 			t.Fatalf("restore %+v %s", rec, rec.Error)
 		}
-		got, _ := e.host.read(t, "user:/Photos/a (2026-12-14).jpg")
+		got, _ := e.host.read(t, copyName)
 		if got != "photo a" {
 			t.Errorf("restored copy holds %q", got)
 		}

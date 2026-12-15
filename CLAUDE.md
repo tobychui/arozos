@@ -442,8 +442,9 @@ per pool "other permission" and bridging a drive into another pool.
 
 ## What Backup Center is
 
-Mirror, sync and versioned backups of a user's folders to another drive,
-run by the server on a schedule, with safety checks that stop a run before
+Mirror, sync and versioned backups of a user's folders to another drive or
+a backup server (SFTP, SMB, FTP, WebDAV, S3), run by the server on a
+schedule or when a USB disk is plugged in, with safety checks that stop a run before
 it removes or rewrites much of a backup (mass deletion, files that look
 encrypted, bit rot). Versioned backups keep deduplicated, optionally
 encrypted snapshots with retention rules. Every user has it (group System
@@ -492,6 +493,16 @@ Tools).
   and `snapshots` is a reserved storage id. The File Manager greys out
   writes there through a drive view
   ([`js/explorer/snapshots.js`](src/web/SystemAO/file_system/js/explorer/snapshots.js)).
+- **Backup servers:** saved per user in `manager/remotes.go`, endpoints
+  `/system/backup/remotes/*` in [`src/backup.remotes.go`](src/backup.remotes.go).
+  A job on one has the target `remote:/<server id>/<folder>`, so `remote`
+  is a reserved storage id. Passwords and SSH keys are sealed like
+  passphrases and never sent back; host keys and certificates are trusted
+  on first use. Non-admins connect through `netguard`; a server an admin
+  shares connects as the admin, keeps other users below `users/<name>/`,
+  hides its address from them and counts their quota. The backends are in
+  `mod/backup/backend/` (`remote` holds what they share, `connect` opens a
+  location URL); they take the caller's dialer, never dial on their own.
 
 ## What the built-in SMB server is
 

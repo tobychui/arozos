@@ -33,13 +33,14 @@ function wizDefaults() {
         source: "",
         target: "",
         targetDrive: "",
+        targetRemote: "",
         kind: "mirror",
         settings: { deletion: "keep", keepDays: 30, overwrite: "replace", recycleDays: 30, rehashDays: 0, readBack: false, exclude: [] },
         versioned: { retention: { last: 24, hourly: 0, daily: 7, weekly: 4, monthly: 12, yearly: 3, withinDays: 0 }, encrypted: false, rehashDays: 90, exclude: [] },
         passphrase: "",
         passphrase2: "",
         origTarget: "",
-        schedule: { type: "daily", at: "02:00", days: [1, 2, 3, 4, 5], every: 60, everyUnit: 60, cron: "0 2 * * *", window: null },
+        schedule: { type: "daily", at: "02:00", days: [1, 2, 3, 4, 5], every: 60, everyUnit: 60, cron: "0 2 * * *", window: null, connHours: 0 },
         name: "",
         notify: "failures",
         unattended: "cancel",
@@ -63,6 +64,11 @@ BC.openWizard = function (job) {
         W.source = job.source;
         W.target = job.target;
         W.targetDrive = BC.driveName(job.target);
+        var rm = BC.splitRemote(job.target);
+        if (rm) {
+            W.targetRemote = rm.id;
+            W.targetDrive = "";
+        }
         W.kind = job.kind;
         W.settings = $.extend(W.settings, job.settings);
         W.settings.exclude = job.settings.exclude || [];
@@ -80,6 +86,10 @@ BC.openWizard = function (job) {
         if (s.type === "interval") {
             W.schedule.everyUnit = s.every % 60 === 0 ? 60 : 1;
         }
+        if (s.type === "connected") {
+            W.schedule.connHours = Math.round((s.every || 0) / 60);
+            W.schedule.every = 60;
+        }
         if (!s.days || s.days.length === 0) {
             W.schedule.days = [1, 2, 3, 4, 5];
         }
@@ -93,7 +103,7 @@ BC.openWizard = function (job) {
     }
     BC.openLayer('<div class="dialog" id="wizard"></div>');
     wizDraw();
-    BC.get("system/backup/drives").then(function (drives) {
+    $.when(BC.get("system/backup/drives"), BC.loadRemotes()).then(function (drives) {
         W.drives = drives || [];
         if (W.step === 1) {
             wizDraw();
@@ -155,10 +165,35 @@ function driveOK(d) {
     if (!d.writable) {
         return BC.T("wiz/driveReadOnly", "You cannot write to this drive");
     }
-    if (!d.keepsTimes) {
-        return BC.T("wiz/driveNoTimes", "This kind of drive cannot keep file dates, which backups need");
-    }
     return "";
+}
+
+// targetKeepsTimes: mirror and sync backups need a place that keeps file
+// dates; versioned backups do not.
+function targetKeepsTimes() {
+    if (W.targetRemote) {
+        var r = BC.remoteById(W.targetRemote);
+        return !r || r.keepsTimes;
+    }
+    var d = (W.drives || []).filter(function (x) {
+        return x.id === W.targetDrive;
+    })[0];
+    return !d || d.keepsTimes;
+}
+
+// remoteChoices lists the servers in the Where step.
+function remoteChoices() {
+    var list = BC.state.remotes || [];
+    var html = '<div class="choice-head">' + BC.esc(BC.T("remote/title", "Backup servers")) + '</div><div class="choices">' + list.map(function (r) {
+        var k = BC.remoteKind(r.kind);
+        return '<div class="choice' + (W.targetRemote === r.id ? " on" : "") + '" data-remote="' + BC.esc(r.id) + '"><i class="' + k.icon + ' icon ico"></i><div style="flex:1;min-width:0"><b>' +
+            BC.esc(r.name) + "</b><small>" + BC.esc(BC.remoteFacts(r)) + "</small>" +
+            (!r.mine && r.quota > 0 ? '<div class="meter">' + BC.bar(r.used / r.quota * 100, BC.spaceClass(r.used / r.quota * 100)) + "</div>" : "") + "</div>" +
+            (r.shared && !r.mine ? '<span class="tag">' + BC.esc(BC.T("remote/sharedTag", "Shared")) + "</span>" : "") + "</div>";
+    }).join("") +
+        '<div class="choice add" data-wiz="addRemote"><i class="plus icon ico"></i><div><b>' + BC.esc(BC.T("remote/add", "Add server")) + "</b><small>" +
+        BC.esc(BC.T("remote/addHint", "SFTP, SMB, FTP, WebDAV or S3")) + "</small></div></div></div>";
+    return html;
 }
 
 function wizTarget() {
@@ -172,17 +207,33 @@ function wizTarget() {
     }).map(function (d) {
         var why = driveOK(d);
         var space = d.total > 0 ? BC.T("drive/free", "{free} free of {total}", { free: BC.bytes(d.free), total: BC.bytes(d.total) }) : BC.kindLabel(d.kind);
+        if (!d.keepsTimes) {
+            space += " · " + BC.T("remote/versionedOnly", "Versioned backups only");
+        }
         return '<div class="choice' + (W.targetDrive === d.id ? " on" : "") + (why ? " off" : "") + '" data-drive="' + BC.esc(d.id) + '" title="' + BC.esc(why) + '">' +
             BC.diskIcon(d.kind).replace('class="disk"', 'class="ico"') + '<div style="flex:1;min-width:0"><b>' + BC.esc(d.name) + "</b><small>" +
             BC.esc(why || space) + "</small>" + (d.total > 0 && !why ? '<div class="meter">' + BC.bar((1 - d.free / d.total) * 100, BC.spaceClass((1 - d.free / d.total) * 100)) + "</div>" : "") + "</div>" +
             (d.kind === "backup" ? '<span class="tag">' + BC.esc(BC.T("wiz/recommended", "Best")) + "</span>" : "") + "</div>";
     }).join("");
     html += '<div class="choices">' + (cards || '<div class="muted">' + BC.esc(BC.T("wiz/noDrives", "There is no other drive you can write to.")) + "</div>") + "</div>";
+    html += remoteChoices();
     var drive = W.drives.filter(function (d) {
         return d.id === W.targetDrive;
     })[0];
     if (W.error) {
         html += '<div class="note bad"><i class="times circle icon"></i><div>' + BC.esc(W.error) + "</div></div>";
+    }
+    if (W.targetRemote) {
+        var rs = BC.splitRemote(W.target);
+        var server = BC.remoteById(W.targetRemote);
+        html += '<div class="field"><label>' + BC.esc(BC.T("remote/targetFolder", "Folder on that server")) + "</label>" +
+            '<input class="input" id="wizRemoteFolder" value="' + BC.esc(rs ? rs.folder : "") + '" placeholder="' + BC.esc(folderName(W.source)) + '">' +
+            '<div class="hint">' + BC.esc(server && !server.mine ? BC.T("remote/targetHintShared", "Inside your own folder on the shared server. It is made for you.") :
+                BC.T("remote/targetHint", "Inside the server's backup folder. It is made for you.")) + "</div></div>";
+        if (server && !server.keepsTimes) {
+            html += '<div class="note"><i class="info circle icon"></i><div>' + BC.esc(BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.")) + "</div></div>";
+        }
+        return html;
     }
     html += '<div class="field"><label>' + BC.esc(BC.T("wiz/targetFolder", "Folder on that disk")) + '</label><div class="path-pick">' +
         '<input class="input" id="wizTarget" value="' + BC.esc(W.target) + '" placeholder="' + BC.esc((W.targetDrive || "usb") + ":/Backups") + '">' +
@@ -198,15 +249,25 @@ function wizTarget() {
 
 function wizMode() {
     var s = W.settings;
+    var keeps = targetKeepsTimes();
+    if (!keeps && W.kind !== "versioned" && !W.edit) {
+        W.kind = "versioned";
+    }
+    var noCopy = (W.edit && W.kind === "versioned") || !keeps;
+    var noCopyWhy = !keeps ? ' title="' + BC.esc(BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.")) + '"' : "";
     var html = '<p class="lead">' + BC.esc(BC.T("wiz/modeLead", "Decide what happens in the backup when you delete or change files.")) + "</p>" +
         '<div class="choices three">' +
-        '<div class="choice' + (W.kind === "mirror" ? " on" : "") + (W.edit && W.kind === "versioned" ? " off" : "") + '" data-kind="mirror"><i class="clone outline icon ico"></i><div><b>' + BC.esc(BC.T("kind/mirror", "Mirror")) + "</b><small>" +
+        '<div class="choice' + (W.kind === "mirror" ? " on" : "") + (noCopy ? " off" : "") + '" data-kind="mirror"' + noCopyWhy + '><i class="clone outline icon ico"></i><div><b>' + BC.esc(BC.T("kind/mirror", "Mirror")) + "</b><small>" +
         BC.esc(BC.T("wiz/mirrorText", "An exact copy. What you delete or change here is deleted or changed in the backup too, after a stay in its recycle area.")) + "</small></div></div>" +
-        '<div class="choice' + (W.kind === "sync" ? " on" : "") + (W.edit && W.kind === "versioned" ? " off" : "") + '" data-kind="sync"><i class="sync alternate icon ico"></i><div><b>' + BC.esc(BC.T("kind/sync", "Sync")) + "</b><small>" +
+        '<div class="choice' + (W.kind === "sync" ? " on" : "") + (noCopy ? " off" : "") + '" data-kind="sync"' + noCopyWhy + '><i class="sync alternate icon ico"></i><div><b>' + BC.esc(BC.T("kind/sync", "Sync")) + "</b><small>" +
         BC.esc(BC.T("wiz/syncText", "Adds and updates files but keeps what you delete. Good for photo archives and for files you clear off this disk.")) + "</small></div></div>" +
         '<div class="choice' + (W.kind === "versioned" ? " on" : "") + (W.edit && W.kind !== "versioned" ? " off" : "") + '" data-kind="versioned"><i class="archive icon ico"></i><div><b>' + BC.esc(BC.T("kind/versioned", "Versioned")) + "</b><small>" +
         BC.esc(BC.T("wiz/versionedText", "Keeps snapshots you can go back to, file by file, stored compactly and optionally encrypted. Protects against ransomware and mistakes.")) + "</small></div>" +
         '<span class="tag">' + BC.esc(BC.T("wiz/safest", "Safest")) + "</span></div></div>";
+    if (!keeps) {
+        html += '<div class="note"><i class="info circle icon"></i><div>' + BC.esc(W.targetRemote ? BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.") :
+            BC.T("wiz/driveVersionedOnly", "This drive keeps no file dates, so it holds versioned backups only.")) + "</div></div>";
+    }
     if (W.kind === "versioned") {
         return html + wizVersioned();
     }
@@ -286,6 +347,11 @@ function wizWhen() {
     var s = W.schedule;
     var types = [["manual", "wiz/schedManual", "By hand"], ["interval", "wiz/schedInterval", "Repeating"], ["daily", "wiz/schedDaily", "Daily"],
         ["weekly", "wiz/schedWeekly", "Weekly"], ["cron", "wiz/schedCron", "Advanced"]];
+    if (!W.targetRemote) {
+        types.push(["connected", "wiz/schedConnected", "When connected"]);
+    } else if (s.type === "connected") {
+        s.type = "daily";
+    }
     var html = '<p class="lead">' + BC.esc(BC.T("wiz/whenLead", "Choose when the backup runs. You can always start it by hand as well.")) + "</p>" +
         '<div class="field"><div class="seg" id="wizSched">' + types.map(function (t) {
             return '<button type="button" data-sched="' + t[0] + '" class="' + (s.type === t[0] ? "on" : "") + '">' + BC.esc(BC.T(t[1], t[2])) + "</button>";
@@ -310,6 +376,12 @@ function wizWhen() {
             html += '<div class="field"><label>' + BC.esc(BC.T("wiz/cron", "Cron expression")) + '</label><input class="input mono" id="wizCron" value="' + BC.esc(s.cron) + '" style="max-width:280px">' +
                 '<div class="hint">' + BC.esc(BC.T("wiz/cronHint", "Minute, hour, day of month, month, day of week. 0 2 * * 1-5 runs at 02:00 on weekdays.")) + "</div></div>";
             break;
+        case "connected":
+            html += '<div class="note"><i class="usb icon"></i><div>' + BC.esc(BC.T("wiz/connectedNote", "The backup runs when its drive appears, such as a USB disk being plugged in. Another disk under the same name does not start it: only the one that holds this backup.")) + "</div></div>" +
+                '<div class="field"><label>' + BC.esc(BC.T("wiz/connectedEvery", "While it stays connected, also run every")) + '</label><div class="row"><input class="input narrow" id="wizConnEvery" type="number" min="0" max="168" value="' +
+                BC.esc(s.connHours || "") + '" placeholder="0"><span class="muted">' + BC.esc(BC.T("wiz/hours", "hours")) + "</span></div>" +
+                '<div class="hint">' + BC.esc(BC.T("wiz/connectedEveryHint", "Empty runs it once each time the drive is connected.")) + "</div></div>";
+            break;
         default:
             html += '<div class="note"><i class="hand point up outline icon"></i><div>' + BC.esc(BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer.")) + "</div></div>";
     }
@@ -329,7 +401,7 @@ function wizReview() {
     var html = '<div class="field"><label>' + BC.esc(BC.T("wiz/name", "Name")) + '</label><input class="input" id="wizName" value="' + BC.esc(W.name) + '" maxlength="80"></div>' +
         '<div class="review">' +
         '<div><span>' + BC.esc(BC.T("fact/source", "Backs up")) + '</span><b class="mono">' + BC.esc(W.source) + "</b></div>" +
-        '<div><span>' + BC.esc(BC.T("fact/target", "Into")) + '</span><b class="mono">' + BC.esc(W.target) + "</b></div>" +
+        '<div><span>' + BC.esc(BC.T("fact/target", "Into")) + '</span><b class="mono">' + BC.esc(BC.placeName(W.target)) + "</b></div>" +
         '<div><span>' + BC.esc(BC.T("wiz/kind", "Kind")) + "</span><b>" + BC.esc(BC.kindName(W.kind)) + " · " + BC.esc(W.kind === "versioned" ?
             BC.T("wiz/keeps", "keeps {what}", { what: BC.retentionText(W.versioned.retention) }) + (W.versioned.encrypted ? " · " + BC.T("fact/encrypted", "Encrypted, AES-256") : "") :
             BC.deletionText({ kind: W.kind, settings: W.settings })) + "</b></div>" +
@@ -382,6 +454,8 @@ function wizSchedule() {
         out.days = s.days.slice().sort();
     } else if (s.type === "cron") {
         out.cron = s.cron;
+    } else if (s.type === "connected" && s.connHours > 0) {
+        out.every = s.connHours * 60;
     }
     if ((s.type === "interval" || s.type === "cron") && s.window) {
         out.window = s.window;
@@ -399,7 +473,12 @@ function wizRead() {
             W.source = $.trim(v("wizSource"));
             break;
         case 1:
-            W.target = $.trim(v("wizTarget") || "");
+            if (W.targetRemote) {
+                var folder = $.trim(v("wizRemoteFolder") || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+                W.target = "remote:/" + W.targetRemote + (folder ? "/" + folder : "");
+            } else {
+                W.target = $.trim(v("wizTarget") || "");
+            }
             break;
         case 2:
             if (W.kind === "versioned") {
@@ -443,6 +522,9 @@ function wizRead() {
             if (v("wizCron") !== null) {
                 s.cron = $.trim(v("wizCron"));
             }
+            if (v("wizConnEvery") !== null) {
+                s.connHours = Math.max(0, parseInt(v("wizConnEvery"), 10) || 0);
+            }
             if (v("wizFrom") !== null) {
                 s.window = { from: v("wizFrom") || "22:00", to: v("wizTo") || "06:00" };
             }
@@ -470,6 +552,9 @@ function wizCheck() {
             if (!/^[^\/:]+:\//.test(W.target)) {
                 return BC.T("wiz/needTarget", "Pick where the backup goes");
             }
+            if (W.targetRemote) {
+                return /(^|\/)\.\.(\/|$)/.test(W.target) ? BC.T("remote/badFolder", "The folder name cannot contain ..") : "";
+            }
             var a = W.source.replace(/\/+$/, "").toLowerCase() + "/", b = W.target.replace(/\/+$/, "").toLowerCase() + "/";
             if (a.indexOf(b) === 0 || b.indexOf(a) === 0) {
                 return BC.T("wiz/overlap", "The backup cannot go inside the folder it backs up, or the other way round");
@@ -495,6 +580,9 @@ function wizCheck() {
             }
             if (s.type === "cron" && s.cron.split(/\s+/).length !== 5) {
                 return BC.T("wiz/badCron", "A cron expression has five fields");
+            }
+            if (s.type === "connected" && s.connHours > 168) {
+                return BC.T("wiz/badEvery", "Pick between 5 minutes and 7 days");
             }
             return "";
         case 4:
@@ -609,6 +697,14 @@ $(document).on("click", "#wizard [data-wiz]", function () {
                 W.target = path;
             });
             break;
+        case "addRemote":
+            wizRead();
+            BC.openRemote(null, function (v) {
+                if (W && v && v.id) {
+                    selectRemote(v.id);
+                }
+            });
+            break;
     }
 });
 
@@ -642,12 +738,29 @@ $(document).on("click", "#wizard [data-drive]", function () {
     }
     var id = $(this).attr("data-drive");
     wizRead();
-    var keep = W.target && BC.driveName(W.target) === id;
+    var keep = W.target && !W.targetRemote && BC.driveName(W.target) === id;
     W.targetDrive = id;
+    W.targetRemote = "";
     if (!keep) {
         W.target = id + ":/Backups/" + folderName(W.source).replace(/[\\\/:*?"<>|]/g, "_");
     }
     wizDraw();
+});
+
+// selectRemote picks a server as the Where step's target.
+function selectRemote(id) {
+    var keep = W.targetRemote === id && W.target;
+    W.targetRemote = id;
+    W.targetDrive = "";
+    if (!keep) {
+        W.target = "remote:/" + id + "/" + folderName(W.source).replace(/[\\\/:*?"<>|]/g, "_");
+    }
+    wizDraw();
+}
+
+$(document).on("click", "#wizard [data-remote]", function () {
+    wizRead();
+    selectRemote($(this).attr("data-remote"));
 });
 
 $(document).on("click", "#wizard [data-kind]", function () {

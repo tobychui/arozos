@@ -15,6 +15,10 @@ const (
 	ScheduleDaily    = "daily"    // every day at At
 	ScheduleWeekly   = "weekly"   // on Days at At
 	ScheduleCron     = "cron"     // a five-field cron expression
+	// ScheduleConnected runs when the backup drive appears, such as a USB
+	// disk being plugged in, and again every Every minutes while it stays
+	// (0: once each time it appears). Drives only, not servers.
+	ScheduleConnected = "connected"
 )
 
 // Limits of a schedule.
@@ -28,7 +32,7 @@ const (
 // the server is back.
 type Schedule struct {
 	Type  string `json:"type"`
-	Every int    `json:"every,omitempty"` // interval: minutes between runs
+	Every int    `json:"every,omitempty"` // interval, connected: minutes between runs
 	At    string `json:"at,omitempty"`    // daily, weekly: "HH:MM"
 	Days  []int  `json:"days,omitempty"`  // weekly: 0 Sunday to 6 Saturday
 	Cron  string `json:"cron,omitempty"`  // cron: "minute hour day month weekday"
@@ -85,6 +89,10 @@ func (s Schedule) Validate() error {
 	case ScheduleCron:
 		if _, err := ParseCron(s.Cron); err != nil {
 			return err
+		}
+	case ScheduleConnected:
+		if s.Every != 0 && (s.Every < MinInterval || s.Every > MaxInterval) {
+			return fmt.Errorf("the interval must be between %d minutes and %d days", MinInterval, MaxInterval/1440)
 		}
 	default:
 		return fmt.Errorf("unknown schedule %q", s.Type)
@@ -147,7 +155,8 @@ func (s Schedule) Next(t time.Time) time.Time {
 }
 
 // Period is the usual time between two runs, used to judge whether a
-// backup is overdue; 0 for a manual schedule.
+// backup is overdue; 0 for a manual schedule, or one that waits for a
+// drive.
 func (s Schedule) Period(now time.Time) time.Duration {
 	switch s.Type {
 	case ScheduleInterval:

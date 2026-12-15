@@ -313,6 +313,12 @@ BC.scheduleText = function (s) {
         case "cron":
             text = BC.T("sched/cron", "Cron: {expr}", { expr: s.cron });
             break;
+        case "connected":
+            text = BC.T("sched/connected", "When the drive is connected");
+            if (s.every > 0) {
+                text += BC.T("sched/connectedEvery", ", then every {n} hours", { n: Math.round(s.every / 60) });
+            }
+            return text;
         default:
             return BC.T("sched/manual", "Only when you run it");
     }

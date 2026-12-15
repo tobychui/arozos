@@ -54,8 +54,8 @@ func fail(stderr io.Writer, err error) int {
 
 // openRepo opens the versioned backup at location read-only and unlocks it
 // when it is encrypted. Close the returned tree when done.
-func openRepo(ctx context.Context, location string, sf *secretFlags, stderr io.Writer) (*repo.Repository, backend.Tree, error) {
-	tree, err := openLocation(location)
+func openRepo(ctx context.Context, location string, sf *secretFlags, stderr io.Writer) (*repo.Repository, backend.Store, error) {
+	tree, err := openLocation(ctx, location, stderr)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -8,8 +8,7 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
-	"imuslab.com/arozos/mod/backup/manager/adapter"
-	"imuslab.com/arozos/mod/backup/mirror"
+	"imuslab.com/arozos/mod/backup/backend/connect"
 )
 
 // ToolsDir is where "put the restore tool on this disk" copies the
@@ -45,16 +44,12 @@ func (m *Manager) PutTool(ctx context.Context, jobID, name string, r io.Reader, 
 	if err != nil {
 		return err
 	}
-	dst, err := m.host.Resolve(j.Owner, j.Target)
-	if err != nil {
-		return err
-	}
-	tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
+	tree, err := m.openTarget(ctx, j.Owner, j.Target, true)
 	if err != nil {
 		return err
 	}
 	defer tree.Close()
-	if _, err := mirror.Open(ctx, tree); err != nil {
+	if _, err := backup.ReadManifest(ctx, tree); err != nil {
 		return err
 	}
 	return tree.Put(ctx, ToolsDir+"/"+name, r, size)
@@ -67,15 +62,15 @@ func (m *Manager) Tools(ctx context.Context, jobID string) ([]backend.Info, erro
 	if err != nil {
 		return nil, err
 	}
-	dst, err := m.host.Resolve(j.Owner, j.Target)
+	s, err := m.openTarget(ctx, j.Owner, j.Target, false)
 	if err != nil {
 		return nil, err
 	}
-	tree, err := adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
+	defer s.Close()
+	tree, err := connect.Tree(s)
 	if err != nil {
-		return nil, err
+		return []backend.Info{}, nil // buckets have no tools folder
 	}
-	defer tree.Close()
 	list, err := tree.ReadDir(ctx, ToolsDir)
 	if errors.Is(err, backend.ErrNotExist) {
 		return []backend.Info{}, nil

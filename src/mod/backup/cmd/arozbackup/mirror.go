@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup"
+	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/mirror"
 )
 
@@ -70,21 +71,19 @@ func openMirror(ctx context.Context, spec string, writable bool, stderr io.Write
 	var tg *mirror.Target
 	var closeTree func()
 	var err error
+	open := openLocation
 	if writable {
-		tree, oerr := openWritable(spec)
-		if oerr == nil {
-			closeTree = func() { tree.Close() }
-			tg, err = mirror.Open(ctx, tree)
-		}
-		err = firstErr(oerr, err)
-	} else {
-		tree, oerr := openLocation(spec)
-		if oerr == nil {
-			closeTree = func() { tree.Close() }
-			tg, err = mirror.Open(ctx, tree)
-		}
-		err = firstErr(oerr, err)
+		open = openWritable
 	}
+	s, oerr := open(ctx, spec, stderr)
+	if oerr == nil {
+		closeTree = func() { s.Close() }
+		var tree backend.Tree
+		if tree, err = treeOf(s, spec); err == nil {
+			tg, err = mirror.Open(ctx, tree)
+		}
+	}
+	err = firstErr(oerr, err)
 	if err != nil {
 		if closeTree != nil {
 			closeTree()

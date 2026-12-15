@@ -133,7 +133,7 @@ func adoptID(ctx context.Context, r *repo.Repository) string {
 }
 
 // prepareVersioned opens the repository in tree, or makes one there.
-func (m *Manager) prepareVersioned(ctx context.Context, tree backend.Tree, j Job) (prepared, error) {
+func (m *Manager) prepareVersioned(ctx context.Context, tree backend.Store, j Job) (prepared, error) {
 	r, err := repo.Open(ctx, tree)
 	if err == nil {
 		if !r.Encrypted() {
@@ -171,7 +171,7 @@ func (m *Manager) prepareVersioned(ctx context.Context, tree backend.Tree, j Job
 }
 
 // createRepo makes a new repository for a job.
-func (m *Manager) createRepo(ctx context.Context, tree backend.Tree, j Job, allowNonEmpty bool) (prepared, error) {
+func (m *Manager) createRepo(ctx context.Context, tree backend.Store, j Job, allowNonEmpty bool) (prepared, error) {
 	co := repo.CreateOptions{
 		Label:         j.Name,
 		CreatedBy:     m.program(),
@@ -203,22 +203,13 @@ func (m *Manager) createRepo(ctx context.Context, tree backend.Tree, j Job, allo
 
 // openRepo opens a versioned job's repository as its owner and unlocks it
 // with the saved secret.
-func (m *Manager) openRepo(ctx context.Context, j Job, write bool) (*repo.Repository, backend.Tree, error) {
+func (m *Manager) openRepo(ctx context.Context, j Job, write bool) (*repo.Repository, backend.Store, error) {
 	if j.Kind != KindVersioned {
 		return nil, nil, errors.New("this backup keeps no snapshots")
 	}
-	dst, err := m.host.Resolve(j.Owner, j.Target)
+	tree, err := m.openTarget(ctx, j.Owner, j.Target, write)
 	if err != nil {
-		return nil, nil, fmt.Errorf("the backup folder cannot be used: %w", err)
-	}
-	var tree backend.Tree
-	if write {
-		tree, err = adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
-	} else {
-		tree, err = adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("the backup folder cannot be opened: %w", err)
+		return nil, nil, err
 	}
 	r, err := repo.Open(ctx, tree)
 	if err != nil {
@@ -248,7 +239,7 @@ func (m *Manager) unlockSaved(ctx context.Context, r *repo.Repository, j Job) er
 func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 	ctx := t.ctx
 	j := t.job
-	src, dst, err := m.resolveBoth(j)
+	src, err := m.resolveSource(j)
 	if err != nil {
 		m.failure(t, rec, err)
 		return
@@ -259,9 +250,9 @@ func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 		return
 	}
 	defer s.Close()
-	tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
+	tree, err := m.openTarget(ctx, j.Owner, j.Target, true)
 	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the backup folder cannot be written: %w", err))
+		m.failure(t, rec, err)
 		return
 	}
 	defer tree.Close()
@@ -563,13 +554,9 @@ func (m *Manager) SetSecret(ctx context.Context, jobID, passphrase, kit string) 
 	if !given {
 		return errors.New("enter the passphrase or the recovery kit")
 	}
-	dst, err := m.host.Resolve(j.Owner, j.Target)
+	tree, err := m.openTarget(ctx, j.Owner, j.Target, false)
 	if err != nil {
-		return fmt.Errorf("the backup folder cannot be used: %w", err)
-	}
-	tree, err := adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
-	if err != nil {
-		return fmt.Errorf("the backup folder cannot be opened: %w", err)
+		return err
 	}
 	defer tree.Close()
 	r, err := repo.Open(ctx, tree)
@@ -677,11 +664,7 @@ type Inspection struct {
 // Inspect looks at the backup in a folder as user. An encrypted backup is
 // unlocked when a passphrase or kit is given.
 func (m *Manager) Inspect(ctx context.Context, user, vpath, passphrase, kit string) (*Inspection, error) {
-	loc, err := m.host.Resolve(user, vpath)
-	if err != nil {
-		return nil, err
-	}
-	tree, err := adapter.OpenTargetReadOnly(loc.Folder, loc.Access)
+	tree, err := m.openTarget(ctx, user, vpath, false)
 	if err != nil {
 		return nil, err
 	}
@@ -692,8 +675,9 @@ func (m *Manager) Inspect(ctx context.Context, user, vpath, passphrase, kit stri
 	}
 	in := &Inspection{ID: man.ID, Label: man.Label, Kind: string(man.Kind), Created: man.Created, CreatedBy: man.CreatedBy}
 	m.mu.Lock()
+	place := m.placeOfLocked(user, vpath)
 	for _, j := range m.jobs {
-		if overlaps(j.Target, vpath) {
+		if overlaps(m.placeOfLocked(j.Owner, j.Target), place) {
 			in.UsedBy = j.Name
 		}
 	}
@@ -737,7 +721,7 @@ func (m *Manager) Inspect(ctx context.Context, user, vpath, passphrase, kit stri
 // repoEntry is a repository kept open for browsing.
 type repoEntry struct {
 	r      *repo.Repository
-	tree   backend.Tree
+	tree   backend.Store
 	loaded time.Time // when the index was last read
 	used   time.Time
 	refs   int

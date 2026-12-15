@@ -113,7 +113,7 @@ func openStore(dir string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range []string{tableJobs, tableState, tableRuns, tableSettings, tableSecrets} {
+	for _, t := range []string{tableJobs, tableState, tableRuns, tableSettings, tableSecrets, tableRemotes, tableUsage} {
 		if !db.TableExists(t) {
 			if err := db.NewTable(t); err != nil {
 				db.Close()

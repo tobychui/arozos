@@ -181,6 +181,21 @@ func (j *Job) Validate() error {
 			return fmt.Errorf("%q is not a path on a drive", p.path)
 		}
 	}
+	if IsRemoteTarget(j.Source) {
+		return errors.New("the folder to back up must be on a drive of this server")
+	}
+	if IsRemoteTarget(j.Target) {
+		_, folder, ok := splitRemoteTarget(j.Target)
+		if !ok {
+			return fmt.Errorf("%q is not a folder on a backup server", j.Target)
+		}
+		if err := checkRemoteFolder(folder); err != nil {
+			return err
+		}
+		if j.Schedule.Type == ScheduleConnected {
+			return errors.New("\"when the drive is connected\" works with drives of this server, not with backup servers")
+		}
+	}
 	if overlaps(j.Source, j.Target) {
 		return errors.New("the backup folder must not be inside the folder it backs up, nor the other way round")
 	}

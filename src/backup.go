@@ -59,6 +59,7 @@ func BackupCenterInit() {
 		HostName:         *host_name,
 		CacheDir:         filepath.Join(*tmp_directory, "backup"), //tmp_directory already ends in tmp/ (main.go)
 		SnapshotsChanged: snapshotDriveChanged,
+		Dial:             backupDialFor,
 	})
 	if err != nil {
 		systemWideLogger.PrintAndLog("Backup", "Backup Center disabled", err)
@@ -103,6 +104,7 @@ func BackupCenterInit() {
 	router.HandleFunc("/system/backup/jobs/cancel", handleBackupJobAction)
 	router.HandleFunc("/system/backup/jobs/repair", handleBackupJobAction)
 	backupSnapshotRoutes(router)
+	backupRemoteRoutes(router)
 	router.HandleFunc("/system/backup/runs/list", handleBackupRunList)
 	router.HandleFunc("/system/backup/runs/get", handleBackupRunGet)
 	router.HandleFunc("/system/backup/runs/clear", handleBackupRunClear)
@@ -694,6 +696,7 @@ type backupTarget struct {
 	Kind     string               `json:"kind"`
 	Target   string               `json:"target"`
 	Drive    *backupDrive         `json:"drive"`
+	Remote   *backupRemoteBrief   `json:"remote,omitempty"`
 	Error    string               `json:"error,omitempty"` // why the drive cannot be reached
 	Verified *backupmgr.RunRecord `json:"verified,omitempty"`
 	Tools    []string             `json:"tools"`
@@ -717,7 +720,18 @@ func handleBackupTargets(w http.ResponseWriter, r *http.Request) {
 				owner = u
 			}
 		}
-		if fsh, err := backupDriveOf(owner, v.Target); err != nil {
+		if backupmgr.IsRemoteTarget(v.Target) {
+			t.Remote = backupRemoteOf(v.Owner, v.Target)
+			if t.Remote == nil {
+				t.Error = backupmgr.ErrNoRemote.Error()
+			} else if tools, err := backupManager.Tools(ctx, v.ID); err != nil {
+				t.Error = err.Error()
+			} else {
+				for _, f := range tools {
+					t.Tools = append(t.Tools, filepath.Base(f.Name))
+				}
+			}
+		} else if fsh, err := backupDriveOf(owner, v.Target); err != nil {
 			t.Error = err.Error()
 		} else {
 			kind := "local"

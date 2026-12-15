@@ -12,6 +12,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/backend/connect"
 	"imuslab.com/arozos/mod/backup/mirror"
 	"imuslab.com/arozos/mod/backup/repo"
 )
@@ -83,7 +84,7 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	code := exitOK
-	tree, err := openLocation(location)
+	tree, err := openLocation(ctx, location, stderr)
 	if err == nil {
 		res.Manifest, err = backup.ReadManifest(ctx, tree)
 		if err == nil && res.Manifest.Kind == backup.KindMirror {
@@ -193,8 +194,13 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-func readMirrorInfo(ctx context.Context, tree backend.Tree) *mirrorInfo {
+func readMirrorInfo(ctx context.Context, s backend.Store) *mirrorInfo {
 	mi := &mirrorInfo{}
+	tree, err := connect.Tree(s)
+	if err != nil {
+		mi.Error = err.Error()
+		return mi
+	}
 	tg, err := mirror.Open(ctx, tree)
 	if err != nil {
 		mi.Error = err.Error()
@@ -213,7 +219,7 @@ func readMirrorInfo(ctx context.Context, tree backend.Tree) *mirrorInfo {
 	return mi
 }
 
-func readRepoInfo(ctx context.Context, tree backend.Tree) *repoInfo {
+func readRepoInfo(ctx context.Context, tree backend.Store) *repoInfo {
 	ri := &repoInfo{}
 	r, err := repo.Open(ctx, tree)
 	if err != nil {

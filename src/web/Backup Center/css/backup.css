@@ -518,6 +518,10 @@ textarea.input {
     margin-bottom: 10px;
 }
 
+.section-head > .btn {
+    margin-left: auto;
+}
+
 .section-head h2 {
     margin: 0;
     font-size: 15px;
@@ -1082,6 +1086,80 @@ textarea.input {
     width: 40px;
     height: 40px;
     flex: none;
+}
+
+/* Backup servers */
+.remote-ico {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+}
+
+.remote-ico i.icon {
+    margin: 0;
+    height: auto;
+}
+
+.remote-card,
+.target {
+    min-width: 0;
+}
+
+.ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#remoteLayer {
+    z-index: 60;
+}
+
+.note.good {
+    background: var(--ok-soft);
+}
+
+.note.good i.icon {
+    color: var(--ok);
+}
+
+.note .fp {
+    margin: 8px 0 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--chip);
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.seg button i.icon {
+    margin: 0 5px 0 0;
+}
+
+.seg button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.choice-head {
+    margin: 18px 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--dim);
+}
+
+.choice.add {
+    border-style: dashed;
+    color: var(--dim);
 }
 
 .target .name {

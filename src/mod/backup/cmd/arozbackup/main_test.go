@@ -162,10 +162,14 @@ func TestInfoBadLocations(t *testing.T) {
 	}{
 		{filepath.Join(t.TempDir(), "missing"), "does not exist"},
 		{file, "is a file"},
-		{"sftp://user@host/backups", "SFTP locations are not supported"},
-		{"S3://bucket/x", "S3 locations are not supported"},
+		{"sftp://user:pw@host/backups", "do not put the password in the location"},
+		{"S3://bucket/x", "give the access key id and the secret key"},
+		{"smb://user@host/", "give the share name"},
 		{"gopher://x", "unknown location type"},
 	}
+	t.Setenv("AWS_ACCESS_KEY_ID", "")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
+	t.Setenv(envTargetPassword, "")
 	for _, tt := range tests {
 		code, _, errOut := runCLI("info", tt.location)
 		if code != exitFailed || !strings.Contains(errOut, tt.inStderr) {

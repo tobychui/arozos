@@ -8,8 +8,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-
-	"imuslab.com/arozos/mod/backup/backend/local"
 )
 
 // parse parses flags that may come before, between or after the
@@ -39,16 +37,6 @@ func parseExit(err error) int {
 		return exitOK
 	}
 	return exitUsage
-}
-
-// openWritable opens a local folder as a writable backup location.
-func openWritable(spec string) (*local.Tree, error) {
-	ro, err := openLocation(spec) // the same checks and messages
-	if err != nil {
-		return nil, err
-	}
-	ro.Close()
-	return local.Open(spec)
 }
 
 // formatBytes writes a size for people: 0 B, 1.5 KB, 3.2 MB.

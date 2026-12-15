@@ -99,9 +99,7 @@ Commands:
 	}
 	fmt.Fprint(w, `  help       Show this help
 
-A location is the folder that contains the .arozbackup folder, for example
-D:\Backup on Windows or /mnt/usb/backup on Linux and macOS.
-
+`+locationHelp+`
 Run "arozbackup <command> -h" for the options of a command.
 
 Exit codes: 0 success, 1 failure, 2 wrong usage, 3 no backup at the location,

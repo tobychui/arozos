@@ -306,7 +306,7 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 	if err != nil {
 		return end(StatusFailed, err)
 	}
-	defer closer.Close()
+	defer func() { closer.Close() }()
 	res.Order, res.Precision = order.String(), prec
 
 	// Entries of unchanged files go to a sorted spool on the local disk, so
@@ -403,7 +403,10 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 		return end(StatusCanceled, err)
 	}
 
-	// Commit
+	// Commit. The old hash list is not read any more: close it first,
+	// since servers that lock open files (SMB) refuse to replace it.
+	closer.Close()
+	closer = io.NopCloser(nil)
 	rep.Start(backup.PhaseCommit, -1, -1)
 	err = t.commit(ctx, a, spoolFile, res, now)
 	rep.End()

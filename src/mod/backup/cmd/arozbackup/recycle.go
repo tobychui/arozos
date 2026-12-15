@@ -193,7 +193,7 @@ func cmdUnlock(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fs.Usage()
 		return exitUsage
 	}
-	tree, err := openWritable(pos[0])
+	tree, err := openWritable(ctx, pos[0], stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "arozbackup: %v\n", err)
 		return exitFailed

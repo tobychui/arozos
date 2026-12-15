@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"imuslab.com/arozos/mod/backup"
@@ -157,7 +158,11 @@ func (t *Target) markDamaged(ctx context.Context, keys map[string]bool) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	defer rc.Close()
+	// The old list is closed as soon as it is read, before the new one
+	// replaces it: servers that lock open files (SMB) refuse otherwise.
+	var once sync.Once
+	closeOld := func() { once.Do(func() { rc.Close() }) }
+	defer closeOld()
 	lr, err := newListReader(rc, listFormat)
 	if err != nil {
 		return 0, err
@@ -183,6 +188,7 @@ func (t *Target) markDamaged(ctx context.Context, keys map[string]bool) (int64, 
 		if err == io.EOF {
 			err = lw.Close()
 		}
+		closeOld()
 		pw.CloseWithError(err)
 		done <- err
 	}()

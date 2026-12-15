@@ -53,7 +53,7 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	var out checkOutput
 	var r *repo.Repository
 	if *repair {
-		tree, err := openWritable(location)
+		tree, err := openWritable(ctx, location, stderr)
 		if err != nil {
 			return fail(stderr, err)
 		}
@@ -69,7 +69,7 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			return fail(stderr, err)
 		}
 	} else {
-		tree, err := openLocation(location)
+		tree, err := openLocation(ctx, location, stderr)
 		if err != nil {
 			return fail(stderr, err)
 		}

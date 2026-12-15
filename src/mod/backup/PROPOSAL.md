@@ -629,9 +629,10 @@ other web apps.
 | `golang.org/x/crypto` (Argon2id, ssh) | BSD-3 | `repo/crypto`, `backend/sftp` | no |
 | `github.com/pkg/sftp` | BSD-2 | `backend/sftp` | no |
 | `github.com/aws/aws-sdk-go-v2` (s3) | Apache-2.0 | `backend/s3` | no |
-| `github.com/studio-b12/gowebdav` | BSD-3 | `backend/webdav` | no |
+| `golang.org/x/net/webdav` | BSD-3 | `backend/webdav` tests (the backend has its own client) | no |
 | `github.com/hirochachacha/go-smb2` | BSD-2 | `backend/smb` | no |
 | `github.com/jlaffaye/ftp` | ISC | `backend/ftp` | no |
+| `github.com/tobychui/smbsrv` | MIT | `backend/smb` and manager tests only | no |
 | `golang.org/x/term`, `golang.org/x/net/webdav` | BSD-3 | restore command only | `x/net` no, `x/term` yes (passphrase prompts, A3) |
 
 Because the core packages import none of the backends, ArozOS compiles only the
@@ -698,6 +699,45 @@ places:
   the index from the pack headers, ahead of A5's `repair`.
 - **Dependency:** `golang.org/x/term` (BSD-3) reads a passphrase without
   echoing it.
+
+A4 as built differs from the row above and from section 7.8 in these
+places:
+
+- **One shared layer, four thin protocols.** `backend/remote` holds what
+  every server needs: location URLs (`ParseURL`, passwords in the URL are
+  refused), secrets, TLS with certificate pinning, trust on first use
+  (`HostKeyError`, `CertificateError` carry the fingerprint to confirm),
+  sessions that dial again after a NAS restart, an exact-length upload
+  reader, and `remote.Tree`, which makes a `backend.Tree` out of a small
+  per-protocol file interface. SFTP, SMB, FTP and WebDAV are only that
+  interface; S3 is a `backend.Store` of its own.
+- **Atomic writes without atomic rename.** Uploads go to a temporary name
+  and are renamed into place. SMB (go-smb2) and SFTP servers without the
+  `posix-rename` extension cannot replace a file that way, so the old one
+  is moved aside under a fixed name first and put back after a crash.
+- **Not every server keeps times.** SFTP keeps seconds, SMB two seconds,
+  FTP seconds only with both `MFMT` and `MLSD`, WebDAV and S3 none.
+  `connect.KeepsTimes` tells; locations without times hold versioned
+  backups only, since a mirror finds changes by size and time.
+- **WebDAV uses its own small client** over `net/http` (PROPFIND, MKCOL,
+  MOVE, ranged GET), not `gowebdav`: it needs exact errors, no redirects
+  and the caller's dialer. `x/net/webdav` serves the tests only.
+- **Every backend takes the caller's dialer** (`remote.Options.Dial`), so
+  ArozOS can put `netguard` under it; nothing in the engine dials on its
+  own.
+- **Conformance against in-process servers.** SFTP (`pkg/sftp` request
+  server), SMB (`tobychui/smbsrv`), FTP (`fclairamb/ftpserverlib` over
+  `afero`), WebDAV (`x/net/webdav`) and an S3 fake with multipart uploads
+  and paged listings, all from `_test.go` files, so the engine pulls in no
+  server code.
+- **The command takes server locations** with passwords from the terminal
+  or `AROZBACKUP_TARGET_PASSWORD`, SSH keys from `AROZBACKUP_SSH_KEY`, and
+  asks before trusting a new key or certificate (or reads it from the URL
+  or `AROZBACKUP_HOST_KEY` / `AROZBACKUP_CERT_PIN`). It still never makes
+  backups (D8).
+- **An engine fix found by SMB:** servers that lock open files refuse to
+  rename them, so a mirror run now closes the old hash list before it
+  commits the new one, and `verify -mark` does the same.
 
 Format `v1` is frozen and the library tagged `v1.0.0` after A3 has been used
 on real data for a while; until then the format may still change without
@@ -785,6 +825,48 @@ these places:
 - **The recovery kit** is shown once, when an encrypted backup is made or
   its keys change, as text to download or copy; Done stays disabled until
   the user confirms they saved it.
+
+B2 as built differs from the row above and from section 5.5 in these
+places:
+
+- **Servers are saved once and used by many jobs.** A server (a "remote")
+  has a name, a location without password, a speed limit and, for admins,
+  sharing with a quota per user. A job on one has the target
+  `remote:/<server id>/<folder>`; `remote` became a reserved drive id.
+  Endpoints: `/system/backup/remotes/{list,test,add,edit,remove}`
+  (`src/backup.remotes.go`).
+- **Credentials** are sealed with the passphrase key (`remote/<id>`, bound
+  as additional data) and never sent back; editing with an empty password
+  keeps the saved one. Saving a server tests it first and records whether
+  it keeps file times.
+- **Trust on first use.** The test dialog shows an unknown SSH host key or
+  untrusted certificate with its fingerprint and a Trust button, which
+  stores it in the server's location. A key that changes later fails every
+  run with the reason until someone confirms the new one.
+- **`netguard` for non-admins; shared servers dial as their owner.** Only
+  admins may share a server, and runs on a shared server connect with the
+  admin's dialer, so users can back up to the admin's NAS without being
+  able to reach the local network themselves. Non-owners never see the
+  address; their jobs go below `users/<name>/` while the owner's stay at
+  the root, so sharing or unsharing never moves a backup.
+- **Quotas are counted, not asked of the server.** Usage per user and
+  server lives in the `remoteusage` table, is recounted from the server
+  when a run starts and updated as it writes; a write past the quota fails
+  the run with a message saying the space is used up.
+- **Throttling** is the lowest of the job's, the server's and the global
+  limit. Restores are not limited.
+- **"When connected" is a schedule type** (`connected`) for drive targets,
+  not servers. Each scheduler tick (30 s) checks whether the target holds
+  this backup's manifest (by backup id, not by drive name); when it appears
+  the job runs, and optionally again every few hours while it stays.
+  Detection is this poll on every platform: no OS removable-disk events
+  are needed, and the "waiting for target" state is left to B4's health
+  work.
+- **The wizard** lists servers next to drives on the Where step, adds a
+  server in place, forces versioned backups on locations that keep no
+  times (also drives such as FTP or WebDAV mounts, which B1 refused), and
+  offers "When connected" only for drives. Buckets get no restore tool
+  copy, since a bucket has no folder to put it in.
 
 ---
 

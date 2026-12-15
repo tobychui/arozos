@@ -42,8 +42,9 @@ BC.jobCard = function (job) {
 };
 
 BC.route = function (from, to) {
+    var server = BC.splitRemote(to) ? '<i class="server icon"></i>' : "";
     return '<div class="route"><span class="p" title="' + BC.esc(from) + '">' + BC.esc(from) + '</span><i class="long arrow alternate right icon"></i>' +
-        '<span class="p" title="' + BC.esc(to) + '">' + BC.esc(to) + "</span></div>";
+        '<span class="p" title="' + BC.esc(BC.placeName(to)) + '">' + server + BC.esc(BC.placeName(to)) + "</span></div>";
 };
 
 BC.findingText = function (f) {
@@ -352,9 +353,9 @@ BC.pages.job = function (el, id) {
 
         var facts = [
             [BC.T("fact/source", "Backs up"), '<span class="mono">' + BC.esc(job.source) + "</span>"],
-            [BC.T("fact/target", "Into"), '<span class="mono">' + BC.esc(job.target) + "</span>"],
+            [BC.T("fact/target", "Into"), '<span class="mono">' + BC.esc(BC.placeName(job.target)) + "</span>"],
             [BC.T("fact/schedule", "Runs"), BC.esc(BC.scheduleText(job.schedule))],
-            [BC.T("fact/next", "Next run"), BC.esc(job.paused ? BC.T("health/paused", "Paused") : (BC.isZero(job.next) ? "-" : BC.date(job.next) + " (" + BC.until(job.next) + ")"))],
+            [BC.T("fact/next", "Next run"), BC.esc(job.paused ? BC.T("health/paused", "Paused") : (BC.isZero(job.next) ? (job.schedule && job.schedule.type === "connected" ? BC.T("fact/nextConnected", "When the drive is next connected") : "-") : BC.date(job.next) + " (" + BC.until(job.next) + ")"))],
             [BC.T("fact/lastSuccess", "Last backup"), BC.esc(BC.isZero(job.state.lastSuccess) ? BC.T("time/never", "never") : BC.date(job.state.lastSuccess) + " (" + BC.ago(job.state.lastSuccess) + ")")],
             [BC.T("fact/deleted", "Files deleted from the source"), BC.esc(BC.deletionText(job))],
             [BC.T("fact/changed", "Changed files"), BC.esc(BC.overwriteText(job))],
@@ -432,10 +433,10 @@ BC.spaceBar = function (d) {
 };
 
 BC.pages.targets = function (el) {
-    return BC.get("system/backup/targets/list", allParam()).then(function (list) {
+    return $.when(BC.get("system/backup/targets/list", allParam()), BC.loadRemotes()).then(function (list, remotes) {
         list = list || [];
         if (list.length === 0) {
-            el.html(BC.emptyJobs());
+            el.html(BC.emptyJobs() + BC.remoteSection(remotes || []));
             return false;
         }
         var html = '<div class="note"><i class="life ring outline icon"></i><div>' +
@@ -447,6 +448,7 @@ BC.pages.targets = function (el) {
         }
         html += '<div class="grid">' + list.map(function (t) {
             var d = t.drive;
+            var rm = t.remote;
             var verified;
             if (t.verified) {
                 var good = t.verified.status === "verified";
@@ -460,20 +462,26 @@ BC.pages.targets = function (el) {
             var tool = t.tools && t.tools.length ?
                 '<div class="good"><i class="check circle icon"></i>' + BC.esc(BC.T("targets/toolHere", "Restore tool on this disk ({n} systems)", { n: t.tools.length })) + "</div>" :
                 '<div><i class="circle outline icon"></i>' + BC.esc(BC.T("targets/toolMissing", "No restore tool on this disk")) + "</div>";
+            var icon = rm ? '<div class="remote-ico"><i class="' + BC.remoteKind(rm.kind).icon + ' icon"></i></div>' : BC.diskIcon(d ? d.kind : "local");
+            var title = rm ? rm.name : (d ? d.name : BC.driveName(t.target));
+            var where = rm ? (rm.folder || "/") : t.target;
+            var pill = rm && !t.error ? '<span class="pill idle">' + BC.esc(BC.remoteKind(rm.kind).label) + "</span>" :
+                d ? '<span class="pill idle">' + BC.esc(BC.kindLabel(d.kind)) + "</span>" : '<span class="pill error">' + BC.esc(BC.T("targets/offline", "Not reachable")) + "</span>";
+            var space = rm ? (rm.quota > 0 ? BC.quotaBar(rm.used, rm.quota) : '<div class="muted" style="font-size:12.5px">' + BC.esc(BC.remoteFacts(rm)) + "</div>") : BC.spaceBar(d);
             return '<div class="card target">' +
-                '<div class="top">' + BC.diskIcon(d ? d.kind : "local") + '<div style="flex:1;min-width:0"><div class="name">' + BC.esc(d ? d.name : BC.driveName(t.target)) +
-                '</div><div class="muted mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + BC.esc(t.target) + '">' + BC.esc(t.target) + "</div></div>" +
-                (d ? '<span class="pill idle">' + BC.esc(BC.kindLabel(d.kind)) + "</span>" : '<span class="pill error">' + BC.esc(BC.T("targets/offline", "Not reachable")) + "</span>") + "</div>" +
-                (t.error ? '<div class="note bad" style="margin:0"><i class="plug icon"></i><div>' + BC.esc(t.error) + "</div></div>" : BC.spaceBar(d)) +
+                '<div class="top">' + icon + '<div style="flex:1;min-width:0"><div class="name">' + BC.esc(title) +
+                '</div><div class="muted mono ellipsis" title="' + BC.esc(where) + '">' + BC.esc(where) + "</div></div>" + pill + "</div>" +
+                (t.error ? '<div class="note bad" style="margin:0"><i class="plug icon"></i><div>' + BC.esc(t.error) + "</div></div>" : space) +
                 '<div class="info"><div><i class="' + BC.kindGlyph(t.kind) + ' icon"></i>' +
                 BC.esc(BC.T("targets/holds", "{kind} of “{name}”", { kind: BC.kindName(t.kind), name: t.jobName })) + "</div>" + verified + tool + "</div>" +
                 '<div class="actions">' +
                 '<button class="btn small" data-act="verify" data-kind="' + BC.esc(t.kind) + '" data-id="' + BC.esc(t.jobId) + '"' + (t.error ? " disabled" : "") + '><i class="check square outline icon"></i>' + BC.esc(BC.T("action/verify", "Check backup")) + "</button>" +
                 '<button class="btn small" data-act="tool" data-id="' + BC.esc(t.jobId) + '"' + (t.error || !BC.state.tools ? " disabled" : "") + '><i class="life ring outline icon"></i>' +
                 BC.esc(t.tools && t.tools.length ? BC.T("action/toolAgain", "Update restore tool") : BC.T("action/tool", "Put restore tool here")) + "</button>" +
-                '<button class="btn small ghost" data-act="open" data-path="' + BC.esc(t.target) + '"' + (t.error || (d && d.kind === "backup") ? " disabled" : "") + '><i class="folder open outline icon"></i>' + BC.esc(BC.T("action/open", "Open")) + "</button>" +
+                (rm ? "" : '<button class="btn small ghost" data-act="open" data-path="' + BC.esc(t.target) + '"' + (t.error || (d && d.kind === "backup") ? " disabled" : "") + '><i class="folder open outline icon"></i>' + BC.esc(BC.T("action/open", "Open")) + "</button>") +
                 "</div></div>";
         }).join("") + "</div>";
+        html += BC.remoteSection(remotes || []);
         el.html(html);
         return false;
     });

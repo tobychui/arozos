@@ -292,7 +292,7 @@ function start() {
     $(window).on("hashchange", BC.refresh);
     // Who the user is decides what the other pages show; the Overview
     // learns it again on every refresh
-    BC.get("system/backup/overview").always(function (o) {
+    $.when(BC.get("system/backup/overview"), BC.loadRemotes()).always(function (o) {
         if (o && typeof o === "object") {
             BC.whoami(o);
         }

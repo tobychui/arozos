@@ -85,6 +85,10 @@ type Options struct {
 	// SnapshotsChanged, when set, is called after a run of a versioned job
 	// added or removed snapshots.
 	SnapshotsChanged func(jobID string)
+	// Dial returns how a user's remotes connect; nil, or a nil result,
+	// dials directly. ArozOS keeps non-admins off the local network here.
+	// A shared remote connects as its owner.
+	Dial func(user string) DialFunc
 }
 
 // Errors of the manager.
@@ -108,6 +112,8 @@ const (
 const (
 	TriggerManual   = "manual"
 	TriggerSchedule = "schedule"
+	// TriggerConnected: the job's backup drive was plugged in.
+	TriggerConnected = "connected"
 )
 
 // Manager runs backup jobs.
@@ -124,6 +130,9 @@ type Manager struct {
 	queue    []*task
 	pending  map[string]*Pending
 	repos    map[string]*repoEntry // open for the web app, by job id
+	remotes  map[string]Remote
+	usage    map[string]int64 // bytes on shared remotes, by "<remote>/<user>"
+	present  map[string]bool  // drives of "connected" jobs seen at the last check
 	settings Settings
 	busy     int
 	closed   bool
@@ -198,6 +207,9 @@ func New(opts Options) (*Manager, error) {
 		tasks:    map[string]*task{},
 		pending:  map[string]*Pending{},
 		repos:    map[string]*repoEntry{},
+		remotes:  map[string]Remote{},
+		usage:    map[string]int64{},
+		present:  map[string]bool{},
 		settings: st.settings(),
 		stop:     make(chan struct{}),
 	}
@@ -208,6 +220,10 @@ func New(opts Options) (*Manager, error) {
 	}
 	for _, j := range jobs {
 		m.jobs[j.ID] = j
+	}
+	if err := m.loadRemotes(); err != nil {
+		st.close()
+		return nil, err
 	}
 	return m, nil
 }
@@ -582,6 +598,12 @@ func (m *Manager) cancelLocked(t *task) {
 // CheckSchedules queues every job whose schedule is due. Start calls it
 // periodically; tests call it directly.
 func (m *Manager) CheckSchedules() {
+	m.checkTimed()
+	m.checkConnected()
+}
+
+// checkTimed queues the jobs whose time came.
+func (m *Manager) checkTimed() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -615,6 +637,83 @@ func (m *Manager) CheckSchedules() {
 			m.log.Warn("could not queue a scheduled backup", "job", id, "error", err)
 		}
 	}
+}
+
+// checkConnected queues "connected" jobs whose backup drive appeared since
+// the last check, or stayed for their interval. A drive counts as there
+// when the backup folder holds a backup, so another disk mounted under the
+// same id does not start a run. After ArozOS starts, a drive that is
+// already there counts as appearing.
+func (m *Manager) checkConnected() {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return
+	}
+	var jobs []Job
+	for _, j := range m.jobs {
+		if j.Schedule.Type == ScheduleConnected {
+			jobs = append(jobs, j)
+		}
+	}
+	for id := range m.present {
+		if j, ok := m.jobs[id]; !ok || j.Schedule.Type != ScheduleConnected {
+			delete(m.present, id)
+		}
+	}
+	m.mu.Unlock()
+	sort.Slice(jobs, func(a, b int) bool { return jobs[a].ID < jobs[b].ID })
+	for _, j := range jobs {
+		here := m.targetPresent(j)
+		m.mu.Lock()
+		m.queueIfConnectedLocked(j, here)
+		m.mu.Unlock()
+	}
+}
+
+func (m *Manager) queueIfConnectedLocked(j Job, here bool) {
+	was := m.present[j.ID]
+	if !here {
+		m.present[j.ID] = false
+		return
+	}
+	if _, busy := m.tasks[j.ID]; busy || j.Paused || m.closed {
+		m.present[j.ID] = true
+		return
+	}
+	now := m.now()
+	st := m.st.state(j.ID)
+	every := time.Duration(j.Schedule.Every) * time.Minute
+	due := !was || (every > 0 && !now.Before(st.LastScheduled.Add(every)))
+	if !due {
+		return
+	}
+	if !j.Schedule.InWindow(now) {
+		return // stays "not seen", so it runs when the window opens
+	}
+	m.present[j.ID] = true
+	st.LastScheduled = now
+	if err := m.st.putState(j.ID, st); err != nil {
+		m.log.Warn("could not save a job's schedule state", "job", j.ID, "error", err)
+		return
+	}
+	if err := m.enqueueLocked(j.ID, TaskBackup, TriggerConnected, false, nil); err != nil {
+		m.log.Warn("could not queue a backup for a connected drive", "job", j.ID, "error", err)
+	}
+}
+
+// targetPresent reports whether a job's backup drive is there and holds a
+// backup.
+func (m *Manager) targetPresent(j Job) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	s, err := m.openTarget(ctx, j.Owner, j.Target, false)
+	if err != nil {
+		return false
+	}
+	defer s.Close()
+	_, err = backup.ReadManifest(ctx, s)
+	return err == nil
 }
 
 // runTask runs one task on its own goroutine.

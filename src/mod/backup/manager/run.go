@@ -10,6 +10,7 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/backend/connect"
 	"imuslab.com/arozos/mod/backup/guard"
 	"imuslab.com/arozos/mod/backup/lock"
 	"imuslab.com/arozos/mod/backup/manager/adapter"
@@ -19,35 +20,82 @@ import (
 // maxWarnings is how many engine warnings a run record keeps.
 const maxWarnings = 20
 
-// resolveBoth finds a job's folders as its owner.
-func (m *Manager) resolveBoth(j Job) (src, dst Location, err error) {
-	src, err = m.host.Resolve(j.Owner, j.Source)
+// resolveSource finds the folder a job backs up as its owner, and checks
+// that a backup folder on a drive is not inside it on disk.
+func (m *Manager) resolveSource(j Job) (Location, error) {
+	src, err := m.host.Resolve(j.Owner, j.Source)
 	if err != nil {
-		return src, dst, fmt.Errorf("the folder to back up cannot be used: %w", err)
+		return src, fmt.Errorf("the folder to back up cannot be used: %w", err)
 	}
-	dst, err = m.host.Resolve(j.Owner, j.Target)
+	if IsRemoteTarget(j.Target) {
+		return src, nil
+	}
+	dst, err := m.host.Resolve(j.Owner, j.Target)
 	if err != nil {
-		return src, dst, fmt.Errorf("the backup folder cannot be used: %w", err)
+		return src, fmt.Errorf("the backup folder cannot be used: %w", err)
 	}
 	if realOverlap(src.Folder.Local, dst.Folder.Local) {
-		return src, dst, errors.New("the backup folder must not be inside the folder it backs up, nor the other way round")
+		return src, errors.New("the backup folder must not be inside the folder it backs up, nor the other way round")
 	}
-	return src, dst, nil
+	return src, nil
+}
+
+// openTarget opens a backup folder, on a drive or a remote, as owner:
+// read-only unless write is set.
+func (m *Manager) openTarget(ctx context.Context, owner, target string, write bool) (backend.Store, error) {
+	if IsRemoteTarget(target) {
+		return m.openRemote(ctx, owner, target, write)
+	}
+	dst, err := m.host.Resolve(owner, target)
+	if err != nil {
+		return nil, fmt.Errorf("the backup folder cannot be used: %w", err)
+	}
+	if write {
+		tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
+		if err != nil {
+			return nil, fmt.Errorf("the backup folder cannot be written: %w", err)
+		}
+		return tree, nil
+	}
+	tree, err := adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
+	if err != nil {
+		return nil, fmt.Errorf("the backup folder cannot be opened: %w", err)
+	}
+	return tree, nil
+}
+
+// openTargetTree is openTarget for mirror and sync backups, which need
+// folders and modification times.
+func (m *Manager) openTargetTree(ctx context.Context, owner, target string, write bool) (backend.Tree, error) {
+	s, err := m.openTarget(ctx, owner, target, write)
+	if err != nil {
+		return nil, err
+	}
+	t, err := connect.Tree(s)
+	if err == nil && !connect.KeepsTimes(s) {
+		err = errors.New("this server cannot keep modification times: it can hold versioned backups, but not mirror or sync backups")
+	}
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	return t, nil
 }
 
 // prepare checks a job's folders as its owner and makes the backup folder a
 // backup of the job's kind, or adopts the backup already there.
 func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
-	src, dst, err := m.resolveBoth(j)
+	src, err := m.resolveSource(j)
 	if err != nil {
 		return prepared{}, err
 	}
 	m.mu.Lock()
+	place := m.placeOfLocked(j.Owner, j.Target)
 	for _, other := range m.jobs {
 		if other.ID == j.ID {
 			continue
 		}
-		if overlaps(other.Target, j.Target) {
+		if overlaps(m.placeOfLocked(other.Owner, other.Target), place) {
 			m.mu.Unlock()
 			return prepared{}, fmt.Errorf("the backup folder is already used by the backup %q", other.Name)
 		}
@@ -60,14 +108,24 @@ func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
 	}
 	s.Close()
 
-	tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
+	if IsRemoteTarget(j.Target) {
+		if err := m.recountUsage(ctx, j.Owner, j.Target); err != nil {
+			return prepared{}, err
+		}
+	}
+	if j.Kind == KindVersioned {
+		store, err := m.openTarget(ctx, j.Owner, j.Target, true)
+		if err != nil {
+			return prepared{}, err
+		}
+		defer store.Close()
+		return m.prepareVersioned(ctx, store, j)
+	}
+	tree, err := m.openTargetTree(ctx, j.Owner, j.Target, true)
 	if err != nil {
-		return prepared{}, fmt.Errorf("the backup folder cannot be written: %w", err)
+		return prepared{}, err
 	}
 	defer tree.Close()
-	if j.Kind == KindVersioned {
-		return m.prepareVersioned(ctx, tree, j)
-	}
 	_, err = m.openOrCreate(ctx, tree, j, false)
 	return prepared{}, err
 }
@@ -111,6 +169,11 @@ func (m *Manager) engineOptions(t *task) *backup.Options {
 	limit := t.job.Limit
 	if s := m.Settings(); s.Limit > 0 && (limit == 0 || s.Limit < limit) {
 		limit = s.Limit
+	}
+	if t.kind != TaskRestore {
+		if rl := m.remoteLimit(t.job); rl > 0 && (limit == 0 || rl < limit) {
+			limit = rl
+		}
 	}
 	return &backup.Options{
 		Logger:   m.log.With("job", t.job.ID),
@@ -186,7 +249,7 @@ func (m *Manager) explain(t *task, err error) string {
 func (m *Manager) backup(t *task, rec *RunRecord) {
 	ctx := t.ctx
 	j := t.job
-	src, dst, err := m.resolveBoth(j)
+	src, err := m.resolveSource(j)
 	if err != nil {
 		m.failure(t, rec, err)
 		return
@@ -197,9 +260,9 @@ func (m *Manager) backup(t *task, rec *RunRecord) {
 		return
 	}
 	defer s.Close()
-	tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
+	tree, err := m.openTargetTree(ctx, j.Owner, j.Target, true)
 	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the backup folder cannot be written: %w", err))
+		m.failure(t, rec, err)
 		return
 	}
 	defer tree.Close()
@@ -246,19 +309,9 @@ func sameSettings(a, b mirror.Settings) bool {
 func (m *Manager) verify(t *task, rec *RunRecord) {
 	ctx := t.ctx
 	j := t.job
-	dst, err := m.host.Resolve(j.Owner, j.Target)
+	tree, err := m.openTargetTree(ctx, j.Owner, j.Target, t.mark)
 	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the backup folder cannot be used: %w", err))
-		return
-	}
-	var tree backend.Tree
-	if t.mark {
-		tree, err = adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
-	} else {
-		tree, err = adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
-	}
-	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the backup folder cannot be opened: %w", err))
+		m.failure(t, rec, err)
 		return
 	}
 	defer tree.Close()
@@ -418,11 +471,7 @@ func (m *Manager) OpenTarget(ctx context.Context, jobID string) (*mirror.Target,
 	if !ok {
 		return nil, nil, ErrNoJob
 	}
-	dst, err := m.host.Resolve(j.Owner, j.Target)
-	if err != nil {
-		return nil, nil, err
-	}
-	tree, err := adapter.OpenTargetReadOnly(dst.Folder, dst.Access)
+	tree, err := m.openTargetTree(ctx, j.Owner, j.Target, false)
 	if err != nil {
 		return nil, nil, err
 	}
