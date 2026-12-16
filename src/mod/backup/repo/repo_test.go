@@ -1059,7 +1059,7 @@ func TestSourceErrors(t *testing.T) {
 	}
 }
 
-func TestRebuildIndex(t *testing.T) {
+func TestRepairIndex(t *testing.T) {
 	old := indexEvery
 	indexEvery = 1
 	defer func() { indexEvery = old }()
@@ -1091,20 +1091,20 @@ func TestRebuildIndex(t *testing.T) {
 		if chk, _ := r2.Check(ctx, testOpts(nil), CheckOptions{}); chk.Clean() {
 			t.Error("check missed the damaged index file")
 		}
-		// Every index file gone: rebuild from the pack headers.
-		for _, n := range idxNames {
-			store.Delete(ctx, n)
+		// The packs say what is in them, so the index is made again, first
+		// from one lost file and then from nothing.
+		res, err := r2.Repair(ctx, testOpts(nil), RepairOptions{})
+		if err != nil || res.Indexed == 0 || res.Indexed == countPacks(t, store) || !res.Clean() || !res.Found() {
+			t.Fatalf("repair of one index file: %+v %v", res, err)
 		}
-		res, err := r2.RebuildIndex(ctx, testOpts(nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Packs != countPacks(t, store) || res.IndexWritten != 1 || len(res.Damaged) != 0 {
-			t.Errorf("rebuild: %+v", res)
+		store.List(ctx, indexDir, func(i backend.Info) error { store.Delete(ctx, i.Name); return nil })
+		res, err = r2.Repair(ctx, testOpts(nil), RepairOptions{})
+		if err != nil || res.Indexed != countPacks(t, store) || !res.Clean() {
+			t.Fatalf("repair of the whole index: %+v %v", res, err)
 		}
 		chk, err := r2.Check(ctx, testOpts(nil), CheckOptions{ReadData: 1})
 		if err != nil || !chk.Clean() {
-			t.Errorf("check after rebuild: %+v %v", chk, err)
+			t.Errorf("check after the repair: %+v %v", chk, err)
 		}
 		dst, _ := restoreTo(t, r2, s, RestoreOptions{})
 		sameTree(t, readTree(t, dst), files)

@@ -10,6 +10,7 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 )
 
@@ -177,6 +178,11 @@ func (r *Repository) Forget(ctx context.Context, opts *backup.Options, ids []pac
 			return run, err
 		}
 		if err := r.store.Delete(ctx, name); err != nil {
+			return run, err
+		}
+		// Without this, a repair would take the snapshot for a lost one and
+		// bring it back.
+		if err := r.store.Delete(ctx, recovery.CopyName(name)); err != nil {
 			return run, err
 		}
 	}

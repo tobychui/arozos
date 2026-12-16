@@ -743,7 +743,7 @@ func (m *Manager) runTask(t *task) {
 		case t.kind == TaskRestore:
 			m.restore(t, &rec)
 		case t.kind == TaskRepair:
-			m.repairVersioned(t, &rec)
+			m.repairBackup(t, &rec)
 		case t.kind == TaskVerify && versioned:
 			m.verifyVersioned(t, &rec)
 		case t.kind == TaskVerify:
@@ -764,9 +764,15 @@ func (m *Manager) runTask(t *task) {
 			m.log.Warn("could not save a run record", "job", t.job.ID, "error", err)
 		}
 		st := m.st.state(t.job.ID)
-		// Restores and repairs say nothing about how the backup is doing.
-		if rec.Task == TaskBackup || rec.Task == TaskVerify {
+		// Restores say nothing about how the backup is doing. A repair reads
+		// all of it, so it settles damage an earlier check found.
+		switch {
+		case rec.Task == TaskBackup || rec.Task == TaskVerify:
 			st.LastRun, st.LastStatus = rec.Key, rec.Status
+		case rec.Fix != nil && !rec.Fix.Clean():
+			st.LastRun, st.LastStatus = rec.Key, StatusDamaged
+		case rec.Fix != nil && st.LastStatus == StatusDamaged:
+			st.LastRun, st.LastStatus = rec.Key, StatusVerified
 		}
 		st.LastFinished = rec.Finished
 		if rec.Task == TaskBackup && (rec.Status == "ok" || rec.Status == "errors" || rec.Status == StatusSuspect) {
@@ -793,8 +799,12 @@ func (m *Manager) runTask(t *task) {
 // notifyRun sends the notification the job's level asks for.
 func (m *Manager) notifyRun(j Job, r RunRecord) {
 	n := Notice{JobID: j.ID, Level: "info"}
-	if r.Task == TaskRestore || r.Task == TaskRepair {
-		m.notifyMaintenance(j, r)
+	switch r.Task {
+	case TaskRestore:
+		m.notifyRestore(j, r)
+		return
+	case TaskRepair:
+		m.notifyRepair(j, r)
 		return
 	}
 	switch r.Status {
@@ -1064,33 +1074,24 @@ func (m *Manager) SetSettings(s Settings) error {
 	return nil
 }
 
-// notifyMaintenance reports a finished restore or repair, which the owner
-// started and waits for.
-func (m *Manager) notifyMaintenance(j Job, r RunRecord) {
+// notifyRestore reports a finished restore, which the owner started and
+// waits for.
+func (m *Manager) notifyRestore(j Job, r RunRecord) {
 	n := Notice{JobID: j.ID, Level: "info"}
-	switch {
-	case r.Task == TaskRestore && r.Status == "ok":
+	switch r.Status {
+	case "ok":
 		n.Title = "Restore finished"
 		n.Message = fmt.Sprintf("%s: %d files restored to %s.", j.Name, r.Counts.Copied, r.RestoreTo)
-	case r.Task == TaskRestore && r.Status == "errors":
+	case "errors":
 		n.Level = "warning"
 		n.Title = "Restore finished with problems"
 		n.Message = fmt.Sprintf("%s: %d files restored to %s, %d could not be.", j.Name, r.Counts.Copied, r.RestoreTo, r.Counts.Failed)
-	case r.Task == TaskRepair && r.Status == "ok":
-		n.Title = "Backup repaired"
-		n.Message = j.Name + ": the index was rebuilt."
-	case r.Status == "canceled":
+	case "canceled":
 		return
 	default:
 		n.Level = "error"
 		n.Title = "Restore failed"
-		if r.Task == TaskRepair {
-			n.Title = "Repair failed"
-		}
 		n.Message = j.Name + ": " + r.Error
-		if r.Error == "" {
-			n.Message = j.Name + ": some damaged data could not be indexed."
-		}
 	}
 	m.host.Notify(j.Owner, n)
 }

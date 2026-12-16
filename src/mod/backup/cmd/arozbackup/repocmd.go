@@ -86,23 +86,44 @@ func openRepoIn(ctx context.Context, store backend.Store, location string, sf *s
 }
 
 func unlockRepo(ctx context.Context, r *repo.Repository, sf *secretFlags, stderr io.Writer) error {
+	sec, id, err := readSecret(r, sf, stderr)
+	if err != nil {
+		return err
+	}
+	return sec.unlock(ctx, r, id)
+}
+
+// givenSecret is the passphrase or recovery key the user gave.
+type givenSecret struct {
+	secret crypto.Secret
+	what   string
+}
+
+// unlock unlocks a repository. id is that of the recovery kit, if any.
+func (s givenSecret) unlock(ctx context.Context, r *repo.Repository, id string) error {
+	return explainUnlock(r.Unlock(ctx, s.secret, id), s.what)
+}
+
+// readSecret reads the secret for a repository from where the flags say, or
+// asks for it.
+func readSecret(r *repo.Repository, sf *secretFlags, stderr io.Writer) (sec givenSecret, id string, err error) {
 	if sf.recoveryKit != "" {
 		b, err := readSmallFile(sf.recoveryKit, 64<<10)
 		if err != nil {
-			return err
+			return sec, "", err
 		}
 		id, key, err := crypto.ParseRecoveryKit(string(b))
 		if err != nil {
-			return fmt.Errorf("%s: %w", sf.recoveryKit, err)
+			return sec, "", fmt.Errorf("%s: %w", sf.recoveryKit, err)
 		}
-		return explainUnlock(r.Unlock(ctx, crypto.Secret{Recovery: key}, id), "recovery kit")
+		return givenSecret{crypto.Secret{Recovery: key}, "recovery kit"}, id, nil
 	}
 	var pass string
 	switch {
 	case sf.passwordFile != "":
 		b, err := readSmallFile(sf.passwordFile, 4096)
 		if err != nil {
-			return err
+			return sec, "", err
 		}
 		pass = firstLine(b)
 	case os.Getenv(envPassword) != "":
@@ -114,11 +135,11 @@ func unlockRepo(ctx context.Context, r *repo.Repository, sf *secretFlags, stderr
 		}
 		p, err := promptPassword(stderr, fmt.Sprintf("Passphrase for %q: ", label))
 		if err != nil {
-			return err
+			return sec, "", err
 		}
 		pass = p
 	}
-	return explainUnlock(r.Unlock(ctx, crypto.Secret{Passphrase: pass}, ""), "passphrase")
+	return givenSecret{crypto.Secret{Passphrase: pass}, "passphrase"}, "", nil
 }
 
 func explainUnlock(err error, what string) error {

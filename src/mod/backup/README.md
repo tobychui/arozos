@@ -9,15 +9,16 @@ disk or on an SFTP, SMB, FTP, WebDAV or S3 server, so a backup stays readable
 when the server that made it is gone. The plan, the
 milestones and the owner's decisions are in [PROPOSAL.md](PROPOSAL.md).
 
-**Status: milestone A4 of 6, and phases B1, B2 and B3 of the integration.**
+**Status: milestone A5 of 6, and phases B1, B2 and B3 of the integration.**
 Mirror and sync backups to any ArozOS drive work, with safety guards, a
 recycle area, verification and resumable runs. Versioned backups keep
 deduplicated, optionally encrypted snapshots with retention rules, and can
 be browsed and restored from the Backup Center web app
 (`src/web/Backup Center/`), the `snapshots:/` drive and the File Manager.
 Both kinds also go to backup servers (SFTP, SMB, FTP, WebDAV, S3), which
-the restore command reads directly. Recovery records come next. The format
-is not frozen.
+the restore command reads directly. A backup can keep recovery records
+(called self-repair in the web app), so damage to it can be repaired without
+the source. Parity sets come next. The format is not frozen.
 
 | Milestone | Delivers | State |
 |---|---|---|
@@ -25,8 +26,8 @@ is not frozen.
 | A2 | mirror and sync engine, safety guards, locks, resumable runs; `mirror verify`, `recycle` and `unlock` | done |
 | A3 | versioned repository: chunking, packs, encryption, snapshots, retention, restore; scan cache, job runner | done |
 | A4 | SFTP, S3, WebDAV, SMB and FTP backends | done |
-| A5 | Reed-Solomon recovery records, scrub and repair | next |
-| A6 | parity sets across several drives | |
+| A5 | Reed-Solomon recovery records, scrub and self-repair, repair from a second copy; `repair` | done |
+| A6 | parity sets across several drives | next |
 
 ## The arozbackup command
 
@@ -38,6 +39,7 @@ that contains the `.arozbackup` folder:
 arozbackup info D:\Backup                        what backup this is, its settings and recent runs
 arozbackup mirror verify D:\Backup               read every file and compare it with its hash
 arozbackup mirror verify -mark D:\Backup         and record damage, so the next run copies it again
+arozbackup repair D:\Backup                      read everything and repair the damage
 arozbackup recycle list D:\Backup                runs whose replaced or removed files are kept
 arozbackup recycle list D:\Backup <run>          the files one run set aside
 arozbackup recycle restore -to D:\Restored D:\Backup <run> [path...]
@@ -55,7 +57,8 @@ arozbackup cat D:\Backup <snapshot> <file>       one file to standard output
 arozbackup diff D:\Backup <snapshot> <snapshot>  what changed between two snapshots
 arozbackup restore -to D:\Restored [-path folder] D:\Backup latest
 arozbackup serve D:\Backup                       browse it in a web browser or as a WebDAV drive
-arozbackup check [-read-data] [-repair] D:\Backup
+arozbackup check [-read-data] D:\Backup          check that every snapshot can be restored
+arozbackup repair D:\Backup                      read everything and repair the damage
 arozbackup key passwd D:\Backup                  change the passphrase
 arozbackup key recovery -out kit.txt D:\Backup   make a new recovery kit
 ```
@@ -63,9 +66,22 @@ arozbackup key recovery -out kit.txt D:\Backup   make a new recovery kit
 An encrypted backup asks for its passphrase, or takes `-password-file`,
 `-recovery-kit` or `AROZBACKUP_PASSWORD`. Every command that only reads
 opens the backup read-only, so inspecting a backup can never change it;
-`verify -mark`, `check -repair`, `key` and `unlock` are the only ones that
-write to the backup location. `check -repair` rebuilds the index from the
-pack headers; it never removes data.
+`verify -mark`, `repair`, `key` and `unlock` are the only ones that write to
+the backup location.
+
+`repair` takes damaged parts from the backup's recovery records, and what
+those cannot give back from another copy of the same backup (for a mirror,
+any folder with the same files, the original one included):
+
+```
+arozbackup repair -from E:\Backup D:\Backup      a second disk, or a server, with the same backup
+arozbackup repair -share 0.1 D:\Backup           read a tenth; the next call goes on from there
+arozbackup repair -quick D:\Backup               only look for missing files
+arozbackup repair -no-key D:\Backup              an encrypted backup without its passphrase
+```
+
+It never removes anything that is still good, lists what it could not
+repair, and then exits with code 5.
 
 Every command also takes a server as the location:
 
@@ -120,8 +136,9 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `scan` | path order, case folding and exclude patterns |
 | `guard` | the safety guards: mass deletion, mass modification, scrambled files, bit rot |
 | `lock` | one writer per location, safe on stores without atomic create |
-| `mirror` | the mirror and sync engine, verification and the recycle area |
-| `repo` | the versioned repository: backup runs, the read API (list, walk, find, diff, open), restore, retention and prune, check and index rebuild |
+| `recovery` | recovery records: Reed-Solomon parity over groups of files or packs, their catalog, second copies of small objects and the scrub state (FORMAT.md 7) |
+| `mirror` | the mirror and sync engine, verification, the recycle area and repair |
+| `repo` | the versioned repository: backup runs, the read API (list, walk, find, diff, open), restore, retention and prune, check and repair |
 | `repo/chunker` | content-defined chunks (FastCDC) |
 | `repo/crypto` | keys, the recovery kit and sealed boxes |
 | `repo/pack`, `repo/index` | the binary pack and index structures, and the merged index in memory |
@@ -240,6 +257,30 @@ Backup servers add:
 
 A drive whose layout is `backup` (Storage Pools) is a backup disk: one
 folder per user, hidden from everything except Backup Center.
+
+Self-repair adds:
+
+- A job's `recovery` setting (percent of extra space; 0 is off) is 10 for
+  new versioned backups and off for new mirrors, whose files can usually be
+  copied again. Runs keep the records in step with the backup. A run that
+  cannot write them still succeeds, with a warning.
+- `manager/repair.go` runs the `repair` task for every kind of backup. A
+  mirror repairs from the records first, then from the source folder where
+  the file there is still the one that was copied. The result is kept with
+  the run (`fix`), and sets or clears the job's "damaged" state.
+- Nothing scrubs on a schedule yet; that is phase B4. The engine side is
+  there: `Repair` with a `Share` below 1 goes on where the last one stopped.
+
+What recovery records can and cannot do:
+
+- They repair bad sectors, bit rot and a few lost files or packs. They are
+  on the same disk as the backup, so they do not replace a second copy.
+- The percentage is reached once a record is full (20 packs at 10 %, about
+  320 MB); smaller backups take more. A changed percentage applies to new
+  data.
+- In a mirror, a file that takes up more than a tenth of its record (at
+  10 %) can be repaired where it is damaged but not made again when it is
+  gone completely.
 
 ## Design rules
 

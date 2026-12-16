@@ -61,6 +61,9 @@ func printSettings(w io.Writer, st mirror.Settings) {
 	if st.ReadBack {
 		fmt.Fprintf(w, "Read back:     on\n")
 	}
+	if st.Recovery > 0 {
+		fmt.Fprintf(w, "Self-repair:   %d%%\n", st.Recovery)
+	}
 	if len(st.Exclude) > 0 {
 		fmt.Fprintf(w, "Exclude:       %s\n", strings.Join(st.Exclude, "  "))
 	}
@@ -174,7 +177,8 @@ func cmdMirrorVerify(ctx context.Context, args []string, stdout, stderr io.Write
 	case res.Marked > 0:
 		fmt.Fprintf(stdout, "\nRecorded %s as damaged: the next backup run copies them again from the source.\n", files(res.Marked))
 	case res.DamagedCount > 0:
-		fmt.Fprintln(stdout, "\nRun again with -mark to have the next backup run copy damaged files again.")
+		fmt.Fprintln(stdout, "\nRun arozbackup repair to repair them, or this again with -mark to have the next")
+		fmt.Fprintln(stdout, "backup run copy them from the source.")
 	}
 	return code
 }

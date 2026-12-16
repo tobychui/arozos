@@ -121,9 +121,14 @@ function onAction(btn) {
                     confirmLabel: BC.T("verify/go", "Check"),
                     choices: [
                         { value: "sample", label: BC.T("verify/sample", "Read a tenth of the stored data"), note: BC.T("verify/sampleNote", "Quick. A different tenth each time."), checked: true },
-                        { value: "all", label: BC.T("verify/all", "Read all of it"), note: BC.T("verify/allNote", "Reads the whole backup, so it can take a while.") }
+                        { value: "all", label: BC.T("verify/all", "Read all of it"), note: BC.T("verify/allNote", "Reads the whole backup, so it can take a while.") },
+                        { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNoteVersioned", "Damaged parts are rebuilt from the self-repair data, if this backup has it.") }
                     ]
                 }, function (choice) {
+                    if (choice === "repair") {
+                        jobAction("repair", id, null, BC.T("toast/repairing", "The repair has started"));
+                        return;
+                    }
                     jobAction("verify", id, { repair: choice === "all" ? "true" : "false" }, BC.T("toast/checking", "The check has started"));
                 });
                 break;
@@ -134,10 +139,14 @@ function onAction(btn) {
                 confirmLabel: BC.T("verify/go", "Check"),
                 choices: [
                     { value: "check", label: BC.T("verify/only", "Only report what is wrong"), checked: true },
-                    { value: "repair", label: BC.T("verify/repair", "Also fix damaged files at the next backup"), note: BC.T("verify/repairNote", "Damaged copies are marked, and the next run copies them again from the source.") }
+                    { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNote", "Damaged files are rebuilt from the self-repair data or copied again from the original folder.") }
                 ]
             }, function (choice) {
-                jobAction("verify", id, { repair: choice === "repair" ? "true" : "false" }, BC.T("toast/checking", "The check has started"));
+                if (choice === "repair") {
+                    jobAction("repair", id, null, BC.T("toast/repairing", "The repair has started"));
+                    return;
+                }
+                jobAction("verify", id, { repair: "false" }, BC.T("toast/checking", "The check has started"));
             });
             break;
         case "edit":
@@ -149,7 +158,7 @@ function onAction(btn) {
         case "repair":
             ssConfirm({
                 title: BC.T("repair/title", "Repair this backup?"),
-                text: BC.T("repair/text", "The index is rebuilt from the stored data. Nothing that is still good is lost, and backups wait until it is done."),
+                text: BC.T("repair/text", "The whole backup is read, and what is damaged is repaired as far as possible. Nothing that is still good is changed. This can take a while."),
                 confirmLabel: BC.T("action/repair", "Repair")
             }, function () {
                 jobAction("repair", id, null, BC.T("toast/repairing", "The repair has started"));

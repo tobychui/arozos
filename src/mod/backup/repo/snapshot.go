@@ -11,6 +11,7 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 )
 
@@ -329,5 +330,9 @@ func (r *Repository) Pin(ctx context.Context, id pack.ID, reason string, now tim
 
 // Unpin lets retention remove a snapshot again.
 func (r *Repository) Unpin(ctx context.Context, id pack.ID) error {
-	return r.store.Delete(ctx, pinDir+id.String())
+	name := pinDir + id.String()
+	if err := r.store.Delete(ctx, name); err != nil {
+		return err
+	}
+	return r.store.Delete(ctx, recovery.CopyName(name))
 }

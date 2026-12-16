@@ -485,6 +485,15 @@ Tools).
   kit instead. The read side (snapshots, search, diff, restore, the File
   Manager properties Backups tab, import of a backup found on a disk) is
   [`src/backup.snapshots.go`](src/backup.snapshots.go).
+- **Self-repair (recovery records):** a job can keep Reed-Solomon parity with
+  its backup (`recovery` percent in the job settings; 10 for new versioned
+  backups, 0 for new mirrors; package `mod/backup/recovery`, FORMAT.md
+  section 7). The Repair task (`manager/repair.go`, `TaskRepair`) reads the
+  whole backup and repairs it from the records, then for mirrors from the
+  source; `arozbackup repair -from` also takes a second copy. Anything that
+  writes, replaces or deletes files or packs of a backup must keep the
+  records in step (`mirror/protect.go`, `repo/protect.go`), and a failure
+  there only warns, never fails the run. Scheduled scrubs come with phase B4.
 - **The `snapshots:/` drive:** a read-only drive
   ([`src/mod/filesystem/abstractions/snapshotfs/`](src/mod/filesystem/abstractions/snapshotfs/),
   mounted by [`src/backup.drive.go`](src/backup.drive.go)) listing each

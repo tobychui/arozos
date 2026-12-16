@@ -14,6 +14,11 @@ const (
 	PhaseApply  Phase = "apply"  // write to the target
 	PhaseVerify Phase = "verify" // read back and check what was written
 	PhaseCommit Phase = "commit" // record the result (snapshot, hash list)
+
+	// Two phases are not part of every run: a repair rebuilds damaged data,
+	// and a run with recovery records brings those up to date at its end.
+	PhaseRepair  Phase = "repair"
+	PhaseProtect Phase = "protect"
 )
 
 // EventKind says what an Event reports.

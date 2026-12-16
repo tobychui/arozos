@@ -31,6 +31,11 @@ type packer struct {
 	lim   *runner.Limiter
 	size  int
 
+	// protect, when set, covers each stored pack with recovery records. A
+	// failure there ends only the covering: protectErr says why.
+	protect    *protector
+	protectErr error
+
 	mu       sync.Mutex
 	reserved map[pack.ID]bool
 	cur      *packBuf
@@ -44,7 +49,6 @@ type packer struct {
 
 	// owned by the uploader
 	unindexed []pack.Record
-	written   []pack.Record
 }
 
 type blobJob struct {
@@ -91,6 +95,13 @@ func (p *packer) reserve(id pack.ID) bool {
 	}
 	p.reserved[id] = true
 	return true
+}
+
+// release gives up a reserved blob that cannot be added after all.
+func (p *packer) release(id pack.ID) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.reserved, id)
 }
 
 func (p *packer) failed() error {
@@ -199,7 +210,14 @@ func (p *packer) upload(pb *packBuf) error {
 	rec := pack.Record{ID: id, Size: uint64(len(data)), Entries: pb.entries}
 	p.idx.Add(rec)
 	p.unindexed = append(p.unindexed, rec)
-	p.written = append(p.written, rec)
+	if p.protect != nil && p.protectErr == nil {
+		if err := p.protect.add(p.ctx, id, data); err != nil {
+			if p.ctx.Err() != nil {
+				return err
+			}
+			p.protectErr = err
+		}
+	}
 	return nil
 }
 

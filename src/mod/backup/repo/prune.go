@@ -76,20 +76,23 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 		return nil, fmt.Errorf("the backup's index cannot be read: %w", err)
 	}
 	if bad := r.IndexProblems(); len(bad) > 0 {
-		return nil, fmt.Errorf("%w: %s; rebuild the index (arozbackup check -repair) before freeing space", backup.ErrCorrupt, bad[0])
+		return nil, fmt.Errorf("%w: %s; repair the backup before freeing space", backup.ErrCorrupt, bad[0])
 	}
 	r.mu.Lock()
 	idx := r.idx
-	oldIndexFiles := make([]pack.ID, 0, len(r.idxFiles))
-	for id := range r.idxFiles {
-		oldIndexFiles = append(oldIndexFiles, id)
-	}
 	r.mu.Unlock()
 
 	rep.Start(backup.PhaseScan, -1, -1)
 	live, err := r.Snapshots(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// Snapshots leaves out damaged ones. Their data must not go: a repair
+	// may bring them back.
+	if n, err := r.CountSnapshots(ctx); err != nil {
+		return nil, err
+	} else if n != len(live) {
+		return nil, fmt.Errorf("%w: %d snapshots cannot be read; repair the backup before freeing space", backup.ErrCorrupt, n-len(live))
 	}
 	runs, err := r.trashRuns(ctx)
 	if err != nil {
@@ -237,11 +240,21 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 		return res, nil
 	}
 
+	// Recovery records follow the packs: new ones are covered, and those
+	// about to go are taken out. Nothing that goes wrong with them fails the
+	// prune; the next run mends records that were left behind.
+	var protect *protector
+	has, protectErr := r.Protected(ctx)
+	if has {
+		protect, protectErr = r.newProtector(ctx, 0, runner.NewLimiter(opts.Limit))
+	}
+
 	rep.Start(backup.PhaseApply, -1, -1)
 	// Copy the used blobs out of mostly unused packs. The old packs then
 	// count as newly unused.
 	if len(repack) > 0 {
 		p := newPacker(ctx, r, codec, idx, runner.NewLimiter(opts.Limit), 1)
+		p.protect = protect
 		for _, rec := range repack {
 			if err := r.repackOne(ctx, p, rec, used); err != nil {
 				p.finish(false)
@@ -252,6 +265,9 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 		}
 		if err := p.finish(true); err != nil {
 			return nil, err
+		}
+		if p.protectErr != nil {
+			protectErr = p.protectErr
 		}
 	}
 	if len(newlyUnused) > 0 {
@@ -274,36 +290,24 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 		gone[id] = true
 	}
 	r.mu.Lock()
-	for id := range r.idxFiles {
-		if !containsID(oldIndexFiles, id) {
-			oldIndexFiles = append(oldIndexFiles, id)
-		}
-	}
+	files := len(r.idxFiles)
 	r.mu.Unlock()
-	if len(gone) > 0 || len(oldIndexFiles) > 8 || len(repack) > 0 {
-		var keep []pack.Record
-		for _, rec := range idx.Records() {
-			if !gone[rec.ID] {
-				keep = append(keep, rec)
-			}
-		}
-		newID, err := r.writeIndex(ctx, keep)
-		if err != nil {
+	if len(gone) > 0 || files > 8 || len(repack) > 0 {
+		idx.Remove(gone)
+		if res.IndexFiles, err = r.compactIndex(ctx, idx); err != nil {
 			return nil, err
 		}
-		for _, id := range oldIndexFiles {
-			if id == newID {
-				continue
-			}
-			if err := r.store.Delete(ctx, objectName(indexDir, ".idx", id)); err != nil {
-				return nil, err
-			}
-			r.mu.Lock()
-			delete(r.idxFiles, id)
-			r.mu.Unlock()
-			res.IndexFiles++
+	}
+	if protect != nil && protectErr == nil {
+		if protectErr = protect.forget(ctx, toDelete, inData); protectErr == nil {
+			protectErr = protect.finish(ctx)
 		}
-		idx.Remove(gone)
+	}
+	if protectErr != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		rep.Warning("", "the recovery records could not be brought up to date: "+protectErr.Error())
 	}
 	// Removed snapshots go before their packs, so a crash in between never
 	// leaves a snapshot in the trash whose data is gone.
@@ -334,15 +338,6 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 	}
 	rep.End()
 	return res, nil
-}
-
-func containsID(list []pack.ID, id pack.ID) bool {
-	for _, x := range list {
-		if x == id {
-			return true
-		}
-	}
-	return false
 }
 
 // markUsed adds a tree and everything below it to used.

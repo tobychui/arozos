@@ -37,7 +37,7 @@ type RunRecord struct {
 	JobID    string    `json:"jobId"`
 	JobName  string    `json:"jobName"`
 	Owner    string    `json:"owner"`
-	Task     string    `json:"task"`    // TaskBackup or TaskVerify
+	Task     string    `json:"task"`    // TaskBackup, TaskVerify, TaskRepair or TaskRestore
 	Trigger  string    `json:"trigger"` // "manual" or "schedule"
 	Run      string    `json:"run,omitempty"`
 	Status   string    `json:"status"`
@@ -52,6 +52,7 @@ type RunRecord struct {
 	Errors   []mirror.FileError `json:"errors,omitempty"` // up to maxRecordedErrors
 	Error    string             `json:"error,omitempty"`
 	Verify   *VerifySummary     `json:"verify,omitempty"`
+	Fix      *RepairSummary     `json:"fix,omitempty"` // of a repair
 	Warnings []string           `json:"warnings,omitempty"`
 
 	// Versioned jobs.
@@ -60,7 +61,6 @@ type RunRecord struct {
 	Forgotten int                 `json:"forgotten,omitempty"` // snapshots retention removed
 	Prune     *repo.PruneResult   `json:"prune,omitempty"`
 	Check     *repo.CheckResult   `json:"check,omitempty"`
-	Repair    *repo.RebuildResult `json:"repair,omitempty"`
 	Restore   *repo.RestoreResult `json:"restore,omitempty"`
 	RestoreTo string              `json:"restoreTo,omitempty"`
 }

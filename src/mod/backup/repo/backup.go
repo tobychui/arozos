@@ -45,6 +45,10 @@ type BackupOptions struct {
 	// once they were last read this many days ago, to catch silent
 	// corruption (guard.RuleBitRot).
 	RehashDays int
+	// Recovery keeps recovery records worth about this percentage of the
+	// data, so damage to the repository can be repaired (package recovery).
+	// 0 makes none, and leaves records that are there as they are.
+	Recovery int
 	// Workers compress and seal in parallel; 0 picks up to 4.
 	Workers int
 }
@@ -68,6 +72,8 @@ type BackupResult struct {
 	// Pinned is the snapshot pinned because a safety check tripped.
 	Pinned string      `json:"pinned,omitempty"`
 	Errors []FileError `json:"errors,omitempty"`
+	// Protect is what bringing the recovery records up to date did.
+	Protect *ProtectResult `json:"protect,omitempty"`
 }
 
 type backupRun struct {
@@ -115,6 +121,9 @@ func (r *Repository) Backup(ctx context.Context, src source.Source, opts *backup
 	if err != nil {
 		return nil, err
 	}
+	if err := checkPercent(bo.Recovery); err != nil {
+		return nil, err
+	}
 	now := opts.Now()
 	run := backup.NewRunID(now)
 	rep := runner.New(opts, run)
@@ -148,7 +157,15 @@ func (r *Repository) Backup(ctx context.Context, src source.Source, opts *backup
 		chunks:  chunker.New(cutter, nil),
 		samples: map[guard.Rule][]string{},
 	}
-	b.p = newPacker(ctx, r, codec, idx, runner.NewLimiter(opts.Limit), bo.Workers)
+	// Nothing that goes wrong with the recovery records fails the run.
+	lim := runner.NewLimiter(opts.Limit)
+	var protect *protector
+	var protectErr error
+	if bo.Recovery > 0 {
+		protect, protectErr = r.newProtector(ctx, bo.Recovery, lim)
+	}
+	b.p = newPacker(ctx, r, codec, idx, lim, bo.Workers)
+	b.p.protect = protect
 	rep.Start(backup.PhaseApply, files, size)
 	root, err := b.dir(ctx, "", parentTree)
 	if err == nil {
@@ -176,7 +193,6 @@ func (r *Repository) Backup(ctx context.Context, src source.Source, opts *backup
 	rep.End()
 
 	rep.Start(backup.PhaseCommit, -1, -1)
-	defer rep.End()
 	snap := &Snapshot{
 		Time: now, Tree: root, Host: opts.HostName(), Job: bo.Job, Label: bo.Label,
 		Source: bo.Source, Program: bo.Program, Stats: b.stats,
@@ -207,6 +223,20 @@ func (r *Repository) Backup(ctx context.Context, src source.Source, opts *backup
 			} else {
 				res.Pinned = good.ID.String()
 			}
+		}
+	}
+	rep.End()
+	if bo.Recovery > 0 {
+		if protectErr == nil {
+			protectErr = b.p.protectErr
+		}
+		if protectErr == nil {
+			res.Protect, protectErr = r.protectRest(ctx, protect, l, rep)
+		}
+		if protectErr != nil {
+			rep.Warning("", "the recovery records could not be brought up to date: "+protectErr.Error())
+		} else if n := len(res.Protect.Damaged); n > 0 {
+			rep.Warning("", fmt.Sprintf("%d damaged packs were found while recovery records were made; repair the backup", n))
 		}
 	}
 	return res, nil

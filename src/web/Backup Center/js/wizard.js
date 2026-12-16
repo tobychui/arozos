@@ -35,8 +35,8 @@ function wizDefaults() {
         targetDrive: "",
         targetRemote: "",
         kind: "mirror",
-        settings: { deletion: "keep", keepDays: 30, overwrite: "replace", recycleDays: 30, rehashDays: 0, readBack: false, exclude: [] },
-        versioned: { retention: { last: 24, hourly: 0, daily: 7, weekly: 4, monthly: 12, yearly: 3, withinDays: 0 }, encrypted: false, rehashDays: 90, exclude: [] },
+        settings: { deletion: "keep", keepDays: 30, overwrite: "replace", recycleDays: 30, rehashDays: 0, readBack: false, recovery: 0, exclude: [] },
+        versioned: { retention: { last: 24, hourly: 0, daily: 7, weekly: 4, monthly: 12, yearly: 3, withinDays: 0 }, encrypted: false, rehashDays: 90, recovery: 10, exclude: [] },
         passphrase: "",
         passphrase2: "",
         origTarget: "",
@@ -72,12 +72,14 @@ BC.openWizard = function (job) {
         W.kind = job.kind;
         W.settings = $.extend(W.settings, job.settings);
         W.settings.exclude = job.settings.exclude || [];
+        W.settings.recovery = job.settings.recovery || 0;
         W.origTarget = job.target;
         if (job.kind === "versioned" && job.versioned) {
             W.versioned = {
                 retention: $.extend({ last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0, withinDays: 0 }, job.versioned.retention || {}),
                 encrypted: !!job.versioned.encrypted,
                 rehashDays: job.versioned.rehashDays || 0,
+                recovery: job.versioned.recovery || 0,
                 exclude: job.versioned.exclude || []
             };
         }
@@ -287,10 +289,11 @@ function wizMode() {
     html += '<div class="field"><label>' + BC.esc(BC.T("wiz/recycleLabel", "Recycle area")) + '</label><div class="row">' +
         '<input class="input narrow" id="wizRecycle" type="number" min="0" max="3650" value="' + BC.esc(s.recycleDays) + '"><span class="muted">' + BC.esc(BC.T("wiz/days", "days")) + "</span></div>" +
         '<div class="hint">' + BC.esc(BC.T("wiz/recycleHint", "Files the backup removes or replaces wait this long before they are gone, so a mistake can be undone. 0 removes them right away.")) + "</div></div>";
-    html += '<details class="more"' + ((s.exclude || []).length || s.readBack || s.rehashDays || W.limitMB ? " open" : "") + "><summary>" + BC.esc(BC.T("wiz/more", "More options")) + "</summary>" +
+    html += '<details class="more"' + ((s.exclude || []).length || s.readBack || s.rehashDays || s.recovery || W.limitMB ? " open" : "") + "><summary>" + BC.esc(BC.T("wiz/more", "More options")) + "</summary>" +
         '<div class="field"><label>' + BC.esc(BC.T("wiz/exclude", "Leave out")) + '</label><textarea class="input" id="wizExclude" placeholder="*.tmp&#10;node_modules/&#10;Thumbs.db">' +
         BC.esc((s.exclude || []).join("\n")) + "</textarea>" +
         '<div class="hint">' + BC.esc(BC.T("wiz/excludeHint", "One pattern a line. A name ending in / matches folders; * matches any characters.")) + "</div></div>" +
+        wizRecovery(s.recovery) +
         '<label class="check"><input type="checkbox" id="wizReadBack"' + (s.readBack ? " checked" : "") + "><span>" + BC.esc(BC.T("wiz/readBack", "Read every copied file back")) +
         "<small>" + BC.esc(BC.T("wiz/readBackHint", "Slower, but catches a disk that writes wrong data.")) + "</small></span></label>" +
         '<div class="field"><label>' + BC.esc(BC.T("wiz/rehash", "Check unchanged files again every")) + '</label><div class="row"><input class="input narrow" id="wizRehash" type="number" min="0" max="3650" value="' +
@@ -331,12 +334,26 @@ function wizVersioned() {
         '<div class="field"><label>' + BC.esc(BC.T("wiz/exclude", "Leave out")) + '</label><textarea class="input" id="wizExclude" placeholder="*.tmp&#10;node_modules/&#10;Thumbs.db">' +
         BC.esc((v.exclude || []).join("\n")) + "</textarea>" +
         '<div class="hint">' + BC.esc(BC.T("wiz/excludeHint", "One pattern a line. A name ending in / matches folders; * matches any characters.")) + "</div></div>" +
+        wizRecovery(v.recovery) +
         '<div class="field"><label>' + BC.esc(BC.T("wiz/rehash", "Check unchanged files again every")) + '</label><div class="row"><input class="input narrow" id="wizRehash" type="number" min="0" max="3650" value="' +
         BC.esc(v.rehashDays || "") + '" placeholder="0"><span class="muted">' + BC.esc(BC.T("wiz/days", "days")) + "</span></div>" +
         '<div class="hint">' + BC.esc(BC.T("wiz/rehashHint", "Reads files whose date and size did not change, to find silent damage. Empty for never.")) + "</div></div>" +
         '<div class="field"><label>' + BC.esc(BC.T("wiz/limit", "Speed limit")) + '</label><div class="row"><input class="input narrow" id="wizLimit" type="number" min="0" step="0.5" value="' +
         BC.esc(W.limitMB) + '" placeholder="0"><span class="muted">MB/s</span></div></div></details>';
     return html;
+}
+
+// wizRecovery is the self-repair choice, which every kind of backup has.
+function wizRecovery(percent) {
+    var choices = [0, 5, 10, 20];
+    if (choices.indexOf(percent) < 0) {
+        choices.push(percent);
+    }
+    return '<div class="field"><label>' + BC.esc(BC.T("wiz/recovery", "Self-repair")) + '</label><select class="input" id="wizRecovery" style="width:auto">' +
+        choices.map(function (n) {
+            return opt(String(n), BC.recoveryText(n), String(percent));
+        }).join("") + "</select>" +
+        '<div class="hint">' + BC.esc(BC.T("wiz/recoveryHint", "Stores extra data with the backup, so files that a failing disk has damaged can be rebuilt, even when the original is gone.")) + "</div></div>";
 }
 
 function opt(value, label, current) {
@@ -494,6 +511,7 @@ function wizRead() {
                 }
                 W.versioned.exclude = (v("wizExclude") || "").split("\n").map($.trim).filter(Boolean);
                 W.versioned.rehashDays = Math.max(0, parseInt(v("wizRehash"), 10) || 0);
+                W.versioned.recovery = parseInt(v("wizRecovery"), 10) || 0;
                 W.limitMB = v("wizLimit") || "";
                 break;
             }
@@ -508,6 +526,7 @@ function wizRead() {
             W.settings.exclude = (v("wizExclude") || "").split("\n").map($.trim).filter(Boolean);
             W.settings.readBack = $("#wizReadBack").is(":checked");
             W.settings.rehashDays = Math.max(0, parseInt(v("wizRehash"), 10) || 0);
+            W.settings.recovery = parseInt(v("wizRecovery"), 10) || 0;
             W.limitMB = v("wizLimit") || "";
             break;
         case 3:
@@ -619,6 +638,7 @@ function wizSave() {
         recycleDays: W.settings.recycleDays,
         rehashDays: W.settings.rehashDays,
         readBack: W.settings.readBack,
+        recovery: W.settings.recovery,
         exclude: W.settings.exclude
     };
     var job = {

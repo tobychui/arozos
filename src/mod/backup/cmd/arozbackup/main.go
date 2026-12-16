@@ -4,8 +4,8 @@
 //
 // Every command that only reads opens the backup read-only, so pointing the
 // tool at a backup cannot change it. The few that write to the backup
-// location (mirror verify -mark, unlock, check -repair, key passwd and key
-// recovery) say so in their help.
+// location (repair, mirror verify -mark, unlock, key passwd and key recovery)
+// say so in their help.
 package main
 
 import (
@@ -54,7 +54,8 @@ func commands() []command {
 		{"diff", "Show what changed between two snapshots", cmdDiff},
 		{"restore", "Restore a snapshot, or part of it, into a folder", cmdRestore},
 		{"serve", "Browse the snapshots in a web browser or as a WebDAV drive", cmdServe},
-		{"check", "Look for damage in a versioned backup, and repair its index", cmdCheck},
+		{"check", "Look for damage in a versioned backup", cmdCheck},
+		{"repair", "Repair damage, from recovery records or a second copy", cmdRepair},
 		{"key", "Change the passphrase or recovery kit of an encrypted backup", cmdKey},
 		{"mirror", "Check a mirror or sync backup", cmdMirror},
 		{"recycle", "List and restore files a run replaced or removed", cmdRecycle},

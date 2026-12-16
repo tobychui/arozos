@@ -143,6 +143,7 @@ func (t *Target) Verify(ctx context.Context, opts *backup.Options, vo VerifyOpti
 	}
 
 	if vo.Mark && len(damaged) > 0 {
+		rc.Close() // a server that locks open files refuses to replace it
 		n, err := t.markDamaged(ctx, damaged)
 		res.Marked = n
 		if err != nil {
@@ -152,7 +153,9 @@ func (t *Target) Verify(ctx context.Context, opts *backup.Options, vo VerifyOpti
 	return res, nil
 }
 
-// markDamaged rewrites the hash list with the Damaged flag on the given keys.
+// markDamaged rewrites the hash list with the Damaged flag set on the files
+// whose key maps to true, and taken off those whose key maps to false. It
+// returns how many files it set it on.
 func (t *Target) markDamaged(ctx context.Context, keys map[string]bool) (int64, error) {
 	rc, err := t.tree.Get(ctx, HashListName, 0, -1)
 	if err != nil {
@@ -179,9 +182,11 @@ func (t *Target) markDamaged(ctx context.Context, keys map[string]bool) (int64, 
 			if err != nil {
 				break
 			}
-			if keys[lr.order.Key(e.Path)] {
-				e.Damaged = true
-				marked++
+			if flag, ok := keys[lr.order.Key(e.Path)]; ok {
+				e.Damaged = flag
+				if flag {
+					marked++
+				}
 			}
 			err = lw.Add(e)
 		}

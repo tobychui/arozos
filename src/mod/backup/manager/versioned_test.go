@@ -123,8 +123,11 @@ func TestVersionedJob(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.waitIdle(v.ID)
-		if rec = e.lastRun(v.ID); rec.Task != TaskRepair || rec.Status != "ok" || rec.Repair == nil || rec.Repair.Packs == 0 {
+		if rec = e.lastRun(v.ID); rec.Task != TaskRepair || rec.Status != "ok" || rec.Fix == nil || rec.Fix.Files == 0 || rec.Fix.Restored == 0 {
 			t.Errorf("repair %+v %s", rec, rec.Error)
+		}
+		if st, _ := e.m.Job(v.ID); st.Health.Level != "ok" {
+			t.Errorf("health after the repair: %+v", st.Health)
 		}
 		e.m.VerifyNow(v.ID, true)
 		e.waitIdle(v.ID)

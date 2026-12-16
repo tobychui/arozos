@@ -266,6 +266,7 @@ func (m *Manager) backup(t *task, rec *RunRecord) {
 		return
 	}
 	defer tree.Close()
+	m.healFor(ctx, tree, rec)
 	target, err := m.openOrCreate(ctx, tree, j, true)
 	if err != nil {
 		m.failure(t, rec, err)

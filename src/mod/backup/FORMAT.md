@@ -56,6 +56,7 @@ Every backup location, whatever its kind, has this folder at its root:
   locks/             run locks (3.3)
   runs/              a record of each run (3.5)
   tools/             copies of the arozbackup command, optional (3.6)
+  recovery/          data to repair the backup with, optional (section 7)
   ...                kind-specific content (section 6)
 ```
 
@@ -220,6 +221,7 @@ nothing else is needed to restore. The folder holds:
   mirror/journal/<run>-<n>.jsonl.gz   entries of a run not finished yet (6.1.3)
   mirror/scratch/               short-lived objects of a running run (6.1.4)
   recycle/<run id>/<path>       files a run replaced or removed (6.1.5)
+  recovery/                     recovery records, when the settings ask for them (7.5)
   runs/<run id>.json            run records (3.5, 6.1.6)
 ```
 
@@ -237,6 +239,7 @@ recycle area; a `sync` run leaves them alone.
   "recycleDays": 30,
   "rehashDays": 90,
   "readBack": true,
+  "recovery": 10,
   "exclude": ["*.tmp", "node_modules/"]
 }
 ```
@@ -250,6 +253,7 @@ recycle area; a `sync` run leaves them alone.
 | `recycleDays` | 0 to 36500 | How long the recycle area keeps a run's files. 0 deletes replaced and removed files at once. |
 | `rehashDays` | 0 to 36500 | Read unchanged files again after this many days and compare their hash, to catch files whose content changed without a new size or time. 0 is off. |
 | `readBack` | boolean | Read every copied file back from the target and compare its hash. |
+| `recovery` | 0, or 5 to 50 | Keep recovery records (section 7) worth about this many percent of the data. Absent or 0 keeps none. |
 | `exclude` | up to 1000 patterns, 1024 bytes each | Files and folders to leave out, as in `.gitignore`: `*` and `?` within one element, `**` across elements (at most 4), a trailing `/` matches folders only, a leading `/` or an inner `/` anchors the pattern at the root, and a pattern with no `/` matches the name at any depth. There is no `!` negation. Excluded files count as absent from the source. |
 
 A file larger than 1 MiB or with an unknown `mode`, `deletion` or
@@ -373,6 +377,7 @@ sealed. A snapshot names the tree of one folder at one moment.
   snapshots/<id>.snap      one snapshot each (6.2.8)
   pins/<snapshot id>       snapshots that are never removed (6.2.9)
   trash/<run id>/...       removed snapshots and unused packs, kept for a while (6.2.10)
+  recovery/                recovery records, when the job asks for them (7.4)
   locks/  README.txt  tools/
 ```
 
@@ -547,7 +552,7 @@ no index lists is left over from an interrupted run; it is not part of the
 repository, and a prune removes it.
 
 A reader that cannot read an index file goes on without it: blobs listed
-only there cannot be found until the index is rebuilt (6.2.12). A prune
+only there cannot be found until the index is rebuilt (6.2.13). A prune
 refuses to run while any index file is unreadable, since it could not tell
 which packs are still needed.
 
@@ -639,7 +644,8 @@ Every step leaves a readable repository:
 
 - **A run** writes packs, then the index files that list them, then the
   snapshot. It writes an index file at least every 64 packs, so that an
-  interrupted run's work is reused by the next run.
+  interrupted run's work is reused by the next run. Recovery records are
+  written after the packs they cover, and replaced ones deleted last.
 - **A prune** writes new packs (blobs copied out of packs that are mostly
   unused) and an index file listing every pack it keeps, then deletes the
   old index files, then the packs whose delay has passed, then the trash
@@ -656,20 +662,179 @@ tree the snapshots reach, and confirms that every blob they name is in the
 index and that every indexed pack exists with its recorded size. A *data*
 check also reads packs in full: the pack's SHA-256 must match its name, its
 header must match the index, and every blob must decode to data with the
-right id.
+right id. It reads the same share of the recovery records.
 
-*Repairing the index* reads the header of every pack in `data/` and writes
-new index files from them, then removes the old ones. Packs whose header
-cannot be read are reported and left in place. Nothing else changes: a
-repair never removes packs or snapshots.
+#### 6.2.13 Repairing
+
+A repair works on one kind of object after the other. Everything but the
+blobs is checked by its name, which is its SHA-256, so packs, keys and
+snapshots are repaired without the passphrase.
+
+1. A damaged or missing manifest, key, snapshot or pin is written again from
+   its second copy (7.6) or from another copy of the same repository.
+2. A damaged or missing pack is rebuilt from the recovery records (7.4), or
+   else copied from the other copy of the repository. Which packs there
+   should be follows from the index, `data/` and the records together.
+3. The index, when a file of it is missing or damaged, is made again from
+   the headers of all packs.
+4. What is past repair is given up: the blobs of a damaged pack that can
+   still be read move to new packs, and the pack leaves the index and then
+   `data/`. The next run stores the missing blobs again if the source still
+   has the files. Snapshots that need them stay, and the repair lists the
+   files in them that can no longer be restored.
 
 ### 6.3 `parity` (A6)
 
 *To be specified.* The content file of a parity set (block map and block
 hashes), a copy of which sits on every drive of the set.
 
-## 7. Version history
+## 7. Recovery records
+
+Optional, for both kinds. A *recovery record* holds Reed-Solomon parity over
+a group of objects, so that damaged or missing parts of them can be computed
+again from the rest, without the source.
+
+```
+.arozbackup/recovery/
+  <id>.rec       one record; <id> is the SHA-256 of its header (7.1)
+  catalog        what each record covers, so that not every header is read (7.2)
+  copies/...     second copies of small objects (7.6)
+  scrub.json     how far checking slice by slice has come (7.7)
+```
+
+Nothing in this folder is needed to read a backup, and a reader that does
+not know it can ignore it. Records are never sealed: they hold sums of
+stored bytes, which in an encrypted repository are sealed already.
+
+### 7.1 Records
+
+```
+record = header || parity || header || tail
+header = "ABRR" || 0x01 || header length (uint32) || block size (uint32)
+         || data lanes (uint16) || parity blocks (uint16) || stripes (uint32)
+         || member count (uint32) || member … || checksum …
+member = first cell (uint32) || object size (uint64) || offset (uint64)
+         || length (uint64) || SHA-256 of the whole object (32 bytes)
+         || name length (uint16) || name
+tail   = header length (uint32) || "ABRE"
+```
+
+All numbers are little-endian. The header is stored twice so that damage to
+one of them does not cost the record: a reader that finds the first one
+damaged (its SHA-256 is not the record's name) finds the second through the
+tail.
+
+A record is a table of blocks with *data lanes* D columns and *stripes* S
+rows. The block size is a power of two from 4 KiB to 1 MiB, S is at most
+2^20, and D and the parity blocks P add up to at most 255. Cell `c` is lane
+`c / S` at stripe `c % S`, so consecutive cells run down a lane and continue
+at the top of the next one.
+
+A *member* is an object, or a part of a large one: `length` bytes from
+`offset`. It fills consecutive cells from its first one, the last block
+padded with zeros. Members never share a cell; cells no member fills count
+as zeros. `name` is the object's path from the location's root, as in
+section 2.
+
+The checksums are the first 16 bytes of the SHA-256 of each block, padding
+included: for every member in the order of the header, its blocks in order;
+then for each of the P parity lanes its S blocks in order. The parity itself
+is stored the same way, lane after lane.
+
+### 7.2 The catalog
+
+```
+catalog = "ABRC" || 0x01 || record count (uint32) || entry … || SHA-256 of all before it
+entry   = record id (32 bytes) || record size (uint64) || block size (uint32)
+          || data lanes (uint16) || parity blocks (uint16) || stripes (uint32)
+          || member count (uint32) || ref …
+ref     = key (16 bytes) || first cell (uint32) || blocks (uint32)
+```
+
+A key is the first 16 bytes of the SHA-256 of the member's name, a zero
+byte, the object size, offset and length (uint64 each) and the object's
+SHA-256. The catalog only saves reading: records it does not list are read,
+ones that are gone are ignored, and a damaged catalog is made again.
+
+### 7.3 The code
+
+Each stripe is coded by itself, byte by byte, over GF(2^8) with the
+polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D). With d(c) a byte of the block
+in lane c, the same byte of parity block j (from 0) is
+
+```
+p(j) = sum over c of  inverse((D + j) XOR c) * d(c)
+```
+
+with addition being XOR. This is a Cauchy matrix, so any D good blocks of a
+stripe, data or parity, give back all the others: each stripe survives the
+loss of any P blocks.
+
+To repair an object, read the blocks of the stripes it is in, take every
+block whose checksum does not match as lost, solve each stripe, and accept
+the result only if the SHA-256 of the whole object is right.
+
+### 7.4 Records of a repository
+
+Records cover packs. Blocks are 64 KiB and P is 2; the percentage the job
+asks for sets D to `200 / percent`, rounded, so 20 packs share two parity
+blocks per stripe at 10 %. A pack sits inside one lane, so a record can give
+back any two whole packs. Packs of up to 4 MiB share records of their own,
+several in a lane. Packs larger than 32 MiB are covered in slices of that
+size.
+
+A run adds its packs to a record that still has room, which writes the
+record again under a new id and then deletes the old one. Until a record is
+full its parity is as large as its longest lane times P, so a small
+repository pays more than the percentage. When a prune deletes a pack, its
+data is first taken out of the parity. A changed percentage applies to new
+records.
+
+### 7.5 Records of a mirror
+
+Records cover the files of the hash list that have a hash and at least one
+byte, under their paths next to `.arozbackup/`. P is 4 and D is
+`400 / percent`, rounded, 40 at 10 %.
+
+- Files under 8 MiB share records with 4 KiB blocks, up to 64 MiB or 4096
+  files in one.
+- Larger files share records with 64 KiB blocks, up to 320 MiB in one.
+  Files larger than that are covered in slices of 320 MiB.
+
+Members follow each other without gaps, so a file may run over several
+lanes: one that fills more than four of them can be repaired where it is
+damaged, but not made again from nothing.
+
+A file that is replaced or removed leaves a hole in its record, which
+counts as a lost block. A run replaces a record once the holes use more
+than half the parity of any stripe or make up 30 % of its data, and puts the
+files of many nearly empty records together.
+
+### 7.6 Second copies
+
+Parity is not worth it for objects of a few kilobytes that everything else
+depends on. They are stored twice: the copy of `.arozbackup/<name>` is
+`.arozbackup/recovery/copies/<name>`. A repository keeps copies of
+`manifest.json`, `keys/`, `snapshots/` and `pins/`; a mirror of
+`manifest.json`, `mirror/settings.json` and `mirror/hashlist.jsonl.gz`.
+
+A copy goes when its object goes: removing a snapshot or changing a
+passphrase removes the copy at the same time.
+
+### 7.7 Scrub state
+
+```json
+{"next": "docs/a.txt", "started": "2026-12-14T10:00:00Z", "completed": "2026-12-01T03:00:00Z", "nextRecord": "3fa9…"}
+```
+
+A *scrub* reads a share of a backup at a time. `next` is where the next one
+goes on (the path of a file, or the id of a pack), absent at the beginning;
+`started` is when the current round began and `completed` when the last full
+round ended; `nextRecord` is the same as `next` for the records of a mirror.
+A missing or damaged file starts a new round.
+
+## 8. Version history
 
 | Version | Status | Changes |
 |---|---|---|
-| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3) |
+| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3), recovery records (A5) |

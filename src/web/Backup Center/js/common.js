@@ -280,7 +280,9 @@ BC.phaseText = function (phase) {
         guard: ["phase/guard", "Running safety checks"],
         apply: ["phase/apply", "Copying"],
         verify: ["phase/verify", "Checking"],
-        commit: ["phase/commit", "Finishing"]
+        commit: ["phase/commit", "Finishing"],
+        repair: ["phase/repair", "Repairing"],
+        protect: ["phase/protect", "Storing self-repair data"]
     };
     var m = map[phase];
     return m ? BC.T(m[0], m[1]) : "";

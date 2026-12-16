@@ -14,6 +14,7 @@ import (
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/connect"
 	"imuslab.com/arozos/mod/backup/mirror"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo"
 )
 
@@ -25,7 +26,23 @@ type infoResult struct {
 	Manifest *backup.Manifest `json:"manifest,omitempty"`
 	Mirror   *mirrorInfo      `json:"mirror,omitempty"`
 	Repo     *repoInfo        `json:"repository,omitempty"`
+	Recovery *recoveryInfo    `json:"recovery,omitempty"`
 	Reader   readerInfo       `json:"reader"`
+}
+
+// recoveryInfo says what a backup has to repair itself with.
+type recoveryInfo struct {
+	Records int   `json:"records"`
+	Bytes   int64 `json:"bytes"`
+	Damaged int   `json:"damaged,omitempty"`
+}
+
+func readRecoveryInfo(ctx context.Context, s backend.Store) *recoveryInfo {
+	cat, err := recovery.Load(ctx, s)
+	if err != nil || cat.Len()+len(cat.Damaged) == 0 {
+		return nil
+	}
+	return &recoveryInfo{Records: cat.Len(), Bytes: cat.Bytes(), Damaged: len(cat.Damaged)}
 }
 
 // repoInfo is what info adds for versioned backups. Without the key of an
@@ -93,6 +110,9 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if err == nil && res.Manifest.Kind == backup.KindRepository {
 			res.Repo = readRepoInfo(ctx, tree)
 		}
+		if err == nil {
+			res.Recovery = readRecoveryInfo(ctx, tree)
+		}
 		tree.Close()
 	}
 	switch {
@@ -128,6 +148,7 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return code
 	case "damaged":
 		fmt.Fprintf(stderr, "The backup in %s has a damaged manifest: %v\n", location, err)
+		fmt.Fprintln(stderr, "Run arozbackup repair to write it again from its second copy.")
 		return code
 	case "error":
 		fmt.Fprintf(stderr, "arozbackup: %v\n", err)
@@ -186,6 +207,12 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "\nThe snapshots cannot be read: %s\n", ri.Error)
 		}
 		fmt.Fprintln(stdout, "\nSee arozbackup snapshots, ls, find and restore.")
+	}
+	if ri := res.Recovery; ri != nil {
+		fmt.Fprintf(stdout, "\nRecovery records: %s, %s. See arozbackup repair.\n", formatCount(int64(ri.Records)), formatBytes(ri.Bytes))
+		if ri.Damaged > 0 {
+			fmt.Fprintf(stdout, "Damaged records:  %s\n", formatCount(int64(ri.Damaged)))
+		}
 	}
 	if res.Status == "tooNew" {
 		fmt.Fprintf(stdout, "\nThis backup was made by a newer version. This tool (%s) reads format %d;\n", displayVersion(), backup.FormatVersion)

@@ -9,6 +9,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup/guard"
 	"imuslab.com/arozos/mod/backup/mirror"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo"
 	"imuslab.com/arozos/mod/backup/scan"
 )
@@ -83,11 +84,14 @@ type VersionedSettings struct {
 	// to find bit rot; 0 never does.
 	RehashDays int      `json:"rehashDays"`
 	Exclude    []string `json:"exclude,omitempty"`
+	// Recovery keeps recovery records worth about this percentage of the
+	// data, so damage to the backup can be repaired; 0 keeps none.
+	Recovery int `json:"recovery"`
 }
 
 // DefaultVersioned are the settings of a new versioned job.
 func DefaultVersioned() VersionedSettings {
-	return VersionedSettings{Retention: repo.DefaultPolicy, RehashDays: 90}
+	return VersionedSettings{Retention: repo.DefaultPolicy, RehashDays: 90, Recovery: recovery.DefaultPercent}
 }
 
 // minPassphrase is the shortest passphrase a new encrypted backup takes.
@@ -137,6 +141,7 @@ func (j *Job) normalize() {
 		j.Settings.RehashDays = keep.RehashDays
 		j.Settings.ReadBack = keep.ReadBack
 		j.Settings.Exclude = keep.Exclude
+		j.Settings.Recovery = keep.Recovery
 		if j.Kind == KindSync {
 			if keep.Deletion != "" {
 				j.Settings.Deletion = keep.Deletion
@@ -209,9 +214,14 @@ func (j *Job) Validate() error {
 		if j.Versioned.RehashDays < 0 || j.Versioned.RehashDays > 3650 {
 			return errors.New("the days between full reads must be 0 to 3650")
 		}
+		if !recovery.ValidPercent(j.Versioned.Recovery) {
+			return errRecoveryPercent
+		}
 		if _, err := scan.NewFilter(j.Versioned.Exclude); err != nil {
 			return err
 		}
+	} else if !recovery.ValidPercent(j.Settings.Recovery) {
+		return errRecoveryPercent
 	} else if err := j.Settings.Validate(); err != nil {
 		return err
 	}

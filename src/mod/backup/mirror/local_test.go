@@ -122,3 +122,66 @@ func TestLocalFolders(t *testing.T) {
 		t.Fatalf("scratch objects left behind: %v", leftovers)
 	}
 }
+
+// Repairs on real files: a damaged file is read and replaced at once, which
+// Windows only allows when nothing holds it open.
+func TestRepairLocal(t *testing.T) {
+	ctx := context.Background()
+	srcDir, dstDir := t.TempDir(), t.TempDir()
+	files := map[string]string{}
+	for i, size := range []int{100, 70000, 9 << 20} {
+		name := string(rune('a'+i)) + ".bin"
+		files[name] = noise(uint64(i+1), size)
+		if err := os.WriteFile(filepath.Join(srcDir, name), []byte(files[name]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, err := localdir.Open(srcDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := local.Open(dstDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	tg, err := Create(ctx, dst, withRecovery(ModeMirror, 10), CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := &backup.Options{LockWait: time.Millisecond, CacheDir: t.TempDir()}
+	if r, err := tg.Run(ctx, src, opts, RunOptions{}); err != nil || r.Protect == nil || r.Protect.Files != 3 {
+		t.Fatalf("run = %v, %+v", err, r)
+	}
+	for name, content := range files {
+		p := filepath.Join(dstDir, name)
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := []byte(content)
+		b[len(b)/2] ^= 1
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := tg.Repair(ctx, opts, RepairOptions{Share: 1})
+	if err != nil || r.Rebuilt != 3 || !r.Clean() {
+		t.Fatalf("repair = %v, %+v", err, r)
+	}
+	for name, content := range files {
+		if b, err := os.ReadFile(filepath.Join(dstDir, name)); err != nil || string(b) != content {
+			t.Errorf("%s is not what it was (%v)", name, err)
+		}
+	}
+	if left, _ := os.ReadDir(opts.CacheDir); len(left) > 0 {
+		t.Errorf("%d temporary files were left", len(left))
+	}
+	if r, err := tg.Run(ctx, src, opts, RunOptions{}); err != nil || r.Counts.Unchanged != 3 {
+		t.Errorf("the next run = %v, %+v", err, r.Counts)
+	}
+}

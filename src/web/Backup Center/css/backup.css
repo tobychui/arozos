@@ -37,6 +37,8 @@
     --shadow: none;
     --shadow-pop: 0 2px 6px rgba(16, 24, 20, .06), 0 12px 40px rgba(16, 24, 20, .18);
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Noto Sans", sans-serif;
+    /* the shared dialogs (ssdialog.js), whose button text is white */
+    --ss-accent: #15803d;
 }
 
 body.dark {
@@ -1041,18 +1043,21 @@ textarea.input {
     justify-content: flex-end;
 }
 
+.detail-head .actions .btn:not(.icon-only) {
+    padding: 0 11px;
+}
+
 .facts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 1px;
-    background: var(--border-soft);
     border-top: 1px solid var(--border-soft);
     border-radius: 0 0 var(--radius) var(--radius);
     overflow: hidden;
 }
 
+/* The lines are shadows, so a last row that is not full has no empty cells. */
 .fact {
-    background: var(--panel);
+    box-shadow: 1px 0 0 var(--border-soft), 0 1px 0 var(--border-soft);
     padding: 12px 20px;
 }
 

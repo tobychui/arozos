@@ -417,8 +417,8 @@ func handleBackupJobEdit(w http.ResponseWriter, r *http.Request) {
 
 // handleBackupJobAction handles remove, pause, resume, run, verify (with
 // repair=true to mark damaged copies, or for a versioned job to read all
-// stored data), cancel and repair (rebuild a versioned job's index) of one
-// job (POST id).
+// stored data), cancel and repair (read everything and repair the damage) of
+// one job (POST id).
 func handleBackupJobAction(w http.ResponseWriter, r *http.Request) {
 	userinfo, ok := backupUser(w, r, true)
 	if !ok {

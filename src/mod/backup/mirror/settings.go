@@ -10,6 +10,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/scan"
 )
 
@@ -81,6 +82,10 @@ type Settings struct {
 	// ReadBack: after copying, read every new file back from the target
 	// and compare its hash, instead of only checking its size.
 	ReadBack bool `json:"readBack,omitempty"`
+	// Recovery: keep recovery records worth about this percentage of the
+	// data, so damage to the target can be repaired even when the source no
+	// longer has the files (package recovery). 0 keeps none.
+	Recovery int `json:"recovery,omitempty"`
 	// Exclude patterns (see scan.Filter). Excluded files count as absent
 	// from the source.
 	Exclude []string `json:"exclude,omitempty"`
@@ -134,6 +139,9 @@ func (s Settings) Validate() error {
 	if s.RehashDays < 0 || s.RehashDays > MaxDays {
 		return bad("rehashDays must be 0 to %d", MaxDays)
 	}
+	if !recovery.ValidPercent(s.Recovery) {
+		return bad("recovery must be 0 or %d to %d", recovery.MinPercent, recovery.MaxPercent)
+	}
 	if len(s.Exclude) > maxExcludes {
 		return bad("more than %d exclude patterns", maxExcludes)
 	}
@@ -162,6 +170,11 @@ func readSettings(ctx context.Context, s backend.Store) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	return parseSettings(data)
+}
+
+// parseSettings checks the content of settings.json.
+func parseSettings(data []byte) (Settings, error) {
 	if len(data) > maxSettingsSize {
 		return Settings{}, fmt.Errorf("%w: %s is too large", backup.ErrCorrupt, SettingsName)
 	}

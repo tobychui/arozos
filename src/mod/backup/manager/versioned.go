@@ -19,7 +19,6 @@ import (
 // Task kinds of versioned jobs.
 const (
 	TaskRestore = "restore" // copy files of a snapshot into a folder
-	TaskRepair  = "repair"  // rebuild the repository's index
 )
 
 // StatusSuspect is a versioned run whose snapshot a safety check flagged.
@@ -256,6 +255,7 @@ func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 		return
 	}
 	defer tree.Close()
+	m.healFor(ctx, tree, rec)
 	r, err := repo.Open(ctx, tree)
 	if errors.Is(err, backup.ErrNotABackup) {
 		// The folder lost its backup, such as a reformatted disk: start a
@@ -298,6 +298,7 @@ func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 		Exclude:    j.Versioned.Exclude,
 		Limits:     j.Limits,
 		RehashDays: j.Versioned.RehashDays,
+		Recovery:   j.Versioned.Recovery,
 	})
 	if err != nil || res == nil || res.Snapshot == nil {
 		if err == nil {
@@ -330,6 +331,9 @@ func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 		}
 		// Keep every snapshot while something looks wrong.
 		return
+	}
+	if err := m.followRecovery(ctx, r, j, opts); err != nil {
+		rec.Warnings = append(rec.Warnings, "The self-repair data could not be removed: "+err.Error())
 	}
 	if !j.Versioned.Retention.Empty() {
 		ds, err := r.ApplyPolicy(ctx, opts, j.Versioned.Retention, time.Local, nil)
@@ -376,6 +380,13 @@ func (m *Manager) verifyVersioned(t *task, rec *RunRecord) {
 	}
 	rec.Check = res
 	damaged := int64(len(res.DamagedPacks) + len(res.DamagedSnapshots) + len(res.DamagedObjects))
+	var records []string
+	if res.Recovery != nil {
+		for _, id := range res.Recovery.Damaged {
+			records = append(records, "recovery record "+id)
+		}
+		damaged += int64(len(records))
+	}
 	missing := int64(len(res.MissingPacks) + res.MissingBlobs)
 	sum := &VerifySummary{
 		Files:   int64(res.Packs),
@@ -384,7 +395,7 @@ func (m *Manager) verifyVersioned(t *task, rec *RunRecord) {
 		Missing: missing,
 		Errors:  len(res.Errors),
 	}
-	for _, list := range [][]string{res.DamagedSnapshots, res.DamagedPacks, res.MissingPacks, res.DamagedObjects, res.Errors} {
+	for _, list := range [][]string{res.DamagedSnapshots, res.DamagedPacks, res.MissingPacks, res.DamagedObjects, records, res.Errors} {
 		for _, p := range list {
 			if len(sum.Examples) < 20 {
 				sum.Examples = append(sum.Examples, p)
@@ -397,27 +408,6 @@ func (m *Manager) verifyVersioned(t *task, rec *RunRecord) {
 	} else {
 		rec.Status = StatusDamaged
 	}
-}
-
-// repairVersioned rebuilds a repository's index from its packs.
-func (m *Manager) repairVersioned(t *task, rec *RunRecord) {
-	r, tree, err := m.openRepo(t.ctx, t.job, true)
-	if err != nil {
-		m.failure(t, rec, err)
-		return
-	}
-	defer tree.Close()
-	res, err := r.RebuildIndex(t.ctx, m.engineOptions(t))
-	if err != nil {
-		m.failure(t, rec, err)
-		return
-	}
-	rec.Repair = res
-	rec.Status = string(mirror.StatusOK)
-	if len(res.Damaged) > 0 {
-		rec.Status = string(mirror.StatusErrors)
-	}
-	m.invalidateRepo(t.job.ID)
 }
 
 // restore copies files of a snapshot into a folder of the user who asked.
@@ -518,20 +508,6 @@ func cutDrive(p string) (string, string, bool) {
 		}
 	}
 	return "", "", false
-}
-
-// RepairNow queues a rebuild of a versioned job's index.
-func (m *Manager) RepairNow(jobID string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	j, ok := m.jobs[jobID]
-	if !ok {
-		return ErrNoJob
-	}
-	if j.Kind != KindVersioned {
-		return errors.New("only versioned backups have an index to repair")
-	}
-	return m.enqueueLocked(jobID, TaskRepair, TriggerManual, false, nil)
 }
 
 // --- keys ----------------------------------------------------------------------

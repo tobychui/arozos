@@ -136,7 +136,18 @@ BC.runChanges = function (r) {
         return BC.T("run/restored", "{n} restored", { n: BC.count((r.counts || {}).copied) });
     }
     if (r.task === "repair") {
-        return r.repair ? BC.T("run/reindexed", "Index rebuilt from {n} parts", { n: BC.count(r.repair.packs) }) : "";
+        var fx = r.fix;
+        if (!fx) {
+            return "";
+        }
+        var did = [];
+        if (fx.repaired || fx.restored) {
+            did.push(BC.T("run/repaired", "{n} repaired", { n: BC.count((fx.repaired || 0) + (fx.restored || 0)) }));
+        }
+        if (fx.lost) {
+            did.push(BC.T("run/lost", "{n} not repaired", { n: BC.count(fx.lost) }));
+        }
+        return did.length ? did.join(", ") : BC.T("run/noDamage", "No damage found");
     }
     if (r.task === "verify") {
         var v = r.verify || {};
@@ -305,6 +316,11 @@ BC.overwriteText = function (job) {
     return BC.T("policy/replace", "Replaced; the old copy waits {days} days in the recycle area", { days: job.settings.recycleDays || 30 });
 };
 
+// recoveryText says how much self-repair data a backup keeps.
+BC.recoveryText = function (percent) {
+    return percent ? BC.T("wiz/recoveryPct", "About {n}% extra space", { n: percent }) : BC.T("wiz/recoveryOff", "Off");
+};
+
 // retentionText says which snapshots a versioned backup keeps.
 BC.retentionText = function (p) {
     p = p || {};
@@ -341,15 +357,15 @@ BC.pages.job = function (el, id) {
             if (job.versioned.encrypted) {
                 acts.push('<button class="btn" data-act="keys" data-id="' + BC.esc(job.id) + '" title="' + BC.esc(BC.T("keys/title", "Encryption keys")) + '"><i class="key icon"></i></button>');
             }
-            if (!job.task && job.health && job.health.code === "damaged") {
-                acts.push('<button class="btn" data-act="repair" data-id="' + BC.esc(job.id) + '"><i class="wrench icon"></i>' + BC.esc(BC.T("action/repair", "Repair")) + "</button>");
-            }
+        }
+        if (!job.task && job.health && job.health.code === "damaged") {
+            acts.push('<button class="btn" data-act="repair" data-id="' + BC.esc(job.id) + '"><i class="wrench icon"></i>' + BC.esc(BC.T("action/repair", "Repair")) + "</button>");
         }
         acts.push(job.paused ?
             '<button class="btn" data-act="resume" data-id="' + BC.esc(job.id) + '"><i class="play circle outline icon"></i>' + BC.esc(BC.T("action/resume", "Resume")) + "</button>" :
             '<button class="btn" data-act="pause" data-id="' + BC.esc(job.id) + '"><i class="pause circle outline icon"></i>' + BC.esc(BC.T("action/pause", "Pause")) + "</button>");
         acts.push('<button class="btn" data-act="edit" data-id="' + BC.esc(job.id) + '"' + (job.task ? " disabled" : "") + '><i class="pencil alternate icon"></i>' + BC.esc(BC.T("action/edit", "Edit")) + "</button>");
-        acts.push('<button class="btn ghost danger" data-act="remove" data-id="' + BC.esc(job.id) + '" title="' + BC.esc(BC.T("action/remove", "Remove")) + '"' + (job.task ? " disabled" : "") + '><i class="trash alternate outline icon"></i></button>');
+        acts.push('<button class="btn ghost danger icon-only" data-act="remove" data-id="' + BC.esc(job.id) + '" title="' + BC.esc(BC.T("action/remove", "Remove")) + '"' + (job.task ? " disabled" : "") + '><i class="trash alternate outline icon"></i></button>');
 
         var facts = [
             [BC.T("fact/source", "Backs up"), '<span class="mono">' + BC.esc(job.source) + "</span>"],
@@ -367,6 +383,7 @@ BC.pages.job = function (el, id) {
                 [BC.T("fact/encryption", "Encryption"), BC.esc(job.versioned.encrypted ? BC.T("fact/encrypted", "Encrypted, AES-256") : BC.T("fact/notEncrypted", "Not encrypted"))],
                 [BC.T("fact/exclude", "Left out"), BC.esc((job.versioned.exclude || []).join(", ") || BC.T("fact/nothing", "Nothing"))]);
         }
+        facts.push([BC.T("wiz/recovery", "Self-repair"), BC.esc(BC.recoveryText((versioned ? job.versioned : job.settings).recovery))]);
         if (BC.state.all || job.owner !== BC.state.me) {
             facts.unshift([BC.T("fact/owner", "Owner"), BC.esc(job.owner)]);
         }
@@ -387,8 +404,8 @@ BC.pages.job = function (el, id) {
         }
         if (job.health && (job.health.level === "error" || job.health.level === "warning") && job.health.reason) {
             var fix = {
-                damaged: versioned ? BC.T("fix/damagedVersioned", "Press Repair to rebuild the index from the data that is still good. Files whose stored data is damaged are stored again by the next backup; older snapshots that need it stay damaged.") :
-                    BC.T("fix/damaged", "To repair it, press Check backup and choose to fix damaged files: the next backup copies them again."),
+                damaged: versioned ? BC.T("fix/damagedVersioned", "Press Repair. Damaged parts are rebuilt from the self-repair data, if this backup has it. What is still missing is stored again by the next backup while the files are here; older snapshots that need it stay damaged.") :
+                    BC.T("fix/damaged", "Press Repair. Damaged files are rebuilt from the self-repair data or copied again from the original folder. What cannot be repaired is copied again by the next backup, if the file is still here."),
                 suspect: BC.T("fix/suspect", "Its snapshot was kept, and the last good one pinned so it is never removed. Open Restore to compare them, and restore from the good one if files were encrypted or deleted by mistake."),
                 failed: BC.T("fix/failed", "Open the last run below to see why."),
                 fileErrors: BC.T("fix/fileErrors", "Open the last run below to see which files, and why."),
@@ -543,6 +560,36 @@ BC.pages.settings = function (el) {
     });
 };
 
+// lostFiles lists what a repair could not bring back.
+BC.lostFiles = function (fix) {
+    var out = "";
+    var section = function (title, rows, more) {
+        out += '<div class="field"><div class="label">' + BC.esc(title) + '</div><div class="errlist">' + rows.join("") +
+            (more > 0 ? '<div class="muted">' + BC.esc(BC.T("run/lostMore", "and {n} more", { n: BC.count(more) })) + "</div>" : "") + "</div></div>";
+    };
+    if (fix.lost && !fix.protected) {
+        out += '<div class="note"><i class="info circle icon"></i><div>' + BC.esc(BC.T("run/noRecovery", "This backup keeps no self-repair data. Turn it on under Edit, More options, so later damage can be repaired.")) + "</div></div>";
+    }
+    var files = fix.lostFiles || [];
+    if (files.length) {
+        section(BC.T("run/lostFiles", "Files that could not be repaired"), files.map(function (f) {
+            return '<div><span class="mono">' + BC.esc(f.path + (f.folder ? "/" : "")) + "</span>" +
+                (f.snapshot ? '<span class="muted mono">' + BC.esc(f.snapshot.substring(0, 8)) + "</span>" : "") + "</div>";
+        }), fix.lost - files.length);
+    }
+    if ((fix.lostSnapshots || []).length) {
+        section(BC.T("run/lostSnapshots", "Snapshots that can no longer be read"), fix.lostSnapshots.map(function (s) {
+            return '<div class="mono">' + BC.esc(s) + "</div>";
+        }), 0);
+    }
+    if ((fix.problems || []).length) {
+        section(BC.T("run/otherProblems", "Other problems"), fix.problems.map(function (s) {
+            return "<div>" + BC.esc(s) + "</div>";
+        }), 0);
+    }
+    return out;
+};
+
 /*
     The details of one run
 */
@@ -568,8 +615,18 @@ BC.showRun = function (jobId, key) {
             counts = [[rc.files, BC.T("count/restored", "Restored")], [rc.renamed, BC.T("count/renamed", "Kept both")], [rc.unchanged, BC.T("count/sameThere", "Already there")],
                 [rc.skipped, BC.T("count/skippedThere", "Left alone")], [null, BC.T("count/bytes", "Copied"), BC.bytes(rc.bytes)]];
         } else if (r.task === "repair") {
-            var rr = r.repair || {};
-            counts = [[rr.packs, BC.T("count/packs", "Parts")], [rr.blobs, BC.T("count/blobs", "Pieces indexed")], [rr.damaged, BC.T("count/damagedPacks", "Damaged parts")]];
+            var fx = r.fix || {};
+            counts = [[fx.files, fx.packs ? BC.T("count/packs", "Parts") : BC.T("count/checked", "Files checked")], [null, BC.T("count/bytesRead", "Read"), BC.bytes(fx.bytes)],
+                [fx.damaged, BC.T("count/damaged", "Damaged")], [fx.repaired, BC.T("count/repaired", "Repaired")]];
+            if (fx.lost) {
+                counts.push([fx.lost, BC.T("count/lost", "Not repaired")]);
+            }
+            if (fx.restored) {
+                counts.push([fx.restored, BC.T("count/ownFiles", "Own files made again")]);
+            }
+            if (fx.changed) {
+                counts.push([fx.changed, BC.T("count/changedOnDisk", "Changed on the disk")]);
+            }
         } else if (r.stats) {
             var st = r.stats;
             counts = [[st.new, BC.T("count/copied", "New")], [st.changed, BC.T("count/replaced", "Changed")], [st.removed, BC.T("count/removed", "Removed")],
@@ -637,6 +694,9 @@ BC.showRun = function (jobId, key) {
             list = list.concat(r.verify.examples.map(function (p) {
                 return '<div class="mono">' + BC.esc(p) + "</div>";
             }));
+        }
+        if (r.fix) {
+            body += BC.lostFiles(r.fix);
         }
         if (list.length) {
             body += '<div class="field"><div class="label">' + BC.esc(BC.T("run/files", "Files that need a look")) + '</div><div class="errlist">' + list.join("") + "</div></div>";

@@ -12,6 +12,7 @@ import (
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/internal/runner"
+	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo/crypto"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 )
@@ -47,12 +48,17 @@ type CheckResult struct {
 	MissingBlobs     int      `json:"missingBlobs"`               // named by a tree, in no index
 	UnusedPacks      int      `json:"unusedPacks"`                // in data/, in no index: left by an interrupted run
 	Errors           []string `json:"errors,omitempty"`           // other problems
+
+	// Recovery is the state of the recovery records, nil without any. With
+	// ReadData the same share of them is read too.
+	Recovery *RecoveryInfo `json:"recovery,omitempty"`
 }
 
 // Clean reports whether no damage was found.
 func (c *CheckResult) Clean() bool {
 	return len(c.DamagedSnapshots) == 0 && len(c.MissingPacks) == 0 && len(c.DamagedPacks) == 0 &&
-		len(c.DamagedObjects) == 0 && c.MissingBlobs == 0 && len(c.Errors) == 0
+		len(c.DamagedObjects) == 0 && c.MissingBlobs == 0 && len(c.Errors) == 0 &&
+		(c.Recovery == nil || len(c.Recovery.Damaged) == 0)
 }
 
 func addProblem(list *[]string, s string) {
@@ -145,6 +151,9 @@ func (r *Repository) Check(ctx context.Context, opts *backup.Options, co CheckOp
 	for _, id := range pick {
 		total += inData[id]
 	}
+	if err := r.checkRecovery(ctx, res, inData, co.ReadData); err != nil {
+		return nil, err
+	}
 	rep.End()
 	rep.Start(backup.PhaseVerify, int64(len(pick)), total)
 	defer rep.End()
@@ -169,6 +178,30 @@ func (r *Repository) Check(ctx context.Context, opts *backup.Options, co CheckOp
 		rep.Add(1, inData[id], id.String())
 	}
 	return res, nil
+}
+
+// checkRecovery looks at the recovery records and reads a share of them.
+func (r *Repository) checkRecovery(ctx context.Context, res *CheckResult, inData map[pack.ID]int64, share float64) error {
+	if has, err := r.Protected(ctx); err != nil || !has {
+		return err
+	}
+	cat, err := recovery.Load(ctx, r.store)
+	if err != nil {
+		return err
+	}
+	res.Recovery = recoveryInfo(cat, inData)
+	if share <= 0 {
+		return nil
+	}
+	// Anywhere, so that repeated checks read all of them in the end.
+	bad, _, err := cat.VerifyShare(ctx, r.store, share, fmt.Sprintf("%02x", rand.IntN(256)))
+	if err != nil {
+		return err
+	}
+	for _, id := range bad {
+		addProblem(&res.Recovery.Damaged, id.String())
+	}
+	return nil
 }
 
 // hashObject reads an object as a stream and checks it against its id.

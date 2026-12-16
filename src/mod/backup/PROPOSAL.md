@@ -1,8 +1,8 @@
 # Backup Center - proposal
 
-Status: **engine milestones A1 and A2 built** in this folder (see
-[README.md](README.md) for what exists, and the A2 notes under section 8 for
-where it differs from this plan). Nothing in ArozOS uses it yet. Written
+Status: **engine milestones A1 to A5 and integration phases B1 to B3
+built** (see [README.md](README.md) for what exists, and the "as built" notes
+under section 8 for where they differ from this plan). Written
 2026-12-14 and revised the same day: the engine and its restore command are
 built first, kept apart from the rest of ArozOS, and ArozOS integrates them
 afterwards. All decisions in section 11 were answered by the owner on
@@ -695,8 +695,8 @@ places:
 - **No `job` package.** What the engines share (events, log records, the
   write rate limit) is `internal/runner`; each engine runs its own phases.
 - **Damaged index files.** Readers skip an index file they cannot read;
-  prune refuses to run until the index is whole. `check -repair` rebuilds
-  the index from the pack headers, ahead of A5's `repair`.
+  prune refuses to run until the index is whole. `check -repair` rebuilt
+  the index from the pack headers until A5's `repair` took its place.
 - **Dependency:** `golang.org/x/term` (BSD-3) reads a passphrase without
   echoing it.
 
@@ -738,6 +738,40 @@ places:
 - **An engine fix found by SMB:** servers that lock open files refuse to
   rename them, so a mirror run now closes the old hash list before it
   commits the new one, and `verify -mark` does the same.
+
+A5 as built differs from the row above and from sections 4.2 and 5.2 in
+these places:
+
+- **Records for mirrors too.** Section 4.2 had them as an option; they work
+  the same way, with more and smaller blocks (FORMAT.md 7.5). In Backup
+  Center they are on (10 %) for new versioned backups and off for new
+  mirrors, under the name *Self-repair*.
+- **Damage is found block by block**, not pack by pack. Every record holds a
+  checksum of each 64 KiB (or 4 KiB) block, so a record repairs many damaged
+  packs as long as no stripe has lost more than its parity.
+- **Records are filled up, not made once per group.** A run continues the
+  last record that has room and writes it again under a new name, so daily
+  small runs do not pile up parity for half empty groups. A small backup
+  still pays more than the percentage until its first record is full.
+- **Small vital objects are stored twice** (`recovery/copies/`) instead of
+  being covered by parity: manifest, keys, snapshots and pins of a
+  repository, and manifest, settings and hash list of a mirror.
+- **Order of sources:** records, then another copy of the backup, then the
+  live source, as planned; a parity set joins them in A6. The source is used
+  for mirrors only. A versioned backup stores missing data again with its
+  next run instead.
+- **Repair without the passphrase.** Packs, keys and snapshots are named by
+  their hash, so `repair -no-key` works on an encrypted backup; only the
+  index needs the key. A damaged key file is put back before unlocking.
+- **What is past repair leaves the index**, with every blob that can still
+  be read moved to a new pack, so the next run stores the rest again. The
+  files this costs are listed by snapshot.
+- **Scrubbing is an option of repair** (`Share`, `repair -share`): it reads a
+  slice and keeps its place on the backup itself. Schedules come with B4.
+- **Repair from a second copy is in the engine and the command** (`-from`).
+  Backup Center offers it once a job can have a second target (B6).
+- **`check -repair` is gone.** `check` only reads; `repair` writes.
+- **Dependency:** `klauspost/reedsolomon` (MIT), as planned.
 
 Format `v1` is frozen and the library tagged `v1.0.0` after A3 has been used
 on real data for a while; until then the format may still change without

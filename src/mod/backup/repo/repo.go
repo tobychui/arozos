@@ -634,6 +634,9 @@ func (r *Repository) replaceKeys(ctx context.Context, opts *backup.Options, kind
 			}
 		}
 	}
+	if err := r.syncKeyCopies(ctx); err != nil {
+		return fmt.Errorf("the second copy of the old key could not be removed, so it still works: %w", err)
+	}
 	return nil
 }
 

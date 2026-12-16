@@ -172,6 +172,11 @@ func ReadManifest(ctx context.Context, s backend.Store) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseManifest(data)
+}
+
+// ParseManifest is ReadManifest for the content of a manifest.
+func ParseManifest(data []byte) (*Manifest, error) {
 	if len(data) > MaxManifestSize {
 		return nil, fmt.Errorf("%w: manifest is larger than %d bytes", ErrCorrupt, MaxManifestSize)
 	}

@@ -227,15 +227,21 @@ func TestCheckCommand(t *testing.T) {
 	if code, out, _ := runCLI("check", "-no-key", "-read-all", enc); code != exitOK || !strings.Contains(out, "without the key") {
 		t.Errorf("check -no-key: %d %s", code, out)
 	}
-	// Remove the index: check finds it, -repair rebuilds it.
+	// Remove the index: check finds it, repair makes it again.
 	os.RemoveAll(filepath.Join(plain, ".arozbackup", "index"))
 	os.MkdirAll(filepath.Join(plain, ".arozbackup", "index"), 0o755)
 	if code, out, _ := runCLI("check", plain); code != exitFailed || !strings.Contains(out, "Damage found") {
 		t.Errorf("check without index: %d %s", code, out)
 	}
-	code, out, errOut := runCLI("check", "-repair", "-read-all", plain)
-	if code != exitOK || !strings.Contains(out, "Rebuilt the index: 2 packs") || !strings.Contains(out, "No damage found") {
-		t.Errorf("check -repair: %d %s %s", code, out, errOut)
+	if code, _, _ := runCLI("check", "-repair", plain); code != exitUsage {
+		t.Errorf("check -repair: %d; check changes nothing", code)
+	}
+	code, out, errOut := runCLI("repair", plain)
+	if code != exitOK || !strings.Contains(out, "2 packs were missing from the index") || !strings.Contains(out, "Everything was repaired") {
+		t.Errorf("repair: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := runCLI("check", "-read-all", plain); code != exitOK || !strings.Contains(out, "No damage found") {
+		t.Errorf("check after the repair: %d %s", code, out)
 	}
 }
 

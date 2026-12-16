@@ -19,6 +19,9 @@ import (
 	"imuslab.com/arozos/mod/backup/repo/pack"
 )
 
+// indexBatch is how many packs one index file of compactIndex lists.
+const indexBatch = 10000
+
 // LoadIndex reads every index file again. Readers call it to see what runs
 // added since the repository was opened; the first read of a blob loads the
 // index when it has not been loaded yet.
@@ -60,7 +63,7 @@ func (r *Repository) LoadIndex(ctx context.Context) error {
 }
 
 // IndexProblems lists the index files the last LoadIndex could not read.
-// Blobs only they listed cannot be found until RebuildIndex runs.
+// Blobs only they listed cannot be found until Repair runs.
 func (r *Repository) IndexProblems() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -108,6 +111,74 @@ func (r *Repository) writeIndex(ctx context.Context, recs []pack.Record) (pack.I
 	r.idxFiles[id] = true
 	r.mu.Unlock()
 	return id, nil
+}
+
+// compactIndex replaces every index file with one that lists what idx
+// holds, and returns how many it replaced.
+func (r *Repository) compactIndex(ctx context.Context, idx *index.Index) (replaced int, err error) {
+	var old []pack.ID
+	if err := r.listIDs(ctx, indexDir, ".idx", func(id pack.ID, _ backend.Info) error {
+		old = append(old, id)
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	now := map[pack.ID]bool{}
+	recs := idx.Records()
+	for len(recs) > 0 {
+		n := min(len(recs), indexBatch)
+		id, err := r.writeIndex(ctx, recs[:n])
+		if err != nil {
+			return 0, err
+		}
+		now[id] = true
+		recs = recs[n:]
+	}
+	for _, id := range old {
+		if now[id] {
+			continue
+		}
+		if err := r.store.Delete(ctx, objectName(indexDir, ".idx", id)); err != nil {
+			return replaced, err
+		}
+		replaced++
+	}
+	r.mu.Lock()
+	r.idxFiles, r.idxBad = now, nil
+	r.mu.Unlock()
+	return replaced, nil
+}
+
+// packHeader reads and checks the header of a pack.
+func (r *Repository) packHeader(ctx context.Context, codec *crypto.Codec, id pack.ID, size int64) ([]pack.Entry, error) {
+	if size > pack.MaxPack || size < 4 {
+		return nil, fmt.Errorf("%w: its size is not that of a pack", backup.ErrCorrupt)
+	}
+	name := objectName(dataDir, ".pack", id)
+	tb, err := r.getRange(ctx, name, size-4, 4)
+	if err != nil {
+		return nil, err
+	}
+	hl, err := pack.HeaderLength(tb, size)
+	if err != nil {
+		return nil, err
+	}
+	hb, err := r.getRange(ctx, name, size-4-hl, hl)
+	if err != nil {
+		return nil, err
+	}
+	hdata, err := codec.Open(hb, pack.MaxHeader)
+	if err != nil {
+		return nil, fmt.Errorf("header: %w", err)
+	}
+	entries, err := pack.DecodeHeader(hdata)
+	if err != nil {
+		return nil, err
+	}
+	if err := pack.Check(entries, hl, size); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 // maxBlob is the largest data a blob of the type may hold.

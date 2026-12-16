@@ -11,26 +11,19 @@ import (
 	"imuslab.com/arozos/mod/backup/repo"
 )
 
-// checkOutput is the JSON form of "arozbackup check -json".
-type checkOutput struct {
-	Repair *repo.RebuildResult `json:"repair,omitempty"`
-	Check  *repo.CheckResult   `json:"check"`
-}
-
 func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	readData := fs.Float64("read-data", 0, "also read this `share` (0 to 1) of the stored data in full, picked at random")
 	readAll := fs.Bool("read-all", false, "read all stored data in full (same as -read-data 1)")
 	noKey := fs.Bool("no-key", false, "check an encrypted backup without its key: only that stored objects match their names")
-	repair := fs.Bool("repair", false, "rebuild the index from the stored data first; this writes to the backup")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	sf := addSecretFlags(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: arozbackup check [options] <location>")
 		fmt.Fprintln(stderr, "\nLooks for damage in a versioned backup: every snapshot and folder list is")
-		fmt.Fprintln(stderr, "read, and with -read-data the stored files themselves. Nothing is changed")
-		fmt.Fprintln(stderr, "unless -repair is given. Exits with 1 when damage is found.")
+		fmt.Fprintln(stderr, "read, and with -read-data the stored files themselves. Nothing is changed:")
+		fmt.Fprintln(stderr, "see arozbackup repair for that. Exits with 1 when damage is found.")
 		fmt.Fprint(stderr, secretHelp)
 		fs.PrintDefaults()
 	}
@@ -41,48 +34,22 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if *readAll {
 		*readData = 1
 	}
-	if len(pos) != 1 || *readData < 0 || *readData > 1 || (*noKey && *repair) {
+	if len(pos) != 1 || *readData < 0 || *readData > 1 {
 		fs.Usage()
 		return exitUsage
 	}
-	location := pos[0]
-	keyFlags := sf
 	if *noKey {
-		keyFlags = nil
+		sf = nil
 	}
-	var out checkOutput
-	var r *repo.Repository
-	if *repair {
-		tree, err := openWritable(ctx, location, stderr)
-		if err != nil {
-			return fail(stderr, err)
-		}
-		defer tree.Close()
-		if r, err = openRepoIn(ctx, tree, location, keyFlags, stderr); err != nil {
-			return fail(stderr, err)
-		}
-		opts := &backup.Options{}
-		if !*asJSON {
-			fmt.Fprintln(stderr, "Rebuilding the index...")
-		}
-		if out.Repair, err = r.RebuildIndex(ctx, opts); err != nil {
-			return fail(stderr, err)
-		}
-	} else {
-		tree, err := openLocation(ctx, location, stderr)
-		if err != nil {
-			return fail(stderr, err)
-		}
-		defer tree.Close()
-		if r, err = openRepoIn(ctx, tree, location, keyFlags, stderr); err != nil {
-			return fail(stderr, err)
-		}
+	r, tree, err := openRepo(ctx, pos[0], sf, stderr)
+	if err != nil {
+		return fail(stderr, err)
 	}
-	opts := &backup.Options{}
+	defer tree.Close()
 	if !*asJSON {
 		fmt.Fprintln(stderr, "Checking...")
 	}
-	out.Check, err = r.Check(ctx, opts, repo.CheckOptions{ReadData: *readData})
+	c, err := r.Check(ctx, &backup.Options{}, repo.CheckOptions{ReadData: *readData})
 	if err != nil {
 		if errors.Is(err, repo.ErrLocked) {
 			err = errors.New("this backup is encrypted: give its passphrase or recovery kit, or use -no-key")
@@ -90,22 +57,15 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return fail(stderr, err)
 	}
 	code := exitOK
-	if !out.Check.Clean() {
+	if !c.Clean() {
 		code = exitFailed
 	}
 	if *asJSON {
-		if err := printJSON(stdout, out); err != nil {
+		if err := printJSON(stdout, map[string]*repo.CheckResult{"check": c}); err != nil {
 			return fail(stderr, err)
 		}
 		return code
 	}
-	if rr := out.Repair; rr != nil {
-		fmt.Fprintf(stdout, "Rebuilt the index: %s packs, %s blobs.\n", formatCount(int64(rr.Packs)), formatCount(int64(rr.Blobs)))
-		for _, d := range rr.Damaged {
-			fmt.Fprintf(stdout, "  damaged pack left as it is: %s\n", d)
-		}
-	}
-	c := out.Check
 	if c.Structural {
 		fmt.Fprintf(stdout, "Checked %s snapshots, %s folders and %s blobs in %s packs.\n",
 			formatCount(int64(c.Snapshots)), formatCount(int64(c.Trees)), formatCount(int64(c.Blobs)), formatCount(int64(c.Packs)))
@@ -129,6 +89,13 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	list("Damaged packs", c.DamagedPacks)
 	list("Damaged files", c.DamagedObjects)
 	list("Other problems", c.Errors)
+	if ri := c.Recovery; ri != nil {
+		fmt.Fprintf(stdout, "Recovery records (%s) cover %s packs.\n", formatBytes(ri.Bytes), formatCount(int64(ri.Covered)))
+		if ri.Uncovered > 0 {
+			fmt.Fprintf(stdout, "%s packs are not covered.\n", formatCount(int64(ri.Uncovered)))
+		}
+		list("Damaged recovery records", ri.Damaged)
+	}
 	if c.MissingBlobs > 0 {
 		fmt.Fprintf(stdout, "%s pieces of data named by folder lists are in no index.\n", formatCount(int64(c.MissingBlobs)))
 	}
@@ -138,8 +105,8 @@ func cmdCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if c.Clean() {
 		fmt.Fprintln(stdout, "No damage found.")
 	} else {
-		fmt.Fprintln(stdout, "Damage found. Restore what you need from the snapshots that still read, and")
-		fmt.Fprintln(stdout, "if an index file is damaged, run this check again with -repair.")
+		fmt.Fprintln(stdout, "Damage found. Run arozbackup repair to repair what can be repaired and to see")
+		fmt.Fprintln(stdout, "which files are affected. Everything else still restores.")
 	}
 	return code
 }

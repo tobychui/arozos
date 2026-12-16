@@ -77,6 +77,8 @@ type Result struct {
 	Decision  string        `json:"decision,omitempty"`
 	Errors    []FileError   `json:"errors,omitempty"` // the first 200 file errors
 	Error     string        `json:"error,omitempty"`  // why the run failed
+	// Protect is what bringing the recovery records up to date did.
+	Protect *ProtectResult `json:"protect,omitempty"`
 }
 
 // RunOptions tune one run.
@@ -412,6 +414,11 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 	rep.End()
 	if err != nil {
 		return end(StatusFailed, err)
+	}
+	// The copies are safe by now, so nothing that goes wrong with the
+	// recovery records fails the run.
+	if res.Protect, err = t.protect(ctx, opts, lk, rep, a.limiter); err != nil {
+		rep.Warning("", "the recovery records could not be brought up to date: "+err.Error())
 	}
 	status := StatusOK
 	if res.Counts.Failed > 0 {
