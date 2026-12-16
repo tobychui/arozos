@@ -245,7 +245,7 @@
                     <a class="ui button oauthbtn subthemecolor" href="system/auth/oauth/login" locale="login/oauthButton">Sign In via OAuth 2.0</a><br>
                 </div>
                 <div class="ldaponly" style="display:inline-block;">
-                    <a class="ui button oauthbtn subthemecolor" href="ldapLogin.system" locale="login/ldapButton">Sign In via LDAP</a><br>
+                    <a class="ui button oauthbtn subthemecolor" href="ldapLogin.html" locale="login/ldapButton">Sign In via LDAP</a><br>
                 </div>
                 <div class="resumableOnly" style="display:none;">
                     <br>
@@ -266,7 +266,7 @@
 
                 <br>
                 <div class="ui breadcrumb" style="margin-top:12px;">
-                    <a class="section signup" style="cursor:pointer; display:none;" href="public/register/register.system" locale="login/signUp">Sign Up</a>
+                    <a class="section signup" style="cursor:pointer; display:none;" href="public/register/register.html" locale="login/signUp">Sign Up</a>
                     <div class="divider signup"> / </div>
                     <a  id="forgetpw" class="section" style="cursor:pointer" href="reset.html" locale="login/forgotPassword">Forgot Password</a>
                 </div>
@@ -448,7 +448,7 @@
                 }
                 //if auto redirect is on
                 if(data.auto_redirect == true) {
-                    //checking if they come from desktop.system or mobile.system
+                    //checking if they come from desktop.html or mobile.html
                     //if they come from that two pages, usually mean they are just logged out.
                     if(document.referrer != ''){
                         var path = new URL(document.referrer);
@@ -456,7 +456,7 @@
                         var path = new URL('http://0.0.0.0');
 
                     }
-                    if(document.referrer != window.location.origin + "/desktop.system" && document.referrer != window.location.origin + "/mobile.system" && path.origin + path.pathname !=  window.location.origin + "/system/auth/oauth/authorize"){
+                    if(document.referrer != window.location.origin + "/desktop.html" && document.referrer != window.location.origin + "/mobile.html" && path.origin + path.pathname !=  window.location.origin + "/system/auth/oauth/authorize"){
                         $(".ts.borderless.basic.segment").attr("style","display: none;");
                         $(".ts.borderless.basic.segment").attr("id","aoLogin");
                         var redirectMessage = localeGetString('login/redirectMessage', 'Redirecting to organization sign-in page in 5 seconds...');
@@ -471,7 +471,7 @@
 
             //LDAP related code, check if system is open for ext login
             $.getJSON("system/auth/ldap/checkldap",function(data){
-                if (data.enabled == true && window.location.pathname.toLowerCase() != "/ldaplogin.system"){
+                if (data.enabled == true && window.location.pathname.toLowerCase() != "/ldaplogin.html"){
                     $(".ldaponly").show();
                 }else{
                     $(".ldaponly").hide();
