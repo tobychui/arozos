@@ -49,7 +49,7 @@ body.dark-mode #backdrop-dim { background: rgba(0,0,0,0.52); }
 /* ── Section 1: Home ── */
 #sec-home {
     display: flex; flex-direction: column; align-items: center;
-    padding-top: max(env(safe-area-inset-top), 20px);
+    padding-top: max(env(safe-area-inset-top), 10px);
 }
 #home-hint {
     flex-shrink: 0; padding-bottom: 6px; text-align: center;
@@ -58,6 +58,8 @@ body.dark-mode #backdrop-dim { background: rgba(0,0,0,0.52); }
 }
 @keyframes hint { 0%,100%{opacity:.5;transform:translateY(0)} 50%{opacity:.15;transform:translateY(-5px)} }
 #home-hint svg { display: block; margin: 0 auto 2px; }
+/* Landscape phones: the widgets need the room more than the hint */
+@media (max-height: 480px) { #home-hint { display: none; } }
 /* ── Section 2: Apps ── */
 #sec-apps { display: flex; flex-direction: column; }
 #apps-header {
@@ -386,6 +388,7 @@ body.dark-mode .fw-ctx-item.red{color:#ff6b6b;}
         <div id="home-scroll">
             <div id="mobileHome"></div>
         </div>
+        <div id="mh-dots"></div>
         <div id="home-hint">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
                 <path d="M9 13V5M5 9L9 5L13 9" stroke="rgba(255,255,255,0.55)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -845,7 +848,7 @@ function goSec(n){
 }
 
 /* Swipe handling per-section */
-var _sy=0;
+var _sy=0, _sx=0;
 function _trackStart(e){_sy=e.touches?e.touches[0].clientY:e.clientY;}
 function _swipeDelta(e){var y=e.changedTouches?e.changedTouches[0].clientY:e.clientY;return _sy-y;}
 
@@ -853,11 +856,16 @@ function _swipeDelta(e){var y=e.changedTouches?e.changedTouches[0].clientY:e.cli
 var _homeAtEnd=true;
 $("#sec-home").on("touchstart",function(e){
         _sy=e.touches[0].clientY;
+        _sx=e.touches[0].clientX;
         var h=document.getElementById("home-scroll");
         // The dock and hint do not scroll, so a swipe there always turns the page
         _homeAtEnd=!h.contains(e.target)||h.scrollTop+h.clientHeight>=h.scrollHeight-2;
     })
-    .on("touchend",function(e){if(_homeAtEnd&&_swipeDelta(e)>55&&!$("#mh-menu").is(":visible"))goSec(1);});
+    // A sideways swipe turns the widget pages, even if it drifts upwards
+    .on("touchend",function(e){
+        var up=_swipeDelta(e), across=Math.abs(e.changedTouches[0].clientX-_sx);
+        if(_homeAtEnd&&up>55&&up>across&&!$("#mh-menu").is(":visible"))goSec(1);
+    });
 
 // Section 2 header: swipe down → sec 1, swipe up → sec 3
 $("#apps-header,#app-search-wrap").on("touchstart",function(e){_sy=e.touches[0].clientY;})

@@ -10,6 +10,7 @@
 
         home    items of the home screen, in order:
                 {type: "widget", name: "clock", size: "default"|"small"}
+                ("clockclassic" is the analog one)
                 {type: "app", name: "<module name>"}
         dock    module names of the dock, at most MOBILE_HOME_DOCK_MAX
         align   "top", "center" or "bottom": where the items sit while they
@@ -20,6 +21,9 @@
     each in the first free place, so apps fill the room beside a small
     widget and no holes are left.
 
+    When they do not all fit on the screen, they are split into pages that
+    are swiped sideways (mobileHomePaginate).
+
     Declared with var and function so the settings page can load this file
     again each time it is opened. Run the tests with:
     node "web/script/mobile/tests/homelayout.test.js"
@@ -27,8 +31,11 @@
 
 var MOBILE_HOME_PREF = "mobile-home";
 
-//Widgets of the home screen: the clock, then desktop widgets (widgets.js)
-var MOBILE_HOME_WIDGETS = ["clock", "weather", "calendar", "notes", "system", "storage", "raid"];
+//The home screen's own clocks, digital and analog
+var MOBILE_HOME_CLOCKS = ["clock", "clockclassic"];
+
+//Widgets of the home screen: the clocks, then desktop widgets (widgets.js)
+var MOBILE_HOME_WIDGETS = ["clock", "clockclassic", "weather", "calendar", "notes", "system", "storage", "raid"];
 
 var MOBILE_HOME_DOCK_MAX = 5;
 
@@ -120,7 +127,11 @@ function mobileHomeSpan(item){
     if (item.type !== "widget"){
         return {w: 1, h: 1};
     }
-    return item.size === "small" ? {w: 2, h: 2} : {w: 4, h: 2};
+    if (item.size === "small"){
+        return {w: 2, h: 2};
+    }
+    //compact: the pinned clock of a short screen (mobileHomePaginate)
+    return {w: 4, h: item.compact ? 1 : 2};
 }
 
 /*
@@ -179,6 +190,84 @@ function mobileHomeMetrics(screenWidth){
     };
 }
 
+//Whole rows that fit in this many px
+function mobileHomeRows(height, m){
+    return Math.max(0, Math.floor((height + m.gap) / (m.rowH + m.gap) + 0.001));
+}
+
+function mobileHomeIsClock(item){
+    return !!item && item.type === "widget" && MOBILE_HOME_CLOCKS.indexOf(item.name) >= 0;
+}
+
+//Degrees clockwise from 12 of the three hands of the analog clock
+function mobileHomeClockAngles(date){
+    var s = date.getSeconds();
+    var m = date.getMinutes();
+    return {
+        hour: (date.getHours() % 12) * 30 + m * 0.5 + s / 120,
+        minute: m * 6 + s * 0.1,
+        second: s * 6
+    };
+}
+
+/*
+    Whether the home screen starts with the large digital clock across the
+    screen. Its text is centred and has no card, so it may sit higher, level
+    with the control panel button.
+*/
+function mobileHomeLeadsWithClock(items, cols){
+    var first = items[0];
+    return !!first && first.type === "widget" && first.name === "clock" && mobileHomeSpan(first).w === cols;
+}
+
+/*
+    The items split into pages that each fit maxRows rows, so none is cut off.
+    When they do not all fit, a first widget as wide as the screen is pinned:
+    it stays on every page (given there is room for a widget under it). The
+    others fill the pages in order. On a short screen a pinned clock is one
+    row high (compact) so that a widget still fits under it.
+
+    Returns {pinned, pinRows, compact, rows, pages: [{items, boxes, rows}]}:
+    pinned is the number of items (0 or 1) kept out of the pages, boxes and rows count
+    from the top of the grid, rows of the whole is the tallest page. An item
+    higher than the room gets a page of its own.
+*/
+function mobileHomePaginate(items, cols, maxRows){
+    var all = mobileHomePlace(items, cols);
+    if (all.rows <= maxRows){
+        return {pinned: 0, pinRows: 0, compact: false, rows: all.rows, pages: [{items: items.slice(), boxes: all.boxes, rows: all.rows}]};
+    }
+    var head = [];
+    var first = items[0];
+    var compact = false;
+    if (items.length > 1 && first.type === "widget" && mobileHomeSpan(first).w >= cols){
+        if (mobileHomeSpan(first).h + 2 <= maxRows){
+            head = [first];
+        } else if (mobileHomeIsClock(first) && maxRows >= 3){
+            compact = true;
+            head = [{type: "widget", name: first.name, size: first.size, compact: true}];
+        }
+    }
+    var groups = [[]];
+    var rest = items.slice(head.length);
+    rest.forEach(function(item){
+        var group = groups[groups.length - 1];
+        if (group.length > 0 && mobileHomePlace(head.concat(group, [item]), cols).rows > maxRows){
+            groups.push([item]);
+        } else {
+            group.push(item);
+        }
+    });
+    var rows = 0;
+    var pages = groups.map(function(group){
+        var placed = mobileHomePlace(head.concat(group), cols);
+        rows = Math.max(rows, placed.rows);
+        return {items: group, boxes: placed.boxes.slice(head.length), rows: placed.rows};
+    });
+    var pinRows = head.length ? mobileHomeSpan(head[0]).h : 0;
+    return {pinned: head.length, pinRows: pinRows, compact: compact, rows: rows, pages: pages};
+}
+
 //A box of mobileHomePlace in px: {x, y, w, h}
 function mobileHomeBox(box, m){
     return {
@@ -216,6 +305,11 @@ if (typeof module !== "undefined" && module.exports){
         mobileHomePlace: mobileHomePlace,
         mobileHomeMetrics: mobileHomeMetrics,
         mobileHomeBox: mobileHomeBox,
+        mobileHomeRows: mobileHomeRows,
+        mobileHomeIsClock: mobileHomeIsClock,
+        mobileHomeClockAngles: mobileHomeClockAngles,
+        mobileHomeLeadsWithClock: mobileHomeLeadsWithClock,
+        mobileHomePaginate: mobileHomePaginate,
         mobileHomeMove: mobileHomeMove,
         mobileHomeIsApp: mobileHomeIsApp
     };

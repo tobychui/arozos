@@ -3,7 +3,8 @@
 
     Draws the apps, widgets and dock of the preference "mobile-home" (see
     homelayout.js, edited in System Settings > Desktop > Mobile UX) and the
-    long press menu. Widgets other than the clock are the desktop widgets:
+    long press menu. What does not fit on the screen goes to further pages,
+    swiped sideways, with a dot for each page. Widgets other than the clock are the desktop widgets:
     this file creates their boxes and calls the loaders and renderers of
     script/desktop/widgets.js, which finds them through
     desktopWidgetState.root.
@@ -19,6 +20,8 @@ var mobileHomeState = {
     modules: null,       //Module list, once loaded
     timers: {},
     clockTimer: null,
+    page: 0,             //Page of the grid in view, kept over redraws
+    rows: 0,             //Rows that fitted at the last draw
     press: {timer: null, x: 0, y: 0, fired: false},
     menuAt: 0
 };
@@ -75,13 +78,15 @@ function mobileHomeInit(){
     desktopWidgetState.root = "#mobileHome";
     mobileHomeReload();
     mobileHomeState.clockTimer = setInterval(mhClockUpdate, 2000);
+    mhAnalogTick();
 
-    //Only the width changes the grid; phones also resize as their toolbar hides
+    //Phones also resize as their toolbar hides: redraw only if the grid changes
     var resizeTimer = null, width = window.innerWidth;
     window.addEventListener("resize", function(){
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(function(){
-            if (window.innerWidth !== width){
+            var metrics = mobileHomeMetrics(window.innerWidth);
+            if (window.innerWidth !== width || mhRowsInView(metrics) !== mobileHomeState.rows){
                 width = window.innerWidth;
                 mobileHomeRender();
             }
@@ -95,6 +100,7 @@ function mobileHomeInit(){
     document.addEventListener("visibilitychange", function(){
         if (!document.hidden){
             mhClockUpdate();
+            mhAnalogUpdate();
             mobileHomeCatchUp();
         }
     });
@@ -182,7 +188,6 @@ function mobileHomeRender(){
     var items = layout.home.filter(function(item){
         return item.type === "widget" || mhApp(item.name);
     });
-    var placed = mobileHomePlace(items, metrics.cols);
 
     //Widgets no longer on the screen stop reloading
     Object.keys(state.timers).forEach(function(name){
@@ -193,23 +198,102 @@ function mobileHomeRender(){
         desktopWidgetState.enabled[name] = false;
     });
 
+    //The dock and the page dots take height from the grid: draw them first
+    mhDrawDock(layout);
+    var scroller = document.getElementById("home-scroll");
+    $(scroller).attr("data-lead", mobileHomeLeadsWithClock(items, metrics.cols) ? "clock" : null);
+    var dots = $("#mh-dots").empty().removeClass("on");
+    state.rows = mhRowsInView(metrics);
+    var paged = mobileHomePaginate(items, metrics.cols, state.rows);
+    if (paged.pages.length > 1){
+        dots.addClass("on");
+        state.rows = mhRowsInView(metrics);
+        paged = mobileHomePaginate(items, metrics.cols, state.rows);
+    }
+
+    var step = metrics.rowH + metrics.gap;
     var grid = $("#mobileHome").empty().attr("data-align", layout.align).css({
         width: metrics.width + "px",
-        height: (placed.rows > 0 ? placed.rows * (metrics.rowH + metrics.gap) - metrics.gap : 0) + "px"
+        height: (paged.rows > 0 ? paged.rows * step - metrics.gap : 0) + "px"
     });
-    items.forEach(function(item, i){
-        var box = mobileHomeBox(placed.boxes[i], metrics);
+    //x, y: where the box of the grid's corner is inside the parent
+    var draw = function(parent, item, place, x, y){
+        var box = mobileHomeBox(place, metrics);
         var cell = $('<div class="mh-cell"></div>')
             .attr({"data-type": item.type, "data-name": item.name})
-            .css({left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px"});
-        grid.append(cell);
+            .css({left: (box.x + x) + "px", top: (box.y + y) + "px", width: box.w + "px", height: box.h + "px"});
+        parent.append(cell);
         if (item.type === "widget"){
             mhDrawWidget(cell, item, box, metrics);
         } else {
             mhDrawApp(cell, item, metrics);
         }
+    };
+
+    if (paged.pages.length === 1){
+        state.page = 0;
+        paged.pages[0].items.forEach(function(item, i){
+            draw(grid, item, paged.pages[0].boxes[i], 0, 0);
+        });
+        return;
+    }
+
+    if (paged.pinned){
+        var first = items[0];
+        if (paged.compact){
+            first = {type: "widget", name: first.name, size: first.size, compact: true};
+        }
+        draw(grid, first, {x: 0, y: 0, w: metrics.cols, h: paged.pinRows}, 0, 0);
+    }
+    //The pages reach the screen edges, with a margin for the widget shadows
+    var side = Math.max(0, (scroller.clientWidth - metrics.width) / 2);
+    var edge = 8;
+    var top = paged.pinRows * step;
+    var pager = $('<div class="mh-pager"></div>').css({
+        left: -side + "px",
+        top: (top - edge) + "px",
+        width: (metrics.width + side * 2) + "px",
+        height: ((paged.rows - paged.pinRows) * step - metrics.gap + edge * 2) + "px"
+    }).appendTo(grid);
+    paged.pages.forEach(function(page){
+        var el = $('<div class="mh-page"></div>').appendTo(pager);
+        page.items.forEach(function(item, i){
+            draw(el, item, page.boxes[i], side, edge - top);
+        });
     });
-    mhDrawDock(layout);
+    mhDrawDots(dots, pager, paged.pages.length);
+}
+
+//Rows of the grid that fit on the home screen without scrolling
+function mhRowsInView(metrics){
+    var scroller = document.getElementById("home-scroll");
+    var style = window.getComputedStyle(scroller);
+    return mobileHomeRows(scroller.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), metrics);
+}
+
+function mhDrawDots(dots, pager, count){
+    var state = mobileHomeState;
+    var el = pager[0];
+    var mark = function(){
+        dots.children().removeClass("on").eq(state.page).addClass("on");
+    };
+    for (var i = 0; i < count; i++){
+        $('<button type="button" class="mh-dot"></button>')
+            .attr("aria-label", (i + 1) + " / " + count)
+            .on("click", {page: i}, function(e){
+                el.scrollTo({left: e.data.page * el.clientWidth, behavior: "smooth"});
+            })
+            .appendTo(dots);
+    }
+    state.page = Math.min(state.page, count - 1);
+    el.scrollLeft = state.page * el.clientWidth;
+    mark();
+    pager.on("scroll", function(){
+        if (el.clientWidth > 0){
+            state.page = Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / el.clientWidth)));
+            mark();
+        }
+    });
 }
 
 function mhDrawApp(cell, item, metrics){
@@ -240,17 +324,33 @@ function mhDrawDock(layout){
 
 function mhDrawWidget(cell, item, box, metrics){
     var name = item.name;
-    var small = item.size === "small";
+    var small = item.size === "small" || !!item.compact;
     var el = $('<div class="dtWidget" role="button" tabindex="-1"></div>')
         .attr("data-widget", name)
         .toggleClass("small", small)
-        .css({width: (box.w / metrics.scale) + "px", transform: "scale(" + metrics.scale + ")"});
-    el.on("click", function(e){ widgetActivate(el, $(e.target)); });
+        .css({width: (box.w / metrics.scale) + "px", height: (box.h / metrics.scale) + "px", transform: "scale(" + metrics.scale + ")"});
+    el.on("click", function(e){
+        if (name === "clockclassic"){
+            widgetOpenModule("Clock");
+        } else {
+            widgetActivate(el, $(e.target));
+        }
+    });
     cell.append(el);
 
     if (name === "clock"){
         el.addClass("mwClock").append('<div class="time"></div><div class="date"></div>');
         mhClockUpdate();
+        return;
+    }
+    if (name === "clockclassic"){
+        //The dial nearly fills the card's height, the date stands beside it
+        var dial = Math.floor(Math.min(box.h, box.w) / metrics.scale * 0.87);
+        el.addClass("mwAnalog").toggleClass("compact", !!item.compact).append(mhAnalogDial(dial));
+        if (item.size !== "small"){
+            el.append('<div class="day"><div class="weekday"></div><div class="number"></div><div class="month"></div></div>');
+        }
+        mhAnalogUpdate();
         return;
     }
     var def = WIDGET_DEFS[name];
@@ -302,6 +402,62 @@ function mhClockUpdate(){
     }
     el.find(".time").text(two(now.getHours()) + ":" + two(now.getMinutes()));
     el.find(".date").text(date);
+}
+
+/* ── The analog clock ── */
+
+//A dial of size px: the numbers, then the hands
+function mhAnalogDial(size){
+    var svg = '<svg class="dial" viewBox="0 0 100 100" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+        '<circle class="face" cx="50" cy="50" r="49"/>';
+    for (var n = 1; n <= 12; n++){
+        var a = n * Math.PI / 6;
+        svg += '<text class="numeral" x="' + (50 + 39 * Math.sin(a)).toFixed(2) + '" y="' + (50 - 39 * Math.cos(a)).toFixed(2) + '" dy="0.36em">' + n + '</text>';
+    }
+    //The hour and minute hands are thin at the root and broad beyond it
+    var hand = function(name, tip){
+        return '<g class="hand ' + name + '"><line class="stem" x1="50" y1="50" x2="50" y2="42"/>' +
+            '<line class="blade" x1="50" y1="42" x2="50" y2="' + tip + '"/></g>';
+    };
+    return svg + hand("hour", 26) + hand("minute", 8) +
+        '<circle class="hub" cx="50" cy="50" r="2.8"/>' +
+        '<line class="hand second" x1="50" y1="57" x2="50" y2="4"/>' +
+        '<circle class="pin" cx="50" cy="50" r="1.7"/><circle class="face" cx="50" cy="50" r="0.7"/></svg>';
+}
+
+function mhAnalogUpdate(){
+    var el = $("#mobileHome .mwAnalog");
+    if (el.length === 0){
+        return;
+    }
+    var now = new Date();
+    var angles = mobileHomeClockAngles(now);
+    ["hour", "minute", "second"].forEach(function(hand){
+        el.find(".hand." + hand).attr("transform", "rotate(" + angles[hand] + " 50 50)");
+    });
+    var day = el.find(".day");
+    if (day.length === 0 || day.attr("data-day") === ncDateKey(now)){
+        return;
+    }
+    var part = function(options){
+        try {
+            return now.toLocaleDateString(ncLanguage(), options);
+        } catch (e) {
+            return now.toLocaleDateString(undefined, options);
+        }
+    };
+    day.attr("data-day", ncDateKey(now));
+    day.find(".weekday").text(part({weekday: "long"}));
+    day.find(".number").text(now.getDate());
+    day.find(".month").text(part({month: "long"}));
+}
+
+//Moves the hands as each second starts, while the home screen is in view
+function mhAnalogTick(){
+    if (mhHomeInView()){
+        mhAnalogUpdate();
+    }
+    setTimeout(mhAnalogTick, 1000 - (Date.now() % 1000) + 5);
 }
 
 /* ── Long press menu ── */
@@ -409,7 +565,7 @@ function mhMenuShow(target, x, y){
                 }
             });
         });
-        if (name !== "clock"){
+        if (!mobileHomeIsClock({type: "widget", name: name})){
             rows.push({text: mhStr("widget/refresh", "Refresh"), run: function(){
                 if (name === "system" && desktopWidgetState.data.system){
                     desktopWidgetState.data.system.historyAt = 0;

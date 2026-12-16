@@ -59,6 +59,10 @@
 #muxRoot .mux-tile.widget .label { color: #1d1d1f; text-shadow: none; font-weight: 600; font-size: 15px; }
 #muxRoot .mux-tile.widget.clock { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
 #muxRoot .mux-tile.widget.clock .label { color: #ffffff; font-weight: 300; }
+#muxRoot .mux-tile.widget.clockclassic { background: #1c1c1e; }
+#muxRoot .mux-tile.widget.clockclassic .label { color: #ffffff; }
+#muxRoot .mux-tile.clockclassic .mux-dial { width: 104px; height: 104px; }
+#muxRoot .mux-tile.clockclassic .mux-dial svg { display: block; width: 100%; height: 100%; }
 #muxRoot .mux-tile.clock .mux-time { font-size: 64px; font-weight: 100; line-height: 1; color: #ffffff; }
 #muxRoot .mux-tile.clock.small .mux-time { font-size: 44px; font-weight: 200; }
 #muxRoot .mux-tile:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
@@ -304,7 +308,7 @@
                     <div class="mux-screen" id="muxScreen">
                         <div class="mux-grid" id="muxGrid" role="list"></div>
                         <div class="mux-empty" id="muxEmpty" locale="mux/empty" hidden>Nothing here yet. Add apps or widgets below.</div>
-                        <div class="mux-fold" id="muxFold" hidden><span locale="mux/fold">Scroll down on the phone for the rest</span></div>
+                        <div class="mux-fold" id="muxFold" hidden><span locale="mux/fold">Swipe sideways on the phone for the rest</span></div>
                         <div class="mux-dock" id="muxPreviewDock" aria-hidden="true"></div>
                     </div>
                 </div>
@@ -411,6 +415,7 @@
 
     var ICONS = {
         clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f2f2f7" stroke="#c9c9cc"/><path d="M12 6.6V12l3.6 2.2" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="1.2" fill="#1d1d1f"/></svg>',
+        clockclassic: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><circle cx="12" cy="12" r="10.4" fill="#f4f4f9"/><path d="M12 3.4v1.4M12 19.2v1.4M3.4 12h1.4M19.2 12h1.4" stroke="#1c1c1e" stroke-width="1.3"/><path d="M12 12 7.9 9M12 12l5.6-4.1" stroke="#1c1c1e" stroke-width="1.7"/><path d="M12 10.4v8.2" stroke="#ff9500" stroke-width=".9"/><circle cx="12" cy="12" r="1.2" fill="#ff9500"/></svg>',
         weather: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4" fill="#ffd43b"/><path d="M8.5 19h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 19z" fill="#ffffff"/></svg>',
         calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#ffffff" stroke="#c9c9cc"/><path d="M3 9h18V7a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3z" fill="#ff3b30"/></svg>',
         notes: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.4" fill="rgba(255,255,255,.22)"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5"/></svg>',
@@ -420,6 +425,7 @@
     };
     var ICON_BG = {
         clock: "#e9e9ee",
+        clockclassic: "#1c1c1e",
         weather: "linear-gradient(180deg, #2f7fd8, #6bb3f0)",
         calendar: "#e9e9ee",
         notes: "linear-gradient(180deg, #ffd84d, #f5b700)",
@@ -436,6 +442,7 @@
     //name -> [label key, English, description key, English, module needed or ""]
     var WIDGETS = {
         clock: ["wdg/clock", "Clock", "mux/clock/desc", "The time and date in large digits.", ""],
+        clockclassic: ["wdg/clockclassic", "Clock (Classic)", "mux/clockclassic/desc", "An analog clock with a second hand.", ""],
         weather: ["wdg/weather", "Weather", "wdg/weather/desc", "The current conditions and the coming hours where you are, or at the first place in the Weather app.", "Weather"],
         calendar: ["wdg/calendar", "Calendar", "wdg/calendar/desc", "Today's date and events, and what is coming up in the week ahead.", ""],
         notes: ["wdg/notes", "Notes", "wdg/notes/desc", "Your latest notes from the Notes app.", "Notes"],
@@ -562,9 +569,10 @@
         var placed = mobileHomePlace(shown, m.cols);
         var gridH = placed.rows > 0 ? placed.rows * (m.rowH + m.gap) - m.gap : 0;
 
-        //The home area ends where the dock and the swipe hint begin
-        var top = 62, below = 150;
+        //The home area ends where the dock and the swipe hint begin; top as in home.css
+        var top = mobileHomeLeadsWithClock(shown, m.cols) ? 32 : 54, below = 150;
         var room = Math.max(200, phone.height - top - below);
+        var paged = mobileHomePaginate(shown, m.cols, mobileHomeRows(room, m));
         var offset = 0;
         if (gridH < room) {
             offset = muxLayout.align === "center" ? (room - gridH) / 2 : (muxLayout.align === "bottom" ? room - gridH : 0);
@@ -581,7 +589,9 @@
         }
         $("#muxGrid").css({ left: ((phone.width - m.width) / 2) + "px", top: (top + offset) + "px", width: m.width + "px", height: gridH + "px" });
         $("#muxEmpty").prop("hidden", shown.length > 0);
-        $("#muxFold").prop("hidden", gridH <= room).css("top", (top + room) + "px");
+        //The line is where the phone starts its second page
+        $("#muxFold").prop("hidden", paged.pages.length < 2)
+            .css("top", (top + paged.pages[0].rows * (m.rowH + m.gap) - m.gap / 2) + "px");
 
         //Tiles are kept between renders, so they move and a drag keeps its element
         var keep = {};
@@ -604,6 +614,8 @@
                         var now = new Date();
                         tile.append($('<span class="mux-time"></span>').text(
                             ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2)));
+                    } else if (item.name === "clockclassic") {
+                        tile.append($('<span class="mux-dial" aria-hidden="true"></span>').html(ICONS.clockclassic));
                     } else {
                         tile.append($('<span class="mux-row-icon" aria-hidden="true"></span>').css("background", ICON_BG[item.name]).html(ICONS[item.name]));
                     }
