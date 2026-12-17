@@ -202,10 +202,34 @@ BC.kindIcon = function (kind, extra) {
     return '<div class="kind-ico ' + BC.esc(kind || "mirror") + (extra ? " " + extra : "") + '"><i class="' + BC.kindGlyph(kind) + ' icon"></i></div>';
 };
 
-// taskIcon is the icon of a run: backup, check, restore or repair.
+// taskIcon is the icon of a run: backup, check, restore, repair, health
+// check or restore test.
 BC.taskIcon = function (task) {
-    var glyph = { verify: "check square outline", restore: "undo", repair: "wrench" }[task] || "history";
-    return '<div class="kind-ico' + (task === "verify" ? " check" : "") + '"><i class="' + glyph + ' icon"></i></div>';
+    var glyph = { verify: "check square outline", restore: "undo", repair: "wrench", scrub: "heartbeat", drill: "flask" }[task] || "history";
+    var check = task === "verify" || task === "scrub" || task === "drill";
+    return '<div class="kind-ico' + (check ? " check" : "") + '"><i class="' + glyph + ' icon"></i></div>';
+};
+
+// taskName names a kind of run, for tables.
+BC.taskName = function (task) {
+    var m = {
+        verify: ["run/check", "Check"],
+        restore: ["run/restore", "Restore"],
+        repair: ["run/repair", "Repair"],
+        scrub: ["run/scrub", "Health check"],
+        drill: ["run/drill", "Restore test"]
+    }[task] || ["run/backup", "Backup"];
+    return BC.T(m[0], m[1]);
+};
+
+// triggerText says what started a run.
+BC.triggerText = function (trigger) {
+    var m = {
+        schedule: ["run/byschedule", "Started by its schedule"],
+        connected: ["run/byconnected", "Started when its drive was connected"],
+        disk: ["run/bydisk", "Started because a disk reported a problem"]
+    }[trigger] || ["run/bymanual", "Started by hand"];
+    return BC.T(m[0], m[1]);
 };
 
 BC.healthText = function (h) {
@@ -221,7 +245,15 @@ BC.healthText = function (h) {
         late: ["health/late", "The backup is late"],
         fileErrors: ["health/fileErrors", "Some files were not copied"],
         canceled: ["health/canceled", "The last run was canceled"],
-        suspect: ["health/suspect", "A safety check flagged the last snapshot"]
+        suspect: ["health/suspect", "A safety check flagged the last snapshot"],
+        drillFailed: ["health/drillFailed", "A restore test failed"],
+        waitTarget: ["health/waitTarget", "Waiting for the backup drive"],
+        waitSource: ["health/waitSource", "Waiting for the drive with the files"],
+        targetFailing: ["health/targetFailing", "The backup disk is failing"],
+        targetWorn: ["health/targetWorn", "The backup disk shows wear"],
+        sourceDisk: ["health/sourceDisk", "The disk with the files reports a problem"],
+        diskFull: ["health/diskFull", "The backup drive is almost full"],
+        fillsSoon: ["health/fillsSoon", "The backup drive fills up soon"]
     };
     var m = map[h && h.code] || ["", (h && h.reason) || ""];
     return m[0] ? BC.T(m[0], m[1]) : m[1];
@@ -240,7 +272,9 @@ BC.taskPill = function (t) {
     var running = {
         verify: ["task/checking", "Checking"],
         restore: ["task/restoring", "Restoring"],
-        repair: ["task/repairing", "Repairing"]
+        repair: ["task/repairing", "Repairing"],
+        scrub: ["task/checking", "Checking"],
+        drill: ["task/drilling", "Testing a restore"]
     }[t.kind] || ["task/running", "Backing up"];
     var map = {
         queued: ["idle", "task/queued", "Queued"],

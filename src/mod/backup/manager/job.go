@@ -60,7 +60,9 @@ type Job struct {
 	// does not have.
 	UseNonEmpty bool `json:"useNonEmpty,omitempty"`
 	// Limit caps the bytes per second written to the target; 0 is none.
-	Limit   int64     `json:"limit,omitempty"`
+	Limit int64 `json:"limit,omitempty"`
+	// Checks are the health checks the job runs by itself.
+	Checks  Checks    `json:"checks"`
 	Paused  bool      `json:"paused"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
@@ -109,6 +111,19 @@ type JobState struct {
 	// LastPrune is when a versioned job last freed the space of removed
 	// snapshots.
 	LastPrune time.Time `json:"lastPrune"`
+	// LastScrub is when the last scheduled health check started, and
+	// ScrubRound when one last finished reading the whole backup.
+	LastScrub  time.Time `json:"lastScrub"`
+	ScrubRound time.Time `json:"scrubRound"`
+	// LastDrill is when the last restore test started.
+	LastDrill time.Time `json:"lastDrill"`
+	// Damage is set while damage that a check, a health check or a
+	// restore test found is not repaired.
+	Damage *Damage `json:"damage,omitempty"`
+	// SourceAlert and TargetAlert name the disk warnings the job already
+	// acted on, so each is acted on once.
+	SourceAlert string `json:"sourceAlert,omitempty"`
+	TargetAlert string `json:"targetAlert,omitempty"`
 }
 
 // normalize fills defaults and settles fields that follow others.
@@ -189,6 +204,9 @@ func (j *Job) Validate() error {
 	if IsRemoteTarget(j.Source) {
 		return errors.New("the folder to back up must be on a drive of this server")
 	}
+	if strings.HasPrefix(j.Source, "system:") && j.Source != SystemSource {
+		return fmt.Errorf("%q is not a folder that can be backed up", j.Source)
+	}
 	if IsRemoteTarget(j.Target) {
 		_, folder, ok := splitRemoteTarget(j.Target)
 		if !ok {
@@ -236,7 +254,13 @@ func (j *Job) Validate() error {
 	if j.Limit < 0 {
 		return errors.New("the speed limit must not be negative")
 	}
-	return nil
+	// They hold the password hashes and the keys of the server's
+	// accounts, drives and backups, so no copy of them is ever readable
+	// without a passphrase, wherever it goes.
+	if j.Source == SystemSource && (j.Kind != KindVersioned || !j.Versioned.Encrypted) {
+		return errors.New("the server's settings and accounts are backed up only as an encrypted versioned backup")
+	}
+	return j.Checks.Validate()
 }
 
 // cleanVPath gives a virtual path one form: no trailing slash except after

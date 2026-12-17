@@ -7,7 +7,6 @@ import (
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
-	"imuslab.com/arozos/mod/backup/manager/adapter"
 	"imuslab.com/arozos/mod/backup/mirror"
 	"imuslab.com/arozos/mod/backup/recovery"
 	"imuslab.com/arozos/mod/backup/repo"
@@ -23,11 +22,15 @@ const maxLost = 100
 // backup. Files and the counts of damage are packs for a versioned backup,
 // which Packs says.
 type RepairSummary struct {
-	Packs    bool  `json:"packs,omitempty"`
-	Files    int64 `json:"files"`
-	Bytes    int64 `json:"bytes"` // read
-	Damaged  int64 `json:"damaged"`
-	Repaired int64 `json:"repaired"`
+	Packs bool `json:"packs,omitempty"`
+	// Share is the part of the backup read: 1, or a health check's slice.
+	Share float64 `json:"share,omitempty"`
+	// RoundDone is set when a health check read the last slice of a round.
+	RoundDone bool  `json:"roundDone,omitempty"`
+	Files     int64 `json:"files"`
+	Bytes     int64 `json:"bytes"` // read
+	Damaged   int64 `json:"damaged"`
+	Repaired  int64 `json:"repaired"`
 	// Restored are the backup's own files that were damaged (its index,
 	// keys, recovery records and the like) and have been made again.
 	Restored int64 `json:"restored"`
@@ -110,10 +113,14 @@ func (m *Manager) healFor(ctx context.Context, s backend.Store, rec *RunRecord) 
 func (m *Manager) repairBackup(t *task, rec *RunRecord) {
 	var sum *RepairSummary
 	var err error
+	share := 1.0
+	if t.kind == TaskScrub {
+		share = scrubShare(t.job)
+	}
 	if t.job.Kind == KindVersioned {
-		sum, err = m.repairVersioned(t, rec)
+		sum, err = m.repairVersioned(t, rec, share)
 	} else {
-		sum, err = m.repairMirror(t, rec)
+		sum, err = m.repairMirror(t, rec, share)
 	}
 	if err != nil {
 		m.failure(t, rec, err)
@@ -136,7 +143,7 @@ func (m *Manager) repairBackup(t *task, rec *RunRecord) {
 // repairMirror repairs a mirror or sync backup from its recovery records
 // and from the folder it backs up. It returns nil when there is nothing to
 // repair yet.
-func (m *Manager) repairMirror(t *task, rec *RunRecord) (*RepairSummary, error) {
+func (m *Manager) repairMirror(t *task, rec *RunRecord, share float64) (*RepairSummary, error) {
 	ctx, j := t.ctx, t.job
 	tree, err := m.openTargetTree(ctx, j.Owner, j.Target, true)
 	if err != nil {
@@ -151,13 +158,11 @@ func (m *Manager) repairMirror(t *task, rec *RunRecord) (*RepairSummary, error) 
 	if err != nil {
 		return nil, fmt.Errorf("the backup cannot be opened: %w", err)
 	}
-	ro := mirror.RepairOptions{Share: 1}
+	ro := mirror.RepairOptions{Share: share}
 	// Without the source the recovery records may still do.
-	if src, err := m.resolveSource(j); err == nil {
-		if s, err := adapter.OpenSource(src.Folder, src.Access); err == nil {
-			defer s.Close()
-			ro.Source = s
-		}
+	if s, err := m.openSource(j); err == nil {
+		defer s.Close()
+		ro.Source = s
 	}
 	res, err := target.Repair(ctx, m.engineOptions(t), ro)
 	if err != nil {
@@ -167,6 +172,8 @@ func (m *Manager) repairMirror(t *task, rec *RunRecord) (*RepairSummary, error) 
 		return nil, nil
 	}
 	sum := &RepairSummary{
+		Share:     share,
+		RoundDone: res.RoundDone,
 		Files:     res.Files,
 		Bytes:     res.BytesRead,
 		Damaged:   res.Damaged,
@@ -187,7 +194,7 @@ func (m *Manager) repairMirror(t *task, rec *RunRecord) (*RepairSummary, error) 
 }
 
 // repairVersioned repairs a repository.
-func (m *Manager) repairVersioned(t *task, rec *RunRecord) (*RepairSummary, error) {
+func (m *Manager) repairVersioned(t *task, rec *RunRecord, share float64) (*RepairSummary, error) {
 	ctx, j := t.ctx, t.job
 	tree, err := m.openTarget(ctx, j.Owner, j.Target, true)
 	if err != nil {
@@ -207,12 +214,16 @@ func (m *Manager) repairVersioned(t *task, rec *RunRecord) (*RepairSummary, erro
 	}
 	// Whatever the web app keeps open may be about to change.
 	defer m.invalidateRepo(j.ID)
-	res, err := r.Repair(ctx, m.engineOptions(t), repo.RepairOptions{Share: 1})
+	// A scheduled health check holds on to what is past repair, so the
+	// owner decides with a repair of their own.
+	res, err := r.Repair(ctx, m.engineOptions(t), repo.RepairOptions{Share: share, Hold: share < 1})
 	if err != nil {
 		return nil, err
 	}
 	return &RepairSummary{
 		Packs:         true,
+		Share:         share,
+		RoundDone:     res.RoundDone,
 		Files:         int64(res.Packs),
 		Bytes:         res.BytesRead,
 		Damaged:       int64(res.Damaged),

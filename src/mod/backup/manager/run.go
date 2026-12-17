@@ -85,10 +85,6 @@ func (m *Manager) openTargetTree(ctx context.Context, owner, target string, writ
 // prepare checks a job's folders as its owner and makes the backup folder a
 // backup of the job's kind, or adopts the backup already there.
 func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
-	src, err := m.resolveSource(j)
-	if err != nil {
-		return prepared{}, err
-	}
 	m.mu.Lock()
 	place := m.placeOfLocked(j.Owner, j.Target)
 	for _, other := range m.jobs {
@@ -102,9 +98,9 @@ func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
 	}
 	m.mu.Unlock()
 
-	s, err := adapter.OpenSource(src.Folder, src.Access)
+	s, err := m.openSource(j)
 	if err != nil {
-		return prepared{}, fmt.Errorf("the folder to back up cannot be read: %w", err)
+		return prepared{}, err
 	}
 	s.Close()
 
@@ -249,14 +245,9 @@ func (m *Manager) explain(t *task, err error) string {
 func (m *Manager) backup(t *task, rec *RunRecord) {
 	ctx := t.ctx
 	j := t.job
-	src, err := m.resolveSource(j)
+	s, err := m.openSource(j)
 	if err != nil {
 		m.failure(t, rec, err)
-		return
-	}
-	s, err := adapter.OpenSource(src.Folder, src.Access)
-	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the folder to back up cannot be read: %w", err))
 		return
 	}
 	defer s.Close()
@@ -372,6 +363,10 @@ type Pending struct {
 	Deadline   time.Time    `json:"deadline"`
 	Unattended string       `json:"unattended"` // what happens at the deadline
 	Report     guard.Report `json:"report"`
+	// Source and Target of the job; the paths of the report are relative
+	// to them.
+	Source string `json:"source"`
+	Target string `json:"target"`
 
 	answer chan guard.Decision
 }
@@ -387,6 +382,8 @@ func (m *Manager) park(ctx context.Context, t *task, r guard.Report) guard.Decis
 		Deadline:   now.Add(m.opts.DecisionTimeout),
 		Unattended: t.job.Unattended,
 		Report:     r,
+		Source:     t.job.Source,
+		Target:     t.job.Target,
 		answer:     make(chan guard.Decision, 1),
 	}
 	m.mu.Lock()

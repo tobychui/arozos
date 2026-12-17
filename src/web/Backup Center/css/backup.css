@@ -2358,3 +2358,202 @@ textarea.input.kit {
         order: 5;
     }
 }
+
+/* ---- B4: disk health, forecasts, restore tests --------------------------- */
+.kind-ico.warn {
+    background: var(--warn-soft);
+    color: var(--warn);
+}
+
+.disk-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 14px 16px;
+    min-width: 0;
+}
+
+.disk-row+.disk-row {
+    border-top: 1px solid var(--border-soft);
+}
+
+.disk-row .disk {
+    width: 36px;
+    height: 36px;
+    flex: none;
+}
+
+.disk-row .body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.disk-row .line {
+    display: flex;
+    gap: 4px 10px;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.disk-row .line .muted {
+    font-size: 12.5px;
+    min-width: 0;
+}
+
+.disk-row .space-line {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--dim);
+    margin-bottom: 5px;
+}
+
+.disk-row .info,
+.target .info {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13px;
+}
+
+.disk-row .info div {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    line-height: 1.4;
+}
+
+.disk-row .info i.icon {
+    color: var(--dim);
+    flex: none;
+}
+
+.disk-row .info .good i.icon,
+.target .info .good i.icon {
+    color: var(--ok);
+}
+
+.disk-row .info .warn i.icon,
+.target .info .warn i.icon {
+    color: var(--warn);
+}
+
+.disk-row .info .bad i.icon,
+.target .info .bad i.icon {
+    color: var(--danger);
+}
+
+.disk-row .info .bad,
+.target .info .bad {
+    color: var(--danger);
+}
+
+.note.spaced {
+    margin-top: 10px;
+}
+
+.dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 7px;
+    vertical-align: 1px;
+    background: var(--faint);
+}
+
+.dot.good {
+    background: var(--ok);
+}
+
+.dot.warn {
+    background: var(--warn);
+}
+
+.dot.bad {
+    background: var(--danger);
+}
+
+.icon-btn.small {
+    width: 26px;
+    height: 26px;
+    flex: none;
+}
+
+.icon-btn.small i.icon {
+    margin: 0;
+}
+
+.review-list {
+    max-height: 260px;
+}
+
+.review-list div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px 3px 11px;
+}
+
+.review-list .mono {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drill-list div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+    align-items: baseline;
+}
+
+.drill-list i.icon {
+    grid-row: span 2;
+    color: var(--ok);
+}
+
+.drill-list .bad i.icon {
+    color: var(--danger);
+}
+
+.drill-list .mono {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drill-list .muted {
+    font-size: 12px;
+}
+
+.dialog-foot.wrap {
+    flex-wrap: wrap;
+}
+
+.checks-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 18px;
+}
+
+@media (max-width: 600px) {
+    .checks-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .disk-row {
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .disk-row .line {
+        flex-direction: column;
+        gap: 2px;
+    }
+}

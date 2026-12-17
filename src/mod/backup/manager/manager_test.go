@@ -25,10 +25,14 @@ type testHost struct {
 	noRead    map[string]bool // drive ids the owner may not read
 	noWrite   map[string]bool
 	unplugged map[string]bool
+	disks     map[string]DiskHealth // by drive id; others are unknown
+	space     map[string][2]int64   // free and total, by drive id
+	admins    map[string]bool
 }
 
 func newTestHost(t *testing.T) *testHost {
-	return &testHost{root: t.TempDir(), noRead: map[string]bool{}, noWrite: map[string]bool{}, unplugged: map[string]bool{}}
+	return &testHost{root: t.TempDir(), noRead: map[string]bool{}, noWrite: map[string]bool{}, unplugged: map[string]bool{},
+		disks: map[string]DiskHealth{}, space: map[string][2]int64{}, admins: map[string]bool{}}
 }
 
 type hostAccess struct {
@@ -61,7 +65,7 @@ func (h *testHost) Resolve(owner, vpath string) (Location, error) {
 	gone := h.unplugged[drive]
 	h.mu.Unlock()
 	if gone {
-		return Location{}, errors.New("the drive is not connected")
+		return Location{}, ErrUnavailable
 	}
 	return Location{
 		Folder: adapter.Folder{VPath: vpath, Local: h.path(drive, rest)},
@@ -576,6 +580,18 @@ func TestVerify(t *testing.T) {
 	}
 	if body, _ := e.host.read(t, "usb:/Docs/a.txt"); body != "alpha" {
 		t.Errorf("repaired copy holds %q", body)
+	}
+	// The damage stays on record until a check finds the backup in order
+	if got, _ := e.m.Job(v.ID); got.Health.Code != "damaged" {
+		t.Errorf("health after the run = %+v", got.Health)
+	}
+	e.clk.add(time.Minute)
+	if err := e.m.VerifyNow(v.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.waitIdle(v.ID)
+	if got, _ := e.m.Job(v.ID); got.Health.Code != "ok" || got.State.Damage != nil {
+		t.Errorf("health after a clean check = %+v", got.Health)
 	}
 }
 

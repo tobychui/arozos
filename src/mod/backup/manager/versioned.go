@@ -238,14 +238,9 @@ func (m *Manager) unlockSaved(ctx context.Context, r *repo.Repository, j Job) er
 func (m *Manager) backupVersioned(t *task, rec *RunRecord) {
 	ctx := t.ctx
 	j := t.job
-	src, err := m.resolveSource(j)
+	s, err := m.openSource(j)
 	if err != nil {
 		m.failure(t, rec, err)
-		return
-	}
-	s, err := adapter.OpenSource(src.Folder, src.Access)
-	if err != nil {
-		m.failure(t, rec, fmt.Errorf("the folder to back up cannot be read: %w", err))
 		return
 	}
 	defer s.Close()

@@ -29,6 +29,10 @@ type RepairOptions struct {
 	// repository, or another one that holds the same files (unlocked, and
 	// not encrypted with a key of its own).
 	From *Repository
+	// Hold leaves packs that are past repair where they are and reports
+	// them as problems, instead of saving what is left of them and giving
+	// them up. Unattended scrubs hold, since a read error may pass.
+	Hold bool
 }
 
 // LostFile is a file or folder of a snapshot that cannot be restored in
@@ -517,6 +521,12 @@ func (p *repairRun) fixIndex(ctx context.Context) error {
 			return err
 		}
 		gone[id] = true
+	}
+	if p.ro.Hold {
+		for id := range gone {
+			addProblem(&p.res.Problems, fmt.Sprintf("pack %s is damaged and could not be rebuilt; a repair saves what is left of it", id))
+			delete(gone, id)
+		}
 	}
 	for id, size := range p.inData {
 		if gone[id] || p.idx.HasPack(id) {

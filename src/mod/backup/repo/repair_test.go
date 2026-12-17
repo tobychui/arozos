@@ -387,8 +387,20 @@ func TestRepairThenBackup(t *testing.T) {
 		recs := r.idx.Records()
 		sort.Slice(recs, func(i, j int) bool { return len(recs[i].Entries) > len(recs[j].Entries) })
 		offsets := pack.Offsets(recs[0].Entries)
-		damage(t, store, objectName(dataDir, ".pack", recs[0].ID), int(offsets[1])+20)
+		name := objectName(dataDir, ".pack", recs[0].ID)
+		damage(t, store, name, int(offsets[1])+20)
 		before := len(recs)
+
+		// Holding keeps the pack and only reports it.
+		damaged := read(t, store, name)
+		held := repair(t, r, RepairOptions{Share: 1, Hold: true})
+		if held.Clean() || held.Damaged != 1 || len(held.Problems) == 0 || len(held.Dropped) != 0 || held.SavedBlobs != 0 ||
+			!r.idx.HasPack(recs[0].ID) || countPacks(t, store) != before {
+			t.Fatalf("%q: held: %+v", pass, held)
+		}
+		if !bytes.Equal(read(t, store, name), damaged) {
+			t.Fatalf("%q: a held repair changed the pack", pass)
+		}
 
 		res := repair(t, r, RepairOptions{Share: 1})
 		if res.Clean() || len(res.Dropped) != 1 || res.SavedBlobs != len(recs[0].Entries)-1 || res.LostCount != 1 || res.Recovery != nil {

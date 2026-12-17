@@ -103,6 +103,7 @@ func BackupCenterInit() {
 	router.HandleFunc("/system/backup/jobs/verify", handleBackupJobAction)
 	router.HandleFunc("/system/backup/jobs/cancel", handleBackupJobAction)
 	router.HandleFunc("/system/backup/jobs/repair", handleBackupJobAction)
+	router.HandleFunc("/system/backup/jobs/drill", handleBackupJobAction)
 	backupSnapshotRoutes(router)
 	backupRemoteRoutes(router)
 	router.HandleFunc("/system/backup/runs/list", handleBackupRunList)
@@ -155,10 +156,10 @@ func backupDriveOf(userinfo *user.User, vpath string) (*fs.FileSystemHandler, er
 		fsh, err = userinfo.GetBackupDriveFromVirtualPath(vpath)
 	}
 	if err != nil {
-		return nil, errors.New("the drive of " + vpath + " cannot be found")
+		return nil, driveMissing{"the drive of " + vpath + " cannot be found"}
 	}
 	if fsh.Closed {
-		return nil, errors.New("the drive " + fsh.Name + " is not mounted")
+		return nil, driveMissing{"the drive " + fsh.Name + " is not mounted"}
 	}
 	if share.IsSharedDrive(fsh) || isSnapshotDrive(fsh) || fsh.UUID == "tmp" {
 		return nil, errors.New("files on " + fsh.Name + " cannot be backed up from or to")
@@ -333,6 +334,7 @@ type backupJobInput struct {
 	Passphrase  string                      `json:"passphrase"`
 	RecoveryKit string                      `json:"recoveryKit"`
 	Paused      bool                        `json:"paused"`
+	Checks      backupmgr.Checks            `json:"checks"`
 }
 
 func readBackupJob(r *http.Request) (backupmgr.Job, error) {
@@ -364,6 +366,7 @@ func readBackupJob(r *http.Request) (backupmgr.Job, error) {
 		Passphrase:  in.Passphrase,
 		RecoveryKit: in.RecoveryKit,
 		Paused:      in.Paused,
+		Checks:      in.Checks,
 	}, nil
 }
 
@@ -417,8 +420,8 @@ func handleBackupJobEdit(w http.ResponseWriter, r *http.Request) {
 
 // handleBackupJobAction handles remove, pause, resume, run, verify (with
 // repair=true to mark damaged copies, or for a versioned job to read all
-// stored data), cancel and repair (read everything and repair the damage) of
-// one job (POST id).
+// stored data), cancel, repair (read everything and repair the damage) and
+// drill (restore a few files and compare them) of one job (POST id).
 func handleBackupJobAction(w http.ResponseWriter, r *http.Request) {
 	userinfo, ok := backupUser(w, r, true)
 	if !ok {
@@ -446,6 +449,8 @@ func handleBackupJobAction(w http.ResponseWriter, r *http.Request) {
 		err = backupManager.Cancel(id)
 	case "repair":
 		err = backupManager.RepairNow(id)
+	case "drill":
+		err = backupManager.DrillNow(id)
 	default:
 		err = errors.New("unknown action")
 	}
@@ -690,17 +695,20 @@ func handleBackupDrives(w http.ResponseWriter, r *http.Request) {
 
 // backupTarget is one job's backup location on the Targets page.
 type backupTarget struct {
-	JobID    string               `json:"jobId"`
-	JobName  string               `json:"jobName"`
-	Owner    string               `json:"owner"`
-	Kind     string               `json:"kind"`
-	Target   string               `json:"target"`
-	Drive    *backupDrive         `json:"drive"`
-	Remote   *backupRemoteBrief   `json:"remote,omitempty"`
-	Error    string               `json:"error,omitempty"` // why the drive cannot be reached
-	Verified *backupmgr.RunRecord `json:"verified,omitempty"`
-	Tools    []string             `json:"tools"`
-	Health   backupmgr.Health     `json:"health"`
+	JobID    string                   `json:"jobId"`
+	JobName  string                   `json:"jobName"`
+	Owner    string                   `json:"owner"`
+	Kind     string                   `json:"kind"`
+	Target   string                   `json:"target"`
+	Drive    *backupDrive             `json:"drive"`
+	Remote   *backupRemoteBrief       `json:"remote,omitempty"`
+	Error    string                   `json:"error,omitempty"` // why the drive cannot be reached
+	Verified *backupmgr.RunRecord     `json:"verified,omitempty"`
+	Drilled  *backupmgr.RunRecord     `json:"drilled,omitempty"` // the last restore test
+	Tools    []string                 `json:"tools"`
+	Health   backupmgr.Health         `json:"health"`
+	Space    *backupmgr.SpaceForecast `json:"space,omitempty"`
+	Disk     *backupmgr.DiskHealth    `json:"disk,omitempty"` // SMART of the disk under it
 }
 
 // handleBackupTargets describes where each of the user's backups lives.
@@ -713,7 +721,10 @@ func handleBackupTargets(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out := []backupTarget{}
 	for _, v := range backupManager.Jobs(backupScope(userinfo, r)) {
-		t := backupTarget{JobID: v.ID, JobName: v.Name, Owner: v.Owner, Kind: v.Kind, Target: v.Target, Health: v.Health, Tools: []string{}}
+		t := backupTarget{JobID: v.ID, JobName: v.Name, Owner: v.Owner, Kind: v.Kind, Target: v.Target, Health: v.Health, Tools: []string{}, Space: v.Space}
+		if v.Disks != nil {
+			t.Disk = v.Disks.Target
+		}
 		owner := userinfo
 		if v.Owner != userinfo.Username {
 			if u, err := userHandler.GetUserInfoFromUsername(v.Owner); err == nil {
@@ -749,9 +760,14 @@ func handleBackupTargets(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if runs, err := backupManager.Runs(v.ID, func(rec backupmgr.RunRecord) bool {
-			return rec.Task == backupmgr.TaskVerify && rec.Status != "canceled"
+			return (rec.Task == backupmgr.TaskVerify || rec.Task == backupmgr.TaskScrub) && rec.Status != "canceled"
 		}, 1); err == nil && len(runs) > 0 {
 			t.Verified = &runs[0]
+		}
+		if runs, err := backupManager.Runs(v.ID, func(rec backupmgr.RunRecord) bool {
+			return rec.Task == backupmgr.TaskDrill && rec.Status != "canceled"
+		}, 1); err == nil && len(runs) > 0 {
+			t.Drilled = &runs[0]
 		}
 		out = append(out, t)
 	}
@@ -836,14 +852,47 @@ func handleBackupOverview(w http.ResponseWriter, r *http.Request) {
 	runs, _ := backupManager.Runs("", func(rec backupmgr.RunRecord) bool {
 		return scope == nil || rec.Owner == userinfo.Username
 	}, 8)
+	jobs := backupManager.Jobs(scope)
 	sendBackupJSON(w, map[string]interface{}{
-		"jobs":    backupManager.Jobs(scope),
-		"pending": backupManager.Pending(scope),
-		"runs":    runs,
-		"me":      userinfo.Username,
-		"isAdmin": userinfo.IsAdmin(),
-		"tools":   len(backupToolFiles()) > 0,
+		"jobs":        jobs,
+		"pending":     backupManager.Pending(scope),
+		"runs":        runs,
+		"me":          userinfo.Username,
+		"isAdmin":     userinfo.IsAdmin(),
+		"tools":       len(backupToolFiles()) > 0,
+		"unprotected": backupUnprotected(userinfo, jobs),
 	})
+}
+
+// backupUnprotectedDrive is a drive of the user that no backup reads from.
+type backupUnprotectedDrive struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// backupUnprotected lists the local drives the user may write to that none
+// of their backups reads from or writes into: their files there have no
+// second copy made by Backup Center.
+func backupUnprotected(userinfo *user.User, jobs []backupmgr.JobView) []backupUnprotectedDrive {
+	used := map[string]bool{}
+	for _, j := range jobs {
+		if j.Owner != userinfo.Username {
+			continue
+		}
+		used[strings.SplitN(j.Source, ":/", 2)[0]] = true
+		if !backupmgr.IsRemoteTarget(j.Target) {
+			used[strings.SplitN(j.Target, ":/", 2)[0]] = true
+		}
+	}
+	out := []backupUnprotectedDrive{}
+	for _, fsh := range userinfo.GetAllFileSystemHandler() {
+		if used[fsh.UUID] || fsh.Closed || fsh.ReadOnly || fsh.UUID == "tmp" || share.IsSharedDrive(fsh) || isSnapshotDrive(fsh) ||
+			fsh.RequireBuffer || arozfs.IsNetworkDrive(fsh.Filesystem) || !userinfo.CanWrite(fsh.UUID+":/") {
+			continue
+		}
+		out = append(out, backupUnprotectedDrive{ID: fsh.UUID, Name: fsh.Name})
+	}
+	return out
 }
 
 // handleBackupSettings reads (GET) or changes (POST workers, limit) the

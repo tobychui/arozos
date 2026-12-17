@@ -16,6 +16,7 @@ type Database struct {
 	Db       interface{} //The *bbolt.DB handle
 	Tables   sync.Map
 	ReadOnly bool
+	file     string //key of the file in opened
 }
 
 func NewDatabase(dbfile string, readOnlyMode bool) (*Database, error) {
@@ -153,5 +154,8 @@ func (d *Database) ListTableWithPrefix(tableName string, prefix string) ([][][]b
 }
 
 func (d *Database) Close() {
+	if d.file != "" {
+		opened.CompareAndDelete(d.file, d)
+	}
 	d.close()
 }

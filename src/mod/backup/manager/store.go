@@ -37,8 +37,8 @@ type RunRecord struct {
 	JobID    string    `json:"jobId"`
 	JobName  string    `json:"jobName"`
 	Owner    string    `json:"owner"`
-	Task     string    `json:"task"`    // TaskBackup, TaskVerify, TaskRepair or TaskRestore
-	Trigger  string    `json:"trigger"` // "manual" or "schedule"
+	Task     string    `json:"task"`    // TaskBackup, TaskVerify, TaskRepair, TaskRestore, TaskScrub or TaskDrill
+	Trigger  string    `json:"trigger"` // TriggerManual, TriggerSchedule, TriggerConnected or TriggerDisk
 	Run      string    `json:"run,omitempty"`
 	Status   string    `json:"status"`
 	Started  time.Time `json:"started"`
@@ -52,7 +52,8 @@ type RunRecord struct {
 	Errors   []mirror.FileError `json:"errors,omitempty"` // up to maxRecordedErrors
 	Error    string             `json:"error,omitempty"`
 	Verify   *VerifySummary     `json:"verify,omitempty"`
-	Fix      *RepairSummary     `json:"fix,omitempty"` // of a repair
+	Fix      *RepairSummary     `json:"fix,omitempty"`   // of a repair or a health check
+	Drill    *DrillSummary      `json:"drill,omitempty"` // of a restore test
 	Warnings []string           `json:"warnings,omitempty"`
 
 	// Versioned jobs.
@@ -113,7 +114,7 @@ func openStore(dir string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range []string{tableJobs, tableState, tableRuns, tableSettings, tableSecrets, tableRemotes, tableUsage} {
+	for _, t := range []string{tableJobs, tableState, tableRuns, tableSettings, tableSecrets, tableRemotes, tableUsage, tableSpace} {
 		if !db.TableExists(t) {
 			if err := db.NewTable(t); err != nil {
 				db.Close()

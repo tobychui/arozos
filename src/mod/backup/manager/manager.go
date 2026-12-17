@@ -89,6 +89,9 @@ type Options struct {
 	// dials directly. ArozOS keeps non-admins off the local network here.
 	// A shared remote connects as its owner.
 	Dial func(user string) DialFunc
+	// HealthEvery is how often the disks are asked how they are doing and
+	// the free space of backup drives is read; 0 is 6 hours.
+	HealthEvery time.Duration
 }
 
 // Errors of the manager.
@@ -124,19 +127,24 @@ type Manager struct {
 	seal *sealer
 	log  *slog.Logger
 
-	mu       sync.Mutex
-	jobs     map[string]Job
-	tasks    map[string]*task // queued or running, by job id
-	queue    []*task
-	pending  map[string]*Pending
-	repos    map[string]*repoEntry // open for the web app, by job id
-	remotes  map[string]Remote
-	usage    map[string]int64 // bytes on shared remotes, by "<remote>/<user>"
-	present  map[string]bool  // drives of "connected" jobs seen at the last check
-	settings Settings
-	busy     int
-	closed   bool
-	seq      uint64 // run records keyed so far, for runKey
+	mu         sync.Mutex
+	jobs       map[string]Job
+	tasks      map[string]*task // queued or running, by job id
+	queue      []*task
+	pending    map[string]*Pending
+	repos      map[string]*repoEntry // open for the web app, by job id
+	remotes    map[string]Remote
+	usage      map[string]int64         // bytes on shared remotes, by "<remote>/<user>"
+	present    map[string]bool          // drives of "connected" jobs seen at the last check
+	waiting    map[string]string        // jobs due while a drive is missing: "source" or "target"
+	disks      map[string]DiskReport    // by job id, from CheckDisks
+	space      map[string]SpaceForecast // by job id, from CheckSpace
+	checking   bool                     // disks and space are being checked
+	lastHealth time.Time
+	settings   Settings
+	busy       int
+	closed     bool
+	seq        uint64 // run records keyed so far, for runKey
 
 	stop chan struct{}
 	wg   sync.WaitGroup
@@ -176,6 +184,9 @@ func New(opts Options) (*Manager, error) {
 	if opts.DecisionTimeout <= 0 {
 		opts.DecisionTimeout = 24 * time.Hour
 	}
+	if opts.HealthEvery <= 0 {
+		opts.HealthEvery = 6 * time.Hour
+	}
 	if opts.Version == "" {
 		opts.Version = backup.Version
 	}
@@ -210,6 +221,9 @@ func New(opts Options) (*Manager, error) {
 		remotes:  map[string]Remote{},
 		usage:    map[string]int64{},
 		present:  map[string]bool{},
+		waiting:  map[string]string{},
+		disks:    map[string]DiskReport{},
+		space:    map[string]SpaceForecast{},
 		settings: st.settings(),
 		stop:     make(chan struct{}),
 	}
@@ -250,8 +264,30 @@ func (m *Manager) Start() {
 			case <-t.C:
 				m.CheckSchedules()
 				m.closeIdleRepos()
+				m.checkHealthDue()
 			}
 		}
+	}()
+}
+
+// checkHealthDue starts CheckDisks and CheckSpace in the background every
+// HealthEvery, the first time at the first tick.
+func (m *Manager) checkHealthDue() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	if m.closed || m.checking || (!m.lastHealth.IsZero() && now.Sub(m.lastHealth) < m.opts.HealthEvery) {
+		return
+	}
+	m.checking, m.lastHealth = true, now
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.CheckDisks()
+		m.CheckSpace()
+		m.mu.Lock()
+		m.checking = false
+		m.mu.Unlock()
 	}()
 }
 
@@ -427,6 +463,13 @@ func (m *Manager) Update(ctx context.Context, j Job) (JobView, error) {
 		return JobView{}, err
 	}
 	m.dropRepoLocked(j.ID)
+	if targetChanged {
+		delete(m.space, j.ID)
+		delete(m.disks, j.ID)
+		if err := m.st.deleteSpace(j.ID); err != nil {
+			m.log.Warn("could not forget the free space of a job's old backup drive", "job", j.ID, "error", err)
+		}
+	}
 	if scheduleChanged(old.Schedule, j.Schedule) {
 		st := m.st.state(j.ID)
 		st.LastScheduled = now
@@ -465,12 +508,18 @@ func (m *Manager) Remove(id string) error {
 		m.cancelLocked(t)
 	}
 	delete(m.jobs, id)
+	delete(m.waiting, id)
+	delete(m.disks, id)
+	delete(m.space, id)
 	m.dropRepoLocked(id)
 	m.deleteSecret(id)
 	err := m.st.deleteJob(id)
 	m.mu.Unlock()
 	if err != nil {
 		return err
+	}
+	if err := m.st.deleteSpace(id); err != nil {
+		m.log.Warn("could not forget a removed job's free space readings", "job", id, "error", err)
 	}
 	m.log.Info("backup job removed", "job", id, "owner", j.Owner)
 	return m.st.deleteRuns(id)
@@ -595,14 +644,16 @@ func (m *Manager) cancelLocked(t *task) {
 	t.cancel()
 }
 
-// CheckSchedules queues every job whose schedule is due. Start calls it
-// periodically; tests call it directly.
+// CheckSchedules queues every job whose schedule or health check is due.
+// Start calls it periodically; tests call it directly.
 func (m *Manager) CheckSchedules() {
 	m.checkTimed()
 	m.checkConnected()
 }
 
-// checkTimed queues the jobs whose time came.
+// checkTimed queues the jobs whose time came, and the health checks of
+// jobs with no backup due. A run waits while a drive it needs is missing,
+// and starts once the drive is back.
 func (m *Manager) checkTimed() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -618,23 +669,44 @@ func (m *Manager) checkTimed() {
 	for _, id := range ids {
 		j := m.jobs[id]
 		if j.Paused {
+			delete(m.waiting, id)
 			continue
 		}
 		if _, busy := m.tasks[id]; busy {
 			continue
 		}
 		st := m.st.state(id)
-		next := j.Schedule.Next(st.LastScheduled)
-		if next.IsZero() || now.Before(next) || !j.Schedule.InWindow(now) {
+		kind := ""
+		if next := j.Schedule.Next(st.LastScheduled); !next.IsZero() && !now.Before(next) {
+			kind = TaskBackup
+		} else {
+			delete(m.waiting, id)
+			kind = m.dueCheckLocked(j, st, now)
+		}
+		if kind == "" || !j.Schedule.InWindow(now) {
 			continue
 		}
-		st.LastScheduled = now
+		if why := m.unavailable(j); why != "" {
+			if kind == TaskBackup {
+				m.waiting[id] = why
+			}
+			continue
+		}
+		delete(m.waiting, id)
+		switch kind {
+		case TaskBackup:
+			st.LastScheduled = now
+		case TaskScrub:
+			st.LastScrub = now
+		case TaskDrill:
+			st.LastDrill = now
+		}
 		if err := m.st.putState(id, st); err != nil {
 			m.log.Warn("could not save a job's schedule state", "job", id, "error", err)
 			continue
 		}
-		if err := m.enqueueLocked(id, TaskBackup, TriggerSchedule, false, nil); err != nil {
-			m.log.Warn("could not queue a scheduled backup", "job", id, "error", err)
+		if err := m.enqueueLocked(id, kind, TriggerSchedule, false, nil); err != nil {
+			m.log.Warn("could not queue a scheduled run", "job", id, "task", kind, "error", err)
 		}
 	}
 }
@@ -742,8 +814,10 @@ func (m *Manager) runTask(t *task) {
 		switch {
 		case t.kind == TaskRestore:
 			m.restore(t, &rec)
-		case t.kind == TaskRepair:
+		case t.kind == TaskRepair || t.kind == TaskScrub:
 			m.repairBackup(t, &rec)
+		case t.kind == TaskDrill:
+			m.drill(t, &rec)
 		case t.kind == TaskVerify && versioned:
 			m.verifyVersioned(t, &rec)
 		case t.kind == TaskVerify:
@@ -765,14 +839,20 @@ func (m *Manager) runTask(t *task) {
 		}
 		st := m.st.state(t.job.ID)
 		// Restores say nothing about how the backup is doing. A repair reads
-		// all of it, so it settles damage an earlier check found.
+		// all of it, so it settles damage an earlier check found; health
+		// checks and restore tests only add to it (noteDamage).
 		switch {
 		case rec.Task == TaskBackup || rec.Task == TaskVerify:
 			st.LastRun, st.LastStatus = rec.Key, rec.Status
+		case rec.Task != TaskRepair:
 		case rec.Fix != nil && !rec.Fix.Clean():
 			st.LastRun, st.LastStatus = rec.Key, StatusDamaged
 		case rec.Fix != nil && st.LastStatus == StatusDamaged:
 			st.LastRun, st.LastStatus = rec.Key, StatusVerified
+		}
+		noteDamage(&st, rec, t.job.Kind != KindVersioned || t.mark)
+		if rec.Fix != nil && rec.Fix.RoundDone {
+			st.ScrubRound = rec.Finished
 		}
 		st.LastFinished = rec.Finished
 		if rec.Task == TaskBackup && (rec.Status == "ok" || rec.Status == "errors" || rec.Status == StatusSuspect) {
@@ -805,6 +885,9 @@ func (m *Manager) notifyRun(j Job, r RunRecord) {
 		return
 	case TaskRepair:
 		m.notifyRepair(j, r)
+		return
+	case TaskScrub, TaskDrill:
+		m.notifyCheck(j, r)
 		return
 	}
 	switch r.Status {
@@ -865,6 +948,10 @@ type JobView struct {
 	Next   time.Time `json:"next"` // next scheduled run; zero for none
 	Health Health    `json:"health"`
 	Task   *TaskView `json:"task,omitempty"`
+	// Waiting names the drive a due run waits for: "source" or "target".
+	Waiting string         `json:"waiting,omitempty"`
+	Disks   *DiskReport    `json:"disks,omitempty"`
+	Space   *SpaceForecast `json:"space,omitempty"`
 	// RecoveryKit is set once, in the answer to the Add or Update that
 	// made an encrypted backup.
 	RecoveryKit string `json:"recoveryKit,omitempty"`
@@ -881,9 +968,21 @@ type Health struct {
 
 func (m *Manager) viewLocked(j Job, now time.Time) JobView {
 	st := m.st.state(j.ID)
-	v := JobView{Job: j, State: st, Health: health(j, st, now)}
+	v := JobView{Job: j, State: st, Health: health(j, st, now), Waiting: m.waiting[j.ID]}
+	if rep, ok := m.disks[j.ID]; ok {
+		v.Disks = &rep
+	}
+	if f, ok := m.space[j.ID]; ok {
+		v.Space = &f
+	}
 	if !j.Paused {
 		v.Next = j.Schedule.Next(st.LastScheduled)
+		for _, h := range extraHealth(v) {
+			if healthRank[h.Level] > healthRank[v.Health.Level] {
+				h.Age = v.Health.Age
+				v.Health = h
+			}
+		}
 	}
 	if t, ok := m.tasks[j.ID]; ok {
 		tv := m.taskViewLocked(t)
@@ -899,6 +998,12 @@ func health(j Job, st JobState, now time.Time) Health {
 	var age time.Duration
 	if !st.LastSuccess.IsZero() {
 		age = now.Sub(st.LastSuccess)
+	}
+	if st.Damage != nil {
+		if st.Damage.Task == TaskDrill {
+			return Health{Level: "error", Code: "drillFailed", Reason: "A restore test failed", Age: age}
+		}
+		return Health{Level: "error", Code: "damaged", Reason: "The last check found damaged files", Age: age}
 	}
 	switch st.LastStatus {
 	case "":
@@ -930,6 +1035,37 @@ func health(j Job, st JobState, now time.Time) Health {
 		return Health{Level: "warning", Code: "canceled", Reason: "The last run was canceled", Age: age}
 	}
 	return Health{Level: "ok", Code: "ok", Reason: "Up to date", Age: age}
+}
+
+// healthRank orders health levels by how much they need a look.
+var healthRank = map[string]int{"ok": 0, "never": 1, "warning": 2, "error": 3}
+
+// extraHealth lists what else than the runs makes a job need a look, most
+// pressing first: its disks, a missing drive, and space.
+func extraHealth(v JobView) []Health {
+	var out []Health
+	if d := v.Disks; d != nil {
+		if d.Target != nil && d.Target.Status == DiskFailing {
+			out = append(out, Health{Level: "error", Code: "targetFailing", Reason: "The backup disk says it is failing"})
+		} else if d.Target != nil && d.Target.Status == DiskWarning {
+			out = append(out, Health{Level: "warning", Code: "targetWorn", Reason: "The backup disk shows signs of wear"})
+		}
+		if d.Source != nil && d.Source.Status != DiskOK {
+			out = append(out, Health{Level: "warning", Code: "sourceDisk", Reason: "The disk with the files reports a problem"})
+		}
+	}
+	switch v.Waiting {
+	case "target":
+		out = append(out, Health{Level: "warning", Code: "waitTarget", Reason: "Waiting for the backup drive to be connected"})
+	case "source":
+		out = append(out, Health{Level: "warning", Code: "waitSource", Reason: "Waiting for the drive with the files to be connected"})
+	}
+	if v.Space != nil {
+		if h := spaceHealth(*v.Space); h != nil {
+			out = append(out, *h)
+		}
+	}
+	return out
 }
 
 // TaskView is a queued or running task, for the web app and the desktop's

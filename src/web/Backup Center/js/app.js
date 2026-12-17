@@ -93,12 +93,20 @@ function jobAction(act, id, extra, done) {
     }, BC.fail);
 }
 
+// drillChoice is the restore test in the Check dialog.
+function drillChoice() {
+    return { value: "drill", label: BC.T("verify/drill", "Test a restore"), note: BC.T("verify/drillNote", "Restores a few files to a scratch folder and compares them with the originals. Takes a minute or two.") };
+}
+
 function onAction(btn) {
     var act = btn.attr("data-act");
     var id = btn.attr("data-id");
     switch (act) {
         case "new":
             BC.openWizard();
+            break;
+        case "newFrom":
+            BC.openWizard(null, { source: btn.attr("data-path") });
             break;
         case "reload":
             BC.refresh();
@@ -122,11 +130,16 @@ function onAction(btn) {
                     choices: [
                         { value: "sample", label: BC.T("verify/sample", "Read a tenth of the stored data"), note: BC.T("verify/sampleNote", "Quick. A different tenth each time."), checked: true },
                         { value: "all", label: BC.T("verify/all", "Read all of it"), note: BC.T("verify/allNote", "Reads the whole backup, so it can take a while.") },
-                        { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNoteVersioned", "Damaged parts are rebuilt from the self-repair data, if this backup has it.") }
+                        { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNoteVersioned", "Damaged parts are rebuilt from the self-repair data, if this backup has it.") },
+                        drillChoice()
                     ]
                 }, function (choice) {
                     if (choice === "repair") {
                         jobAction("repair", id, null, BC.T("toast/repairing", "The repair has started"));
+                        return;
+                    }
+                    if (choice === "drill") {
+                        jobAction("drill", id, null, BC.T("toast/drilling", "The restore test has started"));
                         return;
                     }
                     jobAction("verify", id, { repair: choice === "all" ? "true" : "false" }, BC.T("toast/checking", "The check has started"));
@@ -139,11 +152,16 @@ function onAction(btn) {
                 confirmLabel: BC.T("verify/go", "Check"),
                 choices: [
                     { value: "check", label: BC.T("verify/only", "Only report what is wrong"), checked: true },
-                    { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNote", "Damaged files are rebuilt from the self-repair data or copied again from the original folder.") }
+                    { value: "repair", label: BC.T("verify/repair", "Read all of it and repair the damage"), note: BC.T("verify/repairNote", "Damaged files are rebuilt from the self-repair data or copied again from the original folder.") },
+                    drillChoice()
                 ]
             }, function (choice) {
                 if (choice === "repair") {
                     jobAction("repair", id, null, BC.T("toast/repairing", "The repair has started"));
+                    return;
+                }
+                if (choice === "drill") {
+                    jobAction("drill", id, null, BC.T("toast/drilling", "The restore test has started"));
                     return;
                 }
                 jobAction("verify", id, { repair: "false" }, BC.T("toast/checking", "The check has started"));
@@ -212,10 +230,27 @@ $(document).on("click", "tr[data-run]", function () {
     BC.showRun($(this).attr("data-job"), $(this).attr("data-run"));
 });
 
+$(document).on("click", "[data-review]", function () {
+    var id = $(this).attr("data-review");
+    BC.get("system/backup/guard/pending", allParam()).then(function (list) {
+        var p = (list || []).filter(function (x) {
+            return x.jobId === id;
+        })[0];
+        if (p) {
+            BC.reviewDecision(p);
+        } else {
+            BC.refresh();
+        }
+    }, BC.fail);
+});
+
 $(document).on("click", "[data-decide]", function () {
     var btn = $(this);
     var d = btn.attr("data-decide");
     var send = function () {
+        if (btn.closest("#layer").length) {
+            BC.closeLayer();
+        }
         BC.post("system/backup/guard/decide", { id: btn.attr("data-id"), decision: d }).then(BC.refresh, BC.fail);
     };
     if (d === "apply") {

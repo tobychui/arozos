@@ -25,6 +25,14 @@ var QUICK_SOURCES = [
     ["user:/Photo", "image outline", "wiz/photos", "Photos"]
 ];
 
+// SYSTEM_SOURCE is the server's own settings and accounts, which only
+// administrators back up, always as an encrypted versioned backup.
+var SYSTEM_SOURCE = "system:/";
+
+function isSystemSource() {
+    return W.source === SYSTEM_SOURCE;
+}
+
 function wizDefaults() {
     return {
         edit: false,
@@ -50,13 +58,20 @@ function wizDefaults() {
         useNonEmpty: false,
         nonEmpty: false,
         drives: null,
+        checks: { scrubDays: 30, drillDays: 30 },
+        checksTouched: false,
         error: ""
     };
 }
 
-// BC.openWizard opens the wizard, for a new backup or to edit job.
-BC.openWizard = function (job) {
+// BC.openWizard opens the wizard, for a new backup or to edit job; preset
+// may name the source of a new one.
+BC.openWizard = function (job, preset) {
     W = wizDefaults();
+    if (!job && preset && preset.source) {
+        W.source = preset.source;
+        W.step = 1;
+    }
     if (job) {
         W.edit = true;
         W.id = job.id;
@@ -102,6 +117,8 @@ BC.openWizard = function (job) {
         W.limitMB = job.limit > 0 ? Math.round(job.limit / 1048576 * 10) / 10 : "";
         W.useNonEmpty = !!job.useNonEmpty;
         W.runNow = false;
+        W.checks = { scrubDays: (job.checks || {}).scrubDays || 0, drillDays: (job.checks || {}).drillDays || 0 };
+        W.checksTouched = true;
     }
     BC.openLayer('<div class="dialog" id="wizard"></div>');
     wizDraw();
@@ -141,6 +158,9 @@ function wizDraw() {
     Steps
 */
 function folderName(vpath) {
+    if (vpath === SYSTEM_SOURCE) {
+        return BC.T("wiz/serverName", "Server settings");
+    }
     var p = String(vpath || "").replace(/\/+$/, "");
     var name = p.substring(p.lastIndexOf("/") + 1);
     if (name === "" || /:$/.test(name)) {
@@ -151,7 +171,11 @@ function folderName(vpath) {
 }
 
 function wizSource() {
-    var quick = QUICK_SOURCES.map(function (q) {
+    var sources = QUICK_SOURCES.slice();
+    if (BC.state.isAdmin) {
+        sources.push([SYSTEM_SOURCE, "server", "wiz/system", "Server settings and accounts"]);
+    }
+    var quick = sources.map(function (q) {
         return '<div class="choice' + (W.source === q[0] ? " on" : "") + '" data-source="' + BC.esc(q[0]) + '"><i class="' + q[1] + ' icon ico"></i><div><b>' +
             BC.esc(BC.T(q[2], q[3])) + '</b><small class="mono">' + BC.esc(q[0]) + "</small></div></div>";
     }).join("");
@@ -255,7 +279,11 @@ function wizMode() {
     if (!keeps && W.kind !== "versioned" && !W.edit) {
         W.kind = "versioned";
     }
-    var noCopy = (W.edit && W.kind === "versioned") || !keeps;
+    if (isSystemSource() && !W.edit) {
+        W.kind = "versioned";
+        W.versioned.encrypted = true;
+    }
+    var noCopy = (W.edit && W.kind === "versioned") || !keeps || isSystemSource();
     var noCopyWhy = !keeps ? ' title="' + BC.esc(BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.")) + '"' : "";
     var html = '<p class="lead">' + BC.esc(BC.T("wiz/modeLead", "Decide what happens in the backup when you delete or change files.")) + "</p>" +
         '<div class="choices three">' +
@@ -266,7 +294,9 @@ function wizMode() {
         '<div class="choice' + (W.kind === "versioned" ? " on" : "") + (W.edit && W.kind !== "versioned" ? " off" : "") + '" data-kind="versioned"><i class="archive icon ico"></i><div><b>' + BC.esc(BC.T("kind/versioned", "Versioned")) + "</b><small>" +
         BC.esc(BC.T("wiz/versionedText", "Keeps snapshots you can go back to, file by file, stored compactly and optionally encrypted. Protects against ransomware and mistakes.")) + "</small></div>" +
         '<span class="tag">' + BC.esc(BC.T("wiz/safest", "Safest")) + "</span></div></div>";
-    if (!keeps) {
+    if (isSystemSource()) {
+        html += '<div class="note"><i class="lock icon"></i><div>' + BC.esc(BC.T("wiz/systemNote", "The server's settings and accounts hold password hashes and the keys of its drives and backups, so they are only kept as an encrypted versioned backup. Caches, logs and the files every release brings are left out.")) + "</div></div>";
+    } else if (!keeps) {
         html += '<div class="note"><i class="info circle icon"></i><div>' + BC.esc(W.targetRemote ? BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.") :
             BC.T("wiz/driveVersionedOnly", "This drive keeps no file dates, so it holds versioned backups only.")) + "</div></div>";
     }
@@ -322,7 +352,7 @@ function wizVersioned() {
             BC.T("wiz/isEncrypted", "This backup is encrypted. Change its passphrase or recovery kit on the backup's page.") :
             BC.T("wiz/notEncrypted", "This backup is not encrypted. Encryption is chosen when a backup is made.")) + "</div></div>";
     } else {
-        html += '<label class="check"><input type="checkbox" id="wizEncrypt"' + (v.encrypted ? " checked" : "") + (W.edit ? " disabled" : "") + "><span>" + BC.esc(BC.T("wiz/encrypt", "Encrypt the backup")) +
+        html += '<label class="check"><input type="checkbox" id="wizEncrypt"' + (v.encrypted ? " checked" : "") + (W.edit || isSystemSource() ? " disabled" : "") + "><span>" + BC.esc(BC.T("wiz/encrypt", "Encrypt the backup")) +
             "<small>" + BC.esc(BC.T("wiz/encryptHint", "Nobody can read it without the passphrase or the recovery kit, which you download next. Use it for disks that leave the house or other people can reach.")) + "</small></span></label>";
         if (v.encrypted) {
             html += '<div class="field" style="margin-left:26px"><label>' + BC.esc(BC.T("keys/passphrase", "Passphrase")) + '</label><input class="input" type="password" id="wizPass" autocomplete="new-password" value="' + BC.esc(W.passphrase) + '">' +
@@ -402,6 +432,7 @@ function wizWhen() {
         default:
             html += '<div class="note"><i class="hand point up outline icon"></i><div>' + BC.esc(BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer.")) + "</div></div>";
     }
+    html += wizChecks();
     if (s.type === "interval" || s.type === "cron") {
         var w = s.window || { from: "22:00", to: "06:00" };
         html += '<label class="check"><input type="checkbox" id="wizWindowOn"' + (s.window ? " checked" : "") + "><span>" + BC.esc(BC.T("wiz/window", "Only run between certain hours")) + "</span></label>" +
@@ -409,6 +440,28 @@ function wizWhen() {
                 BC.esc(BC.T("wiz/and", "and")) + '</span><input class="input narrow" id="wizTo" type="time" value="' + BC.esc(w.to) + '"></div>' : "");
     }
     return html;
+}
+
+// wizChecks is the health check part of the When step. A new backup to a
+// server reads nothing back on its own, since a server may charge for it.
+function wizChecks() {
+    if (!W.edit && !W.checksTouched) {
+        W.checks.scrubDays = W.targetRemote ? 0 : 30;
+    }
+    var days = function (id, value, choices) {
+        if (value && choices.indexOf(value) < 0) {
+            choices.push(value);
+        }
+        return '<select class="input" id="' + id + '" style="width:auto">' + choices.map(function (n) {
+            return opt(String(n), n ? BC.T("wiz/everyDays", "Every {n} days", { n: n }) : BC.T("wiz/checksOff", "Off"), String(value));
+        }).join("") + "</select>";
+    };
+    return '<div class="field"><label>' + BC.esc(BC.T("wiz/checks", "Health checks")) + '</label><div class="checks-grid">' +
+        '<div><div class="row">' + '<i class="heartbeat icon"></i><b>' + BC.esc(BC.T("wiz/scrub", "Read the whole backup")) + "</b></div>" + days("wizScrub", W.checks.scrubDays, [0, 7, 14, 30, 60, 90]) +
+        '<div class="hint">' + BC.esc(BC.T("wiz/scrubHint", "A small part is read each day, so damage on the disk is found early and repaired from the self-repair data or the original.")) + "</div></div>" +
+        '<div><div class="row">' + '<i class="flask icon"></i><b>' + BC.esc(BC.T("wiz/drill", "Test a restore")) + "</b></div>" + days("wizDrill", W.checks.drillDays, [0, 7, 14, 30, 60, 90]) +
+        '<div class="hint">' + BC.esc(BC.T("wiz/drillHint", "A few files are restored to a scratch folder and compared with the originals, to prove the backup can be read back.")) + "</div></div>" +
+        "</div></div>";
 }
 
 function wizReview() {
@@ -422,7 +475,8 @@ function wizReview() {
         '<div><span>' + BC.esc(BC.T("wiz/kind", "Kind")) + "</span><b>" + BC.esc(BC.kindName(W.kind)) + " · " + BC.esc(W.kind === "versioned" ?
             BC.T("wiz/keeps", "keeps {what}", { what: BC.retentionText(W.versioned.retention) }) + (W.versioned.encrypted ? " · " + BC.T("fact/encrypted", "Encrypted, AES-256") : "") :
             BC.deletionText({ kind: W.kind, settings: W.settings })) + "</b></div>" +
-        '<div><span>' + BC.esc(BC.T("fact/schedule", "Runs")) + "</span><b>" + BC.esc(BC.scheduleText(wizSchedule())) + "</b></div></div>";
+        '<div><span>' + BC.esc(BC.T("fact/schedule", "Runs")) + "</span><b>" + BC.esc(BC.scheduleText(wizSchedule())) + "</b></div>" +
+        '<div><span>' + BC.esc(BC.T("wiz/checks", "Health checks")) + "</span><b>" + BC.esc(checksText()) + "</b></div></div>";
     if (W.nonEmpty) {
         html += '<div class="note bad"><i class="exclamation triangle icon"></i><div>' + BC.esc(BC.T("wiz/nonEmpty", "The backup folder already has files in it.")) +
             '<label class="check" style="margin:8px 0 0"><input type="checkbox" id="wizUseNonEmpty"' + (W.useNonEmpty ? " checked" : "") + "><span>" +
@@ -547,6 +601,13 @@ function wizRead() {
             if (v("wizFrom") !== null) {
                 s.window = { from: v("wizFrom") || "22:00", to: v("wizTo") || "06:00" };
             }
+            if (v("wizScrub") !== null) {
+                var scrub = parseInt(v("wizScrub"), 10) || 0, drill = parseInt(v("wizDrill"), 10) || 0;
+                if (scrub !== W.checks.scrubDays || drill !== W.checks.drillDays) {
+                    W.checksTouched = true;
+                }
+                W.checks = { scrubDays: scrub, drillDays: drill };
+            }
             break;
         case 4:
             W.name = $.trim(v("wizName"));
@@ -610,6 +671,18 @@ function wizCheck() {
     return "";
 }
 
+// checksText sums up the health checks for the Review step.
+function checksText() {
+    var c = W.checks, parts = [];
+    if (c.scrubDays) {
+        parts.push(BC.T("wiz/scrubShort", "whole backup read every {n} days", { n: c.scrubDays }));
+    }
+    if (c.drillDays) {
+        parts.push(BC.T("wiz/drillShort", "restore tested every {n} days", { n: c.drillDays }));
+    }
+    return parts.length ? parts.join(BC.T("keep/sep", ", ")) : BC.T("wiz/checksOff", "Off");
+}
+
 function wizGo(step) {
     wizRead();
     if (step > W.step) {
@@ -653,7 +726,8 @@ function wizSave() {
         unattended: W.unattended,
         notify: W.notify,
         limit: Math.round((parseFloat(W.limitMB) || 0) * 1048576),
-        useNonEmpty: W.useNonEmpty
+        useNonEmpty: W.useNonEmpty,
+        checks: W.checks
     };
     if (W.kind === "versioned") {
         job.versioned = W.versioned;

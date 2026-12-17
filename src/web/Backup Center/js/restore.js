@@ -540,6 +540,8 @@ function openRestoreDialog() {
     if (!/:\//.test(original)) {
         original += "/";
     }
+    // The server's own settings are never written over the running server
+    var system = job.source === "system:/";
     var what = paths.length === 0 ? BC.T("restore/whatAll", "Everything in this snapshot") :
         paths.length === 1 ? paths[0] : BC.T("restore/whatMany", "{n} items", { n: BC.count(paths.length) });
     var dlg = BC.openLayer('<div class="dialog narrow" id="restoreDlg"><div class="dialog-head"><div class="kind-ico"><i class="undo icon"></i></div><h2>' +
@@ -547,17 +549,18 @@ function openRestoreDialog() {
         '<div class="review"><div><span>' + BC.esc(BC.T("restore/what", "What")) + '</span><b class="mono">' + BC.esc(what) + "</b></div>" +
         '<div><span>' + BC.esc(BC.T("restore/from", "From")) + "</span><b>" + BC.esc(BC.date(s.time)) + "</b></div></div>" +
         '<div class="field"><label>' + BC.esc(BC.T("restore/where", "Restore to")) + "</label>" +
-        '<div class="choices two" id="rWhere">' +
-        '<div class="choice on" data-where="original"><i class="map marker alternate icon ico"></i><div><b>' + BC.esc(BC.T("restore/original", "Where it was")) + '</b><small class="mono">' + BC.esc(original) + "</small></div></div>" +
-        '<div class="choice" data-where="other"><i class="folder open outline icon ico"></i><div><b>' + BC.esc(BC.T("restore/other", "Another folder")) + "</b><small>" + BC.esc(BC.T("restore/otherHint", "Leave the current files alone")) + "</small></div></div></div>" +
-        '<div class="path-pick" id="rOtherRow" hidden><input class="input" id="rOther" placeholder="user:/Restored"><button class="btn" id="rBrowse"><i class="folder open outline icon"></i>' + BC.esc(BC.T("wiz/browse", "Browse")) + "</button></div></div>" +
+        (system ? '<div class="note"><i class="server icon"></i><div>' + BC.esc(BC.T("restore/systemNote", "Settings and accounts are restored into a folder, never over the running server. To bring a server back, stop it and copy them into its system folder, or restore them there with the arozbackup tool.")) + "</div></div>" :
+            '<div class="choices two" id="rWhere">' +
+            '<div class="choice on" data-where="original"><i class="map marker alternate icon ico"></i><div><b>' + BC.esc(BC.T("restore/original", "Where it was")) + '</b><small class="mono">' + BC.esc(original) + "</small></div></div>" +
+            '<div class="choice" data-where="other"><i class="folder open outline icon ico"></i><div><b>' + BC.esc(BC.T("restore/other", "Another folder")) + "</b><small>" + BC.esc(BC.T("restore/otherHint", "Leave the current files alone")) + "</small></div></div></div>") +
+        '<div class="path-pick" id="rOtherRow"' + (system ? "" : " hidden") + '><input class="input" id="rOther" placeholder="user:/Restored"><button class="btn" id="rBrowse"><i class="folder open outline icon"></i>' + BC.esc(BC.T("wiz/browse", "Browse")) + "</button></div></div>" +
         '<div class="field"><label>' + BC.esc(BC.T("restore/conflict", "When a file is already there")) + "</label>" +
         '<label class="check"><input type="radio" name="rConflict" value="keepBoth" checked><span>' + BC.esc(BC.T("restore/keepBoth", "Keep both")) + "<small>" + BC.esc(BC.T("restore/keepBothHint", "The restored file gets the snapshot's date in its name.")) + "</small></span></label>" +
         '<label class="check"><input type="radio" name="rConflict" value="skip"><span>' + BC.esc(BC.T("restore/skip", "Keep the current file")) + "</span></label>" +
         '<label class="check"><input type="radio" name="rConflict" value="overwrite"><span>' + BC.esc(BC.T("restore/overwrite", "Replace it with the backed up one")) + "</span></label></div>" +
         '</div><div class="dialog-foot"><div class="spacer"></div><button class="btn ghost" data-close>' + BC.esc(BC.T("action/cancel", "Cancel")) + "</button>" +
         '<button class="btn primary" id="rGo"><i class="undo icon"></i>' + BC.esc(BC.T("restore/start", "Restore")) + "</button></div></div>");
-    var where = "original";
+    var where = system ? "other" : "original";
     dlg.on("click", "[data-where]", function () {
         where = $(this).attr("data-where");
         dlg.find("[data-where]").removeClass("on");

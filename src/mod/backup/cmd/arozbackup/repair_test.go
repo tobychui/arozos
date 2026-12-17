@@ -246,7 +246,9 @@ func TestRepairListsLosses(t *testing.T) {
 			largest, size = p, i.Size()
 		}
 	}
-	rot(t, largest, 200)
+	// The middle of the pack is file data, wherever the folder's own blob
+	// landed.
+	rot(t, largest, int(size/2))
 	code, out, errOut := runCLI("repair", "-password-file", pass, dir)
 	if code != exitPartial || !strings.Contains(out, "Lost, with the newest snapshot") || !strings.Contains(out, ".bin") || !strings.Contains(out, "Not everything could be repaired") {
 		t.Fatalf("repair: %d %s %s", code, out, errOut)
