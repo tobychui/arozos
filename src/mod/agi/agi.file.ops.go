@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"imuslab.com/arozos/mod/filesystem"
+	"imuslab.com/arozos/mod/filesystem/arozfs"
 	user "imuslab.com/arozos/mod/user"
 )
 
@@ -48,11 +49,12 @@ func quotaCounts(u *user.User, fsh *filesystem.FileSystemHandler) bool {
 
 // isDriveRoot reports whether a virtual path names the root of its drive
 func isDriveRoot(vpath string) bool {
-	parts := strings.SplitN(filepath.ToSlash(vpath), ":", 2)
+	parts := strings.SplitN(arozfs.ToSlash(vpath), ":", 2)
 	if len(parts) != 2 {
 		return false
 	}
-	return strings.Trim(parts[1], "/.") == ""
+	subpath, err := arozfs.CleanSubpath(parts[1])
+	return err == nil && subpath == "/"
 }
 
 // sameOrInside reports whether dest is src, or lies inside the folder src,
