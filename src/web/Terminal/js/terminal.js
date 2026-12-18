@@ -473,8 +473,12 @@
     function nextScript() {
         var job = st.scripts[0], name = job.vpath.split("/").pop();
         if (job.ask) {
-            line("sys", "# " + name + " is a Linux shell script.  The ArozOS shell runs most sh syntax and its own");
-            line("sys", "# commands (ls, grep, sed, awk, ...), but not the programs of a Linux system.");
+            if (/\.ash$/i.test(name))
+                line("sys", "# " + name + " is an ArozOS shell script.  It will run in the shell once confirmed.");
+            else {
+                line("sys", "# " + name + " is a Linux shell script.  The ArozOS shell runs most sh syntax and its own");
+                line("sys", "# commands (ls, grep, sed, awk, ...), but not the programs of a Linux system.");
+            }
             ed.start({
                 prompt: "Run " + name + " here? [y/N] ",
                 history: [],
@@ -581,7 +585,7 @@
             list.forEach(function (item) {
                 var vpath = String(item && typeof item === "object" ? item.filepath || "" : item).trim();
                 if (vpath && /\.(agi|js)$/i.test(vpath)) st.pendingFiles.push(vpath);
-                else if (vpath && /\.(ash|sh)$/i.test(vpath)) st.scripts.push({vpath: vpath, ask: /\.sh$/i.test(vpath)});
+                else if (vpath && /\.(ash|sh)$/i.test(vpath)) st.scripts.push({vpath: vpath, ask: true});
             });
         }
         // Escape (with nothing typed) drops a loaded file
