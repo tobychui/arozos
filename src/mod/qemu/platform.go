@@ -83,6 +83,8 @@ type platform interface {
 	StartQEMU(l QEMULaunch) (pid int, err error)
 	StartTPM(l TPMLaunch) (pid int, err error)
 	// Alive reports whether pid runs and its command line contains marker.
+	// An empty marker asks only whether it runs: a process that is starting
+	// its next program shows an empty command line for a moment.
 	Alive(pid int, marker string) bool
 	CPUTicks(pid int) (uint64, error)
 	RSS(pid int) (int64, error)

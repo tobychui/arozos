@@ -1,5 +1,9 @@
 # VM Manager for ArozOS: proposal
 
+Status, 2026-12-22: the root path of phase 1 is verified on Debian 12
+(privilege drop, KVM, scopes, a service restart and a clean power-off on a
+host reboot), and the test fixed a start race; see "Verified here" below.
+
 Status, 2026-11-29: phases 1 to 4 are built (details below); phases 3
 and 4 have been tested against the real QEMU and through the ArozOS API,
 not yet clicked through in a browser. Phases 5 to 8 are planned in
@@ -96,9 +100,26 @@ is tested.
   UEFI with Secure Boot, qcow2 NVRAM and swtpm), and the real ArozOS binary
   driven with curl (create from an ISO on `user:/`, start, stats, screenshot,
   VNC WebSocket, ArozOS restart with the VM picked up again, power off,
-  delete). **Not verified yet:** running as root (systemd scopes, the
-  `Before=` ordering on host shutdown, `-runas arozos-vm`) and KVM, because
-  the test account had neither; ARM64 hosts.
+  delete).
+- **Root path verified on 2026-12-22** (Debian 12, QEMU 7.2, a Debian 13
+  guest with the guest agent, ArozOS as a root systemd service):
+  - QEMU runs as `arozos-vm` with KVM in its own scope
+    `arozos-vm-<id>.scope` in `system.slice`, ordered
+    `Before=shutdown.target <ArozOS unit>`.
+  - `systemctl restart` of the service leaves the VM running: same QEMU
+    process, picked up again with its uptime and guest agent.
+  - On a host reboot ArozOS saw `stopping`, shut the VM down through the
+    guest agent (`guest-shutdown`) and let go 1.6 s after systemd began
+    stopping it. systemd never stopped the scope itself: it ended when the
+    guest was off, and only then did the host go down.
+  - The test found a race: right after a fork the kernel shows an empty
+    command line until the new program is loaded, which takes milliseconds
+    when `systemd-run` or QEMU is not in the page cache. The start check
+    asked for the marker, so the first start after every boot failed and
+    QEMU then found its run folder removed. The start check now only asks
+    whether the process runs (`TestStartWhileCommandLineBlank`, `TestAlive`).
+    It failed 3 of 3 cold starts before the fix and passed 5 of 5 after.
+- **Not verified yet:** ARM64 hosts, Ubuntu 24.04.
 - **Known limit:** a non-root ArozOS run by a systemd service has no scope of
   its own to put QEMU in, so restarting that service stops its VMs.
 
@@ -359,8 +380,9 @@ every library is scanned for `*/vm.json`.
   whether the host is shutting down (`systemctl is-system-running` reports
   `stopping`). If it is, ArozOS sends every VM the ACPI power button and
   waits up to 90 s (configurable). The VM scopes are ordered to stop after
-  ArozOS's unit so they are not killed first. **This ordering must be proven
-  in phase 1** (risk R3).
+  ArozOS's unit so they are not killed first. Proven on Debian 12 on
+  2026-12-22 (risk R3). In the build ArozOS uses the guest agent when it
+  answers, else ACPI, and waits 75 s by default.
 - **Privileges.** ArozOS normally runs as root (`sudo ./arozos`). In that case
   QEMU drops to the unprivileged `arozos-vm` account (created by the install
   script, member of `kvm`) right before the guest starts: `-run-with
@@ -533,7 +555,7 @@ Options: `--purge`, `--autoremove`, `--keep-packages`, `--dry-run`, `-y`.
 | Phase | Delivers | Done when |
 |---|---|---|
 | **Stage 1** (done) | This proposal, `installer/install-qemu.sh`, `installer/uninstall-qemu.sh` | The script passes `--check` and a real install on Debian 12 / Ubuntu 24.04 / Raspberry Pi OS 64-bit |
-| **1. Engine** (built, root path not yet verified) | `mod/qemu` detection, store, argv builder, QMP, launcher (scope, privilege drop), re-adoption, power actions, list and stats, preview, VNC bridge, `src/qemu.go`, `-enable_vm`, tests | A VM created with `curl` from an ISO boots, is seen in `list` with live stats, survives `systemctl restart arozos`, and powers down cleanly on a host reboot |
+| **1. Engine** (built, root path verified on Debian 12) | `mod/qemu` detection, store, argv builder, QMP, launcher (scope, privilege drop), re-adoption, power actions, list and stats, preview, VNC bridge, `src/qemu.go`, `-enable_vm`, tests | A VM created with `curl` from an ISO boots, is seen in `list` with live stats, survives `systemctl restart arozos`, and powers down cleanly on a host reboot |
 | **2. App** (built, browser test pending) | VM Manager main window, new VM wizard with presets and ISO guessing, console window (noVNC), settings dialog, readiness page, locales | A beginner installs Ubuntu and Windows 11 from ISOs using only the app |
 | **3. Disks, media, network** (built) | Disk create, resize, attach and import with progress, live ISO change, port-forward editing and conflict checks, VirtIO driver disc, guest agent, autostart, log viewer | All settings in section 2.3 work |
 | **4. Comfort** (built; browser test pending) | Snapshots (offline and online), clone, export / import (VM folder bundle, OVA), "Publish as app" for a forwarded web port through Container Apps, System Settings "VM Engine" tab | |
@@ -990,7 +1012,7 @@ of node, and moving a powered off VM.
 |---|---|---|
 | R1 | QEMU version spread: Ubuntu 22.04 has 6.2, Debian 12 7.2, Fedora 9+. Privilege-drop flags and screendump PNG differ | Minimum 6.2. Feature checks from `--version` and `-device help`, not distribution names |
 | R2 | QEMU built without slirp has no NAT (`-netdev user`) | The install script's smoke test and `host/info` check it, and the readiness page shows the fix |
-| R3 | Graceful power-down on host shutdown depends on systemd stop ordering of transient scopes | Prove it in phase 1 on Debian 12 and Ubuntu 24.04. Fall back to documenting "shut VMs down before rebooting the host" |
+| R3 | Graceful power-down on host shutdown depends on systemd stop ordering of transient scopes | Proven on Debian 12 (2026-12-22): ArozOS stops first and powers the VMs off, their scopes stop after it. Ubuntu 24.04 still to test. Fall back to documenting "shut VMs down before rebooting the host" |
 | R4 | Raspberry Pi: KVM needs a 64-bit kernel. The Pi 5 default 16K-page kernel is untested with KVM guests | Covered by the script's smoke test. Test on Pi 5 in phase 1 and document the 4K kernel if needed |
 | R5 | Thin disks can fill the host disk | Show free space in the wizard, pause on write error, warn in the list when a library drops under 10 % free |
 | R6 | Windows without VirtIO is slower | Accepted for beginner defaults. VirtIO is offered when the driver disc is present |

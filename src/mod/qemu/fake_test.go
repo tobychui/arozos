@@ -149,6 +149,7 @@ func (f *fakeQMP) Drop() {
 
 type fakeProc struct {
 	cmdline string
+	blank   int // reads left that see an empty command line (still loading its program)
 	alive   bool
 	paused  bool
 	qmp     *fakeQMP
@@ -169,6 +170,7 @@ type fakePlatform struct {
 	launches    []QEMULaunch
 	tpms        []TPMLaunch
 	failNext    string        // QEMU "prints" this and exits at once
+	blankReads  int           // a started QEMU shows an empty command line for this many reads
 	agent       string        // guest agent: "" none, "ok", "refuse" (errors on shutdown), "silent" (never answers)
 	convertGate chan struct{} // when set, ConvertImage waits for it
 	converts    []string      // "src -> dst (outFormat)"
@@ -330,7 +332,7 @@ func (p *fakePlatform) StartQEMU(l QEMULaunch) (int, error) {
 	p.launches = append(p.launches, l)
 	p.next++
 	pid := p.next
-	proc := &fakeProc{cmdline: strings.Join(append([]string{l.Binary}, l.Args...), " "), alive: true, rules: map[string]bool{},
+	proc := &fakeProc{cmdline: strings.Join(append([]string{l.Binary}, l.Args...), " "), blank: p.blankReads, alive: true, rules: map[string]bool{},
 		nodes: map[string]string{}, jobs: map[string]string{}}
 	files := map[string]string{}
 	for i := 0; i+1 < len(l.Args); i++ {
@@ -494,7 +496,15 @@ func (p *fakePlatform) Alive(pid int, marker string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	proc := p.procs[pid]
-	return proc != nil && proc.alive && strings.Contains(proc.cmdline, marker)
+	if proc == nil {
+		return false
+	}
+	cmdline := proc.cmdline
+	if proc.blank > 0 {
+		proc.blank--
+		cmdline = ""
+	}
+	return proc.alive && strings.Contains(cmdline, marker)
 }
 
 func (p *fakePlatform) CPUTicks(pid int) (uint64, error) {

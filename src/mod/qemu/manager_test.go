@@ -226,6 +226,32 @@ func TestCrashPauseAndPowerOff(t *testing.T) {
 	}
 }
 
+// Right after the fork the kernel shows an empty command line until the new
+// program is loaded, for milliseconds when it is not in the page cache: the
+// first start after boot failed this way, and QEMU then found its run folder
+// gone.
+func TestStartWhileCommandLineBlank(t *testing.T) {
+	env := newTestEnv(t)
+	cfg, err := env.m.Create(CreateRequest{Name: "Cold", OSType: "other", MemoryMiB: 512}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.fake.blankReads = 1
+	if err := env.m.Start(cfg.ID, false); err != nil {
+		t.Fatalf("a start must not fail while QEMU's command line is not readable yet: %v", err)
+	}
+	if env.state(t, cfg.ID) != StateRunning {
+		t.Fatalf("the VM should run")
+	}
+	if p := env.proc(t, cfg.ID); p.blank != 0 {
+		t.Errorf("the empty command line was not seen (%d reads left), so this test proves nothing", p.blank)
+	}
+	if err := env.m.PowerOff(cfg.ID); err != nil {
+		t.Fatal(err)
+	}
+	env.waitState(t, cfg.ID, StateOff)
+}
+
 func TestReadoptAfterRestart(t *testing.T) {
 	env := newTestEnv(t)
 	cfg, err := env.m.Create(CreateRequest{Name: "Debian", OSType: "debian"}, "admin")

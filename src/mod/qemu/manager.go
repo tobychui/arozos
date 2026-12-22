@@ -300,7 +300,18 @@ func (m *Manager) onEvent(e *vmEntry, ev QMPEvent) {
 	case "SHUTDOWN":
 		e.mu.Lock()
 		e.expectExit = true
+		name := e.cfg.Name
 		e.mu.Unlock()
+		// The reason tells a guest that powered itself off ("guest-shutdown")
+		// from one stopped from outside ("host-qmp-quit", "host-signal").
+		var d struct {
+			Reason string `json:"reason"`
+		}
+		json.Unmarshal(ev.Data, &d)
+		if d.Reason == "" {
+			d.Reason = "no reason given"
+		}
+		logger.PrintAndLog("VM", name+" is shutting down: "+d.Reason, nil)
 	case "STOP", "RESUME", "BLOCK_IO_ERROR":
 		go m.refreshState(e)
 	}
@@ -553,12 +564,15 @@ func (m *Manager) Start(id string, force bool) error {
 	if err != nil {
 		return m.startFailed(e, "could not run QEMU: "+err.Error())
 	}
-	marker := "process=" + ProcessMarker(cfg.ID)
 	sock := filepath.Join(rd, qmpSocketName)
 	deadline := time.Now().Add(20 * time.Second)
 	var c *QMPClient
 	for {
-		if !m.sys.Alive(pid, marker) {
+		// Whether it runs at all, not its marker: while the kernel loads the
+		// next program (systemd-run, then QEMU) the command line reads empty,
+		// for milliseconds on a cold page cache, and this check would fail a
+		// start that is going well.
+		if !m.sys.Alive(pid, "") {
 			return m.startFailed(e, "QEMU did not start. "+lastLogLines(logPath, 3))
 		}
 		if fileExists(sock) || socketExists(sock) {
@@ -899,15 +913,16 @@ func (m *Manager) HostShuttingDown() bool { return m.sys.HostShuttingDown() }
 // wait to turn itself off.
 func (m *Manager) Close(poweroff bool, wait time.Duration) {
 	type running struct {
-		e   *vmEntry
-		pid int
+		e    *vmEntry
+		pid  int
+		name string
 	}
 	list := []running{}
 	m.mu.Lock()
 	for _, e := range m.vms {
 		e.mu.Lock()
 		if e.active() && e.pid > 0 {
-			list = append(list, running{e, e.pid})
+			list = append(list, running{e, e.pid, e.cfg.Name})
 		}
 		e.mu.Unlock()
 	}
@@ -919,18 +934,25 @@ func (m *Manager) Close(poweroff bool, wait time.Duration) {
 			m.Shutdown(r.e.id)
 		}
 
-		deadline := time.Now().Add(wait)
-		for time.Now().Before(deadline) {
-			left := 0
+		began := time.Now()
+		deadline := began.Add(wait)
+		left := []string{}
+		for {
+			left = left[:0]
 			for _, r := range list {
 				if m.sys.Alive(r.pid, "process="+ProcessMarker(r.e.id)) {
-					left++
+					left = append(left, r.name)
 				}
 			}
-			if left == 0 {
+			if len(left) == 0 || !time.Now().Before(deadline) {
 				break
 			}
 			time.Sleep(500 * time.Millisecond)
+		}
+		if len(left) == 0 {
+			logger.PrintAndLog("VM", fmt.Sprintf("Every virtual machine powered off in %.1f s", time.Since(began).Seconds()), nil)
+		} else {
+			logger.PrintAndLog("VM", fmt.Sprintf("Still running after %.0f s, left to the host to stop: %s", wait.Seconds(), strings.Join(left, ", ")), nil)
 		}
 	}
 
