@@ -213,7 +213,16 @@ function ao_module_setSystemThemeColor(color, callback=undefined){
 
 //Check if there are any windows with the same path. 
 //If yes, replace its hash content and reload to the new one and close the current floatWindow
-function ao_module_makeSingleInstance(){
+//
+//ao_module_makeSingleInstance(true) makes the hash part of the identity instead:
+//only a window showing the same path and the same hash is the same instance, for
+//example one VM screen per VM (VMManager/console.html#<vm id>). That window is shown
+//(also when minimized) and brought to the front unchanged, this window closes, and
+//true is returned so the caller can skip its own start-up.
+function ao_module_makeSingleInstance(matchHash=false){
+    if (matchHash){
+        return ao_module_focusSameInstance();
+    }
     $(window.parent.document).find(".floatWindow").each(function(){
         if ($(this).attr("windowid") == ao_module_windowID){
             return
@@ -232,6 +241,35 @@ function ao_module_makeSingleInstance(){
         }
     });
     return false
+}
+
+function ao_module_focusSameInstance(){
+    if (!ao_module_virtualDesktop){
+        return false;
+    }
+    var currentPath = window.location.pathname;
+    var currentHash = window.location.hash;
+    var found = undefined;
+    $(window.parent.document).find(".floatWindow").each(function(){
+        if (found !== undefined || $(this).attr("windowid") == ao_module_windowID){
+            return;
+        }
+        var src = $(this).find("iframe").attr("src") || "";
+        var hashAt = src.indexOf("#");
+        var path = hashAt < 0 ? src : src.substring(0, hashAt);
+        var hash = hashAt < 0 ? "" : src.substring(hashAt);
+        if ("/" + path == currentPath && hash == currentHash){
+            found = $(this).attr("windowid");
+        }
+    });
+    if (found === undefined){
+        return false;
+    }
+    var targetfw = parent.getFloatWindowByID(found);
+    $(targetfw).fadeIn(100);
+    parent.MoveFloatWindowToTop(targetfw);
+    ao_module_close();
+    return true;
 }
 
 //Use for cross frame communication, example: 

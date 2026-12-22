@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+	<!-- A monitor holding a cube: a computer inside the computer -->
+	<rect x="5" y="8" width="38" height="26" rx="3" fill="#2f6db5"/>
+	<rect x="8" y="11" width="32" height="20" rx="1.5" fill="#dceaf8"/>
+	<rect x="20" y="34" width="8" height="5" fill="#2f6db5"/>
+	<rect x="14" y="39" width="20" height="3" rx="1.5" fill="#2f6db5"/>
+	<path d="M24 13.5l7 3.8v7.6l-7 3.8-7-3.8v-7.6z" fill="#4a90d9"/>
+	<path d="M24 13.5l7 3.8-7 3.8-7-3.8z" fill="#8cc0f0"/>
+	<path d="M24 21.1l7-3.8v7.6l-7 3.8z" fill="#2f6db5"/>
+</svg>

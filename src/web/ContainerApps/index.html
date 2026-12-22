@@ -289,7 +289,9 @@
     Administrators: publish / edit / remove apps (/system/appproxy/admin/*),
                     starting from a Docker container's published port.
 
-    Docker Manager opens this page as index.html#publish=<container name>.
+    Docker Manager opens this page as index.html#publish=<container name>;
+    VM Manager as index.html#target=<host:port>&name=<app name> for a
+    port forwarded into a virtual machine.
 */
 (function(){
     var API = "../system/appproxy/";
@@ -743,6 +745,18 @@
 
     /* ---------------- Wiring ---------------- */
     function handleHash(){
+        var target = /[#&]target=([^&]+)/.exec(location.hash);
+        if (target){
+            var tname = /[#&]name=([^&]+)/.exec(location.hash);
+            var label = tname ? decodeURIComponent(tname[1]) : "";
+            history.replaceState(null, "", location.pathname);
+            showView("manage");
+            loadManage(function(){
+                openEditor(null, {Name: label, Slug: normalizeSlug(label), Target: decodeURIComponent(target[1])});
+                runProbe();
+            });
+            return;
+        }
         var m = /publish=([^&]+)/.exec(location.hash);
         if (!m){
             return;

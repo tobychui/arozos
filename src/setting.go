@@ -168,6 +168,27 @@ func system_setting_getSettingGroups() []settingGroup {
 		}
 	}
 
+	//"Virtual Machines" only exists on hosts where the VM Manager runs
+	if vmManager != nil {
+		vmGroup := settingGroup{
+			Name:     "Virtual Machines",
+			Group:    "VM",
+			IconPath: "SystemAO/system_setting/img/vm.svg",
+			Desc:     "QEMU virtual machine engine",
+		}
+		inserted := false
+		for i, g := range groups {
+			if g.Group == "About" {
+				groups = append(groups[:i], append([]settingGroup{vmGroup}, groups[i:]...)...)
+				inserted = true
+				break
+			}
+		}
+		if !inserted {
+			groups = append(groups, vmGroup)
+		}
+	}
+
 	return groups
 }
 

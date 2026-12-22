@@ -38,6 +38,10 @@ func SetupCloseHandler() {
 }
 
 func executeShutdownSequence() {
+	//Let go of the virtual machines first: they keep running unless the host
+	//itself is shutting down, in which case they get time to power off.
+	QemuShutdown()
+
 	//Shutdown cluster agent so peers stop routing to this node
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down cluster agent", nil)
 	ClusterShutdown()

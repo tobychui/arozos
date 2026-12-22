@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta charset="UTF-8">
+    <title>VM Screen</title>
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="script/common.js"></script>
+    <link rel="stylesheet" href="script/vmmanager.css">
+    <style>
+        body { background: #111; }
+        .c-app { display: flex; flex-direction: column; height: 100vh; }
+        .c-bar { display: flex; align-items: center; gap: 4px; padding: 5px 8px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; }
+        .c-name { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-right: 8px; white-space: nowrap; min-width: 0; }
+        .c-name span.n { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+        .c-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid transparent; background: transparent; color: var(--text);
+            border-radius: 7px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 550; white-space: nowrap; position: relative; }
+        .c-btn:hover { background: var(--panel-2); border-color: var(--border); }
+        .c-btn .ic { width: 16px; height: 16px; }
+        .c-btn[disabled] { opacity: .4; pointer-events: none; }
+        .c-fill { flex: 1; }
+        @media (max-width: 720px) { .c-btn span.l { display: none; } }
+        /* Fixed, placed by console.js: the bar scrolls sideways, which would clip a menu hanging below it. */
+        .menu { position: fixed; top: 0; left: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 9px;
+            box-shadow: var(--shadow); padding: 4px; z-index: 50; min-width: 190px; display: none; overflow-y: auto; }
+        .menu.open { display: block; }
+        .menu div { padding: 7px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; color: var(--text); text-align: left; }
+        .menu div:hover { background: var(--row-hover); }
+        .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+        .menu div.head { cursor: default; color: var(--dim); font-size: 11.5px; font-weight: 600; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+        .menu div.head:hover { background: none; }
+        .c-screen { flex: 1; position: relative; min-height: 0; background: #111; }
+        #screen { position: absolute; inset: 0; }
+        .c-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: #ddd;
+            text-align: center; padding: 20px; background: #111; z-index: 5; }
+        .c-over .big { font-size: 16px; font-weight: 600; }
+        .c-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.65); color: #eee; font-size: 12px;
+            padding: 5px 10px; border-radius: 6px; pointer-events: none; transition: opacity .6s; z-index: 4; }
+    </style>
+</head>
+
+<body>
+    <div class="c-app">
+        <div class="c-bar">
+            <div class="c-name"><span id="c-badge"></span><span class="n" id="c-name"></span><span id="c-state" class="pill"></span></div>
+            <button class="c-btn" id="c-cad" title="Send Ctrl+Alt+Del to the virtual machine"><i class="ic ic-keyboard"></i><span class="l">Ctrl+Alt+Del</span></button>
+            <div style="position:relative">
+                <button class="c-btn" id="c-keys" title="Send a key combination"><i class="ic ic-chevron"></i><span class="l" locale="screen/keys">Keys</span></button>
+                <div class="menu" id="c-keys-menu"></div>
+            </div>
+            <button class="c-btn" id="c-type" title="Type text into the virtual machine"><i class="ic ic-text"></i><span class="l" locale="screen/type">Type text</span></button>
+            <button class="c-btn" id="c-scale" title="Fit the screen to the window, or show it at its real size"><i class="ic ic-scale"></i><span class="l" id="c-scale-l" locale="screen/fit">Fit</span></button>
+            <button class="c-btn" id="c-full" title="Full screen"><i class="ic ic-fullscreen"></i><span class="l" locale="screen/fullscreen">Full screen</span></button>
+            <button class="c-btn" id="c-shot" title="Save a picture of the screen"><i class="ic ic-camera"></i><span class="l" locale="screen/screenshot">Screenshot</span></button>
+            <span class="c-fill"></span>
+            <div style="position:relative">
+                <button class="c-btn" id="c-disc" title="Change or eject the disc in a CD drive"><i class="ic ic-disc"></i><span class="l" locale="screen/disc">Disc</span></button>
+                <div class="menu" id="c-disc-menu"></div>
+            </div>
+            <div style="position:relative">
+                <button class="c-btn" id="c-power" title="Power"><i class="ic ic-power"></i><span class="l" locale="screen/power">Power</span></button>
+                <div class="menu" id="c-power-menu"></div>
+            </div>
+        </div>
+        <div class="c-screen">
+            <div id="screen"></div>
+            <div class="c-over" id="c-over"></div>
+            <div class="c-hint" id="c-hint" locale="screen/hint">Click the screen to type into the VM. The mouse pointer follows yours.</div>
+        </div>
+    </div>
+
+    <!-- Type text -->
+    <div class="modal-back hidden" id="typebox">
+        <div class="modal narrow">
+            <div class="m-head"><h3 locale="screen/typeTitle">Type text into the VM</h3></div>
+            <div class="m-body">
+                <textarea class="fld" id="type-text" rows="5"></textarea>
+                <div class="note" locale="screen/typeNote">The text is typed key by key, as if on a US keyboard. Handy for passwords and commands; it does not use the clipboard of the VM.</div>
+            </div>
+            <div class="m-foot">
+                <button class="btn" data-close locale="common/cancel">Cancel</button>
+                <button class="btn primary" id="type-go" locale="screen/typeGo">Type</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation -->
+    <div class="modal-back hidden" id="confirm">
+        <div class="modal narrow">
+            <div class="m-head"><h3 id="cf-title"></h3></div>
+            <div class="m-body" id="cf-body"></div>
+            <div class="m-foot">
+                <button class="btn" data-close locale="common/cancel">Cancel</button>
+                <button class="btn danger solid" id="cf-ok"></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="vm-toast"></div>
+    <script src="script/console.js"></script>
+    <script type="module" src="script/novnc-loader.js"></script>
+</body>
+
+</html>

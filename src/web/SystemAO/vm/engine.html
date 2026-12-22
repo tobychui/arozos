@@ -1,0 +1,313 @@
+<style>
+#vme-root {
+    --vme-bg: var(--ss-surface);
+    --vme-border: var(--ss-border);
+    --vme-text: var(--ss-text);
+    --vme-dim: var(--ss-text-3);
+    --vme-soft: var(--ss-surface);
+    --vme-soft2: var(--ss-surface-2);
+    --vme-accent: var(--ss-accent);
+    --vme-ok: var(--ss-success);
+    --vme-warn: var(--ss-warning);
+    --vme-danger: var(--ss-danger);
+    color: var(--vme-text);
+    font-family: var(--ss-font, 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+    font-size: 13px;
+}
+#vme-root * { box-sizing: border-box; }
+.vme-sub { font-size: 12px; color: var(--vme-dim); margin-bottom: 14px; line-height: 1.5; }
+.vme-card { border: 1px solid var(--vme-border); border-radius: var(--ss-radius); background: var(--vme-soft); padding: 14px 16px; margin-bottom: 14px; }
+.vme-card-title { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.vme-card-desc { font-size: 11.5px; color: var(--vme-dim); margin-bottom: 12px; line-height: 1.5; }
+.vme-grid { display: grid; grid-template-columns: repeat(4, minmax(100px, 1fr)); gap: 8px; }
+.vme-metric { border: 1px solid var(--vme-border); border-radius: 10px; background: var(--vme-bg); padding: 10px; }
+.vme-metric .lab { font-size: 11px; color: var(--vme-dim); margin-bottom: 4px; }
+.vme-metric .val { font-size: 15px; font-weight: 600; line-height: 1.3; word-break: break-word; }
+.vme-metric .val.ok { color: var(--vme-ok); }
+.vme-metric .val.warn { color: var(--vme-warn); }
+@media (max-width: 760px) { .vme-grid { grid-template-columns: repeat(2, minmax(110px, 1fr)); } }
+.vme-problem { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; margin-top: 8px; font-size: 12px; line-height: 1.5; }
+.vme-problem.error { background: rgba(229,62,62,0.08); }
+.vme-problem.warning { background: rgba(183,121,31,0.08); }
+.vme-problem.ok { background: rgba(56,161,105,0.08); }
+.vme-problem i.icon { margin: 0; }
+.vme-problem.error i.icon { color: var(--vme-danger); }
+.vme-problem.warning i.icon { color: var(--vme-warn); }
+.vme-problem.ok i.icon { color: var(--vme-ok); }
+.vme-problem .hint { color: var(--vme-dim); }
+.vme-row { display: grid; grid-template-columns: 240px 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--vme-border); align-items: start; }
+.vme-row:first-of-type { border-top: 0; }
+.vme-row .name { font-weight: 600; font-size: 12.5px; }
+.vme-row .note { font-size: 11.5px; color: var(--vme-dim); margin-top: 4px; line-height: 1.5; }
+@media (max-width: 760px) { .vme-row { grid-template-columns: 1fr; } }
+#vme-root input[type=number], #vme-root select { background: var(--vme-bg); border: 1px solid var(--vme-border); color: var(--vme-text); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; font-family: inherit; }
+#vme-root input[type=number] { width: 120px; }
+#vme-root select { min-width: 260px; max-width: 100%; }
+#vme-root .unit { margin-left: 6px; color: var(--vme-dim); font-size: 12px; }
+#vme-root code { background: var(--vme-soft2); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; word-break: break-all; }
+.vme-btn { border: 1px solid var(--vme-border); background: var(--vme-bg); color: var(--vme-text); border-radius: 8px; font-size: 12.5px; font-weight: 600; padding: 7px 13px; cursor: pointer; }
+.vme-btn:hover { background: var(--vme-soft2); }
+.vme-btn.primary { background: var(--vme-accent); border-color: var(--vme-accent); color: #fff; }
+.vme-btn.sm { padding: 4px 9px; font-size: 11.5px; }
+.vme-btn[disabled] { opacity: .45; cursor: default; }
+.vme-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.vme-result { font-size: 12px; color: var(--vme-dim); }
+.vme-result.err { color: var(--vme-danger); }
+table.vme-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.vme-table th { text-align: left; font-size: 11px; color: var(--vme-dim); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--vme-border); }
+table.vme-table td { padding: 7px 6px; border-bottom: 1px solid var(--vme-border); vertical-align: middle; }
+table.vme-table td.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; word-break: break-all; color: var(--vme-dim); }
+.vme-bar { height: 5px; background: var(--vme-soft2); border-radius: 3px; overflow: hidden; margin-top: 4px; min-width: 80px; }
+.vme-bar > div { height: 100%; background: var(--vme-accent); }
+.vme-bar.low > div { background: var(--vme-danger); }
+</style>
+
+<div id="vme-root">
+    <div class="vme-sub" locale="vme/sub">The QEMU engine behind the <b>VM Manager</b> desktop app: what this server can do, how virtual machines behave when ArozOS or the server stops, and where they are stored.</div>
+
+    <div class="vme-card">
+        <div class="vme-card-title" locale="vme/status">Engine</div>
+        <div class="vme-card-desc" locale="vme/statusDesc">What the VM Manager found on this server.</div>
+        <div class="vme-grid">
+            <div class="vme-metric"><div class="lab">QEMU</div><div class="val" id="vme-qemu">—</div></div>
+            <div class="vme-metric"><div class="lab" locale="vme/accel">Acceleration</div><div class="val" id="vme-accel">—</div></div>
+            <div class="vme-metric"><div class="lab" locale="vme/uefi">UEFI firmware</div><div class="val" id="vme-uefi">—</div></div>
+            <div class="vme-metric"><div class="lab" locale="vme/tpm">TPM emulator</div><div class="val" id="vme-tpm">—</div></div>
+        </div>
+        <div id="vme-problems"></div>
+        <div class="vme-actions">
+            <button class="vme-btn" id="vme-check" locale="vme/checkAgain">Check again</button>
+            <button class="vme-btn" id="vme-open" locale="vme/openApp">Open VM Manager</button>
+            <span class="vme-result" id="vme-check-result"></span>
+        </div>
+    </div>
+
+    <div class="vme-card">
+        <div class="vme-card-title" locale="vme/behaviour">Behaviour</div>
+        <div class="vme-card-desc" locale="vme/behaviourDesc">These apply to every virtual machine on this server.</div>
+        <div class="vme-row">
+            <div><div class="name" locale="vme/onStop">When ArozOS stops</div></div>
+            <div>
+                <select id="vme-stop">
+                    <option value="keep" locale="vme/keep">Keep virtual machines running</option>
+                    <option value="stop" locale="vme/stop">Shut virtual machines down</option>
+                </select>
+                <div class="note" locale="vme/onStopNote">Running VMs live on their own, so they keep working while ArozOS restarts or updates, and are picked up again when it is back. When the server itself shuts down, VMs are always shut down first.</div>
+            </div>
+        </div>
+        <div class="vme-row">
+            <div><div class="name" locale="vme/wait">Time to shut down</div></div>
+            <div>
+                <input type="number" id="vme-wait" min="10" max="600"><span class="unit" locale="vme/seconds">seconds</span>
+                <div class="note" locale="vme/waitNote">How long VMs get to shut down by themselves before ArozOS lets go. Keep it under the stop timeout of the ArozOS service (90 seconds in systemd unless you changed it).</div>
+            </div>
+        </div>
+        <div class="vme-row">
+            <div><div class="name" locale="vme/reserve">Memory kept for the server</div></div>
+            <div>
+                <input type="number" id="vme-reserve" min="256" step="256"><span class="unit">MB</span>
+                <div class="note" id="vme-reserve-note"></div>
+            </div>
+        </div>
+        <div class="vme-row">
+            <div><div class="name" locale="vme/delay">Pause between autostarted VMs</div></div>
+            <div>
+                <input type="number" id="vme-delay" min="0" max="600"><span class="unit" locale="vme/seconds">seconds</span>
+                <div class="note" locale="vme/delayNote">VMs set to start with ArozOS start one after another, so they do not all read their disks at once.</div>
+            </div>
+        </div>
+        <div class="vme-actions">
+            <button class="vme-btn primary" id="vme-save" locale="vme/save">Save</button>
+            <button class="vme-btn" id="vme-defaults" locale="vme/defaults">Defaults</button>
+            <span class="vme-result" id="vme-save-result"></span>
+        </div>
+    </div>
+
+    <div class="vme-card">
+        <div class="vme-card-title" locale="vme/libraries">VM libraries</div>
+        <div class="vme-card-desc" locale="vme/librariesDesc">Folders that hold virtual machines. On a Raspberry Pi, add a folder on a USB or SATA disk, so VMs do not wear out the SD card.</div>
+        <table class="vme-table">
+            <thead><tr><th locale="vme/libName">Name</th><th locale="vme/libPath">Folder</th><th locale="vme/libVMs">VMs</th><th locale="vme/libFree">Free space</th><th></th></tr></thead>
+            <tbody id="vme-libs"></tbody>
+        </table>
+        <div class="vme-actions">
+            <button class="vme-btn" id="vme-lib-add" locale="vme/libAdd">Add a folder...</button>
+            <span class="vme-result" id="vme-lib-result"></span>
+        </div>
+    </div>
+
+    <div class="vme-card">
+        <div class="vme-card-title" locale="vme/drivers">Driver discs</div>
+        <div class="vme-card-desc" locale="vme/driversDesc">ISO files in the drivers folder appear as discs every VM can use, such as the VirtIO drivers for Windows.</div>
+        <div id="vme-drivers"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var API = "../../system/vm/";
+    var L = (typeof NewAppLocale === 'function') ? NewAppLocale() : null;
+    var host = null, defaults = null;
+
+    function t(key, fallback, vars) {
+        var s = fallback;
+        try { s = (L && L.getString('vme/' + key, fallback)) || fallback; } catch (e) { }
+        if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+        return s;
+    }
+    function el(id) { return document.getElementById(id); }
+    function esc(s) {
+        return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function size(n) {
+        if (!n) return "0 B";
+        var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
+        while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+        return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + " " + u[i];
+    }
+    function result(id, text, err) {
+        var r = el(id);
+        r.textContent = text || "";
+        r.className = "vme-result" + (err ? " err" : "");
+    }
+
+    function get(path, data) {
+        return new Promise(function (resolve, reject) {
+            $.ajax({ url: API + path, data: data || {}, dataType: "json", cache: false }).done(function (d) {
+                if (d && d.error) reject(new Error(d.error)); else resolve(d);
+            }).fail(function (x) { reject(new Error(t("failed", "The request failed ({code}).", { code: x.status }))); });
+        });
+    }
+    function post(path, data) {
+        return new Promise(function (resolve, reject) {
+            $.ajax({ url: "../../system/csrf/new", dataType: "json", cache: false }).done(function (tok) {
+                $.ajax({ url: API + path, method: "POST", data: $.extend({}, data, { csrft: tok }), dataType: "json" }).done(function (d) {
+                    if (d && d.error) reject(new Error(d.error)); else resolve(d);
+                }).fail(function (x) { reject(new Error(t("failed", "The request failed ({code}).", { code: x.status }))); });
+            }).fail(function () { reject(new Error(t("noToken", "No security token; reload the page."))); });
+        });
+    }
+
+    function loadHost(probe) {
+        result("vme-check-result", t("checking", "Checking..."));
+        return get("host/info", probe ? { refresh: true } : {}).then(function (h) {
+            host = h;
+            result("vme-check-result", "");
+            el("vme-qemu").textContent = h.qemuVersion || t("missing", "Not installed");
+            el("vme-qemu").className = "val " + (h.qemuVersion ? "ok" : "warn");
+            el("vme-accel").textContent = h.kvm ? "KVM" : t("software", "Software (slow)");
+            el("vme-accel").className = "val " + (h.kvm ? "ok" : "warn");
+            el("vme-uefi").textContent = h.uefi ? (h.secureBoot ? t("withSB", "Yes, with Secure Boot") : t("yes", "Yes")) : t("no", "No");
+            el("vme-uefi").className = "val " + (h.uefi ? "ok" : "warn");
+            el("vme-tpm").textContent = h.swtpmVersion ? "swtpm " + h.swtpmVersion : t("no", "No");
+            el("vme-tpm").className = "val " + (h.swtpmVersion ? "ok" : "warn");
+            var probs = (h.problems || []).map(function (p) {
+                return '<div class="vme-problem ' + esc(p.level) + '"><i class="' + (p.level === "error" ? "remove circle" : "warning sign") + ' icon"></i><div>' +
+                    esc(p.message) + (p.hint ? '<div class="hint">' + esc(p.hint) + "</div>" : "") + "</div></div>";
+            }).join("");
+            if (!probs) probs = '<div class="vme-problem ok"><i class="check circle icon"></i><div>' + esc(t("allGood", "Everything the VM Manager needs is installed.")) + "</div></div>";
+            el("vme-problems").innerHTML = probs;
+            renderReserveNote();
+            renderDrivers();
+        }).catch(function (e) { result("vme-check-result", e.message, true); });
+    }
+
+    function renderReserveNote() {
+        var mem = host && host.memoryMiB ? host.memoryMiB : 0;
+        el("vme-reserve-note").textContent = t("reserveNote", "A VM does not start when it would leave the server less free memory than this. This server has {mem} MB.", { mem: mem });
+    }
+
+    function renderDrivers() {
+        var discs = (host && host.driverDiscs) || [];
+        var html = discs.length
+            ? '<table class="vme-table"><tbody>' + discs.map(function (d) { return "<tr><td>" + esc(d) + "</td></tr>"; }).join("") + "</tbody></table>"
+            : '<div class="vme-card-desc" style="margin:0">' + esc(t("noDrivers", "No driver discs yet.")) + "</div>";
+        html += '<div class="vme-card-desc" style="margin:10px 0 0">' + esc(t("driversHint", "To add the Windows VirtIO driver disc, run this on the server from the ArozOS folder:")) +
+            "<br><code>" + esc(((host && host.installCommand) || "sudo bash installer/install-qemu.sh") + " --virtio-win system/vm/drivers") + "</code></div>";
+        el("vme-drivers").innerHTML = html;
+    }
+
+    function fill(s) {
+        el("vme-stop").value = s.stopWithArozOS ? "stop" : "keep";
+        el("vme-wait").value = s.shutdownWait;
+        el("vme-reserve").value = s.hostReserveMiB;
+        el("vme-delay").value = s.autostartDelay;
+    }
+
+    function loadSettings() {
+        return get("engine/settings").then(function (r) {
+            defaults = r.defaults;
+            fill(r.settings);
+        }).catch(function (e) { result("vme-save-result", e.message, true); });
+    }
+
+    function save() {
+        var s = {
+            stopWithArozOS: el("vme-stop").value === "stop",
+            shutdownWait: parseInt(el("vme-wait").value, 10) || 0,
+            hostReserveMiB: parseInt(el("vme-reserve").value, 10) || 0,
+            autostartDelay: parseInt(el("vme-delay").value, 10) || 0
+        };
+        result("vme-save-result", t("saving", "Saving..."));
+        post("engine/settings", { settings: JSON.stringify(s) }).then(function () {
+            result("vme-save-result", t("saved", "Saved."));
+        }).catch(function (e) { result("vme-save-result", e.message, true); });
+    }
+
+    function loadLibs() {
+        return get("library/list").then(function (libs) {
+            el("vme-libs").innerHTML = (libs || []).map(function (l) {
+                var used = l.total ? (l.total - l.free) / l.total * 100 : 0;
+                var name = l["default"] ? t("libDefault", "Default (system folder)") : l.name;
+                var canRemove = !l["default"] && !l.vms;
+                return "<tr><td>" + esc(name) + '</td><td class="path">' + esc(l.vpath || l.path) + "</td><td>" + esc(l.vms) + "</td>" +
+                    "<td>" + esc(t("freeOf", "{free} of {total}", { free: size(l.free), total: size(l.total) })) +
+                    '<div class="vme-bar' + (l.total && l.free / l.total < 0.1 ? " low" : "") + '"><div style="width:' + used.toFixed(1) + '%"></div></div></td>' +
+                    "<td>" + (l["default"] ? "" : '<button class="vme-btn sm" data-lib="' + esc(l.id) + '"' + (canRemove ? "" : ' disabled title="' + esc(t("libBusy", "Move or delete its VMs first")) + '"') + ">" +
+                        esc(t("libRemove", "Remove")) + "</button>") + "</td></tr>";
+            }).join("");
+            $("#vme-libs [data-lib]").on("click", function () {
+                var id = $(this).data("lib");
+                post("library/remove", { id: id }).then(loadLibs).catch(function (e) { result("vme-lib-result", e.message, true); });
+            });
+        }).catch(function (e) { result("vme-lib-result", e.message, true); });
+    }
+
+    function addLib() {
+        window.vmeLibraryPicked = function (files) {
+            if (!files || !files.length) return;
+            var f = files[0];
+            result("vme-lib-result", t("adding", "Adding..."));
+            post("library/add", { name: f.filename, vpath: f.filepath }).then(function () {
+                result("vme-lib-result", "");
+                loadLibs();
+            }).catch(function (e) { result("vme-lib-result", e.message, true); });
+        };
+        ao_module_openFileSelector(window.vmeLibraryPicked, "user:/", "folder", false, { fnameOverride: "vmeLibraryPicked", path_memory_key: "vmlibrary" });
+    }
+
+    function start() {
+        el("vme-check").addEventListener("click", function () { loadHost(true); });
+        el("vme-save").addEventListener("click", save);
+        el("vme-defaults").addEventListener("click", function () { if (defaults) fill(defaults); result("vme-save-result", t("defaultsNote", "Default values filled in; save to keep them.")); });
+        el("vme-lib-add").addEventListener("click", addLib);
+        el("vme-open").addEventListener("click", function () {
+            if (typeof ao_module_newfw === "function") {
+                ao_module_newfw({ url: "VMManager/index.html", width: 1180, height: 720, appicon: "VMManager/img/icon.svg", title: "VM Manager" });
+            }
+        });
+        loadHost(false);
+        loadSettings();
+        loadLibs();
+    }
+
+    if (L) {
+        L.init('../locale/system_settings/vm_engine.json', function () {
+            L.translate();
+            start();
+        }, start);
+    } else {
+        start();
+    }
+})();
+</script>

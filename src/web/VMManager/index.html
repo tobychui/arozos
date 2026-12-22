@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#2f6db5">
+    <title>VM Manager</title>
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="script/common.js"></script>
+    <link rel="stylesheet" href="script/vmmanager.css">
+</head>
+
+<body>
+    <div class="app">
+        <!-- Toolbar: buttons enable themselves by the selected VM's state -->
+        <div class="toolbar">
+            <div class="brand"><img src="img/icon.svg" alt=""><span locale="app/title">VM Manager</span></div>
+            <button class="tb primary" id="tb-new" title="Create a new virtual machine"><i class="ic ic-add"></i><span locale="tb/new">New</span></button>
+            <button class="tb" id="tb-import" title="Import a virtual machine from an .arozvm or .ova file"><i class="ic ic-import"></i><span locale="tb/import">Import</span></button>
+            <span class="tb-sep"></span>
+            <button class="tb" id="tb-start" title="Start the virtual machine"><i class="ic ic-start"></i><span locale="tb/start">Start</span></button>
+            <button class="tb" id="tb-screen" title="Open the screen of the virtual machine"><i class="ic ic-screen"></i><span locale="tb/screen">Screen</span></button>
+            <button class="tb" id="tb-pause" title="Pause or resume the virtual machine"><i class="ic ic-pause"></i><span id="tb-pause-label" locale="tb/pause">Pause</span></button>
+            <button class="tb" id="tb-shutdown" title="Press the power button: the guest shuts down by itself"><i class="ic ic-power"></i><span locale="tb/shutdown">Shut down</span></button>
+            <button class="tb" id="tb-poweroff" title="Turn the power off at once, like pulling the plug"><i class="ic ic-stop"></i><span locale="tb/poweroff">Power off</span></button>
+            <button class="tb" id="tb-reset" title="Restart the virtual machine like the reset button"><i class="ic ic-reset"></i><span locale="tb/reset">Reset</span></button>
+            <span class="tb-sep"></span>
+            <button class="tb" id="tb-snapshot" title="Save the current state of the virtual machine to go back to later"><i class="ic ic-camera"></i><span locale="tb/snapshot">Snapshot</span></button>
+            <span class="tb-sep"></span>
+            <button class="tb" id="tb-settings" title="Change the settings of the virtual machine"><i class="ic ic-setting"></i><span locale="tb/settings">Settings</span></button>
+            <button class="tb" id="tb-log" title="Show the QEMU log of the virtual machine"><i class="ic ic-logs"></i><span locale="tb/log">Log</span></button>
+            <button class="tb" id="tb-clone" title="Make a full copy of the virtual machine"><i class="ic ic-clone"></i><span locale="tb/clone">Clone</span></button>
+            <button class="tb" id="tb-export" title="Save the virtual machine as one file, for another server or VirtualBox"><i class="ic ic-export"></i><span locale="tb/export">Export</span></button>
+            <button class="tb danger" id="tb-delete" title="Delete the virtual machine"><i class="ic ic-delete"></i><span locale="tb/delete">Delete</span></button>
+            <span class="tb-fill"></span>
+            <button class="tb icon" id="tb-refresh" title="Refresh"><i class="ic ic-refresh"></i></button>
+        </div>
+
+        <div class="body">
+            <aside class="sidebar">
+                <div class="side-head" locale="side/title">Virtual machines</div>
+                <div id="vm-list" class="vm-list"></div>
+            </aside>
+
+            <main class="main" id="main">
+                <!-- Shown when the host cannot run VMs yet -->
+                <section id="ready-view" class="hidden">
+                    <div class="ready-card">
+                        <img src="img/icon.svg" class="ready-icon" alt="">
+                        <h2 locale="ready/title">This server is not ready for virtual machines yet</h2>
+                        <p class="dim" locale="ready/intro">The VM Manager runs virtual machines with QEMU. Some things it needs are missing on this server:</p>
+                        <div id="ready-problems" class="problems"></div>
+                        <div class="install-box">
+                            <div class="lbl" locale="ready/runThis">Run this command on the server (in its terminal or over SSH), from the ArozOS folder:</div>
+                            <div class="cmd"><code id="ready-cmd"></code><button class="btn sm" id="ready-copy"><i class="ic ic-copy"></i><span locale="common/copy">Copy</span></button></div>
+                            <div class="note" locale="ready/scriptNote">The script installs QEMU and its firmware from your distribution, turns on hardware acceleration and checks everything. It asks before changing anything.</div>
+                        </div>
+                        <div class="ready-actions">
+                            <button class="btn primary" id="ready-check"><i class="ic ic-refresh"></i><span locale="ready/checkAgain">Check again</span></button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Nothing selected / no VMs -->
+                <section id="empty-view" class="hidden">
+                    <div class="empty-card">
+                        <img src="img/icon.svg" class="ready-icon" alt="">
+                        <h2 locale="empty/title">No virtual machines yet</h2>
+                        <p class="dim" locale="empty/text">A virtual machine is a complete computer running inside this server. Create one from an installation disc (an ISO file of Windows or Linux) in your files.</p>
+                        <button class="btn primary" id="empty-new"><i class="ic ic-add"></i><span locale="empty/create">Create a virtual machine</span></button>
+                    </div>
+                </section>
+
+                <!-- Details of the selected VM -->
+                <section id="detail-view" class="hidden">
+                    <div class="d-head">
+                        <span id="d-badge"></span>
+                        <div class="d-title">
+                            <h2 id="d-name"></h2>
+                            <div class="d-sub"><span id="d-state" class="pill"></span><span id="d-uptime" class="dim"></span></div>
+                        </div>
+                    </div>
+                    <div id="d-banners"></div>
+                    <div class="d-top">
+                        <div class="card preview-card">
+                            <div class="preview" id="d-preview" title="Open the screen">
+                                <img id="d-shot" alt="">
+                                <div class="preview-off" id="d-preview-off"></div>
+                            </div>
+                        </div>
+                        <div class="card live-card">
+                            <div class="live-row"><span class="live-lbl"><i class="ic ic-cpu"></i><span locale="live/cpu">Processor</span></span><span id="l-cpu" class="live-val"></span></div>
+                            <div class="bar"><div id="l-cpu-bar"></div></div>
+                            <div class="live-row"><span class="live-lbl"><i class="ic ic-ram"></i><span locale="live/memory">Memory</span></span><span id="l-mem" class="live-val"></span></div>
+                            <div class="bar"><div id="l-mem-bar"></div></div>
+                            <div class="live-row"><span class="live-lbl"><i class="ic ic-storage"></i><span locale="live/disk">Disk activity</span></span><span id="l-disk" class="live-val"></span></div>
+                            <div class="live-row"><span class="live-lbl"><i class="ic ic-info"></i><span locale="live/accel">Acceleration</span></span><span id="l-accel" class="live-val"></span></div>
+                        </div>
+                    </div>
+                    <div class="d-grid" id="d-sections"></div>
+                </section>
+            </main>
+        </div>
+
+        <div class="statusbar" id="statusbar"></div>
+    </div>
+
+    <!-- New VM wizard -->
+    <div class="modal-back hidden" id="wizard">
+        <div class="modal wide">
+            <div class="m-head"><h3 locale="wiz/title">New virtual machine</h3><button class="iconbtn" data-close title="Close"><i class="ic ic-close"></i></button></div>
+            <div class="steps" id="wiz-steps"></div>
+            <div class="m-body" id="wiz-body"></div>
+            <div class="m-foot">
+                <span id="wiz-error" class="foot-err"></span>
+                <button class="btn" id="wiz-back" locale="wiz/back">Back</button>
+                <button class="btn primary" id="wiz-next" locale="wiz/next">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings dialog -->
+    <div class="modal-back hidden" id="settings">
+        <div class="modal wide">
+            <div class="m-head"><h3 id="set-title"></h3><button class="iconbtn" data-close title="Close"><i class="ic ic-close"></i></button></div>
+            <div class="tabs" id="set-tabs"></div>
+            <div id="set-lock" class="msg info hidden"></div>
+            <div class="m-body" id="set-body"></div>
+            <div class="m-foot">
+                <span id="set-error" class="foot-err"></span>
+                <button class="btn" data-close locale="common/cancel">Cancel</button>
+                <button class="btn primary" id="set-save" locale="common/save">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation -->
+    <div class="modal-back hidden" id="confirm">
+        <div class="modal narrow">
+            <div class="m-head"><h3 id="cf-title"></h3></div>
+            <div class="m-body" id="cf-body"></div>
+            <div class="m-foot">
+                <button class="btn" data-close locale="common/cancel">Cancel</button>
+                <button class="btn primary" id="cf-ok"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Small forms: snapshot, clone, export, import -->
+    <div class="modal-back hidden" id="formbox">
+        <div class="modal">
+            <div class="m-head"><h3 id="fb-title"></h3><button class="iconbtn" data-close title="Close"><i class="ic ic-close"></i></button></div>
+            <div class="m-body" id="fb-body"></div>
+            <div class="m-foot">
+                <span id="fb-error" class="foot-err"></span>
+                <button class="btn" data-close locale="common/cancel">Cancel</button>
+                <button class="btn primary" id="fb-ok"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- QEMU log -->
+    <div class="modal-back hidden" id="logview">
+        <div class="modal wide">
+            <div class="m-head"><h3 id="log-title"></h3><button class="iconbtn" data-close title="Close"><i class="ic ic-close"></i></button></div>
+            <div class="m-body"><pre id="log-text" class="logtext"></pre></div>
+            <div class="m-foot">
+                <button class="btn" id="log-refresh"><i class="ic ic-refresh"></i><span locale="common/refresh">Refresh</span></button>
+                <button class="btn primary" data-close locale="common/close">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Host checklist -->
+    <div class="modal-back hidden" id="hostview">
+        <div class="modal">
+            <div class="m-head"><h3 locale="host/title">This server</h3><button class="iconbtn" data-close title="Close"><i class="ic ic-close"></i></button></div>
+            <div class="m-body" id="host-body"></div>
+            <div class="m-foot">
+                <button class="btn" id="host-check"><i class="ic ic-refresh"></i><span locale="ready/checkAgain">Check again</span></button>
+                <button class="btn primary" data-close locale="common/close">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="vm-toast"></div>
+    <script src="script/vmmanager.js"></script>
+</body>
+
+</html>

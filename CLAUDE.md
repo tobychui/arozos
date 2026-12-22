@@ -535,6 +535,71 @@ single forwarded port) and can be pinned to the desktop by every user.
   and the `app` desktop shortcut type, which asks `/system/appproxy/launch`
   how to open on every launch so admin changes apply to existing shortcuts.
 
+## What the VM Manager is
+
+QEMU virtual machines for admins, on Linux x86_64 and ARM64 hosts. Read
+[`src/mod/qemu/PROPOSAL.md`](src/mod/qemu/PROPOSAL.md) first: the design, the
+phases and where the build differs from the plan. Phases 1 (the engine),
+2 (the VirtualBox-style web app, [`src/web/VMManager/`](src/web/VMManager/)),
+3 (guest agent, live disc changes, disk tools and imports, driver discs) and
+4 (snapshots, clone, `.arozvm` / OVA export and import, publishing a
+forwarded port as a Container App, the System Settings "VM Engine" page in
+[`src/web/SystemAO/vm/`](src/web/SystemAO/vm/)) are built. Phases 5 to 8
+(bridged networking, USB and sound, shared clipboard and folders, VMs on
+cluster nodes) are planned in section 8 of the proposal; VMs for non-admin
+users and an AGI library are not planned.
+
+- **Where it lives:** [`src/mod/qemu/`](src/mod/qemu/), wired in
+  [`src/qemu.go`](src/qemu.go) (`QemuServiceInit`, `QemuShutdown` at the top of
+  `executeShutdownSequence`), endpoints `/system/vm/*` (admin only; changing
+  ones need POST and a `csrft` token). `-enable_vm=false` turns it off.
+  Hosts are prepared with [`installer/install-qemu.sh`](installer/install-qemu.sh)
+  and cleaned with [`installer/uninstall-qemu.sh`](installer/uninstall-qemu.sh).
+- **QEMU is driven directly**, no libvirt: `BuildArgs` (pure, tested) makes
+  the command line from `vm.json`, QMP on a unix socket controls it, VNC on
+  a unix socket is bridged to a same-origin WebSocket for noVNC. Every VM is
+  a folder `vm-<id>` in a library (`system/vm/machines` or one listed in
+  `system/vm/libraries.json`); sockets live in `/run/arozos-vm/<id>` when
+  ArozOS is root (`arozos-vm` must reach them), else in `system/vm/run/<id>`,
+  or under `os.TempDir()` when that path is too long for a unix socket.
+- **VMs outlive ArozOS:** as root, QEMU and swtpm start in their own systemd
+  scope (`Before=` the ArozOS unit) and drop to the `arozos-vm` account; a new
+  manager finds them by pid file and `process=arozos-vm-<id>`. Only a host
+  shutdown (or the admin's "shut VMs down when ArozOS stops" engine setting,
+  `system/vm/engine.json`) powers them off. Don't add anything that ties QEMU
+  to ArozOS's process or cgroup.
+- **Long operations are jobs** (`jobs.go`): disk import, snapshots, clone,
+  export and VM import run in the background, show in the VM status and
+  block every change but Power off (`noJob`). Snapshots are qcow2-internal
+  (`snapshots.go`, tags `s-<hex>`, records in `snapshots.json`); a live one
+  holds the memory in the first disk, so a start that continues from it
+  begins with `-S` and loads it over QMP (never `-loadvm`, which looks in the
+  UEFI variables). Clones and imports are written into `.partial-<id>`
+  folders and renamed when done; packages are untrusted (`package.go`).
+- **The File Manager refuses** to move, rename or delete the folder of a VM
+  in use or an added VM library (`vmFolderGuard` in `src/qemu.go`, called
+  from `file_system.go`). Stopped VMs whose folder disappears drop out of
+  the list.
+- **All OS access goes through the `platform` interface**
+  (`platform_linux.go`, stubs in `platform_other.go`); tests use the fake in
+  `fake_test.go`. Run the real-QEMU test with
+  `AROZOS_QEMU_IT=1 go test ./mod/qemu/ -run Integration -v`.
+- **The web app** registers from Go (`QemuServiceInit`), not from an
+  `init.agi`. `script/vmmanager.js` and `script/console.js` are plain ES5;
+  only `script/novnc-loader.js` is an ES module, importing the vendored noVNC
+  1.7.0 core (`script/novnc/`, MPL-2.0, unchanged; update both its folders
+  together). Strings live in `locale/vmmanager.json` (six languages; every
+  `VMC.t(key, english)` call carries its English fallback); changing requests fetch a
+  `csrft` token first (`VMC.post` in `script/common.js`).
+- **QEMU may not be able to open users' files** (it runs as `arozos-vm`):
+  anything a running VM gets later (a disc) is opened by ArozOS and passed as
+  a descriptor (`QMPClient.ExecuteWithFile`, `media.go`). Disk imports refuse
+  images that reference other files (`DiskInfo.References`).
+- **Never accept free-form QEMU arguments.** Values that end up inside an
+  option are validated in `config.go` and comma-escaped; files go through
+  `-blockdev` JSON. ISOs are virtual paths resolved per start with the
+  attaching user's `CanRead`, on local drives only.
+
 ## What the Cluster is
 
 Several independent ArozOS installations can form a **cluster** that exposes one
@@ -856,6 +921,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
 - [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
+- [`src/mod/qemu/`](src/mod/qemu/) — QEMU virtual machines behind the VM Manager (see "What the VM Manager is").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").
 - [`src/web/script/desktop/`](src/web/script/desktop/) — scripts and styles of the web desktop; `desktop.html` holds only its markup. Read its `README.md` (load order, the `parent.` API WebApps call) before changing it, and `PROPOSAL.md` for the planned redesign.
 - [`src/system/`](src/system/) — runtime data and config (not shipped in release).

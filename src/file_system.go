@@ -2337,6 +2337,13 @@ func runFileOperationTask(task *fileOperationTask, userinfo *user.User, sourceFi
 			failTask(filepath.Base(vsrc), "Access Denied")
 			return
 		}
+		//The folder of a running virtual machine stays where it is
+		if operation == "move" {
+			if err := vmFolderGuardVpath(userinfo.Username, vsrc); err != nil {
+				failTask(filepath.Base(vsrc), err.Error())
+				return
+			}
+		}
 	}
 
 	//A copy of a file shared with the user needs its owner to allow downloads
@@ -2725,6 +2732,14 @@ func system_fs_handleOpr(w http.ResponseWriter, r *http.Request) {
 			rsrcFile, err := srcFshAbs.VirtualPathToRealPath(subpath, userinfo.Username)
 			if err != nil {
 				continue
+			}
+
+			//The folder of a running virtual machine cannot be moved, renamed or deleted
+			if operation == "rename" || operation == "move" || operation == "delete" || operation == "recycle" {
+				if err := vmFolderGuard(srcFsh, rsrcFile); err != nil {
+					utils.SendErrorResponse(w, err.Error())
+					return
+				}
 			}
 
 			destFsh, destSubpath, err := GetFSHandlerSubpathFromVpath(vdestFile)
