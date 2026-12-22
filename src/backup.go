@@ -124,6 +124,7 @@ func BackupCenterInit() {
 		},
 	})
 	adminRouter.HandleFunc("/system/backup/settings", handleBackupSettings)
+	backupParityRoutes(adminRouter)
 }
 
 // BackupCenterShutdown stops the running backups; they continue where they
@@ -196,6 +197,12 @@ func (backupHost) Resolve(owner, vpath string) (backupmgr.Location, error) {
 }
 
 func (backupHost) Notify(owner string, n backupmgr.Notice) {
+	sendBackupNotice([]string{owner}, n, "#job="+n.JobID)
+}
+
+// sendBackupNotice sends a notification that opens the Backup Center at a
+// page (the fragment of its address).
+func sendBackupNotice(receivers []string, n backupmgr.Notice, page string) {
 	priority := notification.PriorityLow
 	switch n.Level {
 	case "warning":
@@ -204,7 +211,7 @@ func (backupHost) Notify(owner string, n backupmgr.Notice) {
 		priority = notification.PriorityHigh
 	}
 	open, _ := json.Marshal(map[string]interface{}{
-		"url":     "Backup Center/index.html#job=" + n.JobID,
+		"url":     "Backup Center/index.html" + page,
 		"title":   backupModuleName,
 		"appicon": "Backup Center/img/module_icon.svg",
 		"width":   1080,
@@ -214,7 +221,7 @@ func (backupHost) Notify(owner string, n backupmgr.Notice) {
 		ID:        "backup-" + strconv.FormatInt(time.Now().UnixNano(), 10),
 		Title:     n.Title,
 		Message:   n.Message,
-		Receiver:  []string{owner},
+		Receiver:  receivers,
 		Sender:    backupModuleName,
 		Priority:  priority,
 		Timestamp: time.Now().Unix(),
@@ -475,15 +482,13 @@ func handleBackupRunList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	jobID, _ := utils.GetPara(r, "job")
-	if jobID != "" {
-		if _, found := backupJobFor(userinfo, jobID); !found {
-			backupError(w, backupmgr.ErrNoJob)
-			return
-		}
+	if jobID != "" && !backupRunsOf(userinfo, jobID) {
+		backupError(w, backupmgr.ErrNoJob)
+		return
 	}
 	scope := backupScope(userinfo, r)
 	runs, err := backupManager.Runs(jobID, func(rec backupmgr.RunRecord) bool {
-		return jobID != "" || scope == nil || rec.Owner == userinfo.Username
+		return jobID != "" || scope == nil || backupRunMine(userinfo, rec)
 	}, limit)
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
@@ -502,7 +507,7 @@ func handleBackupRunClear(w http.ResponseWriter, r *http.Request) {
 	}
 	var drop func(backupmgr.RunRecord) bool
 	if backupScope(userinfo, r) != nil {
-		drop = func(rec backupmgr.RunRecord) bool { return rec.Owner == userinfo.Username }
+		drop = func(rec backupmgr.RunRecord) bool { return backupRunMine(userinfo, rec) }
 	}
 	n, err := backupManager.ClearRuns(drop)
 	if err != nil {
@@ -519,7 +524,7 @@ func handleBackupRunGet(w http.ResponseWriter, r *http.Request) {
 	}
 	jobID, _ := utils.GetPara(r, "job")
 	key, _ := utils.GetPara(r, "key")
-	if _, found := backupJobFor(userinfo, jobID); !found {
+	if !backupRunsOf(userinfo, jobID) {
 		backupError(w, backupmgr.ErrNoJob)
 		return
 	}
@@ -599,7 +604,10 @@ func handleBackupTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	mine := func(j backupmgr.Job) bool { return j.Owner == userinfo.Username }
+	admin := userinfo.IsAdmin()
+	mine := func(j backupmgr.Job) bool {
+		return j.Owner == userinfo.Username || (admin && j.Kind == backupmgr.KindParity)
+	}
 	if r.Method != http.MethodPost {
 		list := []backgroundBackup{}
 		for _, t := range backupManager.Tasks(mine) {
@@ -616,7 +624,7 @@ func handleBackupTasks(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, "a backup can only be canceled here")
 		return
 	}
-	if v, found := backupManager.Job(id); !found || v.Owner != userinfo.Username {
+	if v, found := backupManager.Job(id); !(found && v.Owner == userinfo.Username) && !(admin && backupManager.HasParitySet(id)) {
 		backupError(w, backupmgr.ErrNoJob)
 		return
 	}
@@ -850,10 +858,24 @@ func handleBackupOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := backupScope(userinfo, r)
 	runs, _ := backupManager.Runs("", func(rec backupmgr.RunRecord) bool {
-		return scope == nil || rec.Owner == userinfo.Username
+		return scope == nil || backupRunMine(userinfo, rec)
 	}, 8)
 	jobs := backupManager.Jobs(scope)
+	sets := []backupmgr.ParityView{}
+	if userinfo.IsAdmin() {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+		defer cancel()
+		sets = backupManager.ParitySets(ctx)
+		// The app asks for a fresh count of unprotected changes once, when
+		// it opens: a count reads the folders of every drive in a set.
+		if count, _ := utils.GetPara(r, "count"); count == "true" {
+			for _, v := range sets {
+				backupManager.CountParity(v.ID, false)
+			}
+		}
+	}
 	sendBackupJSON(w, map[string]interface{}{
+		"parity":      sets,
 		"jobs":        jobs,
 		"pending":     backupManager.Pending(scope),
 		"runs":        runs,
@@ -872,7 +894,8 @@ type backupUnprotectedDrive struct {
 
 // backupUnprotected lists the local drives the user may write to that none
 // of their backups reads from or writes into: their files there have no
-// second copy made by Backup Center.
+// second copy made by Backup Center. A parity set is no copy, so the data
+// drives of one are still listed.
 func backupUnprotected(userinfo *user.User, jobs []backupmgr.JobView) []backupUnprotectedDrive {
 	used := map[string]bool{}
 	for _, j := range jobs {
@@ -883,6 +906,9 @@ func backupUnprotected(userinfo *user.User, jobs []backupmgr.JobView) []backupUn
 		if !backupmgr.IsRemoteTarget(j.Target) {
 			used[strings.SplitN(j.Target, ":/", 2)[0]] = true
 		}
+	}
+	for _, id := range backupManager.ParityDriveIDs() {
+		used[id] = true // a parity drive holds nothing of its own
 	}
 	out := []backupUnprotectedDrive{}
 	for _, fsh := range userinfo.GetAllFileSystemHandler() {

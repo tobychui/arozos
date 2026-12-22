@@ -218,7 +218,7 @@ BC.diskSection = function (o) {
             info.push('<div class="' + BC.diskLevel(e.disk) + '"><i class="heartbeat icon"></i><span>' + BC.esc(BC.diskText(e.disk)) + "</span></div>");
         }
         return '<div class="disk-row">' + BC.diskIcon("backup") + '<div class="body"><div class="line"><b class="mono">' + BC.esc(e.id + ":/") + '</b><span class="muted ellipsis">' +
-            BC.esc(BC.T("disk/holds", "Holds {names}", { names: e.jobs.map(function (n) { return "“" + n + "”"; }).join(", ") })) + "</span></div>" +
+            BC.esc(BC.T("disk/holds", "Holds {names}", { names: e.jobs.map(function (n) { return BC.T("disk/quoted", "“{name}”", { name: n }); }).join(BC.T("keep/sep", ", ")) })) + "</span></div>" +
             (e.space ? BC.spaceBar(e.space) : "") + '<div class="info">' + info.join("") + "</div></div></div>";
     }).join("");
     var unprotected = (o.unprotected || []);
@@ -250,10 +250,10 @@ BC.taskRow = function (t) {
         scrub: ["task/scrubbingName", "Health check of {name}"],
         drill: ["task/drillingName", "Testing a restore of {name}"]
     }[t.kind] || ["task/backingUp", "Backing up {name}"];
-    var what = BC.T(whatKey[0], whatKey[1], { name: t.jobName });
+    var what = t.parity ? BC.parityTaskWhat(t) : BC.T(whatKey[0], whatKey[1], { name: t.jobName });
     var detail;
     if (t.state === "queued") {
-        detail = BC.T("task/queuedLong", "Waiting for another backup to finish");
+        detail = t.parity ? BC.T("task/queuedParity", "Waiting for another task to finish") : BC.T("task/queuedLong", "Waiting for another backup to finish");
     } else if (t.state === "waiting") {
         detail = BC.T("task/waitingLong", "Waiting for your decision");
     } else {
@@ -271,11 +271,14 @@ BC.taskRow = function (t) {
         (t.state === "running" ? BC.bar(t.percent) : "") +
         (t.path && t.state === "running" ? '<div class="muted mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + BC.esc(t.path) + "</div>" : "") +
         "</div>" +
-        '<button class="icon-btn" title="' + BC.esc(BC.T("action/cancel", "Cancel")) + '" data-act="cancel" data-id="' + BC.esc(t.jobId) + '"><i class="close icon"></i></button></div>';
+        '<button class="icon-btn" title="' + BC.esc(BC.T("action/cancel", "Cancel")) + '" ' + (t.parity ? "data-pact" : "data-act") + '="cancel" data-id="' + BC.esc(t.jobId) + '"><i class="close icon"></i></button></div>';
 };
 
 // runChanges sums up what a run did, in one short line.
 BC.runChanges = function (r) {
+    if (r.kind === "parity") {
+        return BC.parityRunChanges(r);
+    }
     if (r.task === "verify" && r.check) {
         var ch = r.check;
         var problems = (ch.damagedSnapshots || []).length + (ch.missingPacks || []).length + (ch.damagedPacks || []).length +
@@ -348,12 +351,12 @@ BC.runTable = function (runs, showJob) {
             what += '<small class="muted"> · ' + BC.esc(BC.T(by[0], by[1])) + "</small>";
         }
         var job = showJob ? '<td class="c-job"><div class="cell-job">' + BC.taskIcon(r.task) + "<div><b>" + BC.esc(r.jobName) + "</b>" +
-            (BC.state.all ? "<small>" + BC.esc(r.owner) + "</small>" : "") + "</div></div></td>" : "";
+            (BC.state.all && r.owner ? "<small>" + BC.esc(r.owner) + "</small>" : "") + "</div></div></td>" : "";
         return '<tr data-run="' + BC.esc(r.key) + '" data-job="' + BC.esc(r.jobId) + '">' +
             '<td class="nowrap c-when">' + BC.esc(BC.date(r.started)) + "</td>" + job +
             '<td class="c-what">' + what + '</td><td class="c-result">' + BC.statusPill(r.status) + "</td>" +
             '<td class="hide-narrow">' + BC.esc(BC.runChanges(r)) + "</td>" +
-            '<td class="num hide-narrow">' + (r.task === "backup" || r.task === "restore" || !r.task ? BC.esc(BC.bytes((r.counts || {}).bytesCopied)) : "-") + "</td>" +
+            '<td class="num hide-narrow">' + (r.kind !== "parity" && (r.task === "backup" || r.task === "restore" || !r.task) ? BC.esc(BC.bytes((r.counts || {}).bytesCopied)) : "-") + "</td>" +
             '<td class="num hide-narrow">' + BC.esc(BC.duration(r.started, r.finished)) + "</td></tr>";
     }).join("");
     return '<table class="table runs' + (showJob ? "" : " nojob") + '"><thead><tr><th>' + BC.esc(BC.T("col/when", "When")) + "</th>" +
@@ -374,13 +377,23 @@ BC.emptyJobs = function () {
     Overview
 */
 BC.pages.overview = function (el) {
-    return BC.get("system/backup/overview", allParam()).then(function (o) {
+    // The first look counts the unprotected changes of parity sets again
+    var params = allParam();
+    if (!BC.state.counted) {
+        BC.state.counted = true;
+        params.count = "true";
+    }
+    return BC.get("system/backup/overview", params).then(function (o) {
         BC.whoami(o);
         var jobs = o.jobs || [];
+        var sets = o.parity || [];
         $("#navJobsCount").text(jobs.length || "");
+        var setsBusy = sets.some(function (v) {
+            return !!v.task || v.counting;
+        });
         if (jobs.length === 0) {
-            el.html(BC.emptyJobs());
-            return false;
+            el.html(BC.emptyJobs() + BC.paritySection(o));
+            return setsBusy;
         }
         var rank = { error: 4, warning: 3, never: 2, ok: 1, paused: 0 };
         var worst = "paused", bad = 0, lastOK = null, running = [], waiting = 0;
@@ -400,6 +413,11 @@ BC.pages.overview = function (el) {
                 running.push(j.task);
             } else if (j.task) {
                 waiting++;
+            }
+        });
+        sets.forEach(function (v) {
+            if (v.task) {
+                running.push(v.task);
             }
         });
         // A decision to make outranks "up to date", not a real problem
@@ -430,11 +448,12 @@ BC.pages.overview = function (el) {
         }
         html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/jobs", "Your backups")) + '</h2><a class="more" href="#jobs">' +
             BC.esc(BC.T("overview/allJobs", "All backups")) + '</a></div><div class="grid">' + jobs.slice(0, 6).map(BC.jobCard).join("") + "</div></div>";
+        html += BC.paritySection(o);
         html += BC.diskSection(o);
         html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("overview/recent", "Recent activity")) + '</h2><a class="more" href="#activity">' +
             BC.esc(BC.T("overview/allActivity", "All activity")) + '</a></div><div class="card">' + BC.runTable(o.runs || [], true) + "</div></div>";
         el.html(html);
-        return running.length > 0 || waiting > 0 || (o.pending || []).length > 0;
+        return running.length > 0 || waiting > 0 || (o.pending || []).length > 0 || setsBusy;
     });
 };
 
@@ -715,7 +734,7 @@ BC.pages.activity = function (el) {
                 return ["errors", "stopped", "failed", "damaged", "suspect"].indexOf(r.status) >= 0;
             }
             if (filter === "checks") {
-                return r.task === "verify" || r.task === "scrub" || r.task === "drill" || r.task === "repair";
+                return r.task === "verify" || r.task === "scrub" || r.task === "drill" || r.task === "repair" || r.task === "fix";
             }
             return true;
         });
@@ -795,8 +814,11 @@ BC.lostFiles = function (fix) {
 BC.showRun = function (jobId, key) {
     BC.get("system/backup/runs/get", { job: jobId, key: key }).then(function (r) {
         var verify = r.task === "verify";
+        var parity = r.kind === "parity";
         var counts;
-        if (verify && r.check) {
+        if (parity) {
+            counts = BC.parityRunCounts(r);
+        } else if (verify && r.check) {
             var ch = r.check;
             counts = [[ch.snapshots, BC.T("count/snapshots", "Snapshots")], [ch.packs, BC.T("count/packs", "Parts")], [ch.packsRead, BC.T("count/packsRead", "Parts read")],
                 [null, BC.T("count/bytesRead", "Read"), BC.bytes(ch.bytesRead)]];
@@ -823,7 +845,7 @@ BC.showRun = function (jobId, key) {
             if (dr.failed) {
                 counts.push([dr.failed, BC.T("count/drillFailed", "Could not be restored")]);
             }
-        } else if (r.task === "repair" || r.task === "scrub") {
+        } else if (r.fix && (r.task === "repair" || r.task === "scrub")) {
             var fx = r.fix || {};
             counts = [[fx.files, fx.packs ? BC.T("count/packs", "Parts") : BC.T("count/checked", "Files checked")], [null, BC.T("count/bytesRead", "Read"), BC.bytes(fx.bytes)],
                 [fx.damaged, BC.T("count/damaged", "Damaged")], [fx.repaired, BC.T("count/repaired", "Repaired")]];
@@ -872,12 +894,16 @@ BC.showRun = function (jobId, key) {
         }
         var body = '<div class="row" style="margin-bottom:14px">' + BC.statusPill(r.status) + '<span class="muted">' +
             BC.esc(BC.date(r.started) + " · " + BC.duration(r.started, r.finished) + " · " + BC.triggerText(r.trigger)) + "</span></div>" +
-            BC.route(r.source, r.target) + '<div style="height:14px"></div>' +
+            (parity ? '<div class="route"><span class="p" title="' + BC.esc(r.source) + '">' + BC.esc(r.source) + '</span><i class="shield alternate icon"></i><span class="p" title="' +
+                BC.esc(r.target) + '">' + BC.esc(r.target) + "</span></div>" : BC.route(r.source, r.target)) + '<div style="height:14px"></div>' +
             '<div class="counts">' + counts.map(function (c) {
                 return "<div><b>" + BC.esc(c[2] !== undefined ? c[2] : BC.count(c[0])) + "</b><span>" + BC.esc(c[1]) + "</span></div>";
             }).join("") + "</div>";
         if (r.error) {
             body += '<div class="note bad"><i class="times circle icon"></i><div>' + BC.esc(r.error) + "</div></div>";
+        }
+        if (parity) {
+            body += BC.parityRunLists(r);
         }
         if (r.task === "scrub" && r.fix && r.fix.share > 0 && r.fix.share < 1) {
             body += '<div class="note"><i class="heartbeat icon"></i><div>' + BC.esc(BC.T("run/scrubShare", "Read about {pct}% of the backup. Each day reads the next part, so all of it is read every {n} days.", {
@@ -904,7 +930,12 @@ BC.showRun = function (jobId, key) {
         if (r.restoreTo) {
             body += '<div class="note"><i class="map marker alternate icon"></i><div>' + BC.esc(BC.T("run/restoredTo", "Restored into {to}", { to: r.restoreTo })) + "</div></div>";
         }
-        if (r.guard && r.guard.findings && r.guard.findings.length) {
+        if (parity && r.guard && r.guard.findings && r.guard.findings.length) {
+            body += '<div class="note warn"><i class="shield alternate icon"></i><div><b>' + BC.esc(BC.T("run/guard", "The safety checks found:")) + "</b><br>" +
+                r.guard.findings.map(function (f) {
+                    return BC.esc(BC.parityFinding(f));
+                }).join("<br>") + "</div></div>";
+        } else if (r.guard && r.guard.findings && r.guard.findings.length) {
             var d = { apply: BC.T("decision/apply", "You let it go ahead."), skip: BC.T("decision/skip", "These changes were left out."), cancel: BC.T("decision/cancel", "The backup was stopped.") }[r.decision] || "";
             if (r.status === "suspect") {
                 d = BC.T("decision/suspect", "The snapshot was kept and flagged, and the last good one pinned.");
@@ -938,6 +969,15 @@ BC.showRun = function (jobId, key) {
             scrub: ["run/scrubOf", "Health check of {name}"],
             drill: ["run/drillOf", "Restore test of {name}"]
         }[r.task] || ["run/backupOf", "Backup of {name}"];
+        if (parity) {
+            titleKey = {
+                sync: ["run/syncOf", "Sync of {name}"],
+                scrub: ["run/parityCheckOf", "Check of {name}"],
+                fix: ["run/repairOf", "Repair of {name}"],
+                rebuild: ["run/rebuildOf", "Rebuild in {name}"],
+                dissolve: ["run/dissolveOf", "Removal of {name}"]
+            }[r.task] || ["run/syncOf", "Sync of {name}"];
+        }
         var title = BC.T(titleKey[0], titleKey[1]).split("{name}").join(r.jobName);
         BC.openLayer('<div class="dialog narrow"><div class="dialog-head">' + BC.taskIcon(r.task) + "<h2>" + BC.esc(title) +
             '</h2><button class="icon-btn" data-close><i class="close icon"></i></button></div><div class="dialog-body">' + body +

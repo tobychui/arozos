@@ -48,7 +48,7 @@ function wizDefaults() {
         passphrase: "",
         passphrase2: "",
         origTarget: "",
-        schedule: { type: "daily", at: "02:00", days: [1, 2, 3, 4, 5], every: 60, everyUnit: 60, cron: "0 2 * * *", window: null, connHours: 0 },
+        schedule: scheduleState("02:00"),
         name: "",
         notify: "failures",
         unattended: "cancel",
@@ -98,18 +98,7 @@ BC.openWizard = function (job, preset) {
                 exclude: job.versioned.exclude || []
             };
         }
-        var s = job.schedule || { type: "manual" };
-        W.schedule = $.extend(W.schedule, s, { window: s.window || null });
-        if (s.type === "interval") {
-            W.schedule.everyUnit = s.every % 60 === 0 ? 60 : 1;
-        }
-        if (s.type === "connected") {
-            W.schedule.connHours = Math.round((s.every || 0) / 60);
-            W.schedule.every = 60;
-        }
-        if (!s.days || s.days.length === 0) {
-            W.schedule.days = [1, 2, 3, 4, 5];
-        }
+        W.schedule = scheduleState("02:00", job.schedule || { type: "manual" });
         W.name = job.name;
         W.notify = job.notify || "failures";
         W.unattended = job.unattended || "cancel";
@@ -120,7 +109,7 @@ BC.openWizard = function (job, preset) {
         W.checks = { scrubDays: (job.checks || {}).scrubDays || 0, drillDays: (job.checks || {}).drillDays || 0 };
         W.checksTouched = true;
     }
-    BC.openLayer('<div class="dialog" id="wizard"></div>');
+    BC.openLayer('<div class="dialog wizard" id="wizard"></div>');
     wizDraw();
     $.when(BC.get("system/backup/drives"), BC.loadRemotes()).then(function (drives) {
         W.drives = drives || [];
@@ -392,15 +381,26 @@ function opt(value, label, current) {
 
 function wizWhen() {
     var s = W.schedule;
-    var types = [["manual", "wiz/schedManual", "By hand"], ["interval", "wiz/schedInterval", "Repeating"], ["daily", "wiz/schedDaily", "Daily"],
-        ["weekly", "wiz/schedWeekly", "Weekly"], ["cron", "wiz/schedCron", "Advanced"]];
-    if (!W.targetRemote) {
-        types.push(["connected", "wiz/schedConnected", "When connected"]);
-    } else if (s.type === "connected") {
+    if (W.targetRemote && s.type === "connected") {
         s.type = "daily";
     }
-    var html = '<p class="lead">' + BC.esc(BC.T("wiz/whenLead", "Choose when the backup runs. You can always start it by hand as well.")) + "</p>" +
-        '<div class="field"><div class="seg" id="wizSched">' + types.map(function (t) {
+    return '<p class="lead">' + BC.esc(BC.T("wiz/whenLead", "Choose when the backup runs. You can always start it by hand as well.")) + "</p>" +
+        scheduleForm(s, !W.targetRemote, BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer.")) + wizChecks();
+}
+
+/*
+    The schedule form, shared with the parity set wizard (parity.js)
+*/
+
+// scheduleForm draws a schedule; connected offers "When connected", and
+// manualNote explains what "By hand" means here.
+function scheduleForm(s, connected, manualNote) {
+    var types = [["manual", "wiz/schedManual", "By hand"], ["interval", "wiz/schedInterval", "Repeating"], ["daily", "wiz/schedDaily", "Daily"],
+        ["weekly", "wiz/schedWeekly", "Weekly"], ["cron", "wiz/schedCron", "Advanced"]];
+    if (connected) {
+        types.push(["connected", "wiz/schedConnected", "When connected"]);
+    }
+    var html = '<div class="field"><div class="seg" id="wizSched">' + types.map(function (t) {
             return '<button type="button" data-sched="' + t[0] + '" class="' + (s.type === t[0] ? "on" : "") + '">' + BC.esc(BC.T(t[1], t[2])) + "</button>";
         }).join("") + "</div></div>";
     switch (s.type) {
@@ -430,9 +430,8 @@ function wizWhen() {
                 '<div class="hint">' + BC.esc(BC.T("wiz/connectedEveryHint", "Empty runs it once each time the drive is connected.")) + "</div></div>";
             break;
         default:
-            html += '<div class="note"><i class="hand point up outline icon"></i><div>' + BC.esc(BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer.")) + "</div></div>";
+            html += '<div class="note"><i class="hand point up outline icon"></i><div>' + BC.esc(manualNote) + "</div></div>";
     }
-    html += wizChecks();
     if (s.type === "interval" || s.type === "cron") {
         var w = s.window || { from: "22:00", to: "06:00" };
         html += '<label class="check"><input type="checkbox" id="wizWindowOn"' + (s.window ? " checked" : "") + "><span>" + BC.esc(BC.T("wiz/window", "Only run between certain hours")) + "</span></label>" +
@@ -510,11 +509,82 @@ function wizReview() {
     return html;
 }
 
+// scheduleRead copies the form into s.
+function scheduleRead(s) {
+    var v = function (id) {
+        return $("#" + id).length ? $("#" + id).val() : null;
+    };
+    if (s.type === "interval" && v("wizEvery") !== null) {
+        s.everyUnit = parseInt(v("wizEveryUnit"), 10) || 60;
+        s.every = (parseInt(v("wizEvery"), 10) || 1) * s.everyUnit;
+    }
+    if (v("wizAt") !== null) {
+        s.at = v("wizAt") || "02:00";
+    }
+    if (v("wizCron") !== null) {
+        s.cron = $.trim(v("wizCron"));
+    }
+    if (v("wizConnEvery") !== null) {
+        s.connHours = Math.max(0, parseInt(v("wizConnEvery"), 10) || 0);
+    }
+    if (v("wizFrom") !== null) {
+        s.window = { from: v("wizFrom") || "22:00", to: v("wizTo") || "06:00" };
+    }
+}
+
+// scheduleCheck says what is wrong with a schedule, or "".
+function scheduleCheck(s) {
+    if (s.type === "interval" && (s.every < 5 || s.every > 10080)) {
+        return BC.T("wiz/badEvery", "Pick between 5 minutes and 7 days");
+    }
+    if (s.type === "weekly" && s.days.length === 0) {
+        return BC.T("wiz/needDays", "Pick at least one day");
+    }
+    if (s.type === "cron" && s.cron.split(/\s+/).length !== 5) {
+        return BC.T("wiz/badCron", "A cron expression has five fields");
+    }
+    if (s.type === "connected" && s.connHours > 168) {
+        return BC.T("wiz/badEvery", "Pick between 5 minutes and 7 days");
+    }
+    return "";
+}
+
+// scheduleState is the form's state: the defaults, with a saved schedule on
+// top.
+function scheduleState(at, saved) {
+    var s = { type: "daily", at: at, days: [1, 2, 3, 4, 5], every: 60, everyUnit: 60, cron: "0 2 * * *", window: null, connHours: 0 };
+    if (!saved) {
+        return s;
+    }
+    var days = s.days;
+    s = $.extend(s, saved, { window: saved.window || null });
+    if (s.type === "interval") {
+        s.everyUnit = s.every % 60 === 0 ? 60 : 1;
+    }
+    if (s.type === "connected") {
+        s.connHours = Math.round((s.every || 0) / 60);
+        s.every = 60;
+    }
+    if (!s.days || s.days.length === 0) {
+        s.days = days;
+    }
+    return s;
+}
+
+// scheduleOwner is the open wizard with a schedule form in it.
+function scheduleOwner() {
+    return W ? { s: W.schedule, read: wizRead, draw: wizDraw } : BC.parityForm();
+}
+
 /*
     Reading the form
 */
 function wizSchedule() {
-    var s = W.schedule;
+    return scheduleOut(W.schedule);
+}
+
+// scheduleOut is the schedule as the server takes it.
+function scheduleOut(s) {
     var out = { type: s.type };
     if (s.type === "interval") {
         out.every = s.every;
@@ -584,23 +654,7 @@ function wizRead() {
             W.limitMB = v("wizLimit") || "";
             break;
         case 3:
-            var s = W.schedule;
-            if (s.type === "interval") {
-                s.everyUnit = parseInt(v("wizEveryUnit"), 10) || 60;
-                s.every = (parseInt(v("wizEvery"), 10) || 1) * s.everyUnit;
-            }
-            if (v("wizAt") !== null) {
-                s.at = v("wizAt") || "02:00";
-            }
-            if (v("wizCron") !== null) {
-                s.cron = $.trim(v("wizCron"));
-            }
-            if (v("wizConnEvery") !== null) {
-                s.connHours = Math.max(0, parseInt(v("wizConnEvery"), 10) || 0);
-            }
-            if (v("wizFrom") !== null) {
-                s.window = { from: v("wizFrom") || "22:00", to: v("wizTo") || "06:00" };
-            }
+            scheduleRead(W.schedule);
             if (v("wizScrub") !== null) {
                 var scrub = parseInt(v("wizScrub"), 10) || 0, drill = parseInt(v("wizDrill"), 10) || 0;
                 if (scrub !== W.checks.scrubDays || drill !== W.checks.drillDays) {
@@ -651,20 +705,7 @@ function wizCheck() {
             }
             return "";
         case 3:
-            var s = W.schedule;
-            if (s.type === "interval" && (s.every < 5 || s.every > 10080)) {
-                return BC.T("wiz/badEvery", "Pick between 5 minutes and 7 days");
-            }
-            if (s.type === "weekly" && s.days.length === 0) {
-                return BC.T("wiz/needDays", "Pick at least one day");
-            }
-            if (s.type === "cron" && s.cron.split(/\s+/).length !== 5) {
-                return BC.T("wiz/badCron", "A cron expression has five fields");
-            }
-            if (s.type === "connected" && s.connHours > 168) {
-                return BC.T("wiz/badEvery", "Pick between 5 minutes and 7 days");
-            }
-            return "";
+            return scheduleCheck(W.schedule);
         case 4:
             return W.name ? "" : BC.T("wiz/needName", "Give the backup a name");
     }
@@ -866,27 +907,33 @@ $(document).on("click", "#wizard [data-kind]", function () {
     wizDraw();
 });
 
-$(document).on("change", "#wizDeletion, #wizWindowOn, #wizEncrypt", function () {
+$(document).on("change", "#wizDeletion, #wizEncrypt", function () {
     wizRead();
-    if (this.id === "wizWindowOn") {
-        W.schedule.window = this.checked ? { from: "22:00", to: "06:00" } : null;
-    }
     wizDraw();
+});
+
+$(document).on("change", "#wizWindowOn", function () {
+    var o = scheduleOwner();
+    o.read();
+    o.s.window = this.checked ? { from: "22:00", to: "06:00" } : null;
+    o.draw();
 });
 
 $(document).on("click", "#wizSched [data-sched]", function () {
-    wizRead();
-    W.schedule.type = $(this).attr("data-sched");
-    wizDraw();
+    var o = scheduleOwner();
+    o.read();
+    o.s.type = $(this).attr("data-sched");
+    o.draw();
 });
 
-$(document).on("click", "#wizard [data-day]", function () {
+$(document).on("click", "#layer .days [data-day]", function () {
+    var days = scheduleOwner().s.days;
     var d = parseInt($(this).attr("data-day"), 10);
-    var i = W.schedule.days.indexOf(d);
+    var i = days.indexOf(d);
     if (i >= 0) {
-        W.schedule.days.splice(i, 1);
+        days.splice(i, 1);
     } else {
-        W.schedule.days.push(d);
+        days.push(d);
     }
     $(this).toggleClass("on", i < 0);
 });

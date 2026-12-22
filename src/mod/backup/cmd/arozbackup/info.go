@@ -27,6 +27,7 @@ type infoResult struct {
 	Mirror   *mirrorInfo      `json:"mirror,omitempty"`
 	Repo     *repoInfo        `json:"repository,omitempty"`
 	Recovery *recoveryInfo    `json:"recovery,omitempty"`
+	Parity   *parityInfo      `json:"parity,omitempty"`
 	Reader   readerInfo       `json:"reader"`
 }
 
@@ -109,6 +110,9 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		if err == nil && res.Manifest.Kind == backup.KindRepository {
 			res.Repo = readRepoInfo(ctx, tree)
+		}
+		if err == nil && res.Manifest.Kind == backup.KindParity {
+			res.Parity = readParityInfo(ctx, tree, location)
 		}
 		if err == nil {
 			res.Recovery = readRecoveryInfo(ctx, tree)
@@ -207,6 +211,10 @@ func cmdInfo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "\nThe snapshots cannot be read: %s\n", ri.Error)
 		}
 		fmt.Fprintln(stdout, "\nSee arozbackup snapshots, ls, find and restore.")
+	}
+	if pi := res.Parity; pi != nil {
+		fmt.Fprintln(stdout)
+		printParityInfo(stdout, pi)
 	}
 	if ri := res.Recovery; ri != nil {
 		fmt.Fprintf(stdout, "\nRecovery records: %s, %s. See arozbackup repair.\n", formatCount(int64(ri.Records)), formatBytes(ri.Bytes))

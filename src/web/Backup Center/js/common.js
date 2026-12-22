@@ -205,7 +205,10 @@ BC.kindIcon = function (kind, extra) {
 // taskIcon is the icon of a run: backup, check, restore, repair, health
 // check or restore test.
 BC.taskIcon = function (task) {
-    var glyph = { verify: "check square outline", restore: "undo", repair: "wrench", scrub: "heartbeat", drill: "flask" }[task] || "history";
+    var glyph = {
+        verify: "check square outline", restore: "undo", repair: "wrench", scrub: "heartbeat", drill: "flask",
+        sync: "shield alternate", fix: "wrench", rebuild: "hdd outline", dissolve: "trash alternate outline"
+    }[task] || "history";
     var check = task === "verify" || task === "scrub" || task === "drill";
     return '<div class="kind-ico' + (check ? " check" : "") + '"><i class="' + glyph + ' icon"></i></div>';
 };
@@ -217,7 +220,11 @@ BC.taskName = function (task) {
         restore: ["run/restore", "Restore"],
         repair: ["run/repair", "Repair"],
         scrub: ["run/scrub", "Health check"],
-        drill: ["run/drill", "Restore test"]
+        drill: ["run/drill", "Restore test"],
+        sync: ["run/sync", "Sync"],
+        fix: ["run/repair", "Repair"],
+        rebuild: ["run/rebuild", "Rebuild"],
+        dissolve: ["run/dissolve", "Removal"]
     }[task] || ["run/backup", "Backup"];
     return BC.T(m[0], m[1]);
 };
@@ -274,7 +281,11 @@ BC.taskPill = function (t) {
         restore: ["task/restoring", "Restoring"],
         repair: ["task/repairing", "Repairing"],
         scrub: ["task/checking", "Checking"],
-        drill: ["task/drilling", "Testing a restore"]
+        drill: ["task/drilling", "Testing a restore"],
+        sync: ["task/syncing", "Syncing"],
+        fix: ["task/repairing", "Repairing"],
+        rebuild: ["task/rebuilding", "Rebuilding"],
+        dissolve: ["task/removing", "Removing"]
     }[t.kind] || ["task/running", "Backing up"];
     var map = {
         queued: ["idle", "task/queued", "Queued"],
@@ -313,6 +324,7 @@ BC.phaseText = function (phase) {
         plan: ["phase/plan", "Planning"],
         guard: ["phase/guard", "Running safety checks"],
         apply: ["phase/apply", "Copying"],
+        parity: ["phase/parity", "Computing parity"],
         verify: ["phase/verify", "Checking"],
         commit: ["phase/commit", "Finishing"],
         repair: ["phase/repair", "Repairing"],

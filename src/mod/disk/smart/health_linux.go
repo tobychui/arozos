@@ -95,3 +95,7 @@ func unescapeMount(s string) string {
 	r := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
 	return r.Replace(s)
 }
+
+// DisksOf names the physical disks under path, so that two drives on one
+// disk can be told from two disks.
+func DisksOf(path string) ([]string, error) { return devicesOf(path) }

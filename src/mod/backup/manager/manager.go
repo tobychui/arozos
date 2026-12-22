@@ -139,7 +139,10 @@ type Manager struct {
 	waiting    map[string]string        // jobs due while a drive is missing: "source" or "target"
 	disks      map[string]DiskReport    // by job id, from CheckDisks
 	space      map[string]SpaceForecast // by job id, from CheckSpace
-	checking   bool                     // disks and space are being checked
+	sets       map[string]ParitySet
+	setDrives  map[string]*foundDrives // what the drives of a set last looked like
+	counting   map[string]*counter     // running counts of unprotected changes, by set id
+	checking   bool                    // disks and space are being checked
 	lastHealth time.Time
 	settings   Settings
 	busy       int
@@ -158,6 +161,8 @@ type task struct {
 	trigger string
 	mark    bool // verify: record damaged copies (mirror) or read every pack (versioned)
 	restore *RestoreRequest
+	set     *ParitySet // a task of a parity set; job then only names it
+	parity  ParityRequest
 	state   string
 	queued  time.Time
 	started time.Time
@@ -226,6 +231,10 @@ func New(opts Options) (*Manager, error) {
 		space:    map[string]SpaceForecast{},
 		settings: st.settings(),
 		stop:     make(chan struct{}),
+
+		sets:      map[string]ParitySet{},
+		setDrives: map[string]*foundDrives{},
+		counting:  map[string]*counter{},
 	}
 	jobs, err := st.jobs()
 	if err != nil {
@@ -238,6 +247,14 @@ func New(opts Options) (*Manager, error) {
 	if err := m.loadRemotes(); err != nil {
 		st.close()
 		return nil, err
+	}
+	sets, err := st.paritySets()
+	if err != nil {
+		st.close()
+		return nil, err
+	}
+	for _, s := range sets {
+		m.sets[s.ID] = s
 	}
 	return m, nil
 }
@@ -308,6 +325,9 @@ func (m *Manager) Close() error {
 			continue
 		}
 		t.cancel()
+	}
+	for _, c := range m.counting {
+		c.cancel()
 	}
 	m.mu.Unlock()
 	m.wg.Wait()
@@ -579,24 +599,19 @@ func (m *Manager) enqueueLocked(id, kind, trigger string, mark bool, restore *Re
 	if !ok {
 		return ErrNoJob
 	}
-	if _, busy := m.tasks[id]; busy {
+	return m.queueLocked(&task{job: j, kind: kind, trigger: trigger, mark: mark, restore: restore})
+}
+
+// queueLocked queues a task, one at a time per job or set.
+func (m *Manager) queueLocked(t *task) error {
+	if _, busy := m.tasks[t.job.ID]; busy {
 		return ErrBusy
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	m.seq++
-	t := &task{
-		key:     runKey(m.now(), m.seq),
-		job:     j,
-		kind:    kind,
-		trigger: trigger,
-		mark:    mark,
-		restore: restore,
-		state:   StateQueued,
-		queued:  m.now(),
-		ctx:     ctx,
-		cancel:  cancel,
-	}
-	m.tasks[id] = t
+	t.key = runKey(m.now(), m.seq)
+	t.state, t.queued = StateQueued, m.now()
+	t.ctx, t.cancel = context.WithCancel(context.Background())
+	m.tasks[t.job.ID] = t
 	m.queue = append(m.queue, t)
 	m.dispatchLocked()
 	return nil
@@ -644,11 +659,12 @@ func (m *Manager) cancelLocked(t *task) {
 	t.cancel()
 }
 
-// CheckSchedules queues every job whose schedule or health check is due.
-// Start calls it periodically; tests call it directly.
+// CheckSchedules queues every job and parity set whose schedule or health
+// check is due. Start calls it periodically; tests call it directly.
 func (m *Manager) CheckSchedules() {
 	m.checkTimed()
 	m.checkConnected()
+	m.checkParity()
 }
 
 // checkTimed queues the jobs whose time came, and the health checks of
@@ -791,6 +807,10 @@ func (m *Manager) targetPresent(j Job) bool {
 // runTask runs one task on its own goroutine.
 func (m *Manager) runTask(t *task) {
 	defer m.wg.Done()
+	if t.set != nil {
+		m.runParity(t)
+		return
+	}
 	rec := RunRecord{
 		Key:     t.key,
 		JobID:   t.job.ID,
@@ -853,6 +873,11 @@ func (m *Manager) runTask(t *task) {
 		noteDamage(&st, rec, t.job.Kind != KindVersioned || t.mark)
 		if rec.Fix != nil && rec.Fix.RoundDone {
 			st.ScrubRound = rec.Finished
+		}
+		// A restore test started by hand counts, so the scheduled one waits
+		// its full interval after it.
+		if rec.Task == TaskDrill && rec.Trigger == TriggerManual && rec.Started.After(st.LastDrill) {
+			st.LastDrill = rec.Started
 		}
 		st.LastFinished = rec.Finished
 		if rec.Task == TaskBackup && (rec.Status == "ok" || rec.Status == "errors" || rec.Status == StatusSuspect) {
@@ -1074,6 +1099,7 @@ type TaskView struct {
 	JobID      string    `json:"jobId"`
 	JobName    string    `json:"jobName"`
 	Owner      string    `json:"owner"`
+	Parity     bool      `json:"parity,omitempty"` // a task of a parity set
 	Kind       string    `json:"kind"`
 	Trigger    string    `json:"trigger"`
 	State      string    `json:"state"`
@@ -1095,6 +1121,7 @@ func (m *Manager) taskViewLocked(t *task) TaskView {
 		JobID:      t.job.ID,
 		JobName:    t.job.Name,
 		Owner:      t.job.Owner,
+		Parity:     t.set != nil,
 		Kind:       t.kind,
 		Trigger:    t.trigger,
 		State:      t.state,

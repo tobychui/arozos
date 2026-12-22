@@ -28,6 +28,7 @@ var (
 
 const (
 	ioctlDiskGetDriveGeometryEx = 0x000700a0 //IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, FILE_ANY_ACCESS
+	ioctlVolumeGetDiskExtents   = 0x00560000 //IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, FILE_ANY_ACCESS
 )
 
 // call runs a kernel32 function that returns a BOOL
@@ -327,4 +328,38 @@ func diskSize(devicePath string) uint64 {
 		return 0
 	}
 	return uint64(size)
+}
+
+// VolumeDisks returns the numbers of the physical disks that hold the volume
+// a path is on: one, or several for a spanned or striped volume. It needs no
+// administrator rights. A network share has none.
+func VolumeDisks(path string) ([]uint32, error) {
+	in, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	mount := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(in, &mount[0], uint32(len(mount))); err != nil {
+		return nil, err
+	}
+	name := make([]uint16, 64) //\\?\Volume{GUID}\ is 49 characters
+	if err := windows.GetVolumeNameForVolumeMountPoint(&mount[0], &name[0], uint32(len(name))); err != nil {
+		return nil, err
+	}
+	//Without the last backslash it names the volume, not its top folder
+	device, err := windows.UTF16PtrFromString(strings.TrimSuffix(windows.UTF16ToString(name), `\`))
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(device, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]byte, 8+24*32)
+	var n uint32
+	if err := windows.DeviceIoControl(h, ioctlVolumeGetDiskExtents, nil, 0, &buf[0], uint32(len(buf)), &n, nil); err != nil {
+		return nil, err
+	}
+	return diskNumbers(buf[:n]), nil
 }

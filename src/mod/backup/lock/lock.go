@@ -144,6 +144,18 @@ func write(ctx context.Context, s backend.Store, info Info) error {
 
 // Acquire takes the lock of a location, or returns ErrLocked (a *HeldError).
 func Acquire(ctx context.Context, s backend.Store, opts Options) (*Lock, error) {
+	ls, err := AcquireAll(ctx, []backend.Store{s}, opts)
+	if err != nil {
+		return nil, err
+	}
+	return ls[0], nil
+}
+
+// AcquireAll takes the locks of several different locations, all or none,
+// waiting Settle once for all of them instead of once for each. Every lock
+// object of one call has the same id and start time, so two runs that
+// reach for the same locations agree on one winner everywhere.
+func AcquireAll(ctx context.Context, stores []backend.Store, opts Options) ([]*Lock, error) {
 	opts = opts.withDefaults()
 	now := opts.Clock().UTC()
 	info := Info{
@@ -154,40 +166,57 @@ func Acquire(ctx context.Context, s backend.Store, opts Options) (*Lock, error) 
 		Started: now,
 		Expires: now.Add(opts.TTL),
 	}
-	// Fail fast, without writing, while someone holds the location.
-	if holder, ok, err := winner(ctx, s, now, ""); err != nil {
-		return nil, err
-	} else if ok {
-		return nil, &HeldError{Holder: holder}
+	// Fail fast, without writing, while someone holds a location.
+	for _, s := range stores {
+		if holder, ok, err := winner(ctx, s, now, ""); err != nil {
+			return nil, err
+		} else if ok {
+			return nil, &HeldError{Holder: holder}
+		}
 	}
-	if err := write(ctx, s, info); err != nil {
-		return nil, fmt.Errorf("write lock: %w", err)
+	written := 0
+	undo := func() {
+		for _, s := range stores[:written] {
+			_ = s.Delete(context.WithoutCancel(ctx), objectName(info.ID))
+		}
+	}
+	for _, s := range stores {
+		written++ // a write that failed half way is removed too
+		if err := write(ctx, s, info); err != nil {
+			undo()
+			return nil, fmt.Errorf("write lock: %w", err)
+		}
 	}
 	if opts.Settle > 0 {
 		t := time.NewTimer(opts.Settle)
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			_ = s.Delete(context.WithoutCancel(ctx), objectName(info.ID))
+			undo()
 			return nil, ctx.Err()
 		case <-t.C:
 		}
 	}
-	holder, ok, err := winner(ctx, s, opts.Clock().UTC(), "")
-	if err == nil && (!ok || holder.ID != info.ID) {
-		if !ok {
-			err = errors.New("lock vanished while it was being taken")
-		} else {
-			err = &HeldError{Holder: holder}
+	for _, s := range stores {
+		holder, ok, err := winner(ctx, s, opts.Clock().UTC(), "")
+		if err == nil && (!ok || holder.ID != info.ID) {
+			if !ok {
+				err = errors.New("lock vanished while it was being taken")
+			} else {
+				err = &HeldError{Holder: holder}
+			}
+		}
+		if err != nil {
+			undo()
+			return nil, err
 		}
 	}
-	if err != nil {
-		_ = s.Delete(context.WithoutCancel(ctx), objectName(info.ID))
-		return nil, err
+	out := make([]*Lock, len(stores))
+	for i, s := range stores {
+		out[i] = &Lock{store: s, opts: opts, name: objectName(info.ID), info: info, stop: make(chan struct{}), done: make(chan struct{})}
+		go out[i].refresh()
 	}
-	l := &Lock{store: s, opts: opts, name: objectName(info.ID), info: info, stop: make(chan struct{}), done: make(chan struct{})}
-	go l.refresh()
-	return l, nil
+	return out, nil
 }
 
 // winner returns the unexpired lock that holds the location, skipping the

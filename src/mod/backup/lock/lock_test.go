@@ -208,6 +208,90 @@ func TestLostLock(t *testing.T) {
 	l.Release(ctx)
 }
 
+func TestAcquireAll(t *testing.T) {
+	ctx := context.Background()
+	var stores []backend.Store
+	for i := 0; i < 6; i++ {
+		stores = append(stores, memory.New(memory.Options{}))
+	}
+	count := func() (n int) {
+		for _, s := range stores {
+			ls, _ := List(ctx, s)
+			n += len(ls)
+		}
+		return n
+	}
+
+	// One wait for every location
+	opts := Options{Op: "parity-sync", Host: "test", Settle: 150 * time.Millisecond}
+	start := time.Now()
+	ls, err := AcquireAll(ctx, stores, opts)
+	if err != nil || len(ls) != len(stores) || count() != len(stores) {
+		t.Fatalf("AcquireAll = %d locks, %d objects, %v", len(ls), count(), err)
+	}
+	if took := time.Since(start); took > 4*opts.Settle {
+		t.Errorf("AcquireAll waited %v for %d locations", took, len(stores))
+	}
+	for _, l := range ls {
+		if l.Info().ID != ls[0].Info().ID || l.Check() != nil {
+			t.Errorf("lock %+v", l.Info())
+		}
+	}
+	for _, l := range ls {
+		if err := l.Release(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count() != 0 {
+		t.Fatalf("%d lock objects left after Release", count())
+	}
+
+	// All or none: one held location keeps the others free
+	held, err := Acquire(ctx, stores[3], quick("mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = AcquireAll(ctx, stores, quick("parity-sync"))
+	var h *HeldError
+	if !errors.As(err, &h) || h.Holder.Op != "mirror" || count() != 1 {
+		t.Fatalf("AcquireAll over a held location = %v, %d objects", err, count())
+	}
+	held.Release(ctx)
+
+	// A failed write takes back the locks already written
+	f := faulty.NewStore(memory.New(memory.Options{}))
+	f.Add(faulty.Rule{Op: faulty.OpPut, Err: errors.New("disk full")})
+	_, err = AcquireAll(ctx, []backend.Store{stores[0], stores[1], f}, quick("parity-sync"))
+	if err == nil || !strings.Contains(err.Error(), "disk full") || count() != 0 {
+		t.Fatalf("AcquireAll with a failing write = %v, %d objects", err, count())
+	}
+
+	// Two runs that start together agree on one winner everywhere
+	var wg sync.WaitGroup
+	won := make([]bool, 2)
+	for i := range won {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			ls, err := AcquireAll(ctx, stores, Options{Op: "race", Host: "test", Settle: 100 * time.Millisecond})
+			if err == nil {
+				won[i] = true
+				time.Sleep(50 * time.Millisecond)
+				for _, l := range ls {
+					l.Release(ctx)
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	if won[0] && won[1] {
+		t.Error("two runs hold the same locations")
+	}
+	if count() != 0 {
+		t.Errorf("%d lock objects left after the race", count())
+	}
+}
+
 func TestCanceledWhileSettling(t *testing.T) {
 	s := memory.New(memory.Options{})
 	ctx, cancel := context.WithCancel(context.Background())

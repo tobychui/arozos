@@ -1,7 +1,9 @@
 package wininfo
 
 import (
+	"encoding/binary"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -106,6 +108,31 @@ func TestDuplexName(t *testing.T) {
 	for _, tt := range tests {
 		if got := DuplexName(tt.duplex); got != tt.want {
 			t.Errorf("DuplexName(%d) = %q, want %q", tt.duplex, got, tt.want)
+		}
+	}
+}
+
+func TestDiskNumbers(t *testing.T) {
+	ext := func(count uint32, disks ...uint32) []byte {
+		b := binary.LittleEndian.AppendUint32(nil, count)
+		b = append(b, 0, 0, 0, 0)
+		for _, d := range disks {
+			b = binary.LittleEndian.AppendUint32(b, d)
+			b = append(b, make([]byte, 20)...)
+		}
+		return b
+	}
+	for name, c := range map[string]struct {
+		in   []byte
+		want []uint32
+	}{
+		"one":       {ext(1, 3), []uint32{3}},
+		"striped":   {ext(3, 1, 2, 1), []uint32{1, 2}},
+		"cut short": {ext(4, 1), []uint32{1}},
+		"empty":     {nil, nil},
+	} {
+		if got := diskNumbers(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
 }

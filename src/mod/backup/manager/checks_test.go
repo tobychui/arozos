@@ -281,6 +281,16 @@ func TestDrillVersioned(t *testing.T) {
 		if n := len(e.runsOf(v.ID, TaskDrill)); n != 2 {
 			t.Errorf("encrypted %v: %d drills after 30 days", encrypted, n)
 		}
+		// One started by hand resets the clock.
+		e.tick(29*24*time.Hour, v.ID)
+		if err := e.m.DrillNow(v.ID); err != nil {
+			t.Fatal(err)
+		}
+		e.waitIdle(v.ID)
+		e.tick(25*time.Hour, v.ID)
+		if n := len(e.runsOf(v.ID, TaskDrill)); n != 3 {
+			t.Errorf("encrypted %v: %d drills a day after one by hand, want 3", encrypted, n)
+		}
 		left, _ := os.ReadDir(e.m.opts.CacheDir)
 		for _, f := range left {
 			if strings.HasPrefix(f.Name(), "drill-") {

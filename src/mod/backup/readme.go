@@ -41,6 +41,9 @@ THE AROZBACKUP COMMAND
   arozbackup recycle list <folder>      runs that replaced or removed files
   arozbackup recycle restore <folder> <run> -to <empty folder>
                                         copy those files out again
+  arozbackup parity status <folder of each disk of the set>
+                                        what a disk set protects; "fix" and
+                                        "rebuild" bring files back
 
 The format is documented in src/mod/backup/FORMAT.md of the ArozOS source.
 `

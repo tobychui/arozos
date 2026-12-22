@@ -160,7 +160,7 @@ func parseHealth(out []byte) (Health, error) {
 	h := Health{Model: strings.TrimSpace(r.ModelName), Serial: strings.TrimSpace(r.SerialNumber), Status: HealthOK}
 	var failing, warning []string
 	if !r.SmartStatus.Passed {
-		failing = append(failing, "SMART says the disk is failing")
+		failing = append(failing, "the overall health test failed")
 	}
 	for _, a := range r.AtaSmartAttributes.Table {
 		switch {

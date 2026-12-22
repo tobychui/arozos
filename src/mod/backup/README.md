@@ -9,7 +9,7 @@ disk or on an SFTP, SMB, FTP, WebDAV or S3 server, so a backup stays readable
 when the server that made it is gone. The plan, the
 milestones and the owner's decisions are in [PROPOSAL.md](PROPOSAL.md).
 
-**Status: milestone A5 of 6, and phases B1, B2 and B3 of the integration.**
+**Status: milestones A1 to A6, and phases B1 to B5 of the integration.**
 Mirror and sync backups to any ArozOS drive work, with safety guards, a
 recycle area, verification and resumable runs. Versioned backups keep
 deduplicated, optionally encrypted snapshots with retention rules, and can
@@ -18,7 +18,12 @@ be browsed and restored from the Backup Center web app
 Both kinds also go to backup servers (SFTP, SMB, FTP, WebDAV, S3), which
 the restore command reads directly. A backup can keep recovery records
 (called self-repair in the web app), so damage to it can be repaired without
-the source. Parity sets come next. The format is not frozen.
+the source. Jobs check themselves on a schedule (health checks that read
+the backup, restore tests), watch the disks under them (SMART, free space)
+and an administrator can back up the server's own settings and accounts.
+Administrators can also keep parity sets: one or two parity drives that let
+a group of ordinary drives survive the loss of one or two of them
+(`parity`, the Parity page). The format is not frozen.
 
 | Milestone | Delivers | State |
 |---|---|---|
@@ -27,7 +32,7 @@ the source. Parity sets come next. The format is not frozen.
 | A3 | versioned repository: chunking, packs, encryption, snapshots, retention, restore; scan cache, job runner | done |
 | A4 | SFTP, S3, WebDAV, SMB and FTP backends | done |
 | A5 | Reed-Solomon recovery records, scrub and self-repair, repair from a second copy; `repair` | done |
-| A6 | parity sets across several drives | next |
+| A6 | parity sets across several drives: sync, scrub, fix, rebuild; `parity` | done |
 
 ## The arozbackup command
 
@@ -66,8 +71,8 @@ arozbackup key recovery -out kit.txt D:\Backup   make a new recovery kit
 An encrypted backup asks for its passphrase, or takes `-password-file`,
 `-recovery-kit` or `AROZBACKUP_PASSWORD`. Every command that only reads
 opens the backup read-only, so inspecting a backup can never change it;
-`verify -mark`, `repair`, `key` and `unlock` are the only ones that write to
-the backup location.
+`verify -mark`, `repair`, `parity scrub`, `fix` and `rebuild`, `key` and
+`unlock` are the only ones that write to the backup location.
 
 `repair` takes damaged parts from the backup's recovery records, and what
 those cannot give back from another copy of the same backup (for a mirror,
@@ -82,6 +87,21 @@ arozbackup repair -no-key D:\Backup              an encrypted backup without its
 
 It never removes anything that is still good, lists what it could not
 repair, and then exits with code 5.
+
+A parity set spreads over several drives. Give the folders of all of them,
+data and parity, in any order; one left out counts as missing:
+
+```
+arozbackup parity status D:\ E:\ F:\ P:\                  the drives, the last sync, what is not protected yet
+arozbackup parity scrub D:\ E:\ F:\ P:\                   read the set and look for damage (-share, -repair)
+arozbackup parity fix D:\ E:\ F:\ P:\                     bring back missing files, repair what a scrub found
+arozbackup parity fix -path Photos/a.jpg D:\ E:\ F:\ P:\  check and repair one file
+arozbackup parity rebuild -data 2 -to G:\ D:\ F:\ P:\     make drive 2 again on an empty drive G:
+```
+
+Files changed since the last sync are not protected, and `fix` never
+touches them. `status` only reads; `scrub`, `fix` and `rebuild` write. Only
+ArozOS creates and syncs a set.
 
 Every command also takes a server as the location:
 
@@ -138,6 +158,7 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `lock` | one writer per location, safe on stores without atomic create |
 | `recovery` | recovery records: Reed-Solomon parity over groups of files or packs, their catalog, second copies of small objects and the scrub state (FORMAT.md 7) |
 | `mirror` | the mirror and sync engine, verification, the recycle area and repair |
+| `parity` | parity sets (FORMAT.md 6.3): the content file, RAID 6 parity segments with the hashes of the data blocks, sync with a journal, scrub, fix, and rebuild of a data or parity drive |
 | `repo` | the versioned repository: backup runs, the read API (list, walk, find, diff, open), restore, retention and prune, check and repair |
 | `repo/chunker` | content-defined chunks (FastCDC) |
 | `repo/crypto` | keys, the recovery kit and sealed boxes |
@@ -187,6 +208,22 @@ it goes (so an interrupted run is picked up without copying again), and
 writes the new hash list only at the end. Before it removes or rewrites an
 alarming share of the files, or files that suddenly look encrypted, it asks
 `Decide`: apply, skip the flagged files, or cancel.
+
+A parity set:
+
+```go
+set, err := parity.Create(ctx, opts, dataDrives, parityDrives, parity.CreateOptions{Label: "Media"})
+set, err = parity.Open(ctx, opts, trees...) // any order; missing drives are allowed
+res, err := set.Sync(ctx)                   // every drive must be there
+st, err := set.Status(ctx)                  // what changed since the sync, damage found
+sr, err := set.Scrub(ctx, parity.ScrubOptions{Share: 0.05})
+fr, err := set.Fix(ctx, parity.FixOptions{})
+fr, err = set.Rebuild(ctx, parity.RebuildOptions{Role: parity.RoleData, Index: 1, To: newTree})
+```
+
+A sync stops with `parity.ErrDamaged` (a `*parity.DamageError` naming the
+file) when a file that did not change no longer matches its hashes, rather
+than compute parity over the damage: run `Fix` first.
 
 ## Backup Center
 
@@ -268,8 +305,100 @@ Self-repair adds:
   mirror repairs from the records first, then from the source folder where
   the file there is still the one that was copied. The result is kept with
   the run (`fix`), and sets or clears the job's "damaged" state.
-- Nothing scrubs on a schedule yet; that is phase B4. The engine side is
-  there: `Repair` with a `Share` below 1 goes on where the last one stopped.
+- Scheduled health checks (below) call `Repair` with a `Share` below 1,
+  which goes on where the last one stopped.
+
+Health checks and disks add (phase B4):
+
+- `manager/checks.go`: a job's `checks` say how often it reads all of its
+  backup (`scrubDays`) and tests a restore (`drillDays`), 7 to 365 days or
+  never. A health check (`scrub` task) reads one slice a day, so a round
+  takes `scrubDays`, and repairs from the recovery records what it can; a
+  versioned one holds the repository lock instead of taking it, so backups
+  still run. Checks start after the first good backup, only when no backup
+  is due and inside the run window, and a "when connected" job checks only
+  while its drive is there. New jobs get 30 and 30; the wizard sets the
+  health check of a job on a backup server to never, since servers may
+  charge for reads.
+- `manager/drill.go`: a restore test (`drill` task) restores up to 12
+  files (256 MiB) of the newest snapshot into a temporary folder, or reads
+  them from a mirror, and compares each with its hash and the original:
+  `match`, `intact` (the original changed since), `differs` (same size and
+  date, other content, so the backup or the source is wrong) or `failed`.
+  The first runs a day after the job is made; one started by hand (the
+  Check dialog) resets the clock.
+- Damage that a check, verify or restore test finds is kept in the job's
+  state (`damage`) until a full repair settles it; the job shows red and
+  offers Repair.
+- A job whose drive is unplugged no longer fails: `Host.Resolve` wraps
+  `ErrUnavailable` (`driveMissing` in `src/backup.health.go`), the run is
+  parked and the job shows "waiting for the drive" until it comes back.
+- `manager/disks.go`: every `HealthEvery` (6 h, first at the first tick)
+  the manager asks the host (`DiskChecker`) for the SMART state of the
+  disks under each job's folders. A warning on the disk with the files
+  starts a backup at once (trigger `disk`); one on the backup disk tells
+  its owner. Each warning is acted on once. The host reads SMART through
+  `mod/disk/smart/health*.go` (`smartctl -j`, per platform, cached an hour)
+  and only when ArozOS may manage hardware.
+- `manager/space.go`: at the same pace it records the free space of each
+  backup drive (`SpaceChecker`) and fits a line through the last 30 days
+  (3 at least) to say when it fills up; under 3 % free or full within two
+  weeks is a warning.
+- `manager/system.go` and `src/backup.system.go`: the source `system:/`
+  backs up the server's `system/` folder (settings, accounts, databases),
+  for administrators only, checked every time it is opened. Caches, logs
+  and the restore tools are left out, and databases in use are exported
+  to a temporary copy first (`database.Opened`, `Export`). Since it holds
+  password hashes and secret keys, it is only ever an encrypted versioned
+  backup; it restores to another folder, never over a running server.
+- The overview lists the backup disks with their space and SMART state,
+  warns about local drives no backup reads or writes, and a safety check
+  waiting for an answer can be reviewed in full (every finding, its
+  samples, open the folder) before deciding.
+
+Parity sets add (phase B5, administrators only):
+
+- `manager/parity.go` keeps the sets of the server (`ParitySet`, its state
+  and counts) and asks the host through `ParityHost`: the local drives
+  that may join (`ParityDrives`, with free space and the physical disks
+  under each), a whole drive with no user's folder layout in between
+  (`WholeDrive`, which still refuses closed and read-only drives), the SMART state of a drive and a notice to every
+  administrator. Drives are whole drives, never folders: network, `tmp:/`,
+  share and snapshot drives are refused, as are drives inside another
+  drive, drives of another set and drives with a backup in their top
+  folder. Creating a set lists doubts that need a tick (`ConfirmError`):
+  drives on one physical disk, a parity drive with less free space than a
+  data drive uses or smaller than the largest. Sizes are of volumes, so
+  drives that are folders of one volume are not compared.
+- `manager/paritytasks.go` runs `sync`, `scrub`, `fix`, `rebuild` and
+  `dissolve` on the run queue. A sync first applies the safety checks
+  (delete and modify percent, 20 and 30 by default) to the changes since
+  the last sync and stops with the set still protected as it was; it
+  repairs from parity a file whose blocks no longer match while its size
+  and time did not change, and lists what it cannot repair. The check
+  (`scrub` with repair, a slice a day over `scrubDays`) never brings back
+  deleted files; only `fix` with the files picked in the changes dialog
+  does. Results land in the run history with a `parity` part, and a
+  failure, a stop, a missing drive or a disk warning notifies every
+  administrator (`#parity=<id>`).
+- What is not protected yet is counted in the background (`CountParity`,
+  at most every 10 minutes unless asked), per drive, when the Parity page
+  or the Overview opens; `ParityChanges` lists up to 500 new, changed and
+  deleted files each.
+- A rebuild makes a missing data or parity drive again on the same drive id
+  (a new disk mounted under the old id) or on another drive, and the set
+  then records that drive. Removing a set either forgets it, leaving the
+  parity on the drives so it can be imported again (sets found on drives
+  are offered on the page), or deletes the parity too.
+- `src/backup.parity.go` is the host side and serves
+  `/system/backup/parity/{list,drives,check,changes,create,edit,import,rebuild}`
+  and the actions `sync`, `scrub`, `fix`, `count`, `pause`, `resume`,
+  `cancel` and `remove`, all on the admin router. The web app's page is
+  `js/parity.js`; the desktop task panel shows the tasks as protecting,
+  checking, repairing, rebuilding or removing.
+- Parity tasks take the locks of all the set's drives at once
+  (`lock.AcquireAll`), so the lock's settle time is waited once, not once
+  per drive.
 
 What recovery records can and cannot do:
 

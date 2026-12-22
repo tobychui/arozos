@@ -632,6 +632,7 @@ textarea.input {
 }
 
 .job-card {
+    min-width: 0;
     padding: 16px 16px 14px;
     display: flex;
     flex-direction: column;
@@ -1242,7 +1243,7 @@ textarea.input {
 }
 
 /* The wizard keeps one height from step to step */
-#wizard .dialog-body {
+.wizard .dialog-body {
     min-height: 400px;
 }
 
@@ -1696,7 +1697,7 @@ details.more summary {
     }
 
     .grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .detail-head {
@@ -1780,7 +1781,7 @@ details.more summary {
         border-radius: 0;
     }
 
-    #wizard .dialog-body {
+    .wizard .dialog-body {
         min-height: 0;
     }
 
@@ -2401,6 +2402,7 @@ textarea.input.kit {
 .disk-row .line .muted {
     font-size: 12.5px;
     min-width: 0;
+    max-width: 100%;
 }
 
 .disk-row .space-line {
@@ -2477,6 +2479,11 @@ textarea.input.kit {
     background: var(--danger);
 }
 
+.fact b .dot {
+    display: inline-block;
+    margin-bottom: 0;
+}
+
 .icon-btn.small {
     width: 26px;
     height: 26px;
@@ -2540,6 +2547,157 @@ textarea.input.kit {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 18px;
+}
+
+/* Parity sets */
+.fact.wide {
+    grid-column: span 2;
+}
+
+.fact.wide b {
+    font-weight: 400;
+    font-size: 13px;
+}
+
+.warn-text {
+    color: var(--warn);
+    font-size: 12.5px;
+}
+
+.small-text {
+    font-size: 12.5px;
+}
+
+.crumb-back {
+    margin: -4px 0 12px;
+    font-size: 13px;
+}
+
+.unprot .row .btn+.muted,
+.unprot .row .muted {
+    margin-left: 2px;
+}
+
+.prow {
+    cursor: pointer;
+    align-items: center;
+}
+
+.prow:hover {
+    background: var(--hover);
+}
+
+.prow .line {
+    align-items: center;
+}
+
+.pdrives {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 16px;
+}
+
+.pdrive {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    min-width: 0;
+}
+
+.pdrive+.pdrive {
+    border-top: 1px solid var(--border-soft);
+}
+
+.pdrive.on {
+    background: var(--accent-soft);
+}
+
+.pdrive.off {
+    opacity: .55;
+}
+
+.pdrive .disk {
+    width: 32px;
+    height: 32px;
+    flex: none;
+}
+
+.pdrive .body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pdrive .body small {
+    font-size: 12.5px;
+}
+
+.seg.small button {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
+}
+
+.choice .disk.ico {
+    width: 30px;
+    height: 30px;
+    flex: none;
+}
+
+.pch-list {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    max-height: 320px;
+    overflow: auto;
+    margin-top: 12px;
+}
+
+.dialog .frow.pch {
+    grid-template-columns: 22px minmax(0, 1fr);
+    cursor: default;
+}
+
+.frow.pch .fname {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+}
+
+.frow.pch .fname .mono {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.frow.pch .fname small {
+    display: block;
+}
+
+#pchanges .seg {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+    .fact.wide {
+        grid-column: auto;
+    }
+
+    .pdrive {
+        flex-wrap: wrap;
+    }
+
+    .pdrive .seg {
+        width: 100%;
+    }
+
+    .pdrive .seg button {
+        flex: 1;
+    }
 }
 
 @media (max-width: 600px) {

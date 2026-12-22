@@ -2,7 +2,8 @@
     Backup Center - routing, actions and start-up
 
     The page follows location.hash: #overview, #jobs, #job=<id>, #restore,
-    #restore=<id>, #targets, #activity and (administrators) #settings. The
+    #restore=<id>, #targets, #activity and (administrators) #parity,
+    #parity=<set id> and #settings. The
     shown page is drawn again every 2 seconds while a backup runs and every
     15 seconds otherwise, except Settings and Restore, which the user works
     in.
@@ -23,6 +24,7 @@ var PAGE_TITLES = {
     restore: ["nav/restore", "Restore"],
     targets: ["nav/targets", "Locations"],
     activity: ["nav/activity", "Activity"],
+    parity: ["nav/parity", "Parity"],
     settings: ["nav/settings", "Settings"]
 };
 
@@ -34,6 +36,9 @@ function route() {
     if (h.indexOf("restore=") === 0) {
         return { page: "restore", id: h.substring(8) };
     }
+    if (h.indexOf("parity=") === 0) {
+        return { page: "parity", id: h.substring(7) };
+    }
     return { page: PAGE_TITLES[h] && h !== "job" ? h : "overview" };
 }
 
@@ -42,7 +47,7 @@ BC.whoami = function (o) {
     BC.state.me = o.me || "";
     BC.state.isAdmin = !!o.isAdmin;
     BC.state.tools = !!o.tools;
-    $("#navSettings, #scopeToggle").prop("hidden", !BC.state.isAdmin);
+    $("#navSettings, #navParity, #scopeToggle").prop("hidden", !BC.state.isAdmin);
 };
 
 var refreshTimer = null;
@@ -57,7 +62,7 @@ BC.refresh = function () {
     var r = route();
     $("#nav a").removeClass("active");
     $('#nav a[data-page="' + (r.page === "job" ? "jobs" : r.page) + '"]').addClass("active");
-    if (r.page !== "job") {
+    if (r.page !== "job" && !(r.page === "parity" && r.id)) {
         $("#pageTitle").text(BC.T(PAGE_TITLES[r.page][0], PAGE_TITLES[r.page][1]));
     }
     var el = $("#page");

@@ -176,3 +176,27 @@ func TestOrder(t *testing.T) {
 		t.Fatalf("Order.String wrong")
 	}
 }
+
+func TestFilterCovers(t *testing.T) {
+	f, err := NewFilter([]string{"cache/", "*.tmp", "/top/raw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]bool{
+		"a/b.txt":         false,
+		"a/b.tmp":         true,
+		"a/cache/b.txt":   true,
+		"a/cache":         false, // a file of that name is not a folder
+		"top/raw":         true,
+		"top/raw/x/y.txt": true,
+		"sub/top/raw/x":   false,
+	} {
+		if got := f.Covers(p); got != want {
+			t.Errorf("Covers(%q) = %v, want %v", p, got, want)
+		}
+	}
+	var none *Filter
+	if none.Covers("a/b") {
+		t.Error("a nil filter covers a file")
+	}
+}

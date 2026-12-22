@@ -384,6 +384,11 @@ func validateNewDrive(option *fs.FileSystemOption, pools []poolState) error {
 	if !driveIDFormat.MatchString(option.Uuid) {
 		return errors.New("A drive id can only contain letters, numbers, - and _")
 	}
+	// system:/ is the Backup Center source of the server's own settings.
+	// Only new drives are refused, so an existing drive of that id stays.
+	if option.Uuid == "system" {
+		return errors.New("This File System Handler UUID is reserved by the system")
+	}
 	for _, pool := range pools {
 		if pool.holds(option.Uuid) {
 			return errors.New("Drive id " + option.Uuid + " is already used in the " + pool.owner + " pool")

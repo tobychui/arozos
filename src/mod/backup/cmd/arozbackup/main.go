@@ -4,8 +4,8 @@
 //
 // Every command that only reads opens the backup read-only, so pointing the
 // tool at a backup cannot change it. The few that write to the backup
-// location (repair, mirror verify -mark, unlock, key passwd and key recovery)
-// say so in their help.
+// location (repair, mirror verify -mark, parity scrub, fix and rebuild,
+// unlock, key passwd and key recovery) say so in their help.
 package main
 
 import (
@@ -58,6 +58,7 @@ func commands() []command {
 		{"repair", "Repair damage, from recovery records or a second copy", cmdRepair},
 		{"key", "Change the passphrase or recovery kit of an encrypted backup", cmdKey},
 		{"mirror", "Check a mirror or sync backup", cmdMirror},
+		{"parity", "Check, fix and rebuild the drives of a parity set", cmdParity},
 		{"recycle", "List and restore files a run replaced or removed", cmdRecycle},
 		{"unlock", "Remove run locks a crashed run left behind", cmdUnlock},
 		{"version", "Show the version of this tool", cmdVersion},

@@ -68,6 +68,7 @@ func (m *Manager) diskOf(dc DiskChecker, owner, vpath string) *DiskHealth {
 // a backup disk does, its owner hears of it. Each warning is acted on once.
 // The manager calls it every few hours; tests call it directly.
 func (m *Manager) CheckDisks() {
+	m.checkParityDisks()
 	dc, ok := m.host.(DiskChecker)
 	if !ok {
 		return

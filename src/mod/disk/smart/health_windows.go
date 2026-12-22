@@ -3,9 +3,13 @@
 package smart
 
 import (
+	"errors"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
+
+	"imuslab.com/arozos/mod/info/wininfo"
 )
 
 // runSmartctl asks one disk. CREATE_NO_WINDOW gives smartctl no console,
@@ -29,4 +33,22 @@ func devicesOf(path string) ([]string, error) {
 		return nil, ErrNoDisk // a network share
 	}
 	return []string{vol}, nil
+}
+
+// DisksOf names the physical disks under path, so that two drives on one
+// disk can be told from two disks.
+func DisksOf(path string) ([]string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	numbers, err := wininfo.VolumeDisks(abs)
+	if err != nil {
+		return nil, errors.Join(ErrNoDisk, err)
+	}
+	var out []string
+	for _, n := range numbers {
+		out = append(out, "disk "+strconv.FormatUint(uint64(n), 10))
+	}
+	return out, nil
 }

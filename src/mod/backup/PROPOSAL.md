@@ -1,6 +1,6 @@
 # Backup Center - proposal
 
-Status: **engine milestones A1 to A5 and integration phases B1 to B3
+Status: **engine milestones A1 to A6 and integration phases B1 to B5
 built** (see [README.md](README.md) for what exists, and the "as built" notes
 under section 8 for where they differ from this plan). Written
 2026-12-14 and revised the same day: the engine and its restore command are
@@ -767,11 +767,56 @@ these places:
   be read moved to a new pack, so the next run stores the rest again. The
   files this costs are listed by snapshot.
 - **Scrubbing is an option of repair** (`Share`, `repair -share`): it reads a
-  slice and keeps its place on the backup itself. Schedules come with B4.
+  slice and keeps its place on the backup itself. B4 schedules it.
 - **Repair from a second copy is in the engine and the command** (`-from`).
   Backup Center offers it once a job can have a second target (B6).
 - **`check -repair` is gone.** `check` only reads; `repair` writes.
 - **Dependency:** `klauspost/reedsolomon` (MIT), as planned.
+
+A6 as built differs from the row above and from section 4.1 in these
+places:
+
+- **The block hashes are kept with the parity, not in the content file.**
+  Each parity segment holds the parity of up to 256 stripes, a checksum of
+  each parity block and the hash of every data block of its stripes
+  (FORMAT.md 6.3.4). The content file only maps files to positions, with a
+  SHA-256 per file, so it stays small enough to write to every drive on
+  each sync. Both parity drives carry the hashes, so either one can check
+  the data.
+- **The code is RAID 6 with fixed coefficients:** XOR on the first parity
+  drive, the sum of 2^c times drive c over GF(2^8) on the second (through
+  `klauspost/reedsolomon` with a custom matrix). A coefficient depends only
+  on the drive's index, so a drive could join a set without the others'
+  parity changing; joining is not built yet.
+- **One data drive is allowed** (a set of one data and one parity drive is
+  a mirror with hashes). The parity drives' size cannot be checked by the
+  engine, which sees only folders: the B5 page compares free space with
+  the largest data drive (see B5 as built).
+- **A sync refuses to compute parity over damage.** Before it computes a
+  stripe again it checks the unchanged files' blocks against their hashes,
+  and stops with `ErrDamaged` naming the file. A file that changes while a
+  sync reads it is recorded without a hash, its stripes dirty, and
+  protected by the next sync. An interrupted sync leaves a journal whose
+  stripes count as dirty until a sync finishes.
+- **Fix never overwrites a changed file** (other size or time than at the
+  sync): it lists it. A repaired file is streamed to the drive with its
+  last block held back until the whole file's SHA-256 matches, so a wrong
+  result is never stored.
+- **Rebuild checks what it protects.** A parity drive is rebuilt from all
+  data drives with every file checked against its SHA-256 on the way; a
+  file that no longer matches is taken out of protection (its stripes
+  dirty) instead of having its damage protected. A data drive rebuild picks
+  up where an interrupted one stopped.
+- **Scrub state lives on the parity drives** (`scrub.json`): where the next
+  scrub starts and the blocks found damaged, which `Fix` then repairs. A
+  scrub needs every drive of the set; fix and rebuild work with drives
+  missing.
+- **The command has no `sync`** (D8: ArozOS makes and updates backups):
+  `arozbackup parity status|scrub|fix|rebuild`, with the drives given in
+  any order.
+- **A parity set is not a repair source for other backups yet.** A5 meant
+  it to join recovery records and second copies; a mirror kept on a data
+  drive of a set is repaired through the set's own `fix` instead.
 
 Format `v1` is frozen and the library tagged `v1.0.0` after A3 has been used
 on real data for a while; until then the format may still change without
@@ -901,6 +946,112 @@ places:
   times (also drives such as FTP or WebDAV mounts, which B1 refused), and
   offers "When connected" only for drives. Buckets get no restore tool
   copy, since a bucket has no folder to put it in.
+
+B4 as built differs from the row above and from sections 5.5, 5.6 and 5.8
+in these places:
+
+- **Checks are per job settings, not fixed schedules.** `checks.scrubDays`
+  (a health check reads the whole backup over that many days, a slice a
+  day, and repairs from the recovery records) and `checks.drillDays`
+  (restore tests), each 7 to 365 days or never, default 30 and 30. The
+  wizard sets the health check of a job on a backup server to never, since
+  servers may charge for reads; restore tests stay on. Checks run only
+  after a good backup, when no backup is due, inside the run window, and
+  for "when connected" jobs only while the drive is there. A versioned
+  health check holds the repository lock instead of taking it, so backups
+  are not blocked for its length.
+- **Restore tests restore into the manager's cache folder, not `tmp:/`**,
+  so they never count against a user's quota or show up in their files.
+  Mirrors and syncs read the copies instead (that is all their restore
+  does). Up to 12 files and 256 MiB, compared with the stored hash and with
+  the original when that has the same size and date; a file whose original
+  differs at the same size and date is reported as such, since the backup
+  or the source is then wrong. The Check dialog offers a restore test next
+  to the reads, and one run by hand resets the schedule.
+- **Damage is part of the job's state** (`damage`) until a full repair
+  settles it, whatever found it (verify, health check, repair or restore
+  test).
+- **"Waiting for the drive"** comes from the host: `Resolve` wraps
+  `ErrUnavailable` for an unmounted drive, and a due run is parked instead
+  of failing. Detection stays the 30 s poll of B2.
+- **SMART** is read by `mod/disk/smart/health*.go` with `smartctl -j` (Linux
+  maps a folder to its disks through `/proc/self/mounts` and
+  `/sys/class/block`, Windows by drive letter, other systems report
+  nothing), cached an hour, and only when ArozOS may manage hardware. The
+  manager asks every 6 hours. A warning on a source disk starts a backup of
+  every job reading from it at once (trigger `disk`), as planned; one on a
+  backup disk notifies the owner but does not yet suggest a second target,
+  which needs B6. Each warning is acted on once.
+- **The space forecast uses free space readings**, every 6 hours, not the
+  growth of runs, so other data on the drive counts too: a straight line
+  through the last 30 days (3 at least) gives the day it fills. Under 3 %
+  free, or full within 14 days, is a warning.
+- **Unprotected data** lists local writable drives that no job of the user
+  reads or writes, with a button that opens the wizard on that drive. User
+  folders are not listed; alert levels per job and other notification
+  channels are not built.
+- **System state is the whole `system/` folder**, not a list of files:
+  everything but caches, logs, the bundled restore tools and the SMART
+  tools, with every database in use (`database.Opened`) exported through a
+  read transaction first, not just `ao.db`. Because it holds password
+  hashes, sealed secrets and their keys, it is accepted only as an
+  encrypted versioned backup, on any target, and only an administrator can
+  make or run it. It restores to another folder only; the Setup wizard's
+  "restore from backup" path is not built, so putting it back means
+  stopping ArozOS and copying the folder over.
+- **The guard decision UI** is the card on the overview plus a full review
+  dialog: the counts, every finding with its sample files and a button to
+  open their folder, the deadline, and the three answers.
+- **Overview disk panel:** each backup drive with its space bar, forecast
+  and SMART state, and warnings about the disks under backed up folders.
+
+B5 as built differs from the row above and from section 4.1 in these
+places:
+
+- **Sets belong to the server.** Only administrators see the Parity page;
+  every administrator sees every set and gets its notices. Their runs show
+  in Activity and the Overview for administrators only.
+- **Drives are whole drives**, picked from the server's local drives by id.
+  Network, `tmp:/`, share and snapshot drives cannot join, nor can a drive
+  inside another, a drive of another set or a drive with a backup in its
+  top folder. A set remembers each data drive's layout, so a replacement
+  with another layout gets a warning (its files would show in other
+  folders).
+- **The size check of A6 is done here, per volume.** Creating a set warns,
+  and needs a tick, when drives share a physical disk (Linux through
+  `/sys/class/block`, Windows through the volume's disk extents,
+  `wininfo.VolumeDisks`), when a parity drive has less free space than a
+  data drive uses, or is smaller than the largest. Drives that are folders
+  of one volume are not compared, since they report the same space.
+- **The unprotected change counter is counted, not tracked.** A background
+  count walks the data drives when the page or the Overview opens, at most
+  every 10 minutes unless asked, and gives new, changed and deleted files
+  and their size per drive. The changes dialog lists up to 500 of each; the
+  deleted ones can be ticked and brought back (`Fix` with those files).
+  A check (scrub with repair) and a plain repair leave deleted files
+  deleted, so nothing comes back that was deleted on purpose.
+- **Syncs have the safety checks of mirrors** (more than 20 % of the
+  protected files deleted, or 30 % changed, by default): a stopped sync
+  leaves the set protected as it was, and the page offers "See the
+  changes" and "Sync anyway". A file whose blocks stopped matching while
+  its size and time stayed the same is repaired from parity during the
+  sync; what cannot be repaired stops the set until it is repaired or
+  accepted as it is.
+- **Schedules are the job schedules** (the wizard's form is shared), daily
+  at 04:00 by default, and the check reads the whole set over `scrubDays`
+  (30 by default), a slice a day, counted from the set's creation.
+- **The rebuild wizard** offers the set's drives (the missing or failing
+  one first), then a place: the same drive id when it is empty or missing,
+  or any drive outside a set with room for it. The same id is how a new
+  disk takes the old one's place, so files show where they were.
+- **Removing a set** forgets it, leaving the parity on its drives so it can
+  be imported again (the page offers sets it finds on drives), or deletes
+  the parity as a task.
+- **Locks are taken together.** A set's drives are locked with one settle
+  wait (`lock.AcquireAll`) instead of two seconds per drive, which made a
+  set of four drives wait eight seconds before each task.
+- **Not built:** adding a drive to an existing set, and using a set as the
+  repair source of other backups (A6).
 
 ---
 

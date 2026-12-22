@@ -136,3 +136,14 @@ func TestPhysicalDisks(t *testing.T) {
 		t.Errorf("PhysicalDisks = %+v, want the size of at least one disk", disks)
 	}
 }
+
+func TestVolumeDisks(t *testing.T) {
+	dir := t.TempDir()
+	disks, err := VolumeDisks(dir)
+	if err != nil {
+		t.Skipf("the disk of %s is not known here: %v", dir, err)
+	}
+	if len(disks) == 0 {
+		t.Errorf("VolumeDisks(%s) names no disk", dir)
+	}
+}

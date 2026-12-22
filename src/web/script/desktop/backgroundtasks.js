@@ -123,6 +123,19 @@ var BACKGROUND_TASK_VERBS = {
     "unzip": ["backgroundTasks/op/unzip", "Extracting"]
 };
 
+//Tasks of the Backup Center, by kind; anything else is a backup
+var BACKGROUND_BACKUP_VERBS = {
+    "verify": ["check square outline", "backgroundTasks/op/verify", "Checking"],
+    "scrub": ["check square outline", "backgroundTasks/op/verify", "Checking"],
+    "drill": ["check square outline", "backgroundTasks/op/verify", "Checking"],
+    "repair": ["wrench", "backgroundTasks/op/repair", "Repairing"],
+    "fix": ["wrench", "backgroundTasks/op/repair", "Repairing"],
+    "restore": ["undo", "backgroundTasks/op/restore", "Restoring"],
+    "sync": ["shield alternate", "backgroundTasks/op/protect", "Protecting"],
+    "rebuild": ["wrench", "backgroundTasks/op/rebuild", "Rebuilding"],
+    "dissolve": ["trash alternate outline", "backgroundTasks/op/remove", "Removing"]
+};
+
 //Fetches a list; resolves with the array, [] for a non array answer (signed
 //out, no access, an error message) and null when the request failed
 function fetchBackgroundTaskList(url){
@@ -417,25 +430,23 @@ function updateBackgroundDownloadRow(row, download){
         .attr("title", applocale.getString("backgroundTasks/cancel", "Cancel"));
 }
 
-//A backup or check of the Backup Center: queued, running, waiting for the
+//A backup or other task of the Backup Center: queued, running, waiting for the
 //owner's decision on a safety check, or stopping. Backups cannot pause.
 function updateBackgroundBackupRow(row, backup){
     var key = BACKGROUND_BACKUP_PREFIX + backup.id;
     var busy = backgroundTaskBusy[key] === true;
     var state = String(backup.state || "");
-    var verify = backup.kind == "verify";
+    var task = BACKGROUND_BACKUP_VERBS[backup.kind] || ["history", "backgroundTasks/op/backup", "Backing up"];
     var percent = parseFloat(backup.percent);
     var known = isFinite(percent) && percent >= 0;
     percent = known ? Math.max(0, Math.min(100, Math.floor(percent))) : 0;
 
-    var iconClass = (verify ? "check square outline" : "history") + " icon";
+    var iconClass = task[0] + " icon";
     var icon = row.find(".btIcon i");
     if (icon.attr("class") != iconClass){
         icon.attr("class", iconClass);
     }
-    var verb = verify ?
-        applocale.getString("backgroundTasks/op/verify", "Checking") :
-        applocale.getString("backgroundTasks/op/backup", "Backing up");
+    var verb = applocale.getString(task[1], task[2]);
     var name = (verb + " " + String(backup.name || "")).trim();
     setBackgroundTaskText(row.find(".btName"), name);
     row.find(".btName").attr("title", name);

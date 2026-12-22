@@ -493,7 +493,39 @@ Tools).
   source; `arozbackup repair -from` also takes a second copy. Anything that
   writes, replaces or deletes files or packs of a backup must keep the
   records in step (`mirror/protect.go`, `repo/protect.go`), and a failure
-  there only warns, never fails the run. Scheduled scrubs come with phase B4.
+  there only warns, never fails the run.
+- **Parity sets (A6, B5):** `mod/backup/parity` protects a group of
+  ordinary drives with one or two parity drives (RAID 6 over files,
+  snapshot style: a sync updates it, a scrub checks it, `Fix` and
+  `Rebuild` repair; FORMAT.md 6.3). Administrators run sets from the
+  Parity page (`manager/parity.go`, `manager/paritytasks.go`, host and
+  `/system/backup/parity/*` endpoints in
+  [`src/backup.parity.go`](src/backup.parity.go)): whole local drives only,
+  syncs behind the same safety checks as mirrors, a counter of what is not
+  protected yet, deleted files brought back until the next sync, and a
+  rebuild wizard. A set's drives are locked together (`lock.AcquireAll`).
+  `arozbackup parity` checks, fixes and rebuilds sets, but never syncs.
+  Files read back from the drives are untrusted: keep the content and
+  segment parsers covered by `parse_test.go`.
+- **Health checks and disks (phase B4):** each job's `checks` schedule a
+  health check that reads a slice of the backup a day (`scrub` task) and a
+  restore test (`drill` task, `manager/drill.go`) that restores a few
+  files into the cache folder and compares them with the originals.
+  Damage they find stays in the job's state until a full repair. Every
+  6 hours the manager asks the host for the SMART state of the disks under
+  each job (`mod/disk/smart/health*.go`, `smartctl -j`, only with hardware
+  management allowed; a warning on a source disk starts a backup at once)
+  and the free space of its backup drive, from which `manager/space.go`
+  forecasts when it fills; the host side is
+  [`src/backup.health.go`](src/backup.health.go). A drive that is not
+  mounted makes `Resolve` wrap `ErrUnavailable`, so runs wait for it
+  instead of failing.
+- **Server settings (`system:/`):** an admin-only source holding the
+  server's `system/` folder, with databases in use exported first
+  (`database.Opened`, `Export`), in
+  [`src/backup.system.go`](src/backup.system.go). It is only ever an
+  encrypted versioned backup, since it holds password hashes and keys, and
+  new drives may not take the id `system` (`validateNewDrive`).
 - **The `snapshots:/` drive:** a read-only drive
   ([`src/mod/filesystem/abstractions/snapshotfs/`](src/mod/filesystem/abstractions/snapshotfs/),
   mounted by [`src/backup.drive.go`](src/backup.drive.go)) listing each

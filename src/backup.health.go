@@ -73,6 +73,11 @@ func (backupHost) DiskHealth(owner, vpath string) (backupmgr.DiskHealth, error) 
 	if err != nil {
 		return backupmgr.DiskHealth{}, backupmgr.ErrNoDiskHealth
 	}
+	return diskHealthAt(abs)
+}
+
+// diskHealthAt asks the disk that holds a folder of this machine.
+func diskHealthAt(abs string) (backupmgr.DiskHealth, error) {
 	h, err := smart.HealthOf(abs)
 	if err != nil {
 		return backupmgr.DiskHealth{}, errors.Join(backupmgr.ErrNoDiskHealth, err)

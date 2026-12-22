@@ -116,7 +116,11 @@ in three steps:
    equal times the smallest `id`. If it is not ours, delete ours and stop.
 
 Two runs that start within the settle time of each other both see both
-locks and agree on the winner. The holder rewrites its lock with a new
+locks and agree on the winner. A run that needs several locations at once
+(the drives of a parity set) does each step on all of them before the next,
+so it waits the settle time once, and writes the same `id` and `started` to
+each, so two such runs pick the same winner everywhere; it holds all of them
+or none. The holder rewrites its lock with a new
 `expires` every 3 minutes 20 seconds (a third of the lifetime), so a crashed
 run blocks the location for at most 10 minutes. A holder that finds its
 lock object gone was unlocked on purpose: it stops writing at once and does
@@ -685,8 +689,229 @@ snapshots are repaired without the passphrase.
 
 ### 6.3 `parity` (A6)
 
-*To be specified.* The content file of a parity set (block map and block
-hashes), a copy of which sits on every drive of the set.
+A *parity set* protects a group of ordinary drives, the *data drives*, with
+one or two *parity drives* (PROPOSAL.md 4.1). The files on a data drive
+stay where they are, readable by anything; the set only adds a
+`.arozbackup/` folder at the root of each drive. Parity is a snapshot: it
+matches the files as they were at the last *sync*, so files changed since
+then are not protected until the next one.
+
+```
+.arozbackup/
+  manifest.json        kind "parity"; settings name the set and the drive (6.3.1)
+  locks/               as in 3.3, on every drive
+  parity/
+    content.gz         the content file: what is protected and where (6.3.3); every drive
+    sync.json          present while a sync rewrites parity (6.3.5); every drive
+    scrub.json         scrub state and damage found (6.3.6); parity drives
+    rebuild.json       present on a replacement until its rebuild ends (6.3.7)
+    segments/          the parity itself (6.3.4); parity drives only
+```
+
+#### 6.3.1 Drives
+
+The manifest of every drive of a set has the kind `parity` and these
+settings:
+
+```json
+{"set": "0d4c…e1", "role": "data", "index": 0}
+```
+
+| Field | Meaning |
+|---|---|
+| `set` | 32 lowercase hex characters, the same on every drive of the set. |
+| `role` | `data` or `parity`. |
+| `index` | The drive's place: 0 to 63 for data drives, 0 or 1 for parity drives. |
+
+A drive belongs to one set. A replacement for a failed drive gets a manifest
+with the same `set`, `role` and `index` and a new `id`. Drives are found by
+these settings, never by where they are mounted.
+
+#### 6.3.2 Blocks and positions
+
+Every data drive has its own row of *positions*, numbered from 0. Each
+protected file is given as many positions as it has blocks of the set's
+block size (the last one padded with zeros), in one or more *extents*, runs
+of consecutive positions, which follow the file's bytes in order: a file's
+first extent starts at its first byte, and every extent starts at a higher
+position than the one before. Empty files have no positions. A position
+no file has is *free* and counts as a block of zeros.
+
+Position p of every data drive forms the *stripe* p. Parity drive 0 holds
+for each stripe the XOR of its data blocks; parity drive 1 holds, byte by
+byte over GF(2^8) with the polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D),
+
+```
+q = sum over data drives c of  2^c * d(c)
+```
+
+(addition is XOR, 2^c the power of the generator 2). This is the code of
+RAID 6: any two blocks of a stripe, data or parity, can be computed from
+the others. The coefficients depend only on a drive's index, never on how
+many drives there are, so a drive can join a set without the parity of the
+others changing.
+
+The block size is a power of two from 4 KiB to 1 MiB, 256 KiB by default.
+
+#### 6.3.3 The content file
+
+`content.gz` is gzip-compressed text, one JSON object per line. It is
+written whole by every sync, to every drive of the set, as in 3.4. A reader
+takes the copy with the highest `generation` that is complete.
+
+The first line describes the set:
+
+```json
+{"set": "0d4c…e1", "generation": 12, "synced": "2026-12-19T03:00:00Z",
+ "blockSize": 262144, "segmentBlocks": 256, "code": "raid6",
+ "data": [{"index": 0, "label": "Disk 1"}, {"index": 1, "label": "Disk 2"}],
+ "parity": [{"index": 0, "label": "Parity"}],
+ "positions": 1953125, "exclude": [".metadata/.cache/"], "dirty": [[1024, 4]]}
+```
+
+| Field | Meaning |
+|---|---|
+| `set` | As in the manifests. |
+| `generation` | Counts the syncs, from 1 for a new set. |
+| `synced` | When the last sync finished; absent before the first. |
+| `blockSize` | Bytes per block (6.3.2). |
+| `segmentBlocks` | Positions per parity segment (6.3.4), 1 to 4096; 256 by default. |
+| `code` | Always `raid6` (6.3.2). |
+| `data`, `parity` | The drives of the set, each with its `index` and an optional `label` for people. |
+| `positions` | The stripes the parity covers: exactly one more than the highest position in use, 0 when no file has one. A copy that says otherwise is damaged. |
+| `exclude` | Patterns of files the set leaves out, as a mirror's (6.1.1). |
+| `dirty` | Ranges `[first, count]` of stripes whose parity is not to be trusted, such as those of files that changed while a sync read them. |
+
+Then one line per protected file, in any order:
+
+```json
+{"d": 0, "p": "Photos/2026/a.jpg", "s": 734003, "t": "2026-06-01T10:00:00.5Z",
+ "h": "9b1c…", "x": [[0, 2], [17, 1]]}
+```
+
+| Field | Meaning |
+|---|---|
+| `d` | The data drive's index. |
+| `p` | The file's path from the root of that drive (section 2). |
+| `s`, `t` | Size and modification time when the sync read it. |
+| `h` | SHA-256 of the file; empty when the sync could not read the file in one consistent state, in which case its positions are dirty. |
+| `x` | Its extents, `[first position, count]`, as described in 6.3.2. The counts add up to the number of blocks. |
+
+The last line closes the file:
+
+```json
+{"end": true, "files": 12345, "sum": "5e88…"}
+```
+
+`files` is the number of file lines and `sum` the SHA-256 of every byte of
+the uncompressed text before this line. A copy without this line, or with a
+wrong count or sum, is incomplete. No path appears twice for one drive, and
+no two extents of one drive overlap. Readers ignore fields they do not
+know.
+
+#### 6.3.4 Parity segments
+
+The parity of stripes `k × segmentBlocks` to `(k + 1) × segmentBlocks - 1`
+is the object `parity/segments/<k / 1024 as 4 hex digits>/<k as 8 hex
+digits>.seg` on each parity drive. The last segment ends at `positions`.
+
+```
+segment = block … || sum … || hash … || trailer
+trailer = "ABPS" || 0x01 || parity index (uint8) || data lanes (uint16)
+          || block size (uint32) || first position (uint64)
+          || blocks (uint32) || set (16 bytes) || generation (uint64)
+          || SHA-256 of the sums, the hashes and the trailer before it
+```
+
+Numbers are little-endian, and the trailer is 80 bytes. `blocks` is the
+number of stripes the segment covers, and `data lanes` one more than the
+highest data drive index when it was written: never more than the set has
+now, and fewer only for a segment written before a drive joined, whose
+missing lanes count as free. `generation` is that of the sync or rebuild
+that wrote the segment. A sync rewrites only the segments it has to, so the
+others keep an older one and readers do not compare it with the content
+file.
+
+- The *blocks* are the parity of each stripe in order.
+- The *sums* are the first 16 bytes of the SHA-256 of each parity block.
+- The *hashes* are, for each stripe in order and within it for each data
+  lane, the first 16 bytes of the SHA-256 of that drive's block (padding
+  included), or 16 zero bytes for a free position. They let a scrub or a
+  repair tell a good data block from a damaged one. Every parity drive
+  holds the same hashes.
+
+A segment is written whole, as in 3.4, so it is either the old one or the
+new one, never a mix. A parity block that could not be computed when the
+segment was written is stored as zeros with a zero sum, so that every
+reader takes it as damaged.
+
+#### 6.3.5 Syncs
+
+A sync compares the data drives with the content file, keeps the positions
+of unchanged files, frees those of removed and changed files and gives new
+and changed files the lowest free positions. It then writes every segment
+that contains a stripe whose blocks changed, and last the new content file.
+
+Before it writes the first segment, it writes `sync.json` to every drive:
+
+```json
+{"generation": 13, "started": "2026-12-19T03:00:00Z", "dirty": [[0, 512]]}
+```
+
+The stripes in `dirty` may have parity that matches neither the old content
+file nor the new one. A reader whose best content file has a lower
+`generation` than `sync.json` treats them as dirty too; the next sync
+computes them again. The sync deletes `sync.json` once every drive has the
+new content file, and then the segments past the new `positions`.
+
+Before it computes a stripe again, a sync checks the blocks of unchanged
+files against their hashes and stops if one does not match: parity
+computed over a damaged block would make the damage permanent. A dirty
+stripe has no hashes to trust, so there it checks the whole file against
+its SHA-256. A sync that stops shortens the `dirty` ranges of `sync.json`
+to the segments it wrote (and those dirty before), because the others
+still match the old content file and can repair files; it deletes
+`sync.json` when there are none.
+
+#### 6.3.6 Scrub state
+
+```json
+{"generation": 12, "next": 341, "started": "2026-12-01T03:00:00Z",
+ "completed": "2026-11-30T03:00:00Z",
+ "bad": [{"data": 1, "x": [[73, 1]]}, {"parity": 0, "x": [[80, 2]]}]}
+```
+
+A scrub reads a share of the segments at a time: all their parity and
+every data block of a file unchanged since the sync, checking each against
+its sum or hash and the parity against the data. `next` is the segment the
+next scrub starts with, and `bad` the blocks found damaged and not yet
+repaired, as ranges of positions per drive. The state belongs to the
+content file of its `generation`; with any other it is ignored.
+
+#### 6.3.7 Repairing
+
+To compute a block, read the stripe: every data block whose hash matches,
+the free positions as zeros, and every parity block whose sum matches, of
+a stripe that is not dirty. If at most as many blocks are missing as the
+set has parity drives, solve the stripe. Accept a computed data block only
+if its hash matches, and a repaired file only if its SHA-256 does. A file
+that is present with another size or modification time than the content
+file says was changed by someone and is not protected.
+
+A failed drive is made again on a replacement with a manifest of the same
+`set`, `role` and `index`; the replacement then gets the content file.
+Until that is done it holds `parity/rebuild.json`
+(`{"started": "2026-12-19T03:00:00Z"}`), written before the manifest: the
+files it does not have yet are not deleted ones, so no sync or scrub may
+run on the set before the rebuild has finished. A
+data drive gets every file that can be computed. A parity drive gets every
+segment again, computed from all data drives, with each file checked
+against its SHA-256 as its blocks go by (the other parity drive's hashes
+are not needed). A file that does not match, and a stripe that cannot be
+computed, would put damage under protection: the file's `h` is emptied and
+its positions, like those stripes, become dirty, in a new content file
+generation written to every drive at hand. The next sync protects them as
+they are then.
 
 ## 7. Recovery records
 
@@ -837,4 +1062,4 @@ A missing or damaged file starts a new round.
 
 | Version | Status | Changes |
 |---|---|---|
-| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3), recovery records (A5) |
+| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3), recovery records (A5), parity sets (A6) |

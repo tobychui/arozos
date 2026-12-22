@@ -1,6 +1,7 @@
 package wininfo
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
@@ -160,4 +161,22 @@ func DuplexName(d Duplex) string {
 		return "Half"
 	}
 	return "N/A"
+}
+
+// diskNumbers reads a VOLUME_DISK_EXTENTS structure: a count, then for each
+// extent the disk's number, its start and its length (24 bytes, aligned to 8).
+func diskNumbers(b []byte) []uint32 {
+	if len(b) < 8 {
+		return nil
+	}
+	count := binary.LittleEndian.Uint32(b)
+	seen := map[uint32]bool{}
+	var out []uint32
+	for i, at := uint32(0), 8; i < count && at+24 <= len(b); i, at = i+1, at+24 {
+		if n := binary.LittleEndian.Uint32(b[at:]); !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }

@@ -219,6 +219,20 @@ func (f *Filter) Excluded(p string, isDir bool) bool {
 	return false
 }
 
+// Covers reports whether a walk leaves out the file p, because of its own
+// name or a folder above it.
+func (f *Filter) Covers(p string) bool {
+	if f == nil || len(f.rules) == 0 {
+		return false
+	}
+	for i := range len(p) {
+		if p[i] == '/' && f.Excluded(p[:i], true) {
+			return true
+		}
+	}
+	return f.Excluded(p, false)
+}
+
 func matchElems(pat, name []string) bool {
 	for len(pat) > 0 {
 		if pat[0] == "**" {

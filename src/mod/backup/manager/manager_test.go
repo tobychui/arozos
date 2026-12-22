@@ -28,11 +28,14 @@ type testHost struct {
 	disks     map[string]DiskHealth // by drive id; others are unknown
 	space     map[string][2]int64   // free and total, by drive id
 	admins    map[string]bool
+	sameDisk  map[string]string // the physical disk, by drive id
+	layouts   map[string]string
 }
 
 func newTestHost(t *testing.T) *testHost {
 	return &testHost{root: t.TempDir(), noRead: map[string]bool{}, noWrite: map[string]bool{}, unplugged: map[string]bool{},
-		disks: map[string]DiskHealth{}, space: map[string][2]int64{}, admins: map[string]bool{}}
+		disks: map[string]DiskHealth{}, space: map[string][2]int64{}, admins: map[string]bool{},
+		sameDisk: map[string]string{}, layouts: map[string]string{}}
 }
 
 type hostAccess struct {
