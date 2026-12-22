@@ -89,15 +89,57 @@ sed 's#^//go:build noassets$#//go:build !noassets#' "$src/lib/api/auto/noassets.
 # The module cache is read only
 chmod -R u+w "$dest"
 
+# patch <sed expression> <file>: "sed -i" takes other arguments on macOS
+patch() {
+	sed "$1" "$2" >"$work/patched"
+	cat "$work/patched" >"$2"
+}
+
 # With cgo on, Syncthing's index uses the C sqlite of mattn/go-sqlite3, which
 # turns ArozOS into a binary linked by gcc (a broken one with TDM-GCC on
 # Windows). The pure Go modernc.org/sqlite is used on every build instead.
 rm -f "$dest/internal/db/sqlite/db_open_cgo.go"
-sed -i 's#^//go:build !cgo && !wazero$#//go:build !wazero#' "$dest/internal/db/sqlite/db_open_nocgo.go"
+patch 's#^//go:build !cgo && !wazero$#//go:build !wazero#' "$dest/internal/db/sqlite/db_open_nocgo.go"
 grep -q '^//go:build !wazero$' "$dest/internal/db/sqlite/db_open_nocgo.go" || {
 	echo "db_open_nocgo.go changed upstream, check the sqlite driver choice" >&2
 	exit 1
 }
+
+# lib/locations looks up the home folder as the program starts and panics
+# without one, which took ArozOS down wherever $HOME is not set, like in a
+# systemd service. Fall back instead of failing.
+fsutil="$dest/lib/fs/util.go"
+[ "$(grep -c 'os\.UserHomeDir()' "$fsutil")" = 1 ] && grep -q '^	return os\.UserHomeDir()$' "$fsutil" || {
+	echo "lib/fs/util.go changed upstream, check the home folder fallback" >&2
+	exit 1
+}
+patch 's#^	return os\.UserHomeDir()$#	return homeDirWithFallback()#' "$fsutil"
+cat >"$dest/lib/fs/homedir_arozos.go" <<'EOF'
+// Added by scripts/vendor-syncthing.sh, not part of Syncthing
+
+package fs
+
+import (
+	"os"
+	"os/user"
+	"path/filepath"
+)
+
+// homeDirWithFallback returns the home folder of the account, also where the
+// environment does not name one, like in a systemd service without User=.
+// lib/locations panics as the program starts when there is none, so the last
+// resort is a folder name below the temp folder. It is not created: ArozOS
+// sets every Syncthing folder itself before it starts Syncthing.
+func homeDirWithFallback() (string, error) {
+	if home, err := os.UserHomeDir(); err == nil {
+		return home, nil
+	}
+	if u, err := user.Current(); err == nil && filepath.IsAbs(u.HomeDir) {
+		return u.HomeDir, nil
+	}
+	return filepath.Join(os.TempDir(), "arozos-syncthing-home"), nil
+}
+EOF
 
 cat >"$dest/README.md" <<EOF
 # Syncthing (third party)
@@ -107,11 +149,13 @@ The Syncthing packages ArozOS embeds, from
 (commit $commit), licensed under the Mozilla Public License 2.0 (LICENSE).
 
 Copied by \`scripts/vendor-syncthing.sh\`. Do not edit these files: change
-the script, or report changes upstream. Two things differ from Syncthing's
+the script, or report changes upstream. Three things differ from Syncthing's
 own copy: \`lib/api/auto/gui_stub.go\` is \`lib/api/auto/noassets.go\`
 without its build tag, because ArozOS never serves the Syncthing web GUI;
-and \`internal/db/sqlite\` always uses the pure Go modernc.org/sqlite
-(\`db_open_cgo.go\` is left out), so ArozOS never needs cgo.
+\`internal/db/sqlite\` always uses the pure Go modernc.org/sqlite
+(\`db_open_cgo.go\` is left out), so ArozOS never needs cgo; and
+\`lib/fs/util.go\` finds the home folder through \`homeDirWithFallback\` in the
+added \`lib/fs/homedir_arozos.go\`, so ArozOS starts without \`\$HOME\`.
 EOF
 
 echo "Copied $(wc -l <"$work/packages") packages of $ref to $dest"
