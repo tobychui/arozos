@@ -1,0 +1,210 @@
+{
+    "author": "tobychui",
+    "version": "1.0",
+    "keys": {
+        "zh-tw": {
+            "name": "繁體中文（台灣）",
+            "strings": {
+                "ldap/desc": "允許外部帳戶透過 LDAP 存取 ArozOS",
+                "ldap/section/general": "一般",
+                "ldap/section/connection": "連線",
+                "ldap/section/results": "連線結果",
+                "ldap/account_warning": "你目前的 ArozOS 帳戶必須同時存在於 LDAP 伺服器，否則同步功能無法正常運作。",
+                "ldap/enable": "啟用 LDAP",
+                "ldap/server": "LDAP 伺服器（FQDN 或 IP）",
+                "ldap/base_dn": "Base DN",
+                "ldap/bind_username": "繫結使用者名稱",
+                "ldap/bind_password": "繫結密碼",
+                "ldap/save": "儲存變更",
+                "ldap/test": "測試連線",
+                "ldap/testing": "測試中…",
+                "ldap/column/username": "使用者名稱",
+                "ldap/column/ldap_groups": "LDAP 群組",
+                "ldap/column/arozos_groups": "對應的 ArozOS 群組",
+                "ldap/sync": "同步使用者",
+                "ldap/no_entries": "找不到任何項目。",
+                "ldap/showing": "顯示 {total} 個項目中的 {shown} 個。",
+                "ldap/saved": "已成功儲存設定",
+                "ldap/synced": "已成功同步使用者",
+                "ldap/error/request": "要求失敗，請再試一次。",
+                "ldap/error/test": "連線測試失敗，請檢查伺服器設定。",
+                "ldap/error/sync": "同步失敗，請再試一次。"
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com 或 10.0.0.1",
+                "Bind password": "繫結密碼"
+            }
+        },
+        "zh-hk": {
+            "name": "繁體中文（香港）",
+            "strings": {
+                "ldap/desc": "允許外部帳戶透過 LDAP 存取 ArozOS",
+                "ldap/section/general": "一般",
+                "ldap/section/connection": "連線",
+                "ldap/section/results": "連線結果",
+                "ldap/account_warning": "你目前的 ArozOS 帳戶必須同時存在於 LDAP 伺服器，否則同步功能無法正常運作。",
+                "ldap/enable": "啟用 LDAP",
+                "ldap/server": "LDAP 伺服器（FQDN 或 IP）",
+                "ldap/base_dn": "Base DN",
+                "ldap/bind_username": "繫結使用者名稱",
+                "ldap/bind_password": "繫結密碼",
+                "ldap/save": "儲存變更",
+                "ldap/test": "測試連線",
+                "ldap/testing": "測試中…",
+                "ldap/column/username": "使用者名稱",
+                "ldap/column/ldap_groups": "LDAP 群組",
+                "ldap/column/arozos_groups": "對應的 ArozOS 群組",
+                "ldap/sync": "同步使用者",
+                "ldap/no_entries": "找不到任何項目。",
+                "ldap/showing": "顯示 {total} 個項目中的 {shown} 個。",
+                "ldap/saved": "已成功儲存設定",
+                "ldap/synced": "已成功同步使用者",
+                "ldap/error/request": "要求失敗，請再試一次。",
+                "ldap/error/test": "連線測試失敗，請檢查伺服器設定。",
+                "ldap/error/sync": "同步失敗，請再試一次。"
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com 或 10.0.0.1",
+                "Bind password": "繫結密碼"
+            }
+        },
+        "zh-cn": {
+            "name": "简体中文",
+            "strings": {
+                "ldap/desc": "允许外部账户通过 LDAP 访问 ArozOS",
+                "ldap/section/general": "常规",
+                "ldap/section/connection": "连接",
+                "ldap/section/results": "连接结果",
+                "ldap/account_warning": "你当前的 ArozOS 账户必须同时存在于 LDAP 服务器，否则同步功能无法正常工作。",
+                "ldap/enable": "启用 LDAP",
+                "ldap/server": "LDAP 服务器（FQDN 或 IP）",
+                "ldap/base_dn": "Base DN",
+                "ldap/bind_username": "绑定用户名",
+                "ldap/bind_password": "绑定密码",
+                "ldap/save": "保存更改",
+                "ldap/test": "测试连接",
+                "ldap/testing": "测试中…",
+                "ldap/column/username": "用户名",
+                "ldap/column/ldap_groups": "LDAP 群组",
+                "ldap/column/arozos_groups": "对应的 ArozOS 群组",
+                "ldap/sync": "同步用户",
+                "ldap/no_entries": "未找到任何条目。",
+                "ldap/showing": "显示 {total} 个条目中的 {shown} 个。",
+                "ldap/saved": "设置已保存",
+                "ldap/synced": "用户同步成功",
+                "ldap/error/request": "请求失败，请重试。",
+                "ldap/error/test": "连接测试失败，请检查服务器设置。",
+                "ldap/error/sync": "同步失败，请重试。"
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com 或 10.0.0.1",
+                "Bind password": "绑定密码"
+            }
+        },
+        "en-us": {
+            "name": "English (US)",
+            "strings": {
+                "ldap/desc": "Allow external accounts to access ArozOS via LDAP",
+                "ldap/section/general": "General",
+                "ldap/section/connection": "Connection",
+                "ldap/section/results": "Connection Results",
+                "ldap/account_warning": "Your current ArozOS account must exist in the LDAP server; otherwise the synchronise function will not work properly.",
+                "ldap/enable": "Enable LDAP",
+                "ldap/server": "LDAP Server (FQDN or IP)",
+                "ldap/base_dn": "Base DN",
+                "ldap/bind_username": "Bind Username",
+                "ldap/bind_password": "Bind Password",
+                "ldap/save": "Save Changes",
+                "ldap/test": "Test Connection",
+                "ldap/testing": "Testing…",
+                "ldap/column/username": "Username",
+                "ldap/column/ldap_groups": "LDAP Group(s)",
+                "ldap/column/arozos_groups": "Equivalent ArozOS Group(s)",
+                "ldap/sync": "Synchronise Users",
+                "ldap/no_entries": "No entries found.",
+                "ldap/showing": "Showing {shown} of {total} entries.",
+                "ldap/saved": "Settings saved successfully",
+                "ldap/synced": "Users synchronised successfully",
+                "ldap/error/request": "Request failed. Please try again.",
+                "ldap/error/test": "Connection test failed. Check server settings.",
+                "ldap/error/sync": "Synchronisation failed. Please try again."
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com or 10.0.0.1",
+                "Bind password": "Bind password"
+            }
+        },
+        "ja-jp": {
+            "name": "日本語",
+            "strings": {
+                "ldap/desc": "外部アカウントが LDAP で ArozOS を利用できるようにします",
+                "ldap/section/general": "全般",
+                "ldap/section/connection": "接続",
+                "ldap/section/results": "接続結果",
+                "ldap/account_warning": "現在の ArozOS アカウントが LDAP サーバーにも存在している必要があります。そうでない場合、同期は正しく動作しません。",
+                "ldap/enable": "LDAP を有効にする",
+                "ldap/server": "LDAP サーバー（FQDN または IP）",
+                "ldap/base_dn": "ベース DN",
+                "ldap/bind_username": "バインドユーザー名",
+                "ldap/bind_password": "バインドパスワード",
+                "ldap/save": "変更を保存",
+                "ldap/test": "接続テスト",
+                "ldap/testing": "テスト中…",
+                "ldap/column/username": "ユーザー名",
+                "ldap/column/ldap_groups": "LDAP グループ",
+                "ldap/column/arozos_groups": "対応する ArozOS グループ",
+                "ldap/sync": "ユーザーを同期",
+                "ldap/no_entries": "エントリーが見つかりません。",
+                "ldap/showing": "{total} 件中 {shown} 件を表示しています。",
+                "ldap/saved": "設定を保存しました",
+                "ldap/synced": "ユーザーを同期しました",
+                "ldap/error/request": "要求に失敗しました。もう一度お試しください。",
+                "ldap/error/test": "接続テストに失敗しました。サーバーの設定を確認してください。",
+                "ldap/error/sync": "同期に失敗しました。もう一度お試しください。"
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com または 10.0.0.1",
+                "Bind password": "バインドパスワード"
+            }
+        },
+        "ko-kr": {
+            "name": "한국어",
+            "strings": {
+                "ldap/desc": "외부 계정이 LDAP으로 ArozOS에 접속할 수 있게 합니다",
+                "ldap/section/general": "일반",
+                "ldap/section/connection": "연결",
+                "ldap/section/results": "연결 결과",
+                "ldap/account_warning": "현재 ArozOS 계정이 LDAP 서버에도 있어야 합니다. 그렇지 않으면 동기화 기능이 제대로 작동하지 않습니다.",
+                "ldap/enable": "LDAP 사용",
+                "ldap/server": "LDAP 서버 (FQDN 또는 IP)",
+                "ldap/base_dn": "Base DN",
+                "ldap/bind_username": "바인드 사용자 이름",
+                "ldap/bind_password": "바인드 비밀번호",
+                "ldap/save": "변경 사항 저장",
+                "ldap/test": "연결 테스트",
+                "ldap/testing": "테스트 중…",
+                "ldap/column/username": "사용자 이름",
+                "ldap/column/ldap_groups": "LDAP 그룹",
+                "ldap/column/arozos_groups": "해당 ArozOS 그룹",
+                "ldap/sync": "사용자 동기화",
+                "ldap/no_entries": "항목이 없습니다.",
+                "ldap/showing": "전체 {total}개 중 {shown}개를 표시합니다.",
+                "ldap/saved": "설정을 저장했습니다",
+                "ldap/synced": "사용자를 동기화했습니다",
+                "ldap/error/request": "요청에 실패했습니다. 다시 시도하세요.",
+                "ldap/error/test": "연결 테스트에 실패했습니다. 서버 설정을 확인하세요.",
+                "ldap/error/sync": "동기화에 실패했습니다. 다시 시도하세요."
+            },
+            "titles": {},
+            "placeholder": {
+                "ldap.example.com or 10.0.0.1": "ldap.example.com 또는 10.0.0.1",
+                "Bind password": "바인드 비밀번호"
+            }
+        }
+    }
+}

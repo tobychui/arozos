@@ -6,6 +6,7 @@
     <title>OAuth / OIDC</title>
     <script src="../../script/jquery.min.js"></script>
     <script src="../../script/ssdialog.js"></script>
+    <script src="../../script/applocale.js"></script>
     <script src="../../script/ao_module.js"></script>
     <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -164,7 +165,7 @@
         </div>
         <div>
             <div id="oa-hero-title">OAuth 2.0 / OIDC</div>
-            <div id="oa-hero-sub">Sign in with any OpenID Connect-compatible identity provider</div>
+            <div id="oa-hero-sub" locale="oauth/desc">Sign in with any OpenID Connect-compatible identity provider</div>
         </div>
     </div>
 
@@ -174,7 +175,7 @@
             <svg class="oa-section-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M2 8h3l2-5 2 10 2-5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span class="oa-section-title">General</span>
+            <span class="oa-section-title" locale="oauth/section/general">General</span>
             <svg class="oa-chevron open" viewBox="0 0 16 16" fill="none">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -185,14 +186,14 @@
                     <input type="checkbox" id="oa-enable">
                     <span class="oa-slider"></span>
                 </label>
-                <label class="oa-toggle-label" for="oa-enable">Enable OAuth / OIDC login</label>
+                <label class="oa-toggle-label" for="oa-enable" locale="oauth/enable">Enable OAuth / OIDC login</label>
             </div>
             <div class="oa-toggle-row">
                 <label class="oa-toggle" for="oa-autoredirect">
                     <input type="checkbox" id="oa-autoredirect">
                     <span class="oa-slider"></span>
                 </label>
-                <label class="oa-toggle-label" for="oa-autoredirect">Auto-redirect to provider on login page</label>
+                <label class="oa-toggle-label" for="oa-autoredirect" locale="oauth/auto_redirect">Auto-redirect to provider on login page</label>
             </div>
         </div>
     </div>
@@ -204,15 +205,15 @@
                 <circle cx="8" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/>
                 <path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
-            <span class="oa-section-title">Provider Discovery</span>
+            <span class="oa-section-title" locale="oauth/section/discovery">Provider Discovery</span>
             <svg class="oa-chevron open" viewBox="0 0 16 16" fill="none">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </div>
         <div class="oa-section-body open">
 
-            <label class="oa-label">Issuer URL</label>
-            <div class="oa-hint">The base URL of your identity provider (e.g. <code>https://accounts.google.com</code>, <code>https://login.microsoftonline.com/{tenant}/v2.0</code>, <code>https://your-keycloak/realms/myrealm</code>). ArozOS will fetch <code>/.well-known/openid-configuration</code> automatically.</div>
+            <label class="oa-label" locale="oauth/issuer">Issuer URL</label>
+            <div class="oa-hint" locale="oauth/issuer_hint">The base URL of your identity provider (e.g. <code>https://accounts.google.com</code>, <code>https://login.microsoftonline.com/{tenant}/v2.0</code>, <code>https://your-keycloak/realms/myrealm</code>). ArozOS will fetch <code>/.well-known/openid-configuration</code> automatically.</div>
             <div class="oa-input-row">
                 <input class="oa-input" type="url" id="oa-issuer" placeholder="https://idp.example.com">
                 <button class="oa-btn oa-btn-secondary" id="oa-discover-btn" onclick="oaDiscover()">
@@ -220,7 +221,7 @@
                         <circle cx="8" cy="7" r="4" stroke="currentColor" stroke-width="1.3"/>
                         <path d="M10.5 10.5l2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                     </svg>
-                    Discover
+                    <span locale="oauth/discover">Discover</span>
                 </button>
             </div>
 
@@ -230,17 +231,17 @@
                     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" style="color:var(--oa-ok)">
                         <path d="M2 8.5L6 12.5L14 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
-                    Endpoints discovered — click to review or override
+                    <span locale="oauth/discovered">Endpoints discovered — click to review or override</span>
                     <svg id="oa-ep-chevron" viewBox="0 0 16 16" fill="none">
                         <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </div>
                 <div id="oa-discovered-body">
-                    <label class="oa-label">Authorization Endpoint</label>
+                    <label class="oa-label" locale="oauth/auth_endpoint">Authorization Endpoint</label>
                     <input class="oa-input" type="url" id="oa-auth-ep" placeholder="https://idp.example.com/oauth2/authorize">
-                    <label class="oa-label">Token Endpoint</label>
+                    <label class="oa-label" locale="oauth/token_endpoint">Token Endpoint</label>
                     <input class="oa-input" type="url" id="oa-token-ep" placeholder="https://idp.example.com/oauth2/token">
-                    <label class="oa-label">UserInfo Endpoint</label>
+                    <label class="oa-label" locale="oauth/userinfo_endpoint">UserInfo Endpoint</label>
                     <input class="oa-input" type="url" id="oa-userinfo-ep" placeholder="https://idp.example.com/oauth2/userinfo">
                 </div>
             </div>
@@ -252,13 +253,13 @@
                         <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/>
                         <path d="M8 7v5M8 5.5v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
                     </svg>
-                    <span>Click <strong>Discover</strong> to auto-fill endpoints from your provider. You can also enter them manually below if your provider does not publish a discovery document.</span>
+                    <span locale="oauth/manual_note">Click <strong>Discover</strong> to auto-fill endpoints from your provider. You can also enter them manually below if your provider does not publish a discovery document.</span>
                 </div>
-                <label class="oa-label">Authorization Endpoint <span style="color:var(--oa-muted);font-weight:400">(manual, overrides discovery)</span></label>
+                <label class="oa-label"><span locale="oauth/auth_endpoint">Authorization Endpoint</span> <span style="color:var(--oa-muted);font-weight:400" locale="oauth/manual_override">(manual, overrides discovery)</span></label>
                 <input class="oa-input" type="url" id="oa-auth-ep-manual" placeholder="https://idp.example.com/oauth2/authorize">
-                <label class="oa-label">Token Endpoint <span style="color:var(--oa-muted);font-weight:400">(manual)</span></label>
+                <label class="oa-label"><span locale="oauth/token_endpoint">Token Endpoint</span> <span style="color:var(--oa-muted);font-weight:400" locale="oauth/manual">(manual)</span></label>
                 <input class="oa-input" type="url" id="oa-token-ep-manual" placeholder="https://idp.example.com/oauth2/token">
-                <label class="oa-label">UserInfo Endpoint <span style="color:var(--oa-muted);font-weight:400">(manual)</span></label>
+                <label class="oa-label"><span locale="oauth/userinfo_endpoint">UserInfo Endpoint</span> <span style="color:var(--oa-muted);font-weight:400" locale="oauth/manual">(manual)</span></label>
                 <input class="oa-input" type="url" id="oa-userinfo-ep-manual" placeholder="https://idp.example.com/oauth2/userinfo">
             </div>
         </div>
@@ -271,15 +272,15 @@
                 <rect x="4" y="7" width="8" height="7" rx="1" stroke="currentColor" stroke-width="1.3"/>
                 <path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             </svg>
-            <span class="oa-section-title">Application Credentials</span>
+            <span class="oa-section-title" locale="oauth/section/credentials">Application Credentials</span>
             <svg class="oa-chevron open" viewBox="0 0 16 16" fill="none">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </div>
         <div class="oa-section-body open">
-            <label class="oa-label">Client ID</label>
+            <label class="oa-label" locale="oauth/client_id">Client ID</label>
             <input class="oa-input" type="text" id="oa-clientid" placeholder="Client ID" autocomplete="off">
-            <label class="oa-label">Client Secret</label>
+            <label class="oa-label" locale="oauth/client_secret">Client Secret</label>
             <input class="oa-input" type="password" id="oa-clientsecret" placeholder="Client Secret" autocomplete="new-password">
         </div>
     </div>
@@ -291,21 +292,21 @@
                 <rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
                 <path d="M5 8h3l2-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span class="oa-section-title">Server &amp; Callback</span>
+            <span class="oa-section-title" locale="oauth/section/server">Server &amp; Callback</span>
             <svg class="oa-chevron open" viewBox="0 0 16 16" fill="none">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </div>
         <div class="oa-section-body open">
-            <label class="oa-label">ArozOS Server Base URL</label>
-            <div class="oa-hint">Leave empty to use the current origin. Used to build the redirect/callback URL.</div>
+            <label class="oa-label" locale="oauth/base_url">ArozOS Server Base URL</label>
+            <div class="oa-hint" locale="oauth/base_url_hint">Leave empty to use the current origin. Used to build the redirect/callback URL.</div>
             <input class="oa-input" type="url" id="oa-redirecturl" placeholder="https://your.arozos.server">
             <div class="oa-callout oa-callout-info" style="margin-top:10px;">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                     <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/>
                     <path d="M8 7v5M8 5.5v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
                 </svg>
-                <span>Register this as the allowed redirect URI in your provider's application settings:<br><strong id="oa-callback-url" style="font-family:'Courier New',monospace;font-size:11.5px;"></strong></span>
+                <span><span locale="oauth/callback_note">Register this as the allowed redirect URI in your provider's application settings:</span><br><strong id="oa-callback-url" style="font-family:'Courier New',monospace;font-size:11.5px;"></strong></span>
             </div>
         </div>
     </div>
@@ -318,18 +319,18 @@
                 <circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.2"/>
                 <path d="M14 14l1.5 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            <span class="oa-section-title">Advanced Options</span>
+            <span class="oa-section-title" locale="oauth/section/advanced">Advanced Options</span>
             <svg class="oa-chevron" viewBox="0 0 16 16" fill="none">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </div>
         <div class="oa-section-body">
-            <label class="oa-label">Scope</label>
-            <div class="oa-hint">Space-separated OAuth2 scopes. Default: <code>openid email profile</code></div>
+            <label class="oa-label" locale="oauth/scope">Scope</label>
+            <div class="oa-hint" locale="oauth/scope_hint">Space-separated OAuth2 scopes. Default: <code>openid email profile</code></div>
             <input class="oa-input" type="text" id="oa-scope" placeholder="openid email profile">
 
-            <label class="oa-label">Username Field</label>
-            <div class="oa-hint">The JSON field from the userinfo response to use as the ArozOS username. Default: <code>email</code>. Other common values: <code>preferred_username</code>, <code>sub</code>, <code>login</code>.</div>
+            <label class="oa-label" locale="oauth/username_field">Username Field</label>
+            <div class="oa-hint" locale="oauth/username_field_hint">The JSON field from the userinfo response to use as the ArozOS username. Default: <code>email</code>. Other common values: <code>preferred_username</code>, <code>sub</code>, <code>login</code>.</div>
             <input class="oa-input" type="text" id="oa-usernamefield" placeholder="email">
         </div>
     </div>
@@ -341,7 +342,7 @@
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
                     <path d="M2 8.5L6 12.5L14 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                Save Changes
+                <span locale="oauth/save">Save Changes</span>
             </button>
         </div>
     </div>
@@ -349,6 +350,18 @@
 </div><!-- #oa-root -->
 
 <script>
+/* Own locale instance: the shell keeps its strings on the global one */
+var oaLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+function oaStr(key, fallback, vars) {
+    var s = fallback;
+    try { s = (oaLocale && oaLocale.getString(key, fallback)) || fallback; } catch (e) {}
+    if (vars) {
+        Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+    }
+    return s;
+}
+
 /* ── Theme ── */
 (function() {
     function apply(dark) { document.getElementById('oa-root').classList.toggle('dark', dark); }
@@ -385,18 +398,19 @@ function oaUpdateCallback() {
 /* ── OIDC Discovery ── */
 function oaDiscover() {
     var issuer = document.getElementById('oa-issuer').value.trim();
-    if (!issuer) { oaToast('Please enter an Issuer URL first.', false); return; }
+    if (!issuer) { oaToast(oaStr('oauth/error/no_issuer', 'Please enter an Issuer URL first.'), false); return; }
 
     var btn = document.getElementById('oa-discover-btn');
+    var origHTML = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = '<span class="oa-spin"></span> Discovering…';
+    btn.innerHTML = '<span class="oa-spin"></span> ' + oaStr('oauth/discovering', 'Discovering…');
 
     $.get('../../system/auth/oauth/config/discover', { issuerurl: issuer })
         .done(function(data) {
             btn.disabled = false;
-            btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="7" r="4" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5l2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> Discover';
+            btn.innerHTML = origHTML;
 
-            if (data.error) { oaToast('Discovery failed: ' + data.error, false); return; }
+            if (data.error) { oaToast(oaStr('oauth/error/discovery', 'Discovery failed: ') + data.error, false); return; }
 
             /* Fill discovered endpoint inputs */
             document.getElementById('oa-auth-ep').value     = data.auth_endpoint     || '';
@@ -437,12 +451,12 @@ function oaDiscover() {
                 }
             }
 
-            oaToast('Provider discovered successfully', true);
+            oaToast(oaStr('oauth/discovered_ok', 'Provider discovered successfully'), true);
         })
         .fail(function(xhr) {
             btn.disabled = false;
-            btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="7" r="4" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5l2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> Discover';
-            var msg = 'Discovery request failed.';
+            btn.innerHTML = origHTML;
+            var msg = oaStr('oauth/error/discovery_request', 'Discovery request failed.');
             try { var r = JSON.parse(xhr.responseText); if (r.error) msg = r.error; } catch(e) {}
             oaToast(msg, false);
         });
@@ -518,10 +532,10 @@ function oaSave() {
     }).done(function(data) {
         btn.disabled = false;
         if (data.error) { oaToast(data.error, false); }
-        else            { oaToast('Settings saved', true); }
+        else            { oaToast(oaStr('oauth/saved', 'Settings saved'), true); }
     }).fail(function() {
         btn.disabled = false;
-        oaToast('Save request failed. Please try again.', false);
+        oaToast(oaStr('oauth/error/save', 'Save request failed. Please try again.'), false);
     });
 }
 
@@ -535,6 +549,15 @@ function oaToast(msg, ok) {
 }
 
 /* ── Init ── */
+function oaStart() {
+    if (oaLocale) oaLocale.translate();
+}
+if (oaLocale) {
+    oaLocale.init("../locale/system_settings/oauth.json", oaStart, oaStart);
+} else {
+    oaStart();
+}
+
 $(document).ready(function() {
     oaRead();
     document.getElementById('oa-redirecturl').addEventListener('input', oaUpdateCallback);

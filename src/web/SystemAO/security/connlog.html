@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="../../script/semantic/semantic.min.css">
     <script type="text/javascript" src="../../script/jquery.min.js"></script>
     <script type="text/javascript" src="../../script/ssdialog.js"></script>
+    <script type="text/javascript" src="../../script/applocale.js"></script>
     <script type="text/javascript" src="../../script/semantic/semantic.min.js"></script>
     <style>
         #sys-setting-page { padding: 20px; }
@@ -39,16 +40,14 @@
     <div class="ui container" id="sys-setting-page" style="height: 100% !important;">
         <div>
             <h1 class="ui header" style="margin-top:0">
-                <span id="normalStatus">Analysing</span>
-                <div class="sub header">
-                    <span id="loginAptCount"></span> login request logged this month with <span id="incorrectRatio"></span> incorrect password attempts.
-                </div>
+                <span id="normalStatus" locale="connlog/status/analysing">Analysing</span>
+                <div class="sub header" id="loginSummary"></div>
             </h1>
             <div class="ui divider"></div>
             <div class="ui fluid selection dropdown">
                 <input type="hidden" name="tablekey" onchange="loadRecords(this);">
                 <i class="dropdown icon"></i>
-                <div class="default text">Date</div>
+                <div class="default text" locale="connlog/date">Date</div>
                 <div id="recordTables" class="menu">
 
                 </div>
@@ -59,12 +58,12 @@
             <table class="ui celled table">
                 <thead>
                     <tr>
-                        <th>Accepted</th>
-                        <th>Timestamp</th>
-                        <th>Requested Account</th>
-                        <th>IP Address</th>
-                        <th>Connection Type</th>
-                        <th>Access Port</th>
+                        <th locale="connlog/column/accepted">Accepted</th>
+                        <th locale="connlog/column/timestamp">Timestamp</th>
+                        <th locale="connlog/column/account">Requested Account</th>
+                        <th locale="connlog/column/ip">IP Address</th>
+                        <th locale="connlog/column/type">Connection Type</th>
+                        <th locale="connlog/column/port">Access Port</th>
                     </tr>
                 </thead>
                 <tbody id="records">
@@ -83,8 +82,57 @@
         var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun","Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         var maxPage = 0;
         var recordPerPage = 20;
-        $(".ui.dropdown").dropdown();
-        initMonthList();
+
+        /* Own locale instance: the shell keeps its strings on the global one */
+        var clLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+        function clStr(key, fallback, vars) {
+            var s = fallback;
+            try { s = (clLocale && clLocale.getString(key, fallback)) || fallback; } catch (e) {}
+            if (vars) {
+                Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+            }
+            return s;
+        }
+
+        function clStart() {
+            if (clLocale) clLocale.translate();
+            $(".ui.dropdown").dropdown();
+            initMonthList();
+        }
+        if (clLocale) {
+            clLocale.init("../locale/system_settings/connlog.json", clStart, clStart);
+        } else {
+            clStart();
+        }
+
+        function clLang(){
+            return clLocale ? clLocale.lang : undefined;
+        }
+
+        //Table names are "Jan-2026"; show the month in the user's language
+        function clMonthLabel(tableName){
+            var parts = tableName.split("-");
+            var month = monthNames.indexOf(parts[0]);
+            if (month < 0){
+                return tableName;
+            }
+            try {
+                return new Date(parseInt(parts[1], 10), month, 1).toLocaleDateString(clLang(), {year: "numeric", month: "long"});
+            } catch (e) {
+                return tableName;
+            }
+        }
+
+        function clSummary(count, ratio){
+            $("#loginSummary").text(clStr("connlog/summary", "Login requests logged this month: {count}. Incorrect password attempts: {ratio}.", {count: count, ratio: ratio}));
+        }
+
+        function clShowNoRecord(){
+            $("#normalStatus").parent().attr("class","ui header");
+            $("#normalStatus").text(clStr("connlog/status/no_record", "No Record"));
+            clSummary(0, "0%");
+        }
        
         //Get the table that belongs to today. Put in offset if the current month not found in list
         function getCurrentMonthTable(monOffset = 0){
@@ -107,15 +155,12 @@
                             if (tableName == currentMonthTable){
                                 currentMontHTableExists = true;
                             }
-                            $("#recordTables").append(`<div class="item" data-value="${tableName}">${tableName}</div>`);
+                            $("#recordTables").append(`<div class="item" data-value="${tableName}">${clMonthLabel(tableName)}</div>`);
                         });
 
                         if (data.length == 0){
                             //No record
-                            $("#normalStatus").parent().attr("class","ui header");
-                            $("#normalStatus").text("No Record");
-                            $("#incorrectRatio").text("0%");
-                            $("#loginAptCount").text("0");
+                            clShowNoRecord();
                         }
                     }
 
@@ -126,7 +171,7 @@
                         }, 500);
                         loadRecordsByTableName(getCurrentMonthTable());
                     }else{
-                        $("#normalStatus").text("No Record");
+                        clShowNoRecord();
                     }
               
                     
@@ -143,12 +188,12 @@
                     $("#pageIndexs").html("");
                     if (data.error !== undefined){
                         $("#records").html(`<tr>
-                            <td data-label="status" colspan="5"><i class="remove icon"></i> ${data.error}</td>
+                            <td data-label="status" colspan="6"><i class="remove icon"></i> ${data.error}</td>
                         </tr>`);
                     }else{
                         if (data.length == 0){
                             $("#records").html(`<tr>
-                                <td data-label="status" colspan="5"><i class="checkmark icon"></i> No login record in this time period.</td>
+                                <td data-label="status" colspan="6"><i class="checkmark icon"></i> ${clStr("connlog/empty", "No login record in this time period.")}</td>
                             </tr>`);
                         }else{
                             //console.log(data);
@@ -168,7 +213,7 @@
                                 if (authType == ""){
                                     authType = "N/A"
                                 }else if (authType == "web"){
-                                    authType = `<i class="blue globe icon"></i> Web Interface`
+                                    authType = `<i class="blue globe icon"></i> ${clStr("connlog/type/web", "Web Interface")}`
                                 }else if (authType == "ftp"){
                                     authType = `<i class="yellow folder icon"></i> FTP`
                                 }else if (authType == "webdav"){
@@ -225,9 +270,7 @@
 
         function updateSummaryText(records){
             if (records.length == 0){
-                $("#normalStatus").parent().attr("class","ui header");
-                $("#normalStatus").text("No Record");
-                $("#loginAptCount").text("No ");
+                clShowNoRecord();
                 return;
             }
             var succ = 0;
@@ -246,18 +289,17 @@
             var failRatio = (failed) / (succ + failed) * 100;
             if (failRatio > 70){
                 $("#normalStatus").parent().attr("class","ui red header");
-                $("#normalStatus").text("HIGH RISK");
+                $("#normalStatus").text(clStr("connlog/status/high_risk", "HIGH RISK"));
             }else if (failRatio > 50){
                 $("#normalStatus").parent().attr("class","ui yellow header");
-                $("#normalStatus").text("LOW RISK");
+                $("#normalStatus").text(clStr("connlog/status/low_risk", "LOW RISK"));
             }else{
                 // No problem
                 $("#normalStatus").parent().attr("class","ui green header");
-                $("#normalStatus").text("Normal");
+                $("#normalStatus").text(clStr("connlog/status/normal", "Normal"));
                 
             }
-            $("#incorrectRatio").text(failRatio.toFixed(1) + "%");
-            $("#loginAptCount").text(succ + failed);
+            clSummary(succ + failed, failRatio.toFixed(1) + "%");
         }
 
        function getDatetimeFromTimestamp(timestamp){
@@ -268,7 +310,7 @@
                 options.timeZone = localOption.timeZone;
             }
             
-            return s.toLocaleDateString(undefined,options) + " " +  s.toLocaleTimeString(undefined,options);
+            return s.toLocaleDateString(clLang(),options) + " " +  s.toLocaleTimeString(clLang(),options);
        }
     </script>
 </body>
