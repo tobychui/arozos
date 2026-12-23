@@ -123,3 +123,16 @@ func TestSendCompressedJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceManagerAvailable(t *testing.T) {
+	cases := []struct {
+		goos    string
+		allowed bool
+		want    bool
+	}{{"windows", true, true}, {"linux", true, true}, {"linux", false, false}, {"darwin", true, false}}
+	for _, c := range cases {
+		if got := deviceManagerAvailable(c.goos, c.allowed); got != c.want {
+			t.Errorf("%s, %v: %v", c.goos, c.allowed, got)
+		}
+	}
+}

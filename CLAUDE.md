@@ -457,6 +457,43 @@ per pool "other permission" and bridging a drive into another pool.
 - **After a rule change** call `driveAccessChanged()`: it clears the per user
   quota managers and updates the Samba shares.
 
+## What the Task Manager and the Device Manager are
+
+Two WebApps that show what the host is doing and what it is made of. Both read
+the system directly (Win32 API, `/proc` and `/sys`): no CGO and no helper
+programs.
+
+- **Task Manager** ([`src/web/Task Manager/`](src/web/Task%20Manager/), group
+  Internals with `OpenToAll`, back end [`src/taskmgr.go`](src/taskmgr.go) at
+  `/system/taskmgr/*`): looks and works like the Windows 10 one, with
+  Processes, Performance, Users (admins) and Details, on purpose without
+  Startup, App history and Services. Users see and end their own AGI scripts;
+  admins those of everybody, and they see the processes of the host, which
+  cannot be ended here. Addresses and mount points are only sent to admins,
+  and with `-allow_hardware_management=false` only scripts are shown.
+  Most scripts end within milliseconds, so the registry remembers the last run
+  of each for 10 seconds (`RecentRuntimes`) and the lists show it greyed out.
+  CPU use is the share of all processors, as Windows shows it.
+- **Measuring:** [`src/mod/info/perfmon/`](src/mod/info/perfmon/) takes a
+  sample a second, only while somebody asks (it stops 30 seconds after the
+  last request), and [`src/mod/info/procinfo/`](src/mod/info/procinfo/) lists
+  the processes, also for the AGI `sysinfo` library. The graphs run about one
+  sample behind, so they can move all the time (`TM.time` in `js/graph.js`).
+- **Device Manager** ([`src/web/Device Manager/`](src/web/Device%20Manager/),
+  back end [`src/devicemgr.go`](src/devicemgr.go) at `/system/devicemgr/*`,
+  registered from Go and only on Windows and Linux): devices by type, by
+  connection, disks on their controllers, and the USB tree with free ports.
+  It is in the group `Internals` and needs a grant, as serial numbers
+  are in the list. The page polls the cheap `revision` and loads the list
+  again when it changes.
+- **Finding devices:** [`src/mod/info/hwdev/`](src/mod/info/hwdev/) builds the
+  tree with SetupAPI on Windows and from sysfs on Linux, plus the memory
+  modules from [`src/mod/info/smbios/`](src/mod/info/smbios/). The Linux
+  parsers read through `sysfs.Tree` ([`src/mod/info/sysfs/`](src/mod/info/sysfs/)),
+  so their tests run on every system from a tree in memory. A new `class`
+  needs a name in `DM.className` and an icon in `js/icons.js`, a new detail
+  key a line in `js/details.js`, all with their translations.
+
 ## What Backup Center is
 
 Mirror, sync and versioned backups of a user's folders to another drive or
