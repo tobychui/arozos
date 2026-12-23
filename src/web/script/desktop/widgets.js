@@ -102,7 +102,9 @@ function widgetStr(key, fallback){
 }
 
 function widgetEsc(text){
-    return $("<div></div>").text(text == null ? "" : String(text)).html();
+    return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 //The mobile home screen (script/mobile/home.js) draws the same widgets in its own box, state.root
