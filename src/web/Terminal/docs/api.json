@@ -616,7 +616,7 @@
         {
           "name": "share.shareFile",
           "sig": "share.shareFile(vpath, timeoutSec)",
-          "desc": "Create a public share link. timeoutSec=0 returns the file's existing share (or creates one) with no expiry; timeoutSec>0 always creates a separate share that expires after that many seconds. Returns the share UUID.",
+          "desc": "Create a public share link. timeoutSec=0 returns the file's existing share, unless it has expired, or creates one with no expiry; timeoutSec>0 always creates a separate share that expires after that many seconds. Returns the share UUID.",
           "ret": "string (uuid)",
           "since": "1.5",
           "example": "requirelib(\"share\");\nvar uuid = share.shareFile(\"user:/report.pdf\", 3600);"
@@ -632,9 +632,15 @@
         {
           "name": "share.checkShareExists",
           "sig": "share.checkShareExists(shareUUID)",
-          "desc": "Return true if the share UUID is still valid.",
+          "desc": "Return true while the share link works, false when it does not exist or has expired.",
           "ret": "bool",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "false as soon as the share expires, not after the nightly clean-up."
+            }
+          ],
           "example": "requirelib(\"share\");\nif (share.checkShareExists(uuid)) sendOK();"
         },
         {
@@ -651,14 +657,26 @@
           "desc": "Return the share UUID for the given file, or null if it is not shared.",
           "ret": "string | null",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "No longer returns shares that have expired."
+            }
+          ],
           "example": "requirelib(\"share\");\nvar sid = share.getFileShareUUID(\"user:/report.pdf\");"
         },
         {
           "name": "share.checkSharePermission",
           "sig": "share.checkSharePermission(shareUUID)",
-          "desc": "Return the audience of a share: \"anyone\", \"signedin\", \"samegroup\", \"groups\" or \"users\"; null when the share does not exist.",
+          "desc": "Return the audience of a share: \"anyone\", \"signedin\", \"samegroup\", \"groups\" or \"users\"; null when the share does not exist or has expired.",
           "ret": "string | null",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "null for shares that have expired."
+            }
+          ],
           "example": "requirelib(\"share\");\nvar perm = share.checkSharePermission(uuid);"
         }
       ]

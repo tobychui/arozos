@@ -334,6 +334,8 @@ func (s *Manager) GetShareObjectFromUserAndVpath(userinfo *user.User, vpath stri
 	return s.options.ShareEntryTable.GetShareObjectFromPathHash(ps)
 }
 
+// GetShareObjectFromUUID returns a share, also when it has expired. Use
+// GetActiveShare to know whether its link works
 func (s *Manager) GetShareObjectFromUUID(uuid string) *shareEntry.ShareOption {
 	return s.options.ShareEntryTable.GetShareObjectFromUUID(uuid)
 }

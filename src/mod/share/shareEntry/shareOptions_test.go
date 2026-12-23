@@ -283,6 +283,38 @@ func TestCreateShare_MultipleSharesOnOnePath(t *testing.T) {
 	}
 }
 
+// A link that has expired must not be handed out as the link of the file
+func TestCreateNewShare_ExpiredShare(t *testing.T) {
+	fsh, root := newTestFSH(t)
+	vpath := writeUserFile(t, root, "alice", "notes.txt", false)
+	table := newTestTable(t)
+	expireAt := time.Now().Unix() + 3600
+	expired, err := table.CreateShare(fsh, vpath, "alice", ShareSettings{ExpireAt: &expireAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table.mu.Lock()
+	table.byUUID[expired.UUID].ExpireAt = time.Now().Unix() - 1
+	table.mu.Unlock()
+
+	if got := table.GetShareObjectFromPathHash(expired.PathHash); got != nil {
+		t.Errorf("found the expired share %q", got.UUID)
+	}
+	fresh, err := table.CreateNewShare(fsh, vpath, "alice", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.UUID == expired.UUID {
+		t.Fatal("CreateNewShare returned the expired share")
+	}
+	if got := table.GetShareUUIDFromPathHash(expired.PathHash); got != fresh.UUID {
+		t.Errorf("the link of the file is %q, want %q", got, fresh.UUID)
+	}
+	if len(table.GetSharesFromPathHash(expired.PathHash)) != 2 {
+		t.Error("the expired share has to stay in the list until it is removed")
+	}
+}
+
 func TestCreateShare_InvalidSettings(t *testing.T) {
 	fsh, root := newTestFSH(t)
 	vpath := writeUserFile(t, root, "alice", "notes.txt", false)

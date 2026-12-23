@@ -29,7 +29,7 @@ import (
 
 // handleShareUpload handles POST /share/upload/{uuid}/{subfolder...}
 func (s *Manager) handleShareUpload(w http.ResponseWriter, r *http.Request, id string, subfolder string) {
-	so := s.lookupActiveShare(id)
+	so := s.GetActiveShare(id)
 	if so == nil {
 		http.NotFound(w, r)
 		return
