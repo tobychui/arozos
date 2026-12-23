@@ -95,6 +95,6 @@ func (d *DockerManager) HandleContainerLogs(w http.ResponseWriter, r *http.Reque
 	}
 	defer conn.Close()
 
-	cmd := exec.Command("docker", "logs", "-f", "--tail", "200", ref)
+	cmd := dockerCommand("logs", "-f", "--tail", "200", ref)
 	streamCommandToWS(conn, cmd)
 }

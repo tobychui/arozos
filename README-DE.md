@@ -30,7 +30,7 @@ Mit **[Neu]** markierte Punkte sind kürzlich hinzugekommen.
 | Minimum | 512 MB Arbeitsspeicher und 1,5 GB Speicherplatz (z. B. Raspberry Pi Zero W) |
 | Empfohlen | 4 GB Arbeitsspeicher oder mehr (z. B. Raspberry Pi 4 / 5 oder ein x86-Mini-PC) |
 | Betriebssystem | Debian-basiertes Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian), Windows oder macOS. Einige Hardwarefunktionen gibt es nur unter Linux |
-| Optional | ffmpeg (Medienkonvertierung), mdadm (RAID), nmcli oder wpa_supplicant (WLAN), Docker (Container) |
+| Optional | ffmpeg (Medienkonvertierung), mdadm (RAID), nmcli oder wpa_supplicant (WLAN), Docker (Container; unter macOS mit Docker Desktop, OrbStack oder Colima) |
 | Client | Jeder moderne Browser auf Computer, Tablet oder Smartphone |
 
 ## Aus dem Quellcode bauen

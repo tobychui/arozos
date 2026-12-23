@@ -143,7 +143,7 @@ func DockerServiceInit() {
 	adminRouter.HandleFunc("/system/docker/daemon/get", dm.HandleDaemonGet)
 	adminRouter.HandleFunc("/system/docker/daemon/save", dm.HandleDaemonSave)
 
-	//Daemon service lifecycle control (systemd on Linux).
+	//Daemon service lifecycle control (systemd on Linux, the engine app on macOS).
 	adminRouter.HandleFunc("/system/docker/service/status", dm.HandleServiceStatus)
 	adminRouter.HandleFunc("/system/docker/service/action", dm.HandleServiceAction)
 
@@ -165,8 +165,13 @@ func DockerServiceInit() {
 	})
 
 	//Bring up any compose stack that is not marked .disabled (mirrors how
-	//SubserviceInit auto-starts non-suspended subservices at boot).
-	dm.AutoStartStacks()
+	//SubserviceInit auto-starts non-suspended subservices at boot). On macOS the
+	//engine may still have to be started, then the stacks wait for it.
+	dm.AutoStartStacksWhenReady()
 
-	systemWideLogger.PrintAndLog("Docker", "Docker management enabled (engine "+dm.GetEngineStatus().ServerVersion+")", nil)
+	if dm.EngineRunning() {
+		systemWideLogger.PrintAndLog("Docker", "Docker management enabled (engine "+dm.GetEngineStatus().ServerVersion+")", nil)
+	} else {
+		systemWideLogger.PrintAndLog("Docker", "Docker management enabled, the engine is not running yet", nil)
+	}
 }

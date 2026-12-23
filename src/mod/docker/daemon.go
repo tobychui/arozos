@@ -4,7 +4,7 @@ package docker
 	daemon.go
 
 	Docker daemon configuration (daemon.json) view/edit. The on-disk location is
-	resolved per-platform (daemon_linux.go / daemon_other.go). Editing is only
+	resolved per-platform (daemon_linux.go / daemon_darwin.go / daemon_other.go). Editing is only
 	offered when the arozos process can actually write to the config directory;
 	otherwise the config is exposed read-only.
 
@@ -29,6 +29,8 @@ type DaemonConfig struct {
 	Content  string `json:"content"`  // current file content ("" if absent)
 	Exists   bool   `json:"exists"`   // whether the file currently exists
 	Editable bool   `json:"editable"` // whether arozos can write the config dir
+
+	RestartCommand string `json:"restartCommand,omitempty"` // command that applies a change, where it is not systemctl
 }
 
 // daemonConfigSaveRequest is the JSON body for saving daemon.json.
@@ -36,9 +38,13 @@ type daemonConfigSaveRequest struct {
 	Content string `json:"content"`
 }
 
-// daemonConfigEditable reports whether the config directory is writable by the
+// daemonConfigEditable reports whether the config is a JSON file (Colima keeps
+// its own in YAML, shown read only) in a directory that is writable by the
 // arozos process, by creating and removing a probe file.
 func daemonConfigEditable(path string) bool {
+	if filepath.Ext(path) != ".json" {
+		return false
+	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".arozos-docker-*")
 	if err != nil {
@@ -52,7 +58,7 @@ func daemonConfigEditable(path string) bool {
 // GetDaemonConfig reads the current daemon.json (if any) and reports editability.
 func (d *DockerManager) GetDaemonConfig() DaemonConfig {
 	path := daemonConfigPath()
-	cfg := DaemonConfig{Path: path}
+	cfg := DaemonConfig{Path: path, RestartCommand: daemonRestartCommand()}
 	if data, err := os.ReadFile(path); err == nil {
 		cfg.Content = string(data)
 		cfg.Exists = true

@@ -86,6 +86,9 @@ func TestNewDockerManagerWhenUnavailable(t *testing.T) {
 	if dm == nil {
 		t.Fatal("NewDockerManager() returned nil manager despite nil error")
 	}
+	if !dm.EngineRunning() {
+		t.Skip("the engine app of this Mac is installed but not running")
+	}
 	status := dm.GetEngineStatus()
 	if !status.Available {
 		t.Error("GetEngineStatus().Available = false on a constructed manager")

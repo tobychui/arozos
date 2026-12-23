@@ -32,15 +32,20 @@ const (
 	launcherProject    = "https://github.com/aroz-online/launcher"
 )
 
-// hasDesktopDocker reports whether Docker comes as Docker Desktop on goos
-func hasDesktopDocker(goos string) bool {
-	return goos == "windows" || goos == "darwin"
-}
-
 // dockerUnavailable explains a failed docker.NewDockerManager
 func dockerUnavailable(goos string, err error) settingUnavailable {
 	if errors.Is(err, docker.ErrDaemonUnreachable) {
-		if hasDesktopDocker(goos) {
+		if goos == "darwin" {
+			//With an engine app installed the pages stay on and can start it
+			return settingUnavailable{
+				Code:    "docker_no_engine_mac",
+				Reason:  "The docker command is installed, but this Mac has no Docker engine that ArozOS can reach.",
+				Fix:     "Install Docker Desktop, OrbStack or Colima, start it as the user ArozOS runs as, then restart ArozOS.",
+				Command: "brew install colima docker-compose && colima start",
+				Link:    dockerDesktopGuide,
+			}
+		}
+		if goos == "windows" {
 			return settingUnavailable{
 				Code:   "docker_stopped_desktop",
 				Reason: "Docker is installed, but ArozOS cannot reach the Docker engine.",
@@ -54,7 +59,16 @@ func dockerUnavailable(goos string, err error) settingUnavailable {
 			Command: "sudo systemctl enable --now docker",
 		}
 	}
-	if hasDesktopDocker(goos) {
+	if goos == "darwin" {
+		return settingUnavailable{
+			Code:    "docker_missing_mac",
+			Reason:  "Docker is not installed on this Mac.",
+			Fix:     "Install Docker Desktop, OrbStack or Colima, start it as the user ArozOS runs as, then restart ArozOS.",
+			Command: "brew install colima docker docker-compose && colima start",
+			Link:    dockerDesktopGuide,
+		}
+	}
+	if goos == "windows" {
 		return settingUnavailable{
 			Code:   "docker_missing_desktop",
 			Reason: "Docker is not installed on this host.",

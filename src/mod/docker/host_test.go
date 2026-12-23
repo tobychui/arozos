@@ -13,6 +13,9 @@ func TestGetHostStats(t *testing.T) {
 	dm := &DockerManager{Options: &Options{}}
 	s := dm.GetHostStats()
 
+	if s.HostOS != runtime.GOOS {
+		t.Errorf("HostOS = %q, want %q", s.HostOS, runtime.GOOS)
+	}
 	if s.CPUCores <= 0 {
 		t.Errorf("CPUCores = %d, want > 0", s.CPUCores)
 	}

@@ -212,7 +212,13 @@
                 "console/shell": "Shell：",
                 "console/reconnect": "重新連線",
                 "console/closed": "工作階段已結束",
-                "console/connError": "主控台連線錯誤。"
+                "console/connError": "主控台連線錯誤。",
+                "wait/title": "仍在處理中…",
+                "wait/hide": "隱藏",
+                "wait/elapsed": "{action}（{n} 秒）",
+                "wait/macTitle": "請查看 Mac 的螢幕",
+                "wait/macBody": "macOS 可能正在詢問是否允許存取某個資料夾。這個詢問只會出現在執行 ArozOS 的 Mac 螢幕上，在有人回應之前，這裡不會有任何反應。詢問中顯示的名稱可能是 ArozOS、終端機或您的 Docker 應用程式。如果您不在該 Mac 旁邊，請使用「螢幕共享」。",
+                "wait/macVolume": "此資料夾受 macOS 保護。容器第一次使用它時，macOS 會在執行 ArozOS 的 Mac 螢幕上要求授權，在有人允許之前，這裡不會有任何反應。"
             },
             "titles": {
                 "Open in window": "在視窗中開啟"
@@ -432,7 +438,13 @@
                 "console/shell": "Shell：",
                 "console/reconnect": "重新連線",
                 "console/closed": "工作階段已結束",
-                "console/connError": "主控台連線錯誤。"
+                "console/connError": "主控台連線錯誤。",
+                "wait/title": "仍在處理中…",
+                "wait/hide": "隱藏",
+                "wait/elapsed": "{action}（{n} 秒）",
+                "wait/macTitle": "請查看 Mac 的螢幕",
+                "wait/macBody": "macOS 可能正在詢問是否允許存取某個資料夾。這個詢問只會出現在執行 ArozOS 的 Mac 螢幕上，在有人回應之前，這裡不會有任何反應。詢問中顯示的名稱可能是 ArozOS、終端機或你的 Docker 應用程式。如果你不在該 Mac 旁邊，請使用「螢幕共享」。",
+                "wait/macVolume": "此資料夾受 macOS 保護。容器第一次使用它時，macOS 會在執行 ArozOS 的 Mac 螢幕上要求授權，在有人允許之前，這裡不會有任何反應。"
             },
             "titles": {
                 "Open in window": "在視窗中開啟"
@@ -652,7 +664,13 @@
                 "console/shell": "Shell：",
                 "console/reconnect": "重新连接",
                 "console/closed": "会话已关闭",
-                "console/connError": "控制台连接错误。"
+                "console/connError": "控制台连接错误。",
+                "wait/title": "仍在处理中…",
+                "wait/hide": "隐藏",
+                "wait/elapsed": "{action}（{n} 秒）",
+                "wait/macTitle": "请查看 Mac 的屏幕",
+                "wait/macBody": "macOS 可能正在询问是否允许访问某个文件夹。这个询问只会出现在运行 ArozOS 的 Mac 屏幕上，在有人回应之前，这里不会有任何反应。询问中显示的名称可能是 ArozOS、终端或您的 Docker 应用。如果您不在该 Mac 旁边，请使用“屏幕共享”。",
+                "wait/macVolume": "此文件夹受 macOS 保护。容器第一次使用它时，macOS 会在运行 ArozOS 的 Mac 屏幕上请求授权，在有人允许之前，这里不会有任何反应。"
             },
             "titles": {
                 "Open in window": "在窗口中打开"
@@ -872,7 +890,13 @@
                 "console/shell": "Shell:",
                 "console/reconnect": "Reconnect",
                 "console/closed": "session closed",
-                "console/connError": "Console connection error."
+                "console/connError": "Console connection error.",
+                "wait/title": "Still working…",
+                "wait/hide": "Hide",
+                "wait/elapsed": "{action} ({n} s)",
+                "wait/macTitle": "Check the screen of the Mac",
+                "wait/macBody": "macOS may be asking for permission to access a folder. It asks only on the screen of the Mac running ArozOS, and nothing happens here until someone answers. The request may name ArozOS, Terminal or your Docker app. If you are not at the Mac, use Screen Sharing.",
+                "wait/macVolume": "macOS protects this folder. The first time a container uses it, macOS asks for permission on the screen of the Mac running ArozOS, and nothing happens here until someone allows it."
             },
             "titles": {
                 "Open in window": "Open in window"
@@ -1092,7 +1116,13 @@
                 "console/shell": "シェル:",
                 "console/reconnect": "再接続",
                 "console/closed": "セッションが終了しました",
-                "console/connError": "コンソールの接続エラー。"
+                "console/connError": "コンソールの接続エラー。",
+                "wait/title": "処理を続けています…",
+                "wait/hide": "隠す",
+                "wait/elapsed": "{action}（{n} 秒）",
+                "wait/macTitle": "Mac の画面を確認してください",
+                "wait/macBody": "macOS がフォルダへのアクセス許可を求めている可能性があります。確認は ArozOS を実行している Mac の画面にだけ表示され、誰かが応答するまでここでは何も進みません。確認には ArozOS、ターミナル、または Docker アプリの名前が表示されることがあります。Mac の前にいない場合は、画面共有を使用してください。",
+                "wait/macVolume": "このフォルダは macOS によって保護されています。コンテナが初めて使用するとき、ArozOS を実行している Mac の画面で macOS が許可を求めます。誰かが許可するまで、ここでは何も進みません。"
             },
             "titles": {
                 "Open in window": "ウィンドウで開く"
@@ -1312,7 +1342,13 @@
                 "console/shell": "셸:",
                 "console/reconnect": "다시 연결",
                 "console/closed": "세션이 종료됨",
-                "console/connError": "콘솔 연결 오류."
+                "console/connError": "콘솔 연결 오류.",
+                "wait/title": "아직 처리 중입니다…",
+                "wait/hide": "숨기기",
+                "wait/elapsed": "{action} ({n}초)",
+                "wait/macTitle": "Mac 화면을 확인하세요",
+                "wait/macBody": "macOS가 폴더 접근 권한을 요청하고 있을 수 있습니다. 이 요청은 ArozOS가 실행 중인 Mac의 화면에만 표시되며, 누군가 응답할 때까지 여기서는 아무 일도 일어나지 않습니다. 요청에는 ArozOS, 터미널 또는 Docker 앱의 이름이 표시될 수 있습니다. Mac 앞에 있지 않다면 화면 공유를 사용하세요.",
+                "wait/macVolume": "이 폴더는 macOS가 보호합니다. 컨테이너가 이 폴더를 처음 사용할 때 ArozOS가 실행 중인 Mac의 화면에서 macOS가 권한을 요청하며, 누군가 허용할 때까지 여기서는 아무 일도 일어나지 않습니다."
             },
             "titles": {
                 "Open in window": "창에서 열기"

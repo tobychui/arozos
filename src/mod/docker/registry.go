@@ -17,7 +17,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,7 +43,7 @@ func dockerConfigPath() (string, error) {
 	if dc := os.Getenv("DOCKER_CONFIG"); dc != "" {
 		return filepath.Join(dc, "config.json"), nil
 	}
-	home, err := os.UserHomeDir()
+	home, err := hostHomeDir()
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +96,7 @@ func (d *DockerManager) Login(registry, username, password string) error {
 		args = append(args, registry)
 	}
 
-	cmd := exec.Command("docker", args...)
+	cmd := dockerCommand(args...)
 	cmd.Stdin = strings.NewReader(password)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

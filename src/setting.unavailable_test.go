@@ -25,7 +25,8 @@ func TestDockerUnavailable(t *testing.T) {
 	}{
 		{"linux without docker", "linux", docker.ErrDockerNotInstalled, "docker_missing", true, true},
 		{"windows without docker", "windows", docker.ErrDockerNotInstalled, "docker_missing_desktop", false, true},
-		{"mac without docker", "darwin", docker.ErrDockerNotInstalled, "docker_missing_desktop", false, true},
+		{"mac without docker", "darwin", docker.ErrDockerNotInstalled, "docker_missing_mac", true, true},
+		{"mac without an engine", "darwin", fmt.Errorf("%w: refused", docker.ErrDaemonUnreachable), "docker_no_engine_mac", true, true},
 		{"linux daemon stopped", "linux", fmt.Errorf("%w: refused", docker.ErrDaemonUnreachable), "docker_stopped", true, false},
 		{"windows engine stopped", "windows", fmt.Errorf("%w: refused", docker.ErrDaemonUnreachable), "docker_stopped_desktop", false, false},
 		{"unknown error reads as missing", "linux", errors.New("odd"), "docker_missing", true, true},

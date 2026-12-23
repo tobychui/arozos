@@ -6,7 +6,7 @@ package docker
 	Core DockerManager type and its constructor. Mirrors the constructor-error
 	pattern used by mod/disk/raid (NewRaidManager): NewDockerManager returns a
 	non-nil error whenever Docker is not actually usable on this host (CLI
-	missing or daemon unreachable), so the caller in src/docker.go can leave the
+	missing or daemon unreachable, unless its engine app can still be started), so the caller in src/docker.go can leave the
 	package-level dockerManager nil and skip registering any endpoints/UI — the
 	exact same shape as `if raidManager != nil { ... }`.
 
@@ -16,13 +16,9 @@ package docker
 */
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
-	"os/exec"
-	"strings"
 
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/utils"
@@ -37,30 +33,35 @@ type DockerManager struct {
 	Options          *Options
 	composeAvailable bool   //Whether `docker compose` v2 plugin is usable
 	composeVersion   string //Compose plugin version string, empty if unavailable
-	serverVersion    string //Cached docker engine version from construction-time detection
+	composeBinary    string //Compose binary to run, empty when it is a plugin of the docker CLI
+	serverVersion    string //Cached docker engine version from construction-time detection, empty if it was not running
 }
 
 // NewDockerManager probes the host for a usable Docker installation and returns
 // a manager only when the CLI is present AND the daemon is reachable. A non-nil
 // error means Docker management should stay disabled on this host.
+//
+// On macOS the engine is an app that may be started after ArozOS, also by
+// ArozOS, so an installed app is enough there.
 func NewDockerManager(options Options) (*DockerManager, error) {
 	if err := detectDockerCLI(); err != nil {
 		return nil, err
 	}
 
 	serverVersion, err := detectDockerEngine()
-	if err != nil {
+	if err != nil && !engineMayStartLater() {
 		return nil, err
 	}
 
 	//Compose detection is non-fatal: the engine is still usable for plain
 	//container/image management even when the compose plugin is missing.
-	composeVersion, composeErr := detectComposePlugin()
+	composeVersion, composeBinary, composeErr := detectCompose()
 
 	manager := &DockerManager{
 		Options:          &options,
 		composeAvailable: composeErr == nil,
 		composeVersion:   composeVersion,
+		composeBinary:    composeBinary,
 		serverVersion:    serverVersion,
 	}
 
@@ -76,19 +77,29 @@ func (d *DockerManager) ComposeAvailable() bool {
 	return d.composeAvailable
 }
 
-// GetEngineStatus returns the current engine capability summary. The cached
-// construction-time values are used as a fallback; a fresh `docker version`
-// call enriches them with API version / OS / arch when the daemon answers.
+// EngineRunning reports whether the engine answered when ArozOS started
+func (d *DockerManager) EngineRunning() bool {
+	return d.serverVersion != ""
+}
+
+// engineAnswers asks the engine now
+func (d *DockerManager) engineAnswers() bool {
+	return d.GetEngineStatus().Available
+}
+
+// GetEngineStatus returns the current engine capability summary. A fresh
+// `docker version` call tells whether the daemon answers and adds its API
+// version / OS / arch; the version found at construction time is the fallback.
 func (d *DockerManager) GetEngineStatus() EngineStatus {
 	status := EngineStatus{
-		Available:        true,
 		ServerVersion:    d.serverVersion,
 		ComposeAvailable: d.composeAvailable,
 		ComposeVersion:   d.composeVersion,
 	}
 
-	out, err := runDocker("version", "--format", "{{json .}}")
+	out, err := runDockerTimeout(statusTimeout, "version", "--format", "{{json .}}")
 	if err == nil {
+		status.Available = true
 		if parsed, perr := parseDockerVersionJSON(out); perr == nil {
 			if parsed.Server.Version != "" {
 				status.ServerVersion = parsed.Server.Version
@@ -117,22 +128,4 @@ func parseDockerVersionJSON(out []byte) (dockerVersionOutput, error) {
 	var parsed dockerVersionOutput
 	err := json.Unmarshal(out, &parsed)
 	return parsed, err
-}
-
-// runDocker runs the docker CLI with the given args and returns stdout. On a
-// non-zero exit the trimmed stderr (or the raw exec error if stderr was empty)
-// is returned as the error so callers can surface a meaningful message.
-func runDocker(args ...string) ([]byte, error) {
-	cmd := exec.Command("docker", args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return stdout.Bytes(), errors.New(msg)
-	}
-	return stdout.Bytes(), nil
 }

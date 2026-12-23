@@ -30,7 +30,7 @@ ArozOS 是以 Go 語言編寫、可自行架設的網頁桌面與 NAS 作業系�
 | 最低需求 | 512 MB 記憶體與 1.5 GB 儲存空間（例如樹莓派 Zero W） |
 | 建議配置 | 4 GB 以上記憶體（例如樹莓派 4 / 5 或 x86 迷你電腦） |
 | 作業系統 | 基於 Debian 的 Linux（Debian、Ubuntu、Raspberry Pi OS、Armbian）、Windows 或 macOS。部分硬體功能僅限 Linux |
-| 選用 | ffmpeg（媒體轉碼）、mdadm（RAID）、nmcli 或 wpa_supplicant（Wi-Fi）、Docker（容器） |
+| 選用 | ffmpeg（媒體轉碼）、mdadm（RAID）、nmcli 或 wpa_supplicant（Wi-Fi）、Docker（容器；macOS 上使用 Docker Desktop、OrbStack 或 Colima） |
 | 用戶端 | 電腦、平板或手機上的任何現代瀏覽器 |
 
 ## 從原始碼建置

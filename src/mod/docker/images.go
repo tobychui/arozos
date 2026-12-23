@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strings"
 
@@ -133,6 +132,6 @@ func (d *DockerManager) HandleImagePull(w http.ResponseWriter, r *http.Request) 
 	}
 	defer conn.Close()
 
-	cmd := exec.Command("docker", "pull", ref)
+	cmd := dockerCommand("pull", ref)
 	streamCommandToWS(conn, cmd)
 }
