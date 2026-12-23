@@ -13,7 +13,7 @@ package main
 	Serial numbers and addresses are in there, so it is in a group that needs a
 	grant: administrators have it, others only when their permission group names
 	it. Not on systems hwdev cannot read, nor with
-	-allow_hardware_management=false.
+	-enable_hwman=false.
 */
 
 import (
@@ -88,5 +88,5 @@ func DeviceManagerInit() {
 
 // deviceManagerAvailable tells if this server can and may show its hardware
 func deviceManagerAvailable(goos string, allowed bool) bool {
-	return allowed && (goos == "windows" || goos == "linux")
+	return allowed && (goos == "windows" || goos == "linux" || goos == "darwin")
 }

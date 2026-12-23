@@ -16,7 +16,7 @@ package main
 
 	The measuring is done by mod/info/perfmon and mod/info/procinfo, the
 	scripts are tracked by mod/agi (agi.vm_registry.go). With
-	-allow_hardware_management=false nothing about the host is told, only the
+	-enable_hwman=false nothing about the host is told, only the
 	scripts are left.
 */
 

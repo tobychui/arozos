@@ -13,7 +13,9 @@ import (
 	the computer and its main board, the firmware version, and every memory
 	slot with the module in it. Windows hands them out through
 	GetSystemFirmwareTable; Linux shows them in /sys/firmware/dmi/tables, to
-	root only. Boards without them (most ARM ones) return ErrUnavailable.
+	root only. Macs have them in the IOKit registry, or tell the same in their
+	device tree (apple.go). Boards without them (most ARM ones) return
+	ErrUnavailable.
 
 	Parse takes whatever the firmware wrote, so it checks every length.
 */
@@ -55,15 +57,6 @@ type MemoryModule struct {
 	Manufacturer string `json:"manufacturer"`
 	PartNumber   string `json:"partNumber"`
 	Serial       string `json:"serial"`
-}
-
-// Read asks the firmware of this computer
-func Read() (*Info, error) {
-	table, err := readTable()
-	if err != nil {
-		return nil, err
-	}
-	return Parse(table), nil
 }
 
 const (

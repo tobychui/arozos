@@ -3,8 +3,9 @@
 // device says about itself. It is the back end of the Device Manager.
 //
 // Windows is asked through SetupAPI and the USB hub driver, Linux is read from
-// /sys (scan_sysfs.go, which builds and is tested everywhere). Nothing here
-// starts a program, needs CGO or changes a device.
+// /sys (scan_sysfs.go) and macOS from its IOKit registry (scan_ioreg.go); these
+// two build and are tested everywhere. Nothing here starts a program, needs CGO
+// or changes a device.
 package hwdev
 
 import (
@@ -19,7 +20,7 @@ import (
 	"imuslab.com/arozos/mod/info/smbios"
 )
 
-// ErrUnsupported is returned on systems other than Windows and Linux
+// ErrUnsupported is returned on systems other than Windows, Linux and macOS
 var ErrUnsupported = errors.New("hwdev: listing devices is not supported on this system")
 
 // RootID is the ID of the computer itself, the top of the tree
@@ -104,7 +105,7 @@ type Driver struct {
 
 // Disk is what a disk drive or RAID array adds
 type Disk struct {
-	Name      string   `json:"name"` //0, 1, ... on Windows, sda on Linux
+	Name      string   `json:"name"` //0, 1, ... on Windows, sda on Linux, disk0 on macOS
 	Bus       string   `json:"bus"`  //how it is connected
 	Kind      string   `json:"kind"` //hdd, ssd, card; "" when unknown
 	Size      uint64   `json:"size"`
@@ -122,7 +123,7 @@ type Disk struct {
 type Volume struct {
 	Name       string `json:"name"`            //C: or sda1
 	Label      string `json:"label,omitempty"` //
-	Mount      string `json:"mount,omitempty"` //where Linux mounts it
+	Mount      string `json:"mount,omitempty"` //where Linux and macOS mount it
 	FileSystem string `json:"fileSystem,omitempty"`
 	Size       uint64 `json:"size"`
 	Free       uint64 `json:"free"`
@@ -236,7 +237,11 @@ func finish(hostname string, info *smbios.Info, found []*Device) []*Device {
 	root := &Device{ID: RootID, Name: hostname, Class: ClassComputer, Status: StatusOK, Manufacturer: info.System.Manufacturer}
 	root.detail("model", info.System.Name)
 	root.detail("board", strings.TrimSpace(info.Board.Manufacturer+" "+info.Board.Name))
-	root.detail("bios", strings.TrimSpace(info.BIOS.Vendor+" "+info.BIOS.Version))
+	if strings.HasPrefix(info.BIOS.Vendor, "Apple") { //which never called it a BIOS
+		root.detail("firmware", info.BIOS.Version)
+	} else {
+		root.detail("bios", strings.TrimSpace(info.BIOS.Vendor+" "+info.BIOS.Version))
+	}
 	root.detail("biosDate", info.BIOS.Date)
 
 	out := []*Device{root}
@@ -275,8 +280,14 @@ func memoryModules(info *smbios.Info) []*Device {
 		}
 		d := &Device{ID: "memory" + itoa(i), Parent: RootID, Class: ClassMemory, Manufacturer: m.Manufacturer, Location: strings.TrimSpace(m.Slot + " " + m.Bank)}
 		d.Name = strings.TrimSpace(m.Manufacturer + " " + m.PartNumber)
+		if m.PartNumber == "" && m.Manufacturer != "" {
+			d.Name = strings.TrimSpace(m.Manufacturer + " " + m.Type) //soldered in, as in a Mac
+		}
 		if d.Name == "" {
 			d.Name = m.Slot
+		}
+		if d.Name == "" {
+			d.Name = strings.TrimSpace(m.Type + " memory")
 		}
 		d.detail("capacity", strconv.FormatUint(m.Size, 10))
 		d.detail("memoryType", strings.TrimSpace(m.Type+" "+m.FormFactor))

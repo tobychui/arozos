@@ -60,6 +60,18 @@ func TestFinishMakesATree(t *testing.T) {
 	}
 }
 
+// A Mac calls its firmware by that name, and its memory has no part number
+func TestFinishOnAMac(t *testing.T) {
+	info := &smbios.Info{BIOS: smbios.BIOS{Vendor: "Apple", Version: "iBoot-1"}, Memory: []smbios.MemoryModule{{Size: 16 << 30, Type: "LPDDR5", Manufacturer: "Micron"}, {Size: 1 << 30, Type: "LPDDR5"}}}
+	list := finish("mac", info, nil)
+	if d := detailsOf(list[0]); d["firmware"] != "iBoot-1" || d["bios"] != "" {
+		t.Errorf("computer = %v", d)
+	}
+	if len(list) != 3 || list[1].Name != "Micron LPDDR5" || list[2].Name != "LPDDR5 memory" {
+		t.Errorf("memory = %+v", list[1:])
+	}
+}
+
 func TestEmptyPorts(t *testing.T) {
 	hub := &Device{ID: "hub", USB: &USB{Ports: []Port{{Number: 3}, {Number: 1}, {Number: 2}}}}
 	emptyPorts([]*Device{hub, {ID: "key", Parent: "hub", USB: &USB{Port: 2}}, {ID: "disk", Parent: "hub"}, {ID: "far", Parent: "other", USB: &USB{Port: 3}}})

@@ -465,8 +465,8 @@ per pool "other permission" and bridging a drive into another pool.
 ## What the Task Manager and the Device Manager are
 
 Two WebApps that show what the host is doing and what it is made of. Both read
-the system directly (Win32 API, `/proc` and `/sys`): no CGO and no helper
-programs.
+the system directly (Win32 API, `/proc` and `/sys`, IOKit on macOS): no CGO
+and no helper programs.
 
 - **Task Manager** ([`src/web/Task Manager/`](src/web/Task%20Manager/), group
   Internals with `OpenToAll`, back end [`src/taskmgr.go`](src/taskmgr.go) at
@@ -475,7 +475,7 @@ programs.
   Startup, App history and Services. Users see and end their own AGI scripts;
   admins those of everybody, and they see the processes of the host, which
   cannot be ended here. Addresses and mount points are only sent to admins,
-  and with `-allow_hardware_management=false` only scripts are shown.
+  and with `-enable_hwman=false` only scripts are shown.
   Most scripts end within milliseconds, so the registry remembers the last run
   of each for 10 seconds (`RecentRuntimes`) and the lists show it greyed out.
   CPU use is the share of all processors, as Windows shows it.
@@ -486,15 +486,17 @@ programs.
   sample behind, so they can move all the time (`TM.time` in `js/graph.js`).
 - **Device Manager** ([`src/web/Device Manager/`](src/web/Device%20Manager/),
   back end [`src/devicemgr.go`](src/devicemgr.go) at `/system/devicemgr/*`,
-  registered from Go and only on Windows and Linux): devices by type, by
+  registered from Go, on Windows, Linux and macOS): devices by type, by
   connection, disks on their controllers, and the USB tree with free ports.
   It is in the group `Internals` and needs a grant, as serial numbers
   are in the list. The page polls the cheap `revision` and loads the list
   again when it changes.
 - **Finding devices:** [`src/mod/info/hwdev/`](src/mod/info/hwdev/) builds the
-  tree with SetupAPI on Windows and from sysfs on Linux, plus the memory
+  tree with SetupAPI on Windows, from sysfs on Linux and from the IOKit
+  registry on macOS (`scan_ioreg.go`), plus the memory
   modules from [`src/mod/info/smbios/`](src/mod/info/smbios/). The Linux
-  parsers read through `sysfs.Tree` ([`src/mod/info/sysfs/`](src/mod/info/sysfs/)),
+  parsers read through `sysfs.Tree` ([`src/mod/info/sysfs/`](src/mod/info/sysfs/))
+  and the macOS ones through `macinfo.Host` ([`src/mod/info/macinfo/`](src/mod/info/macinfo/)),
   so their tests run on every system from a tree in memory. A new `class`
   needs a name in `DM.className` and an icon in `js/icons.js`, a new detail
   key a line in `js/details.js`, all with their translations.
@@ -1034,7 +1036,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/office/`](src/mod/office/) — converters behind the `office` AGI library and the Office suite ([`src/web/Office/`](src/web/Office/), read its `README.md` first): one package per format — `docx` / `xlsx` / `pptx` and `odf` import and export, import-only `doc` / `xls` / `ppt` for Office 97-2003 (converted to OOXML), `pdf`; the map is in [`doc.go`](src/mod/office/doc.go).
 - [`src/mod/filesystem/metadata/pdfrender/`](src/mod/filesystem/metadata/pdfrender/) — pure Go PDF page renderer behind the File Manager's PDF thumbnails (`mod/filesystem/metadata/pdf.go`); parses untrusted files, so read its `README.md` rules before changing it.
 - [`src/mod/locale/`](src/mod/locale/) — serves [`src/system/locale/`](src/system/locale/) at `/SystemAO/locale/` and the system font library (see "System locale files and fonts").
-- [`src/mod/info/`](src/mod/info/) — reading the host: `perfmon` (load samples), `procinfo` (processes), `hwdev` (device tree), `smbios` (mainboard and memory modules), `sysfs` (Linux `/sys` and `/proc`, replaceable in tests), `threadtime` (CPU time of one thread); see "What the Task Manager and the Device Manager are".
+- [`src/mod/info/`](src/mod/info/) — reading the host: `perfmon` (load samples), `procinfo` (processes), `hwdev` (device tree), `smbios` (mainboard and memory modules), `sysfs` (Linux `/sys` and `/proc`, replaceable in tests), `macinfo` (the IOKit registry, sound and network names of macOS through purego, without CGO; replaceable in tests too. Ask it only for the properties you need, some are huge), `threadtime` (CPU time of one thread); see "What the Task Manager and the Device Manager are".
 - [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
 - [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.

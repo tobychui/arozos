@@ -129,7 +129,7 @@ func TestDeviceManagerAvailable(t *testing.T) {
 		goos    string
 		allowed bool
 		want    bool
-	}{{"windows", true, true}, {"linux", true, true}, {"linux", false, false}, {"darwin", true, false}}
+	}{{"windows", true, true}, {"linux", true, true}, {"linux", false, false}, {"darwin", true, true}, {"darwin", false, false}, {"freebsd", true, false}}
 	for _, c := range cases {
 		if got := deviceManagerAvailable(c.goos, c.allowed); got != c.want {
 			t.Errorf("%s, %v: %v", c.goos, c.allowed, got)

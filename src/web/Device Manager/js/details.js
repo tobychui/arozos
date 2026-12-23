@@ -9,6 +9,7 @@
             case "model": return [DM.T("detail/model", "Model"), x.value];
             case "board": return [DM.T("detail/board", "Mainboard"), x.value];
             case "bios": return [DM.T("detail/bios", "BIOS"), x.value];
+            case "firmware": return [DM.T("disk/firmware", "Firmware"), x.value];
             case "biosDate": return [DM.T("detail/biosDate", "BIOS date"), x.value.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, "$3-$1-$2")];
             case "capacity": return [DM.T("detail/capacity", "Capacity"), DM.bytes(x.value)];
             case "memoryType": return [DM.T("detail/memoryType", "Type"), x.value];

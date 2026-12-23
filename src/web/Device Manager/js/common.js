@@ -174,7 +174,8 @@ DM.diskPort = function (disk) {
     return disk.port && disk.bus !== "RAID" ? DM.T("disk/port", "{bus} port {port}", { bus: disk.bus, port: disk.port }) : disk.bus;
 };
 
-// diskTitle is what the system calls a disk: "Disk 0" on Windows, "sda" on Linux
+// diskTitle is what the system calls a disk: "Disk 0" on Windows, "sda" on Linux,
+// "disk0" on macOS
 DM.diskTitle = function (disk) {
     return /^\d+$/.test(disk.name) ? DM.T("disk/number", "Disk {n}", { n: disk.name }) : disk.name;
 };

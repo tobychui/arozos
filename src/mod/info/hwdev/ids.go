@@ -18,10 +18,10 @@ type idNames map[idKey]string
 
 // pciVendors is for systems without a database
 var pciVendors = map[string]string{
-	"1000": "Broadcom / LSI", "1002": "AMD", "1022": "AMD", "10de": "NVIDIA", "10ec": "Realtek", "1106": "VIA", "1179": "Toshiba",
+	"1000": "Broadcom / LSI", "1002": "AMD", "1022": "AMD", "106b": "Apple", "10de": "NVIDIA", "10ec": "Realtek", "1106": "VIA", "1179": "Toshiba",
 	"11ab": "Marvell", "1234": "QEMU", "126f": "Silicon Motion", "1344": "Micron", "1414": "Microsoft", "144d": "Samsung",
 	"14c3": "MediaTek", "14e4": "Broadcom", "15ad": "VMware", "15b3": "Mellanox", "15b7": "SanDisk", "168c": "Qualcomm Atheros",
-	"17cb": "Qualcomm", "1912": "Renesas", "1987": "Phison", "197b": "JMicron", "1ae0": "Google", "1af4": "Red Hat", "1b21": "ASMedia",
+	"17a0": "Genesys Logic", "17cb": "Qualcomm", "1912": "Renesas", "1987": "Phison", "197b": "JMicron", "1ae0": "Google", "1af4": "Red Hat", "1b21": "ASMedia",
 	"1b36": "Red Hat", "1b4b": "Marvell", "1b73": "Fresco Logic", "1c5c": "SK hynix", "1cc1": "ADATA", "1d0f": "Amazon", "1d6a": "Aquantia",
 	"1e0f": "KIOXIA", "1e49": "YMTC", "2646": "Kingston", "80ee": "VirtualBox", "8086": "Intel", "c0a9": "Crucial",
 }

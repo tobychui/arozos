@@ -154,7 +154,7 @@ func RunStartup() {
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)
 	TaskManagerInit()         //Task Manager WebApp: host load, AGI scripts and host processes
-	DeviceManagerInit()       //Device Manager WebApp: hardware tree of the host (Windows and Linux)
+	DeviceManagerInit()       //Device Manager WebApp: hardware tree of the host (Windows, Linux and macOS)
 	NotificationSettingInit() //Notification agents config + per-user preferences + desktop delivery endpoints
 	StartupFlagsInit()        //System BootFlag settibg
 	HardwarePowerInit()       //Start host power manager

@@ -370,40 +370,45 @@ func (s *sysScan) usbClass(at string) string {
 		}
 	}
 	for _, i := range s.interfaces(at) {
-		switch s.text(i + "/bInterfaceClass") {
-		case "0e":
-			take(ClassCamera, 9) //most cameras also have a microphone
-		case "e0":
-			if s.text(i+"/bInterfaceSubClass") == "01" && s.text(i+"/bInterfaceProtocol") == "01" {
-				take(ClassBluetooth, 8)
-			} else {
-				take(ClassNetwork, 3)
-			}
-		case "07":
-			take(ClassPrinter, 7)
-		case "01":
-			take(ClassAudio, 6)
-		case "03":
-			switch s.text(i + "/bInterfaceProtocol") {
-			case "01":
-				take(ClassKeyboard, 4)
-			case "02":
-				take(ClassMouse, 5) //many mice also pretend to be a keyboard
-			default:
-				take(ClassHID, 2)
-			}
-		case "02":
-			take(ClassPort, 3)
-		case "0b":
-			take(ClassSecurity, 7)
-		case "06":
-			take(ClassPortable, 7)
-		}
+		take(usbFunction(s.text(i+"/bInterfaceClass"), s.text(i+"/bInterfaceSubClass"), s.text(i+"/bInterfaceProtocol")))
 		if len(s.tree.List(i+"/net")) > 0 {
 			take(ClassNetwork, 10)
 		}
 	}
 	return best
+}
+
+// usbFunction tells what an interface of a USB device is for, and how much
+// that says about the whole device; the numbers are two hexadecimal digits
+func usbFunction(class, subclass, protocol string) (string, int) {
+	switch class {
+	case "0e":
+		return ClassCamera, 9 //most cameras also have a microphone
+	case "e0":
+		if subclass == "01" && protocol == "01" {
+			return ClassBluetooth, 8
+		}
+		return ClassNetwork, 3
+	case "07":
+		return ClassPrinter, 7
+	case "01":
+		return ClassAudio, 6
+	case "03":
+		switch protocol {
+		case "01":
+			return ClassKeyboard, 4
+		case "02":
+			return ClassMouse, 5 //many mice also pretend to be a keyboard
+		}
+		return ClassHID, 2
+	case "02":
+		return ClassPort, 3
+	case "0b":
+		return ClassSecurity, 7
+	case "06":
+		return ClassPortable, 7
+	}
+	return ClassUSB, 0
 }
 
 // platform lists the chips on the board that have a driver. Most of them are
