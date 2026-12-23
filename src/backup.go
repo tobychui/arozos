@@ -106,6 +106,7 @@ func BackupCenterInit() {
 	router.HandleFunc("/system/backup/jobs/drill", handleBackupJobAction)
 	backupSnapshotRoutes(router)
 	backupRemoteRoutes(router)
+	backupCopyRoutes(router)
 	router.HandleFunc("/system/backup/runs/list", handleBackupRunList)
 	router.HandleFunc("/system/backup/runs/get", handleBackupRunGet)
 	router.HandleFunc("/system/backup/runs/clear", handleBackupRunClear)
@@ -125,6 +126,7 @@ func BackupCenterInit() {
 	})
 	adminRouter.HandleFunc("/system/backup/settings", handleBackupSettings)
 	backupParityRoutes(adminRouter)
+	backupVaultRoutes(adminRouter)
 }
 
 // BackupCenterShutdown stops the running backups; they continue where they

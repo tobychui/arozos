@@ -55,6 +55,10 @@ type backupRemoteInput struct {
 	Shared bool          `json:"shared"`
 	Quota  int64         `json:"quota"`
 	Limit  int64         `json:"limit"`
+	// Kind "vault" and CertPin are for a vault on another server, which
+	// keeps its pairing; only a certificate to trust can change.
+	Kind    string `json:"kind"`
+	CertPin string `json:"certPin"`
 }
 
 // backupSecretInput is the account's secret; nil when the form left it
@@ -77,7 +81,7 @@ func readBackupRemote(r *http.Request, userinfo *user.User) (backupmgr.Remote, *
 	in.Config.Host = strings.TrimSpace(in.Config.Host)
 	in.Config.User = strings.TrimSpace(in.Config.User)
 	in.Config.Path = strings.TrimSpace(in.Config.Path)
-	rm := backupmgr.Remote{ID: in.ID, Name: in.Name, Config: in.Config, Limit: in.Limit}
+	rm := backupmgr.Remote{ID: in.ID, Name: in.Name, Config: in.Config, Limit: in.Limit, Vault: backupVaultInput(in.Kind, in.CertPin)}
 	if userinfo.IsAdmin() {
 		rm.Shared, rm.Quota = in.Shared, in.Quota
 	}
@@ -124,6 +128,10 @@ func handleBackupRemoteTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
+	if rm.Vault != nil {
+		sendBackupJSON(w, backupManager.TestVault(ctx, userinfo.Username, rm.ID, rm.Vault.CertPin))
+		return
+	}
 	sendBackupJSON(w, backupManager.TestRemote(ctx, userinfo.Username, rm.ID, rm.Config, use))
 }
 
@@ -138,6 +146,10 @@ func handleBackupRemoteAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rm.Owner = userinfo.Username
+	if rm.Vault != nil {
+		utils.SendErrorResponse(w, errVaultAdd.Error())
+		return
+	}
 	use := remote.Secret{}
 	if sec != nil {
 		use = *sec

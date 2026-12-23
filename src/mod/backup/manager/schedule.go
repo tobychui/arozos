@@ -70,7 +70,7 @@ func (s Schedule) Validate() error {
 		if s.Every < MinInterval || s.Every > MaxInterval {
 			return fmt.Errorf("the interval must be between %d minutes and %d days", MinInterval, MaxInterval/1440)
 		}
-	case ScheduleDaily:
+	case ScheduleDaily, ScheduleLive:
 		if _, err := parseClock(s.At); err != nil {
 			return err
 		}
@@ -94,6 +94,7 @@ func (s Schedule) Validate() error {
 		if s.Every != 0 && (s.Every < MinInterval || s.Every > MaxInterval) {
 			return fmt.Errorf("the interval must be between %d minutes and %d days", MinInterval, MaxInterval/1440)
 		}
+	case ScheduleAfter:
 	default:
 		return fmt.Errorf("unknown schedule %q", s.Type)
 	}
@@ -122,7 +123,7 @@ func (s Schedule) Next(t time.Time) time.Time {
 			return time.Time{}
 		}
 		return t.Add(time.Duration(s.Every) * time.Minute)
-	case ScheduleDaily, ScheduleWeekly:
+	case ScheduleDaily, ScheduleWeekly, ScheduleLive:
 		at, err := parseClock(s.At)
 		if err != nil {
 			return time.Time{}
@@ -161,7 +162,7 @@ func (s Schedule) Period(now time.Time) time.Duration {
 	switch s.Type {
 	case ScheduleInterval:
 		return time.Duration(s.Every) * time.Minute
-	case ScheduleDaily:
+	case ScheduleDaily, ScheduleLive:
 		return 24 * time.Hour
 	case ScheduleWeekly:
 		if len(s.Days) == 0 {

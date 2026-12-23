@@ -79,6 +79,9 @@ type Result struct {
 	Error     string        `json:"error,omitempty"`  // why the run failed
 	// Protect is what bringing the recovery records up to date did.
 	Protect *ProtectResult `json:"protect,omitempty"`
+	// Partial is set when the run looked only at the paths of
+	// RunOptions.Only.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // RunOptions tune one run.
@@ -89,6 +92,16 @@ type RunOptions struct {
 	Source string
 	// Limits for the safety guards; zero fields take the defaults.
 	Limits guard.Limits
+	// Only limits the run to these source paths and what is inside them,
+	// for a mirror that follows changes as they happen. Every folder the
+	// run passes still has its own files compared, but a folder that
+	// both sides hold and no path is in or under keeps its hash list
+	// entries without being read. Changes the caller did not name are
+	// then missed until a run without Only, which must therefore follow
+	// regularly. The run reads everything when the hash list is in
+	// another order or an interrupted run left a journal, and Result
+	// tells by Partial. Empty runs everything.
+	Only []string
 }
 
 // probeTime is set on the probe object to learn the target's time precision.
@@ -336,6 +349,10 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 		ctx: ctx, tree: t.tree, src: src, st: t.settings, filter: filter,
 		order: order, prec: prec, now: now, ix: ix, spool: spool,
 		rep: rep, log: elog, counts: &res.Counts,
+	}
+	if len(ro.Only) > 0 && ix.cur != nil && len(ix.journal) == 0 {
+		p.only = newOnlySet(ro.Only)
+		res.Partial = p.only != nil
 	}
 
 	// Scan

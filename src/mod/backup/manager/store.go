@@ -33,13 +33,13 @@ const (
 
 // RunRecord is one run in the history.
 type RunRecord struct {
-	Key      string    `json:"key"` // unique, sorts by start time
+	Key      string    `json:"key"`   // unique, sorts by start time
 	JobID    string    `json:"jobId"` // or the id of a parity set
 	JobName  string    `json:"jobName"`
 	Owner    string    `json:"owner"`
 	Kind     string    `json:"kind,omitempty"` // KindParity for a parity set, whose Owner is empty
 	Task     string    `json:"task"`           // TaskBackup, TaskVerify, TaskRepair, TaskRestore, TaskScrub or TaskDrill; of a set, ParityTasks
-	Trigger  string    `json:"trigger"` // TriggerManual, TriggerSchedule, TriggerConnected or TriggerDisk
+	Trigger  string    `json:"trigger"`        // TriggerManual, TriggerSchedule, TriggerConnected or TriggerDisk
 	Run      string    `json:"run,omitempty"`
 	Status   string    `json:"status"`
 	Started  time.Time `json:"started"`
@@ -57,6 +57,16 @@ type RunRecord struct {
 	Drill    *DrillSummary      `json:"drill,omitempty"` // of a restore test
 	Parity   *ParityRun         `json:"parity,omitempty"`
 	Warnings []string           `json:"warnings,omitempty"`
+
+	// Copies: CopyID names the copy, whose folder is then Target, and
+	// Replica is what a copy of a versioned backup did.
+	CopyID  string           `json:"copy,omitempty"`
+	Replica *repo.CopyResult `json:"replica,omitempty"`
+
+	// Partial is set on a live run that looked at the changed paths
+	// only; Merged counts the live runs of one day folded into it.
+	Partial bool `json:"partial,omitempty"`
+	Merged  int  `json:"merged,omitempty"`
 
 	// Versioned jobs.
 	Snapshot  string              `json:"snapshot,omitempty"`  // made by a backup, read by a restore

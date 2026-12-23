@@ -19,6 +19,10 @@ BC.jobCard = function (job) {
     if (BC.state.all) {
         sub.unshift(job.owner);
     }
+    var nc = (job.copies || []).length;
+    if (nc) {
+        sub.push(nc === 1 ? BC.T("job/copies1", "1 copy") : BC.T("job/copies", "{n} copies", { n: nc }));
+    }
     var last = BC.isZero(job.state.lastSuccess) ? BC.T("job/neverBackedUp", "Not backed up yet") :
         BC.T("job/last", "Last backup {ago}", { ago: BC.ago(job.state.lastSuccess) });
     var next = "";
@@ -80,7 +84,8 @@ BC.decisionCard = function (p) {
     return '<div class="card decision" data-pending="' + BC.esc(p.jobId) + '">' +
         '<i class="exclamation triangle icon big"></i><div style="flex:1;min-width:0">' +
         "<h3>" + BC.esc(BC.T("decide/title", "“{name}” is waiting for you", { name: p.jobName })) + "</h3>" +
-        "<p>" + BC.esc(BC.T("decide/lead", "The safety checks paused this backup before it changed anything:")) + "</p>" +
+        "<p>" + BC.esc(p.copy ? BC.T("decide/leadCopy", "The safety checks paused the copy in {to} before it changed anything:", { to: BC.placeName(p.target) }) :
+            BC.T("decide/lead", "The safety checks paused this backup before it changed anything:")) + "</p>" +
         "<ul>" + findings + "</ul>" +
         (samples.length ? '<div class="samples"><span class="mono">' + sampleText + "</span></div>" : "") +
         '<p class="muted">' + BC.esc(BC.T("decide/stats", "{files} files compared: {added} new, {modified} changed, {deleted} removed.", {
@@ -248,7 +253,8 @@ BC.taskRow = function (t) {
         restore: ["task/restoringName", "Restoring from {name}"],
         repair: ["task/repairingName", "Repairing {name}"],
         scrub: ["task/scrubbingName", "Health check of {name}"],
-        drill: ["task/drillingName", "Testing a restore of {name}"]
+        drill: ["task/drillingName", "Testing a restore of {name}"],
+        copy: ["task/copyingName", "Copying {name}"]
     }[t.kind] || ["task/backingUp", "Backing up {name}"];
     var what = t.parity ? BC.parityTaskWhat(t) : BC.T(whatKey[0], whatKey[1], { name: t.jobName });
     var detail;
@@ -288,6 +294,20 @@ BC.runChanges = function (r) {
     }
     if (r.task === "restore") {
         return BC.T("run/restored", "{n} restored", { n: BC.count((r.counts || {}).copied) });
+    }
+    if (r.replica) {
+        var rp = r.replica;
+        var did2 = [];
+        if (rp.copied) {
+            did2.push(BC.T("run/copied", "{n} copied", { n: BC.count(rp.copied) }));
+        }
+        if (rp.removed) {
+            did2.push(BC.T("run/removed", "{n} removed", { n: BC.count(rp.removed) }));
+        }
+        if ((rp.damaged || []).length) {
+            did2.push(BC.T("run/lost", "{n} not repaired", { n: BC.count(rp.damaged.length) }));
+        }
+        return did2.length ? did2.join(", ") : BC.T("run/noChanges", "No changes");
     }
     if (r.task === "drill") {
         var dr = r.drill;
@@ -346,9 +366,12 @@ BC.runTable = function (runs, showJob) {
     }
     var rows = runs.map(function (r) {
         var what = BC.esc(BC.taskName(r.task));
-        var by = { schedule: ["run/scheduled", "scheduled"], disk: ["run/diskTriggered", "disk warning"] }[r.trigger];
+        var by = { schedule: ["run/scheduled", "scheduled"], disk: ["run/diskTriggered", "disk warning"], live: ["run/liveTriggered", "live"] }[r.trigger];
         if (by) {
             what += '<small class="muted"> · ' + BC.esc(BC.T(by[0], by[1])) + "</small>";
+        }
+        if (r.merged > 1) {
+            what += '<small class="muted"> · ' + BC.esc(BC.T("run/merged", "{n} runs", { n: r.merged })) + "</small>";
         }
         var job = showJob ? '<td class="c-job"><div class="cell-job">' + BC.taskIcon(r.task) + "<div><b>" + BC.esc(r.jobName) + "</b>" +
             (BC.state.all && r.owner ? "<small>" + BC.esc(r.owner) + "</small>" : "") + "</div></div></td>" : "";
@@ -356,7 +379,8 @@ BC.runTable = function (runs, showJob) {
             '<td class="nowrap c-when">' + BC.esc(BC.date(r.started)) + "</td>" + job +
             '<td class="c-what">' + what + '</td><td class="c-result">' + BC.statusPill(r.status) + "</td>" +
             '<td class="hide-narrow">' + BC.esc(BC.runChanges(r)) + "</td>" +
-            '<td class="num hide-narrow">' + (r.kind !== "parity" && (r.task === "backup" || r.task === "restore" || !r.task) ? BC.esc(BC.bytes((r.counts || {}).bytesCopied)) : "-") + "</td>" +
+            '<td class="num hide-narrow">' + (r.kind !== "parity" && (r.task === "backup" || r.task === "restore" || r.task === "copy" || !r.task) ?
+                BC.esc(BC.bytes(r.replica ? r.replica.written : (r.counts || {}).bytesCopied)) : "-") + "</td>" +
             '<td class="num hide-narrow">' + BC.esc(BC.duration(r.started, r.finished)) + "</td></tr>";
     }).join("");
     return '<table class="table runs' + (showJob ? "" : " nojob") + '"><thead><tr><th>' + BC.esc(BC.T("col/when", "When")) + "</th>" +
@@ -548,7 +572,7 @@ BC.pages.job = function (el, id) {
             [BC.T("fact/source", "Backs up"), '<span class="mono">' + BC.esc(job.source) + "</span>"],
             [BC.T("fact/target", "Into"), '<span class="mono">' + BC.esc(BC.placeName(job.target)) + "</span>"],
             [BC.T("fact/schedule", "Runs"), BC.esc(BC.scheduleText(job.schedule))],
-            [BC.T("fact/next", "Next run"), BC.esc(job.paused ? BC.T("health/paused", "Paused") : (BC.isZero(job.next) ? (job.schedule && job.schedule.type === "connected" ? BC.T("fact/nextConnected", "When the drive is next connected") : "-") : BC.date(job.next) + " (" + BC.until(job.next) + ")"))],
+            [job.schedule.type === "live" ? BC.T("fact/nextFull", "Next full comparison") : BC.T("fact/next", "Next run"), BC.esc(job.paused ? BC.T("health/paused", "Paused") : (BC.isZero(job.next) ? (job.schedule && job.schedule.type === "connected" ? BC.T("fact/nextConnected", "When the drive is next connected") : "-") : BC.date(job.next) + " (" + BC.until(job.next) + ")"))],
             [BC.T("fact/lastSuccess", "Last backup"), BC.esc(BC.isZero(job.state.lastSuccess) ? BC.T("time/never", "never") : BC.date(job.state.lastSuccess) + " (" + BC.ago(job.state.lastSuccess) + ")")],
             [BC.T("fact/deleted", "Files deleted from the source"), BC.esc(BC.deletionText(job))],
             [BC.T("fact/changed", "Changed files"), BC.esc(BC.overwriteText(job))],
@@ -559,6 +583,13 @@ BC.pages.job = function (el, id) {
                 [BC.T("fact/keeps", "Keeps"), BC.esc(BC.retentionText(job.versioned.retention))],
                 [BC.T("fact/encryption", "Encryption"), BC.esc(job.versioned.encrypted ? BC.T("fact/encrypted", "Encrypted, AES-256") : BC.T("fact/notEncrypted", "Not encrypted"))],
                 [BC.T("fact/exclude", "Left out"), BC.esc((job.versioned.exclude || []).join(", ") || BC.T("fact/nothing", "Nothing"))]);
+        }
+        if (job.live && !job.paused) {
+            var lv = job.live;
+            facts.splice(4, 0, [BC.T("fact/live", "Following changes"), lv.error ? '<span class="dot warn"></span>' + BC.esc(lv.error) :
+                '<span class="dot ' + (lv.watching ? "good" : "") + '"></span>' + BC.esc(!lv.watching ? BC.T("live/starting", "Starting") :
+                    lv.pending > 0 ? BC.T("live/pending", "{n} changes waiting, since {ago}", { n: BC.count(lv.pending), ago: BC.ago(lv.since) }) :
+                        lv.pending < 0 ? BC.T("live/pendingAll", "Changes waiting, since {ago}", { ago: BC.ago(lv.since) }) : BC.T("live/idle", "Watching, nothing waiting"))]);
         }
         facts.push([BC.T("wiz/recovery", "Self-repair"), BC.esc(BC.recoveryText((versioned ? job.versioned : job.settings).recovery))]);
         var ck = job.checks || {};
@@ -613,11 +644,21 @@ BC.pages.job = function (el, id) {
                 targetWorn: BC.T("fix/targetWorn", "The disk still works but has started to wear out. Plan to replace it, and keep self-repair on so damage it causes can be rebuilt."),
                 sourceDisk: BC.T("fix/sourceDisk", "A backup was started as soon as the disk reported it. Copy your files off this disk and replace it."),
                 diskFull: BC.T("fix/diskFull", "Free some space on the backup drive, keep fewer snapshots, or move the backup to a bigger disk."),
-                fillsSoon: BC.T("fix/fillsSoon", "At the pace the backups grow, the drive is full within two weeks. Free some space, keep fewer snapshots, or move the backup to a bigger disk.")
+                fillsSoon: BC.T("fix/fillsSoon", "At the pace the backups grow, the drive is full within two weeks. Free some space, keep fewer snapshots, or move the backup to a bigger disk."),
+                copyWaitTarget: BC.T("fix/copyWaitTarget", "Connect the drive of the copy. The copy is brought up to date as soon as it is there."),
+                copyFailed: BC.T("fix/copyFailed", "Open the last copy run below to see why. The backup itself is fine."),
+                copyStopped: BC.T("fix/copyStopped", "Press Copy now and answer the safety check, or open the last copy run below to see what it found."),
+                copyErrors: BC.T("fix/copyErrors", "Open the last copy run below to see what could not be copied."),
+                copyLate: BC.T("fix/copyLate", "Connect the drive of the copy or press Copy now."),
+                liveOff: (job.live && job.live.error ? job.live.error + " " : "") + BC.T("fix/liveOff", "The daily full comparison still backs up everything. The folder is tried again every minute.")
             }[job.health.code] || "";
+            if (job.health.code === "targetFailing" && !(job.copies || []).length) {
+                fix += " " + BC.T("fix/addCopy", "Add a copy below: it keeps the backup on another disk from now on.");
+            }
             html += '<div class="section"><div class="note ' + (job.health.level === "error" ? "bad" : "warn") + '"><i class="info circle icon"></i><div><b>' +
                 BC.esc(BC.healthText(job.health)) + "</b>" + (fix ? "<br>" + BC.esc(fix) : "") + "</div></div></div>";
         }
+        html += BC.copySection(job);
         html += '<div class="section"><div class="section-head"><h2>' + BC.esc(BC.T("job/history", "History")) + '</h2></div><div class="card">' +
             BC.runTable(runs || [], false) + "</div></div>";
         el.html(html);
@@ -764,7 +805,8 @@ BC.pages.settings = function (el) {
             '<button class="btn primary" id="saveSettings"><i class="save icon"></i>' + BC.esc(BC.T("action/save", "Save")) + "</button></div>" +
             '<div class="section"><div class="note" style="max-width:640px"><i class="hdd outline icon"></i><div>' +
             BC.esc(BC.T("settings/backupDisk", "To set a disk aside for backups, give it the Backup disk layout in System Settings > Storage Pools. Such a disk is left out of File Manager and every file server: only Backup Center writes to it, so nothing else can change or encrypt the backups on it.")) +
-            "</div></div></div>");
+            "</div></div></div>" + '<div id="vaultBox"></div>');
+        BC.vaultSection($("#vaultBox"));
         $("#saveSettings").on("click", function () {
             var limit = parseFloat($("#setLimit").val()) || 0;
             BC.post("system/backup/settings", {
@@ -830,6 +872,19 @@ BC.showRun = function (jobId, key) {
                 });
             if (ch.missingBlobs) {
                 counts.push([ch.missingBlobs, BC.T("count/missingBlobs", "Missing pieces")]);
+            }
+        } else if (r.replica) {
+            var rp = r.replica;
+            counts = [[rp.copied, BC.T("count/copied", "New")], [rp.removed, BC.T("count/removed", "Removed")], [rp.snapshots, BC.T("count/snapshots", "Snapshots")],
+                [null, BC.T("count/bytes", "Copied"), BC.bytes(rp.written)]];
+            if (rp.checked) {
+                counts.push([rp.checked, BC.T("count/checked", "Files checked")]);
+            }
+            if (rp.fixed) {
+                counts.push([rp.fixed, BC.T("count/repaired", "Repaired")]);
+            }
+            if ((rp.damaged || []).length) {
+                counts.push([rp.damaged.length, BC.T("count/damaged", "Damaged")]);
             }
         } else if (r.task === "restore") {
             var rc = r.restore || {};
@@ -927,6 +982,11 @@ BC.showRun = function (jobId, key) {
                         BC.esc(BC.bytes(f.size) + " · " + m[2] + (f.error ? ": " + f.error : "")) + "</span></div>";
                 }).join("") + "</div></div>";
         }
+        if (r.partial) {
+            body += '<div class="note"><i class="bolt icon"></i><div>' + BC.esc(r.merged > 1 ?
+                BC.T("run/partialMerged", "{n} runs for changes in the folder, from {from} to {to}. Each looked only at what had changed.", { n: r.merged, from: BC.date(r.started), to: BC.date(r.finished) }) :
+                BC.T("run/partial", "This run looked only at what had changed. The daily full comparison checks the rest.")) + "</div></div>";
+        }
         if (r.restoreTo) {
             body += '<div class="note"><i class="map marker alternate icon"></i><div>' + BC.esc(BC.T("run/restoredTo", "Restored into {to}", { to: r.restoreTo })) + "</div></div>";
         }
@@ -967,7 +1027,8 @@ BC.showRun = function (jobId, key) {
             restore: ["run/restoreOf", "Restore from {name}"],
             repair: ["run/repairOf", "Repair of {name}"],
             scrub: ["run/scrubOf", "Health check of {name}"],
-            drill: ["run/drillOf", "Restore test of {name}"]
+            drill: ["run/drillOf", "Restore test of {name}"],
+            copy: ["run/copyOf", "Copy of {name}"]
         }[r.task] || ["run/backupOf", "Backup of {name}"];
         if (parity) {
             titleKey = {

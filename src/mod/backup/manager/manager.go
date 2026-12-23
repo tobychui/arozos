@@ -27,7 +27,9 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/manager/adapter"
+	"imuslab.com/arozos/mod/backup/manager/peer"
 	"imuslab.com/arozos/mod/backup/repo/crypto"
+	"imuslab.com/arozos/mod/cluster/acn"
 )
 
 // Host is what the manager needs from ArozOS.
@@ -92,6 +94,9 @@ type Options struct {
 	// HealthEvery is how often the disks are asked how they are doing and
 	// the free space of backup drives is read; 0 is 6 hours.
 	HealthEvery time.Duration
+	// Watch follows folders of live jobs (live.go); nil takes the
+	// system's change notifications where there are any.
+	Watch WatchFunc
 }
 
 // Errors of the manager.
@@ -137,6 +142,8 @@ type Manager struct {
 	usage      map[string]int64         // bytes on shared remotes, by "<remote>/<user>"
 	present    map[string]bool          // drives of "connected" jobs seen at the last check
 	waiting    map[string]string        // jobs due while a drive is missing: "source" or "target"
+	live       map[string]*liveWatch    // watches of live jobs, by job id
+	liveErr    map[string]string        // why a live job's folder is not watched
 	disks      map[string]DiskReport    // by job id, from CheckDisks
 	space      map[string]SpaceForecast // by job id, from CheckSpace
 	sets       map[string]ParitySet
@@ -148,6 +155,14 @@ type Manager struct {
 	busy       int
 	closed     bool
 	seq        uint64 // run records keyed so far, for runKey
+
+	vault        VaultSettings
+	vaultPeers   map[string]peer.Peer
+	vaultInvites map[string]vaultInvite // by hash of the secret
+	vaultSrv     *peer.Server
+
+	keyMu sync.Mutex
+	key   *acn.NodeKey // this server's key for vaults, see peerKey
 
 	stop chan struct{}
 	wg   sync.WaitGroup
@@ -163,6 +178,10 @@ type task struct {
 	restore *RestoreRequest
 	set     *ParitySet // a task of a parity set; job then only names it
 	parity  ParityRequest
+	copy    *Copy // a copy task: the copy it brings up to date
+	// A live run looks at these source paths only (nil: everything).
+	only    []string
+	live    bool
 	state   string
 	queued  time.Time
 	started time.Time
@@ -182,6 +201,9 @@ func New(opts Options) (*Manager, error) {
 	}
 	if opts.DataDir == "" {
 		return nil, errors.New("manager: no data folder")
+	}
+	if opts.Watch == nil && liveSupported {
+		opts.Watch = watchFolder
 	}
 	if opts.Tick <= 0 {
 		opts.Tick = 30 * time.Second
@@ -227,6 +249,8 @@ func New(opts Options) (*Manager, error) {
 		usage:    map[string]int64{},
 		present:  map[string]bool{},
 		waiting:  map[string]string{},
+		live:     map[string]*liveWatch{},
+		liveErr:  map[string]string{},
 		disks:    map[string]DiskReport{},
 		space:    map[string]SpaceForecast{},
 		settings: st.settings(),
@@ -243,6 +267,10 @@ func New(opts Options) (*Manager, error) {
 	}
 	for _, j := range jobs {
 		m.jobs[j.ID] = j
+	}
+	if err := m.loadVault(); err != nil {
+		st.close()
+		return nil, err
 	}
 	if err := m.loadRemotes(); err != nil {
 		st.close()
@@ -329,7 +357,12 @@ func (m *Manager) Close() error {
 	for _, c := range m.counting {
 		c.cancel()
 	}
+	watches := m.live
+	m.live = map[string]*liveWatch{}
 	m.mu.Unlock()
+	for _, lw := range watches {
+		lw.close()
+	}
 	m.wg.Wait()
 	m.mu.Lock()
 	for id := range m.repos {
@@ -397,6 +430,19 @@ func (m *Manager) Add(ctx context.Context, j Job) (JobView, error) {
 	if err := j.Validate(); err != nil {
 		return JobView{}, err
 	}
+	if j.Schedule.Type == ScheduleLive {
+		if err := m.checkLiveSource(j); err != nil {
+			return JobView{}, err
+		}
+	}
+	v, err := m.add(ctx, j)
+	if err == nil && j.Schedule.Type == ScheduleLive {
+		v = m.afterLiveChange(v)
+	}
+	return v, err
+}
+
+func (m *Manager) add(ctx context.Context, j Job) (JobView, error) {
 	prep, err := m.prepare(ctx, j)
 	if err != nil {
 		return JobView{}, err
@@ -447,11 +493,24 @@ func (m *Manager) Update(ctx context.Context, j Job) (JobView, error) {
 	if busy {
 		return JobView{}, ErrBusy
 	}
-	j.Owner, j.Created, j.Paused = old.Owner, old.Created, old.Paused
+	j.Owner, j.Created, j.Paused, j.Copies = old.Owner, old.Created, old.Paused, old.Copies
 	j.normalize()
 	if err := j.Validate(); err != nil {
 		return JobView{}, err
 	}
+	if j.Schedule.Type == ScheduleLive {
+		if err := m.checkLiveSource(j); err != nil {
+			return JobView{}, err
+		}
+	}
+	v, err := m.update(ctx, j, old)
+	if err == nil && (j.Schedule.Type == ScheduleLive || old.Schedule.Type == ScheduleLive) {
+		v = m.afterLiveChange(v)
+	}
+	return v, err
+}
+
+func (m *Manager) update(ctx context.Context, j, old Job) (JobView, error) {
 	if (j.Kind == KindVersioned) != (old.Kind == KindVersioned) {
 		return JobView{}, errors.New("a backup cannot change between keeping snapshots and copying files; make a new backup instead")
 	}
@@ -535,6 +594,9 @@ func (m *Manager) Remove(id string) error {
 	m.deleteSecret(id)
 	err := m.st.deleteJob(id)
 	m.mu.Unlock()
+	if j.Schedule.Type == ScheduleLive {
+		m.syncLive()
+	}
 	if err != nil {
 		return err
 	}
@@ -547,6 +609,7 @@ func (m *Manager) Remove(id string) error {
 
 // SetPaused stops or resumes a job's schedule. Run now still works.
 func (m *Manager) SetPaused(id string, paused bool) error {
+	defer m.syncLive() // after the unlock below
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, ok := m.jobs[id]
@@ -662,8 +725,11 @@ func (m *Manager) cancelLocked(t *task) {
 // CheckSchedules queues every job and parity set whose schedule or health
 // check is due. Start calls it periodically; tests call it directly.
 func (m *Manager) CheckSchedules() {
+	m.syncLive()
 	m.checkTimed()
+	m.checkLive()
 	m.checkConnected()
+	m.checkConnectedCopies()
 	m.checkParity()
 }
 
@@ -697,6 +763,10 @@ func (m *Manager) checkTimed() {
 			kind = TaskBackup
 		} else {
 			delete(m.waiting, id)
+			if c := m.copyDueLocked(j, st, now); c != nil {
+				m.startCopyLocked(j, *c, TriggerSchedule, now)
+				continue
+			}
 			kind = m.dueCheckLocked(j, st, now)
 		}
 		if kind == "" || !j.Schedule.InWindow(now) {
@@ -832,6 +902,8 @@ func (m *Manager) runTask(t *task) {
 		}()
 		versioned := t.job.Kind == KindVersioned
 		switch {
+		case t.kind == TaskCopy:
+			m.copyBackup(t, &rec)
 		case t.kind == TaskRestore:
 			m.restore(t, &rec)
 		case t.kind == TaskRepair || t.kind == TaskScrub:
@@ -854,14 +926,19 @@ func (m *Manager) runTask(t *task) {
 	rec.Warnings = append(rec.Warnings, t.warnings...)
 	_, stillThere := m.jobs[t.job.ID]
 	if stillThere {
+		st := m.st.state(t.job.ID)
+		rec = m.mergeLiveLocked(rec, st)
 		if err := m.st.addRun(rec); err != nil {
 			m.log.Warn("could not save a run record", "job", t.job.ID, "error", err)
 		}
-		st := m.st.state(t.job.ID)
+		m.liveRunEndedLocked(t, rec)
 		// Restores say nothing about how the backup is doing. A repair reads
 		// all of it, so it settles damage an earlier check found; health
-		// checks and restore tests only add to it (noteDamage).
+		// checks and restore tests only add to it (noteDamage). Copies keep
+		// their own state.
 		switch {
+		case rec.Task == TaskCopy:
+			noteCopyRun(&st, rec)
 		case rec.Task == TaskBackup || rec.Task == TaskVerify:
 			st.LastRun, st.LastStatus = rec.Key, rec.Status
 		case rec.Task != TaskRepair:
@@ -879,9 +956,15 @@ func (m *Manager) runTask(t *task) {
 		if rec.Task == TaskDrill && rec.Trigger == TriggerManual && rec.Started.After(st.LastDrill) {
 			st.LastDrill = rec.Started
 		}
-		st.LastFinished = rec.Finished
+		if rec.Task != TaskCopy {
+			st.LastFinished = rec.Finished
+		}
 		if rec.Task == TaskBackup && (rec.Status == "ok" || rec.Status == "errors" || rec.Status == StatusSuspect) {
 			st.LastSuccess = rec.Finished
+			// Copies of a live job follow its full runs.
+			if !rec.Partial {
+				copiesAfterBackup(m.jobs[t.job.ID], &st)
+			}
 		}
 		if rec.Prune != nil {
 			st.LastPrune = rec.Finished
@@ -892,6 +975,16 @@ func (m *Manager) runTask(t *task) {
 	}
 	delete(m.tasks, t.job.ID)
 	m.busy--
+	// A copy that waits for this backup starts at once, and so do changes
+	// a live job collected meanwhile.
+	if j, ok := m.jobs[t.job.ID]; ok && !j.Paused && !m.closed {
+		now := m.now()
+		if c := m.copyDueLocked(j, m.st.state(j.ID), now); c != nil {
+			m.startCopyLocked(j, *c, TriggerSchedule, now)
+		} else {
+			m.checkLiveLocked()
+		}
+	}
 	m.dispatchLocked()
 	m.mu.Unlock()
 	t.cancel()
@@ -913,6 +1006,9 @@ func (m *Manager) notifyRun(j Job, r RunRecord) {
 		return
 	case TaskScrub, TaskDrill:
 		m.notifyCheck(j, r)
+		return
+	case TaskCopy:
+		m.notifyCopy(j, r)
 		return
 	}
 	switch r.Status {
@@ -975,6 +1071,8 @@ type JobView struct {
 	Task   *TaskView `json:"task,omitempty"`
 	// Waiting names the drive a due run waits for: "source" or "target".
 	Waiting string         `json:"waiting,omitempty"`
+	Copies  []CopyView     `json:"copies,omitempty"`
+	Live    *LiveView      `json:"live,omitempty"`
 	Disks   *DiskReport    `json:"disks,omitempty"`
 	Space   *SpaceForecast `json:"space,omitempty"`
 	// RecoveryKit is set once, in the answer to the Add or Update that
@@ -994,6 +1092,8 @@ type Health struct {
 func (m *Manager) viewLocked(j Job, now time.Time) JobView {
 	st := m.st.state(j.ID)
 	v := JobView{Job: j, State: st, Health: health(j, st, now), Waiting: m.waiting[j.ID]}
+	v.Copies = m.copyViewsLocked(j, st, now)
+	v.Live = m.liveViewLocked(j)
 	if rep, ok := m.disks[j.ID]; ok {
 		v.Disks = &rep
 	}
@@ -1090,6 +1190,12 @@ func extraHealth(v JobView) []Health {
 			out = append(out, *h)
 		}
 	}
+	if h := copiesHealth(v.Copies); h != nil {
+		out = append(out, *h)
+	}
+	if v.Live != nil && v.Live.Error != "" {
+		out = append(out, Health{Level: "warning", Code: "liveOff", Reason: "Changes are not followed: " + v.Live.Error})
+	}
 	return out
 }
 
@@ -1100,6 +1206,7 @@ type TaskView struct {
 	JobName    string    `json:"jobName"`
 	Owner      string    `json:"owner"`
 	Parity     bool      `json:"parity,omitempty"` // a task of a parity set
+	Copy       string    `json:"copy,omitempty"`   // the copy a copy task brings up to date
 	Kind       string    `json:"kind"`
 	Trigger    string    `json:"trigger"`
 	State      string    `json:"state"`
@@ -1139,6 +1246,9 @@ func (m *Manager) taskViewLocked(t *task) TaskView {
 	}
 	if t.state == StateQueued {
 		v.Started = time.Time{}
+	}
+	if t.copy != nil {
+		v.Copy, v.Source, v.Target = t.copy.ID, t.job.Target, t.copy.Target
 	}
 	p := t.progress
 	switch {

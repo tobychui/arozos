@@ -43,7 +43,7 @@ import (
 */
 
 var (
-	AgiVersion string = "4.3" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "4.4" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")
@@ -85,6 +85,7 @@ type AgiSysInfo struct {
 	ClusterProvider       ClusterProvider      //Cluster namespace / events for the cluster lib (nil disables the lib)
 	OCREngine             *ocr.Engine          //Text recognition engine for the ocr lib (nil disables the lib)
 	DownloadManager       *downloader.Manager  //Server side download manager for the downloader lib (nil disables the lib)
+	BackupProvider        BackupProvider       //Backup Center for the backup lib (nil disables the lib)
 
 	//NotificationSender routes a notification raised by an AGI script into the
 	//ArozOS core notification system (nil disables the notification lib).

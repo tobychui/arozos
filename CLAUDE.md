@@ -74,7 +74,9 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   queues and limits under admin caps, no LAN for non-admins,
   [`src/mod/downloader/`](src/mod/downloader/); the Web Downloader WebApp is
   its front end and the desktop's background task panel lists its
-  downloads), and
+  downloads), `backup` (the user's Backup Center backups: list them and
+  their health, runs and snapshots, start a backup or a check, pause or
+  resume; making and restoring stays in the app, `src/backup.agi.go`), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.
@@ -544,6 +546,22 @@ Tools).
   hides its address from them and counts their quota. The backends are in
   `mod/backup/backend/` (`remote` holds what they share, `connect` opens a
   location URL); they take the caller's dialer, never dial on their own.
+- **Copies, live jobs and vaults (B6):** a job keeps up to three copies
+  of its backup elsewhere (`manager/copies.go`, task `copy`, schedule
+  `after`): the same repository object for object (`repo.Copy`), or a
+  mirror of a mirror (`mirror.Target.Source`); repairs fetch from them.
+  Mirror and sync jobs may run `live`: `manager/live.go` watches the
+  folder (`github.com/syncthing/notify`, build-tagged `watch_notify.go`),
+  runs only the changed paths (`mirror.RunOptions.Only`) and compares
+  everything daily. An admin can make this server a vault that keeps
+  other ArozOS servers' encrypted versioned backups (`manager/vault.go`,
+  protocol in `manager/peer`, FORMAT.md section 8): invites, requests
+  signed with the cluster's `acn` signing against the vault's own trust
+  list, at most 4 MiB a request. It is served at `/backup/peer/*` outside
+  the session router (so `backup` is a reserved subservice path) and the
+  admin endpoints are in [`src/backup.vault.go`](src/backup.vault.go). A
+  vault folder never overlaps a backup, and only encrypted versioned
+  backups may target a vault (`checkVaultTarget`).
 
 ## What the built-in SMB server is
 

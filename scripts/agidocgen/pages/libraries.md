@@ -32,6 +32,7 @@ Registered library IDs:
 - `email` (IMAP / SMTP mail client: accounts with password or OAuth sign-in, folders, search, reading sanitised mail, drafts, sending with undo / scheduling, address book, labels, snooze — requires the host to wire in an email manager)
 - `audio` (play tones, alarm presets and WAV / MP3 files on the server's own sound card or PC speaker - administrators only)
 - `downloader` (server side downloads: web links with several connections and resume, FTP / SFTP, magnet links and .torrent files - the Web Downloader's backend; requires the host to wire in a download manager)
+- `backup` (the user's backups in the Backup Center: list them and how they are doing, runs, snapshots, start a backup or a check, pause / resume)
 - `ffmpeg` (only when ffmpeg exists on host)
 
 Special case:

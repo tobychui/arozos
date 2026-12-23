@@ -62,7 +62,10 @@ type Job struct {
 	// Limit caps the bytes per second written to the target; 0 is none.
 	Limit int64 `json:"limit,omitempty"`
 	// Checks are the health checks the job runs by itself.
-	Checks  Checks    `json:"checks"`
+	Checks Checks `json:"checks"`
+	// Copies keep the backup in more places (copies.go); they change
+	// through AddCopy, UpdateCopy and RemoveCopy only.
+	Copies  []Copy    `json:"copies,omitempty"`
 	Paused  bool      `json:"paused"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
@@ -124,6 +127,8 @@ type JobState struct {
 	// acted on, so each is acted on once.
 	SourceAlert string `json:"sourceAlert,omitempty"`
 	TargetAlert string `json:"targetAlert,omitempty"`
+	// Copies are the states of the job's copies, by copy id.
+	Copies map[string]CopyState `json:"copies,omitempty"`
 }
 
 // normalize fills defaults and settles fields that follow others.
@@ -224,6 +229,12 @@ func (j *Job) Validate() error {
 	}
 	if err := j.Schedule.Validate(); err != nil {
 		return err
+	}
+	if j.Schedule.Type == ScheduleAfter {
+		return errors.New("only a copy of a backup runs after a backup")
+	}
+	if j.Schedule.Type == ScheduleLive && (j.Kind == KindVersioned || j.Source == SystemSource) {
+		return errors.New("only mirror and sync backups of a folder follow changes as they happen")
 	}
 	if j.Kind == KindVersioned {
 		if err := j.Versioned.Retention.Validate(); err != nil {

@@ -262,13 +262,20 @@ function wizTarget() {
     return html;
 }
 
+// targetIsVault: the backup goes to a vault on another server, which
+// takes encrypted versioned backups only.
+function targetIsVault() {
+    var r = W.targetRemote ? BC.remoteById(W.targetRemote) : null;
+    return !!(r && r.kind === "vault");
+}
+
 function wizMode() {
     var s = W.settings;
     var keeps = targetKeepsTimes();
     if (!keeps && W.kind !== "versioned" && !W.edit) {
         W.kind = "versioned";
     }
-    if (isSystemSource() && !W.edit) {
+    if ((isSystemSource() || targetIsVault()) && !W.edit) {
         W.kind = "versioned";
         W.versioned.encrypted = true;
     }
@@ -283,7 +290,9 @@ function wizMode() {
         '<div class="choice' + (W.kind === "versioned" ? " on" : "") + (W.edit && W.kind !== "versioned" ? " off" : "") + '" data-kind="versioned"><i class="archive icon ico"></i><div><b>' + BC.esc(BC.T("kind/versioned", "Versioned")) + "</b><small>" +
         BC.esc(BC.T("wiz/versionedText", "Keeps snapshots you can go back to, file by file, stored compactly and optionally encrypted. Protects against ransomware and mistakes.")) + "</small></div>" +
         '<span class="tag">' + BC.esc(BC.T("wiz/safest", "Safest")) + "</span></div></div>";
-    if (isSystemSource()) {
+    if (targetIsVault()) {
+        html += '<div class="note"><i class="lock icon"></i><div>' + BC.esc(BC.T("remote/vaultEncrypted", "Only encrypted versioned backups go to a vault, so the other server's administrator cannot read them.")) + "</div></div>";
+    } else if (isSystemSource()) {
         html += '<div class="note"><i class="lock icon"></i><div>' + BC.esc(BC.T("wiz/systemNote", "The server's settings and accounts hold password hashes and the keys of its drives and backups, so they are only kept as an encrypted versioned backup. Caches, logs and the files every release brings are left out.")) + "</div></div>";
     } else if (!keeps) {
         html += '<div class="note"><i class="info circle icon"></i><div>' + BC.esc(W.targetRemote ? BC.T("remote/versionedNote", "This server keeps no file dates, so it holds versioned backups only.") :
@@ -341,7 +350,7 @@ function wizVersioned() {
             BC.T("wiz/isEncrypted", "This backup is encrypted. Change its passphrase or recovery kit on the backup's page.") :
             BC.T("wiz/notEncrypted", "This backup is not encrypted. Encryption is chosen when a backup is made.")) + "</div></div>";
     } else {
-        html += '<label class="check"><input type="checkbox" id="wizEncrypt"' + (v.encrypted ? " checked" : "") + (W.edit || isSystemSource() ? " disabled" : "") + "><span>" + BC.esc(BC.T("wiz/encrypt", "Encrypt the backup")) +
+        html += '<label class="check"><input type="checkbox" id="wizEncrypt"' + (v.encrypted ? " checked" : "") + (W.edit || isSystemSource() || targetIsVault() ? " disabled" : "") + "><span>" + BC.esc(BC.T("wiz/encrypt", "Encrypt the backup")) +
             "<small>" + BC.esc(BC.T("wiz/encryptHint", "Nobody can read it without the passphrase or the recovery kit, which you download next. Use it for disks that leave the house or other people can reach.")) + "</small></span></label>";
         if (v.encrypted) {
             html += '<div class="field" style="margin-left:26px"><label>' + BC.esc(BC.T("keys/passphrase", "Passphrase")) + '</label><input class="input" type="password" id="wizPass" autocomplete="new-password" value="' + BC.esc(W.passphrase) + '">' +
@@ -381,24 +390,33 @@ function opt(value, label, current) {
 
 function wizWhen() {
     var s = W.schedule;
-    if (W.targetRemote && s.type === "connected") {
+    var live = W.kind !== "versioned" && !isSystemSource();
+    if ((W.targetRemote && s.type === "connected") || (!live && s.type === "live")) {
         s.type = "daily";
     }
     return '<p class="lead">' + BC.esc(BC.T("wiz/whenLead", "Choose when the backup runs. You can always start it by hand as well.")) + "</p>" +
-        scheduleForm(s, !W.targetRemote, BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer.")) + wizChecks();
+        scheduleForm(s, !W.targetRemote, BC.T("wiz/manualNote", "The backup runs only when you press Run now. Easy to forget: a schedule is safer."), false, live) + wizChecks();
 }
 
 /*
     The schedule form, shared with the parity set wizard (parity.js)
 */
 
-// scheduleForm draws a schedule; connected offers "When connected", and
-// manualNote explains what "By hand" means here.
-function scheduleForm(s, connected, manualNote) {
+// scheduleForm draws a schedule; connected offers "When connected", after
+// "After each backup" (copies.js), live "As files change" (mirror and sync
+// backups), and manualNote explains what "By hand" means here.
+function scheduleForm(s, connected, manualNote, after, live) {
     var types = [["manual", "wiz/schedManual", "By hand"], ["interval", "wiz/schedInterval", "Repeating"], ["daily", "wiz/schedDaily", "Daily"],
         ["weekly", "wiz/schedWeekly", "Weekly"], ["cron", "wiz/schedCron", "Advanced"]];
+    if (after) {
+        // A copy follows its backup; repeating and cron add nothing there.
+        types = [["after", "sched/after", "After each backup"], types[2], types[3], types[0]];
+    }
     if (connected) {
         types.push(["connected", "wiz/schedConnected", "When connected"]);
+    }
+    if (live) {
+        types.push(["live", "wiz/schedLive", "As files change"]);
     }
     var html = '<div class="field"><div class="seg" id="wizSched">' + types.map(function (t) {
             return '<button type="button" data-sched="' + t[0] + '" class="' + (s.type === t[0] ? "on" : "") + '">' + BC.esc(BC.T(t[1], t[2])) + "</button>";
@@ -428,6 +446,14 @@ function scheduleForm(s, connected, manualNote) {
                 '<div class="field"><label>' + BC.esc(BC.T("wiz/connectedEvery", "While it stays connected, also run every")) + '</label><div class="row"><input class="input narrow" id="wizConnEvery" type="number" min="0" max="168" value="' +
                 BC.esc(s.connHours || "") + '" placeholder="0"><span class="muted">' + BC.esc(BC.T("wiz/hours", "hours")) + "</span></div>" +
                 '<div class="hint">' + BC.esc(BC.T("wiz/connectedEveryHint", "Empty runs it once each time the drive is connected.")) + "</div></div>";
+            break;
+        case "live":
+            html += '<div class="note"><i class="bolt icon"></i><div>' + BC.esc(BC.T("wiz/liveNote", "Files are backed up about a minute after they change, and only what changed is looked at. The folder must be on a disk of this server.")) + "</div></div>" +
+                '<div class="field"><label>' + BC.esc(BC.T("wiz/liveFull", "Also compare the whole folder every day at")) + '</label><input class="input narrow" id="wizAt" type="time" value="' + BC.esc(s.at) + '">' +
+                '<div class="hint">' + BC.esc(BC.T("wiz/liveFullHint", "Catches anything the change notifications missed, such as changes made while the server was off.")) + "</div></div>";
+            break;
+        case "after":
+            html += '<div class="note"><i class="clone outline icon"></i><div>' + BC.esc(BC.T("copy/afterNote", "The copy is brought up to date as soon as a backup finishes. If its drive is not there then, it waits for the drive.")) + "</div></div>";
             break;
         default:
             html += '<div class="note"><i class="hand point up outline icon"></i><div>' + BC.esc(manualNote) + "</div></div>";
@@ -573,7 +599,7 @@ function scheduleState(at, saved) {
 
 // scheduleOwner is the open wizard with a schedule form in it.
 function scheduleOwner() {
-    return W ? { s: W.schedule, read: wizRead, draw: wizDraw } : BC.parityForm();
+    return W ? { s: W.schedule, read: wizRead, draw: wizDraw } : (BC.copyForm && BC.copyForm()) || BC.parityForm();
 }
 
 /*
@@ -588,7 +614,7 @@ function scheduleOut(s) {
     var out = { type: s.type };
     if (s.type === "interval") {
         out.every = s.every;
-    } else if (s.type === "daily") {
+    } else if (s.type === "daily" || s.type === "live") {
         out.at = s.at;
     } else if (s.type === "weekly") {
         out.at = s.at;

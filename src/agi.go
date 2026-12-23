@@ -84,6 +84,7 @@ func AGIInit() {
 		NotificationSender:    sendUserNotification,
 		OCREngine:             ocrEngine,
 		DownloadManager:       downloadManager,
+		BackupProvider:        backupAGI{},
 	})
 	if err != nil {
 		systemWideLogger.PrintAndLog("AGI", "AGI Gateway Initialization Failed", err)

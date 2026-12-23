@@ -87,6 +87,9 @@ type planner struct {
 
 	acts  []action
 	files int64 // target files the run looks after, for the guard percentages
+	// only limits a partial run to the folders a change touched; nil walks
+	// everything.
+	only *onlySet
 }
 
 func (p *planner) carry(e Entry) error {
@@ -329,6 +332,9 @@ func (p *planner) item(sdir, tdir string, it item, unknown bool) error {
 		p.add(action{kind: actMkdir, path: tpath})
 		return p.walkDir(s.Path, tpath, true, false, false)
 	case d.IsDir:
+		if !p.only.walk(s.Path) {
+			return p.carryDir(d.Name)
+		}
 		return p.walkDir(s.Path, d.Name, true, true, false)
 	}
 	// The target has a file where the source now has a folder.

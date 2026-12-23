@@ -206,7 +206,7 @@ BC.kindIcon = function (kind, extra) {
 // check or restore test.
 BC.taskIcon = function (task) {
     var glyph = {
-        verify: "check square outline", restore: "undo", repair: "wrench", scrub: "heartbeat", drill: "flask",
+        verify: "check square outline", restore: "undo", repair: "wrench", scrub: "heartbeat", drill: "flask", copy: "clone outline",
         sync: "shield alternate", fix: "wrench", rebuild: "hdd outline", dissolve: "trash alternate outline"
     }[task] || "history";
     var check = task === "verify" || task === "scrub" || task === "drill";
@@ -221,6 +221,7 @@ BC.taskName = function (task) {
         repair: ["run/repair", "Repair"],
         scrub: ["run/scrub", "Health check"],
         drill: ["run/drill", "Restore test"],
+        copy: ["run/copy", "Copy"],
         sync: ["run/sync", "Sync"],
         fix: ["run/repair", "Repair"],
         rebuild: ["run/rebuild", "Rebuild"],
@@ -234,6 +235,7 @@ BC.triggerText = function (trigger) {
     var m = {
         schedule: ["run/byschedule", "Started by its schedule"],
         connected: ["run/byconnected", "Started when its drive was connected"],
+        live: ["run/bylive", "Started by changes in the folder"],
         disk: ["run/bydisk", "Started because a disk reported a problem"]
     }[trigger] || ["run/bymanual", "Started by hand"];
     return BC.T(m[0], m[1]);
@@ -260,7 +262,13 @@ BC.healthText = function (h) {
         targetWorn: ["health/targetWorn", "The backup disk shows wear"],
         sourceDisk: ["health/sourceDisk", "The disk with the files reports a problem"],
         diskFull: ["health/diskFull", "The backup drive is almost full"],
-        fillsSoon: ["health/fillsSoon", "The backup drive fills up soon"]
+        fillsSoon: ["health/fillsSoon", "The backup drive fills up soon"],
+        copyWaitTarget: ["health/copyWaitTarget", "A copy waits for its drive"],
+        copyFailed: ["health/copyFailed", "A copy of the backup failed"],
+        copyStopped: ["health/copyStopped", "A safety check stopped a copy"],
+        copyErrors: ["health/copyErrors", "A copy finished with problems"],
+        copyLate: ["health/copyLate", "A copy is out of date"],
+        liveOff: ["health/liveOff", "Changes are not followed"]
     };
     var m = map[h && h.code] || ["", (h && h.reason) || ""];
     return m[0] ? BC.T(m[0], m[1]) : m[1];
@@ -282,6 +290,7 @@ BC.taskPill = function (t) {
         repair: ["task/repairing", "Repairing"],
         scrub: ["task/checking", "Checking"],
         drill: ["task/drilling", "Testing a restore"],
+        copy: ["task/copying", "Copying"],
         sync: ["task/syncing", "Syncing"],
         fix: ["task/repairing", "Repairing"],
         rebuild: ["task/rebuilding", "Rebuilding"],
@@ -361,6 +370,10 @@ BC.scheduleText = function (s) {
         case "cron":
             text = BC.T("sched/cron", "Cron: {expr}", { expr: s.cron });
             break;
+        case "after":
+            return BC.T("sched/after", "After each backup");
+        case "live":
+            return BC.T("sched/live", "As files change, all of it daily at {at}", { at: s.at });
         case "connected":
             text = BC.T("sched/connected", "When the drive is connected");
             if (s.every > 0) {

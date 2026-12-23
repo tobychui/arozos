@@ -42,6 +42,9 @@ type RepairSummary struct {
 	Problems      []string        `json:"problems,omitempty"`
 	// Protected reports whether the backup has recovery records.
 	Protected bool `json:"protected"`
+	// Fetched files or packs came from a copy of the backup, From.
+	Fetched int64  `json:"fetched,omitempty"`
+	From    string `json:"from,omitempty"`
 }
 
 // Clean reports whether the backup is in order now.
@@ -164,6 +167,15 @@ func (m *Manager) repairMirror(t *task, rec *RunRecord, share float64) (*RepairS
 		defer s.Close()
 		ro.Source = s
 	}
+	// A copy has the files as they were backed up, which the source may
+	// no longer have.
+	from := ""
+	if trees, names := m.copyTrees(ctx, j); len(trees) > 0 {
+		for _, t := range trees {
+			defer t.Close()
+		}
+		ro.From, from = trees[0], names[0]
+	}
 	res, err := target.Repair(ctx, m.engineOptions(t), ro)
 	if err != nil {
 		return nil, err
@@ -183,6 +195,10 @@ func (m *Manager) repairMirror(t *task, rec *RunRecord, share float64) (*RepairS
 		Lost:      res.LostCount,
 		Problems:  res.Problems,
 		Protected: res.Recovery != nil,
+		Fetched:   res.Fetched,
+	}
+	if res.Fetched > 0 {
+		sum.From = from
 	}
 	for _, p := range res.Lost {
 		sum.LostFiles = append(sum.LostFiles, repo.LostFile{Path: p})
@@ -216,11 +232,22 @@ func (m *Manager) repairVersioned(t *task, rec *RunRecord, share float64) (*Repa
 	defer m.invalidateRepo(j.ID)
 	// A scheduled health check holds on to what is past repair, so the
 	// owner decides with a repair of their own.
-	res, err := r.Repair(ctx, m.engineOptions(t), repo.RepairOptions{Share: share, Hold: share < 1})
+	ro := repo.RepairOptions{Share: share, Hold: share < 1}
+	from := ""
+	if cr, cs, name := m.copyRepo(ctx, j, r.ID()); cr != nil {
+		defer cs.Close()
+		ro.From, from = cr, name
+	}
+	res, err := r.Repair(ctx, m.engineOptions(t), ro)
 	if err != nil {
 		return nil, err
 	}
+	if res.Fetched == 0 {
+		from = ""
+	}
 	return &RepairSummary{
+		Fetched:       int64(res.Fetched),
+		From:          from,
 		Packs:         true,
 		Share:         share,
 		RoundDone:     res.RoundDone,

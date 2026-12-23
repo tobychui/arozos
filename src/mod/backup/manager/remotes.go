@@ -15,6 +15,7 @@ import (
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/connect"
 	"imuslab.com/arozos/mod/backup/backend/remote"
+	"imuslab.com/arozos/mod/backup/manager/peer"
 	"imuslab.com/arozos/mod/netguard"
 )
 
@@ -47,6 +48,9 @@ type Remote struct {
 	Owner  string        `json:"owner"`
 	Name   string        `json:"name"`
 	Config remote.Config `json:"config"`
+	// Vault is set for a vault on another ArozOS server (vault.go), which
+	// has no Config.
+	Vault *peer.Link `json:"vault,omitempty"`
 	// Shared lets every user back up here (administrators only).
 	Shared bool `json:"shared,omitempty"`
 	// Quota caps the bytes each other user keeps on a shared remote; 0 is
@@ -220,6 +224,9 @@ func (m *Manager) RemoteOwner(id string) (string, bool) {
 
 func (m *Manager) remoteViewLocked(r Remote, user string) RemoteView {
 	v := RemoteView{Remote: r, Kind: string(r.Config.Kind()), Mine: r.Owner == user}
+	if r.Vault != nil {
+		v.Kind = KindVault
+	}
 	for _, j := range m.jobs {
 		if j.Owner != user {
 			continue
@@ -228,11 +235,15 @@ func (m *Manager) remoteViewLocked(r Remote, user string) RemoteView {
 			v.Jobs++
 		}
 	}
-	if v.Mine {
+	switch {
+	case v.Mine && r.Vault != nil:
+		v.URL = r.Vault.URL
+	case v.Mine:
 		v.URL = r.Config.URL()
 		v.HasSecret = m.st.db.KeyExists(tableSecrets, remoteSecretKey(r.ID))
-	} else {
+	default:
 		v.Config = remote.Config{Scheme: r.Config.Scheme}
+		v.Vault = nil
 		v.Used = m.usage[r.ID+"/"+user]
 	}
 	return v
@@ -247,7 +258,9 @@ func (r *Remote) validate() error {
 	if utf8.RuneCountInString(r.Name) > maxNameLength {
 		return fmt.Errorf("the name is longer than %d characters", maxNameLength)
 	}
-	if err := r.Config.Validate(); err != nil {
+	if r.Vault != nil {
+		r.Config = remote.Config{}
+	} else if err := r.Config.Validate(); err != nil {
 		return err
 	}
 	if r.Quota < 0 || r.Limit < 0 {
@@ -343,10 +356,26 @@ func (m *Manager) UpdateRemote(ctx context.Context, r Remote, sec *remote.Secret
 		return RemoteView{}, ErrNoRemote
 	}
 	r.Owner, r.Created, r.KeepsTimes = old.Owner, old.Created, old.KeepsTimes
+	if old.Vault != nil {
+		// A vault keeps its pairing; only a newly trusted certificate
+		// may change, after a test.
+		link := *old.Vault
+		if r.Vault != nil {
+			link.CertPin = r.Vault.CertPin
+		}
+		r.Vault, sec = &link, nil
+	} else {
+		r.Vault = nil
+	}
 	if err := r.validate(); err != nil {
 		return RemoteView{}, err
 	}
-	if r.Config != old.Config || sec != nil {
+	if r.Vault != nil && r.Vault.CertPin != old.Vault.CertPin {
+		if t := m.checkVault(ctx, r); !t.OK {
+			return RemoteView{}, errors.New(t.Error)
+		}
+	}
+	if r.Vault == nil && (r.Config != old.Config || sec != nil) {
 		use := remote.Secret{}
 		if sec != nil {
 			use = *sec
@@ -554,6 +583,9 @@ func (m *Manager) openRemote(ctx context.Context, owner, target string, write bo
 	if err != nil {
 		return nil, err
 	}
+	if r.Vault != nil {
+		return m.openVaultFor(ctx, r, owner, folder, write)
+	}
 	sec, err := m.remoteSecret(r.ID)
 	if err != nil {
 		return nil, errors.New("the saved password of the backup server cannot be read; enter it again in the server's settings")
@@ -583,6 +615,21 @@ func (m *Manager) openRemote(ctx context.Context, owner, target string, write bo
 			return &quotaTree{quotaStore: q, tree: t}, nil
 		}
 		return q, nil
+	}
+	return s, nil
+}
+
+// openVaultFor is openRemote for a vault.
+func (m *Manager) openVaultFor(ctx context.Context, r Remote, owner, folder string, write bool) (backend.Store, error) {
+	s, err := m.openVault(ctx, r, folder)
+	if err != nil {
+		return nil, err
+	}
+	if !write {
+		return backend.ReadOnlyStore(s), nil
+	}
+	if r.Owner != owner && r.Quota > 0 {
+		return &quotaStore{Store: s, m: m, key: r.ID + "/" + owner, quota: r.Quota}, nil
 	}
 	return s, nil
 }

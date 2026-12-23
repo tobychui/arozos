@@ -410,6 +410,25 @@ textarea.input {
     width: 150px;
 }
 
+/* The vault folder: drive and path side by side, stacked on phones */
+.vfolder>#vDrive {
+    width: auto;
+    max-width: 45%;
+}
+
+.vfolder>#vPath {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (max-width: 600px) {
+    .vfolder>#vDrive,
+    .vfolder>#vPath {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+}
+
 /* Fields stack their parts; small controls keep their own width */
 .field>.seg,
 .field>select.input,
@@ -457,6 +476,8 @@ textarea.input {
 
 .seg {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     background: var(--track);
     border-radius: 9px;
     padding: 3px;

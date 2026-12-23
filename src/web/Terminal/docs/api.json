@@ -3110,6 +3110,86 @@
       ]
     },
     {
+      "id": "backup",
+      "name": "backup",
+      "desc": "The user's backups in the Backup Center: list them and how they are doing, their runs and snapshots, start a backup or a check, pause or resume one. Every call acts as the calling user (their own backups only; backup.jobs(true) lists everyone's for administrators). Making, changing and restoring backups stays in the Backup Center app. Failures throw BackupError.",
+      "load": "requirelib(\"backup\");",
+      "functions": [
+        {
+          "name": "backup.jobs",
+          "sig": "backup.jobs(all)",
+          "desc": "The user's backups: id, name, kind (mirror, sync, versioned), source, target, schedule, paused, next, health {level, code, reason}, last run, running task, copies. all = true lists every user's backups, for administrators.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar late = backup.jobs().filter(function (j) { return j.health.level !== \"ok\"; });\nsendJSONResp(late);"
+        },
+        {
+          "name": "backup.job",
+          "sig": "backup.job(id)",
+          "desc": "One backup, as in backup.jobs(). Throws BackupError for a backup that does not exist or belongs to someone else.",
+          "ret": "object",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nsendJSONResp(backup.job(jobId).health);"
+        },
+        {
+          "name": "backup.run",
+          "sig": "backup.run(id)",
+          "desc": "Starts the backup now, or queues it behind the runs already going. The run goes on after the script ends.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.run(jobId);\nsendResp(\"started\");"
+        },
+        {
+          "name": "backup.verify",
+          "sig": "backup.verify(id)",
+          "desc": "Starts a check that reads the whole backup and compares it with its records.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.verify(jobId);"
+        },
+        {
+          "name": "backup.pause",
+          "sig": "backup.pause(id)",
+          "desc": "Pauses the backup's schedule.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.pause(jobId);"
+        },
+        {
+          "name": "backup.resume",
+          "sig": "backup.resume(id)",
+          "desc": "Resumes a paused backup's schedule.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.resume(jobId);"
+        },
+        {
+          "name": "backup.runs",
+          "sig": "backup.runs(id, limit)",
+          "desc": "The latest runs of the backup, newest first, at most limit (default 20, at most 200): task, trigger, status, started, finished, counts, error, warnings.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar last = backup.runs(jobId, 1)[0];\nsendResp(last ? last.status : \"never ran\");"
+        },
+        {
+          "name": "backup.snapshots",
+          "sig": "backup.snapshots(id)",
+          "desc": "The snapshots of a versioned backup, newest first: id, time, label, source, host, pinned, suspect, stats. Throws for mirror and sync backups.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nsendJSONResp(backup.snapshots(jobId).slice(0, 5));"
+        },
+        {
+          "name": "backup.status",
+          "sig": "backup.status()",
+          "desc": "How the user's backups are doing, counted: {jobs, ok, warning, failing, paused, never, running, waiting}; waiting counts runs waiting for an answer to a safety check.",
+          "ret": "object",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar s = backup.status();\nsendResp(s.failing + \" failing, \" + s.waiting + \" waiting for you\");"
+        }
+      ]
+    },
+    {
       "id": "cluster",
       "name": "Cluster",
       "desc": "ArozOS cluster: nodes, namespace metadata, replica policies and event hooks. requirelib(\"cluster\"). Ordinary file access on cluster:/ works through filelib.",

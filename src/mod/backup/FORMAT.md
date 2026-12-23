@@ -357,6 +357,13 @@ lists what the safety guards found (`findings` with `rule`, `count`,
 `message` and up to 20 `samples`) and `decision` what was done about it:
 `apply`, `skip` or `cancel`. `errors` holds the first 200 file errors.
 
+`partial` is `true` when the run looked only at some paths of the source
+(the paths a host saw change, with everything inside them) and carried the
+rest of the hash list over unchanged. Files that changed outside those paths
+are missed until a run without it, so hosts follow partial runs with full
+ones. The files carried over count as unchanged, so the safety guards take
+their percentages of the whole backup.
+
 #### 6.1.7 Kept versions
 
 With `overwrite` `keepBoth`, the old copy of a changed file is renamed to
@@ -686,6 +693,30 @@ snapshots are repaired without the passphrase.
    `data/`. The next run stores the missing blobs again if the source still
    has the files. Snapshots that need them stay, and the repair lists the
    files in them that can no longer be restored.
+
+#### 6.2.14 Copies
+
+A copy of a repository is the same repository in another location: the same
+`manifest.json` id, keys and objects, so the same passphrase or recovery kit
+opens it and each can repair the other (6.2.13). Two locations may therefore
+hold one id; a host tells them apart by where they are, never by the id.
+
+A copy is brought up to date object by object, in the order a reader needs
+them: `keys/`, `data/`, `recovery/`, `index/`, `snapshots/`, `pins/`.
+Objects the original no longer has are removed in the opposite order, so a
+copy is readable at every moment. An object of the original that does not
+match its name is not copied, and a good one in the copy stays. A copier
+should not remove a large share of the copy's snapshots in one run (Backup
+Center keeps them all when more than a fifth and more than three would go),
+since an original emptied by mistake leaves the copy as the last good one.
+
+Locks, trash and temporary objects are not copied. A folder without a
+repository must be empty to become a copy, and a folder holding another
+repository id is refused.
+
+A copy of a `mirror` is a mirror whose source is the backed up files of the
+original (`.arozbackup/` left out), with the same paths and times. Its run
+records name the original as `source`.
 
 ### 6.3 `parity` (A6)
 
@@ -1058,8 +1089,60 @@ goes on (the path of a file, or the id of a pack), absent at the beginning;
 round ended; `nextRecord` is the same as `next` for the records of a mirror.
 A missing or damaged file starts a new round.
 
-## 8. Version history
+## 8. The vault protocol
+
+Not an on-disk format: how one ArozOS server (the *peer*) keeps repositories
+on another (the *vault*). It is described here because what the vault stores
+is plain repositories (6.2), which the command restores once the folder is
+copied off the vault.
+
+**Layout.** The vault's folder holds a folder per paired peer, named by its
+id (lower case hex, at most 64 characters), and in it the objects the peer
+put, by name: `<vault folder>/<peer id>/<job folder>/.arozbackup/...`.
+`<vault folder>/.uploads/` holds objects still arriving in pieces; peer ids
+are hex, so it never clashes with one.
+
+**Invite.** `arozvault1:` followed by unpadded base64url JSON:
+
+```json
+{"url": "https://nas.example.com", "vault": "<vault id>", "key": "<vault public key>", "secret": "<one-time secret>", "name": "Office vault", "exp": 1798000000}
+```
+
+The vault keeps only the SHA-256 of the secret, and the invite works once,
+until `exp` (Unix time). Whitespace in a pasted line is ignored.
+
+**Pairing.** `POST <url>/backup/peer/pair` with
+`{"secret", "name", "key", "host"}` (the peer's name, its Ed25519 public key
+and host name), not signed. The answer is
+`{"peer": "<peer id>", "vault": "<vault id>", "name", "quota"}`.
+
+**Signed requests.** Every other request is signed with the peer's key as
+cluster requests are (`mod/cluster/acn`): headers `X-Aroz-Cluster` (the
+vault id), `X-Aroz-Node` (the peer id), `X-Aroz-Timestamp`, `X-Aroz-Nonce`
+and `X-Aroz-Signature`, an Ed25519 signature over the method, target,
+vault id, peer id, timestamp, nonce and SHA-256 of the body, one per line.
+The vault checks the key against its list of paired peers, a clock skew of
+at most 5 minutes and replayed nonces. A request carries at most 4 MiB.
+
+| Call | Parameters | Answer |
+|---|---|---|
+| `GET space` | | `{"used", "quota"}` in bytes, quota 0 for none |
+| `GET stat` | `name` | `{"name", "size", "mtime"}` |
+| `GET list` | `prefix`, `after` | `{"items": [...], "next"}`, 1000 per page in name order; pass `next` as `after` |
+| `GET get` | `name`, `off`, `len` (1 to 4 MiB) | the bytes, with `X-Aroz-Sha256` of them and `X-Aroz-Size` of the object |
+| `POST put` | `name`, `upload`, `off`, `size`, and `sum` on the last piece | `{}`; the body is one piece |
+| `POST delete` | `name` | `{}` |
+
+A put sends an object in pieces of at most 4 MiB, in order, under an upload
+id the peer picks (hex). The last piece (`off` plus its length equals
+`size`) carries the SHA-256 of the whole object; the vault checks it and
+then stores the object atomically. A put that would pass the peer's quota
+fails. Errors answer `{"error", "code"}`, code one of `notExist`,
+`invalidName`, `range`, `quota`, `notPaired`, `off`, `expired`, `bad`,
+`isDir` and `unavailable` (the vault's disk is not there now).
+
+## 9. Version history
 
 | Version | Status | Changes |
 |---|---|---|
-| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3), recovery records (A5), parity sets (A6) |
+| 1 | draft | first version: manifest, locks, run records, mirror (A2), repository (A3), recovery records (A5), parity sets (A6); partial mirror runs, copies and the vault protocol (B6) |

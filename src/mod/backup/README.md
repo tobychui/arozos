@@ -157,9 +157,9 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `guard` | the safety guards: mass deletion, mass modification, scrambled files, bit rot |
 | `lock` | one writer per location, safe on stores without atomic create |
 | `recovery` | recovery records: Reed-Solomon parity over groups of files or packs, their catalog, second copies of small objects and the scrub state (FORMAT.md 7) |
-| `mirror` | the mirror and sync engine, verification, the recycle area and repair |
+| `mirror` | the mirror and sync engine, verification, the recycle area and repair; runs limited to changed paths (`RunOptions.Only`) and a mirror read back as a source (`Target.Source`), for copies |
 | `parity` | parity sets (FORMAT.md 6.3): the content file, RAID 6 parity segments with the hashes of the data blocks, sync with a journal, scrub, fix, and rebuild of a data or parity drive |
-| `repo` | the versioned repository: backup runs, the read API (list, walk, find, diff, open), restore, retention and prune, check and repair |
+| `repo` | the versioned repository: backup runs, the read API (list, walk, find, diff, open), restore, retention and prune, check and repair, and `Copy`, which keeps the same repository in a second place |
 | `repo/chunker` | content-defined chunks (FastCDC) |
 | `repo/crypto` | keys, the recovery kit and sealed boxes |
 | `repo/pack`, `repo/index` | the binary pack and index structures, and the merged index in memory |
@@ -168,6 +168,7 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `cmd/arozbackup` | the command |
 | `manager` | the ArozOS side: jobs and run history in `system/backup/backup.db`, schedules, the run queue, guard decisions, notifications, backup servers and their sealed passwords |
 | `manager/adapter` | ArozOS drives as a `source.Source` and a `backend.Tree`, with owner checks and quotas |
+| `manager/peer` | the vault protocol: one ArozOS server keeps encrypted backups for another, with invites, signed requests (`mod/cluster/acn`) and a `backend.Store` client |
 
 ## Using the engine
 
@@ -399,6 +400,57 @@ Parity sets add (phase B5, administrators only):
 - Parity tasks take the locks of all the set's drives at once
   (`lock.AcquireAll`), so the lock's settle time is waited once, not once
   per drive.
+
+Copies, live jobs, vaults and the AGI library add (phase B6):
+
+- `manager/copies.go`: a job may keep up to three copies of its backup in
+  other places (a USB disk next to the server, a backup server or a vault
+  off site), each with its own schedule, which may be `after` (after each
+  backup that did not fail), speed limit and pause. A copy is the same
+  backup, not a new one: a versioned backup is copied object for object
+  (`repo.Copy`, same id and keys, so the same passphrase and recovery kit
+  open it), a mirror or sync backup is mirrored from its backed up files
+  (`mirror.Target.Source`), so the command restores from a copy on its
+  own. A copy runs as a task of its job (`copy`), behind the job's safety
+  checks: a versioned copy removes no more than a fifth of its snapshots
+  in one run, so a backup emptied by mistake or malware does not empty its
+  copies. The Check button reads the whole copy and writes again what
+  differs. Repairs of the backup take what the records cannot rebuild from
+  a copy. Copy health folds into the job's (`copy*` codes).
+- `manager/live.go`: mirror and sync jobs may run "as files change"
+  (`live`). The manager watches the source folder (`watch_notify.go`,
+  `github.com/syncthing/notify`, MIT: inotify, ReadDirectoryChangesW,
+  FSEvents with cgo; elsewhere `ErrLiveUnsupported`), waits until changes
+  settle for a minute (at most 10 minutes while they keep coming) and runs
+  only the changed paths (`mirror.RunOptions.Only`, `partial` in the run
+  record). More than 2000 changed paths, or an overflow, make the next run
+  compare everything, as the daily full comparison at the schedule's `at`
+  does to catch what the notifications missed. Quiet partial runs of one
+  day fold into one history line (`merged`). A folder that cannot be
+  watched is tried again every minute and the job shows `liveOff`.
+- Vaults (`manager/vault.go`, `manager/peer`): an administrator may let
+  other ArozOS servers keep backups on this one, in a folder per paired
+  server with a quota each. Pairing uses an invite (`arozvault1:` and
+  base64url JSON: address, vault id, public key, a one-time secret, expiry
+  of 1 hour to 7 days); the vault keeps only the secret's hash. From then
+  on the other server signs every request with its own Ed25519 key
+  (`<DataDir>/peer.key`) using the cluster's request signing, checked
+  against the vault's list of paired servers. The protocol is a small
+  object store at `/backup/peer/*`, outside the session router (`backup`
+  is a reserved subservice path), carrying at most 4 MiB per request so it
+  passes Cloudflare. Only encrypted versioned backups and copies may go to
+  a vault (`checkVaultTarget`), so its administrator can read nothing; a
+  self-signed vault is trusted on first use like other servers. On the
+  sending side a vault is a backup server of kind `vault`
+  (`Remote.Vault`). A vault folder may not overlap a backup, backups may
+  not be written inside it, and unpairing a server may delete its data.
+  `src/backup.vault.go` serves `/system/backup/vault*` (admin) and
+  `remotes/pair`; `src/main.router.go` hands `/backup/peer/` to the vault.
+- `src/backup.agi.go` is the host of the AGI `backup` library
+  (`requirelib("backup")`, `mod/agi/agi.backup.go`, AGI 4.4): the
+  calling user's backups, their health, runs and snapshots, start a backup
+  or a check, pause and resume, and `status()`. Every call acts as that
+  user, as the web app does.
 
 What recovery records can and cannot do:
 

@@ -50,6 +50,9 @@ func (m *Manager) openTarget(ctx context.Context, owner, target string, write bo
 	if err != nil {
 		return nil, fmt.Errorf("the backup folder cannot be used: %w", err)
 	}
+	if write && m.inVault(dst.Folder.Local) {
+		return nil, errors.New("the backup folder is inside the folder that keeps other servers' backups (the vault); pick another folder")
+	}
 	if write {
 		tree, err := adapter.OpenTarget(dst.Folder, dst.Access, dst.Quota)
 		if err != nil {
@@ -87,13 +90,10 @@ func (m *Manager) openTargetTree(ctx context.Context, owner, target string, writ
 func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
 	m.mu.Lock()
 	place := m.placeOfLocked(j.Owner, j.Target)
-	for _, other := range m.jobs {
-		if other.ID == j.ID {
-			continue
-		}
-		if overlaps(m.placeOfLocked(other.Owner, other.Target), place) {
+	for _, p := range m.placesLocked(j.ID, "") {
+		if overlaps(p.place, place) {
 			m.mu.Unlock()
-			return prepared{}, fmt.Errorf("the backup folder is already used by the backup %q", other.Name)
+			return prepared{}, fmt.Errorf("the backup folder is already used by the backup %q", p.name)
 		}
 	}
 	m.mu.Unlock()
@@ -105,6 +105,9 @@ func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
 	s.Close()
 
 	if IsRemoteTarget(j.Target) {
+		if err := m.checkVaultTarget(j.Owner, j.Target, j.Kind == KindVersioned && j.Versioned.Encrypted); err != nil {
+			return prepared{}, err
+		}
 		if err := m.recountUsage(ctx, j.Owner, j.Target); err != nil {
 			return prepared{}, err
 		}
@@ -264,13 +267,15 @@ func (m *Manager) backup(t *task, rec *RunRecord) {
 		return
 	}
 	opts := m.engineOptions(t)
+	only := t.only
 	if !sameSettings(target.Settings(), j.Settings) {
 		if err := target.UpdateSettings(ctx, j.Settings, opts); err != nil {
 			m.failure(t, rec, fmt.Errorf("the job's settings could not be saved on the backup folder: %w", err))
 			return
 		}
+		only = nil // new settings apply to every file
 	}
-	res, err := target.Run(ctx, s, opts, mirror.RunOptions{Source: j.Source, Limits: j.Limits})
+	res, err := target.Run(ctx, s, opts, mirror.RunOptions{Source: j.Source, Limits: j.Limits, Only: only})
 	if res == nil {
 		m.failure(t, rec, err)
 		return
@@ -280,6 +285,7 @@ func (m *Manager) backup(t *task, rec *RunRecord) {
 	rec.Counts = res.Counts
 	rec.Guard = res.Guard
 	rec.Decision = res.Decision
+	rec.Partial = res.Partial
 	rec.Errors = res.Errors
 	if len(rec.Errors) > maxRecordedErrors {
 		rec.Errors = rec.Errors[:maxRecordedErrors]
@@ -367,6 +373,9 @@ type Pending struct {
 	// to them.
 	Source string `json:"source"`
 	Target string `json:"target"`
+	// Copy names the copy a copy run would change; Source is then the
+	// backup and Target the copy's folder.
+	Copy string `json:"copy,omitempty"`
 
 	answer chan guard.Decision
 }
@@ -385,6 +394,9 @@ func (m *Manager) park(ctx context.Context, t *task, r guard.Report) guard.Decis
 		Source:     t.job.Source,
 		Target:     t.job.Target,
 		answer:     make(chan guard.Decision, 1),
+	}
+	if t.copy != nil {
+		p.Copy, p.Source, p.Target = t.copy.ID, t.job.Target, t.copy.Target
 	}
 	m.mu.Lock()
 	m.pending[t.job.ID] = p

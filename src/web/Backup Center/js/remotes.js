@@ -2,7 +2,8 @@
     Backup Center - backup servers
 
     Servers a user saved as places for backups: SFTP, SMB, FTP and WebDAV
-    shares and S3 buckets. A job on one has the target
+    shares, S3 buckets, and vaults on other ArozOS servers (paired by an
+    administrator with an invite, see vault.js). A job on one has the target
     "remote:/<id>/<folder>". Passwords go to the server once, are sealed
     there and never come back: the edit form leaves them empty.
 
@@ -15,8 +16,17 @@ BC.REMOTE_KINDS = [
     { kind: "smb", label: "SMB", icon: "sitemap" },
     { kind: "ftp", label: "FTP", icon: "exchange" },
     { kind: "webdav", label: "WebDAV", icon: "globe" },
-    { kind: "s3", label: "S3", icon: "cloud" }
+    { kind: "s3", label: "S3", icon: "cloud" },
+    { kind: "vault", label: "ArozOS", icon: "shield alternate" }
 ];
+
+// remoteHolds says what a server can hold.
+BC.remoteHolds = function (r) {
+    if (r.kind === "vault") {
+        return BC.T("remote/vaultHolds", "Holds encrypted versioned backups only");
+    }
+    return r.keepsTimes ? BC.T("remote/allKinds", "Holds mirror, sync and versioned backups") : BC.T("remote/onlyVersioned", "Holds versioned backups only: it keeps no file dates");
+};
 
 BC.remoteKind = function (kind) {
     return BC.REMOTE_KINDS.filter(function (k) {
@@ -63,7 +73,9 @@ BC.placeName = function (target) {
 // remoteFacts are the small lines under a server's name.
 BC.remoteFacts = function (r) {
     var facts = [BC.remoteKind(r.kind).label];
-    if (!r.keepsTimes) {
+    if (r.kind === "vault") {
+        facts.push(BC.T("remote/encryptedOnly", "Encrypted backups only"));
+    } else if (!r.keepsTimes) {
         facts.push(BC.T("remote/versionedOnly", "Versioned backups only"));
     }
     if (r.limit > 0) {
@@ -107,8 +119,8 @@ BC.remoteSection = function (list) {
             '<div class="top"><div class="remote-ico"><i class="' + k.icon + ' icon"></i></div><div style="flex:1;min-width:0"><div class="name">' + BC.esc(r.name) + "</div>" +
             (addr ? '<div class="muted mono ellipsis" title="' + BC.esc(r.url) + '">' + BC.esc(addr) + "</div>" : '<div class="muted">' + BC.esc(BC.remoteKind(r.kind).label) + "</div>") + "</div>" + pills + "</div>" +
             (r.mine ? "" : BC.quotaBar(r.used, r.quota)) +
-            '<div class="info"><div><i class="' + (r.keepsTimes ? "check circle" : "archive") + ' icon"></i>' +
-            BC.esc(r.keepsTimes ? BC.T("remote/allKinds", "Holds mirror, sync and versioned backups") : BC.T("remote/onlyVersioned", "Holds versioned backups only: it keeps no file dates")) + "</div>" +
+            '<div class="info"><div><i class="' + (r.kind === "vault" ? "lock" : r.keepsTimes ? "check circle" : "archive") + ' icon"></i>' +
+            BC.esc(BC.remoteHolds(r)) + "</div>" +
             '<div><i class="history icon"></i>' + BC.esc(!r.jobs ? BC.T("remote/noJobs", "None of your backups are here yet") : r.jobs === 1 ? BC.T("remote/oneJob", "Used by 1 of your backups") : BC.T("remote/jobs", "Used by {n} of your backups", { n: r.jobs })) + "</div>" +
             (r.mine && r.shared ? '<div><i class="users icon"></i>' + BC.esc(r.quota > 0 ? BC.T("remote/quotaFact", "Every user may use {n}", { n: BC.bytes(r.quota) }) : BC.T("remote/noQuota", "Every user may back up here, with no space limit")) + "</div>" : "") +
             (r.limit > 0 ? '<div><i class="tachometer alternate icon"></i>' + BC.esc(BC.T("remote/limitFact", "{n} MB/s at most", { n: Math.round(r.limit / 1048576 * 10) / 10 })) + "</div>" : "") +
@@ -126,7 +138,8 @@ function remoteFromView(v) {
     var c = v.config || {};
     var f = {
         id: v.id, name: v.name, kind: v.kind, host: c.host || "", port: c.port || "", user: c.user || "", domain: c.domain || "",
-        path: c.path || "", region: c.region || "", hostKey: c.hostKey || "", certPin: c.certPin || "",
+        path: c.path || "", region: c.region || "", hostKey: c.hostKey || "", certPin: (v.vault ? v.vault.certPin : c.certPin) || "",
+        url: v.url || "", invite: "",
         tls: "none", https: true, auth: "password", password: "", privateKey: "", keyPassphrase: "", secretTouched: false,
         limitMB: v.limit > 0 ? Math.round(v.limit / 1048576 * 10) / 10 : "", shared: !!v.shared, quotaGB: v.quota > 0 ? Math.round(v.quota / 1073741824 * 10) / 10 : "",
         hasSecret: !!v.hasSecret, test: null, busy: false
@@ -143,7 +156,7 @@ function remoteFromView(v) {
 
 function remoteDefaults() {
     return {
-        id: "", name: "", kind: "sftp", host: "", port: "", user: "", domain: "", path: "", region: "", hostKey: "", certPin: "",
+        id: "", name: "", kind: "sftp", host: "", port: "", user: "", domain: "", path: "", region: "", hostKey: "", certPin: "", url: "", invite: "",
         tls: "explicit", https: true, auth: "password", password: "", privateKey: "", keyPassphrase: "", secretTouched: true,
         limitMB: "", shared: false, quotaGB: "", hasSecret: false, test: null, busy: false
     };
@@ -163,6 +176,13 @@ function remoteScheme() {
 }
 
 function remoteInput() {
+    if (R.kind === "vault") {
+        return {
+            id: R.id, name: $.trim(R.name), kind: "vault", certPin: R.certPin, shared: R.shared,
+            quota: Math.round((parseFloat(R.quotaGB) || 0) * 1073741824),
+            limit: Math.round((parseFloat(R.limitMB) || 0) * 1048576)
+        };
+    }
     var port = parseInt(R.port, 10) || 0;
     if (R.kind === "ftp" && R.tls === "implicit") {
         port = 990;
@@ -204,10 +224,19 @@ function rInput(id, value, attrs) {
 
 function remoteDraw() {
     var k = R.kind;
+    var pairing = k === "vault" && !R.id;
+    $("#remoteDlg [data-rgo=test]").toggle(!pairing);
+    $("#remoteDlg [data-rgo=save]").html('<i class="' + (pairing ? "linkify" : "check") + ' icon"></i>' + BC.esc(pairing ? BC.T("remote/pair", "Pair") : BC.T("remote/save", "Save")));
     var defaultPort = { sftp: 22, smb: 445, ftp: R.tls === "implicit" ? 990 : 21, webdav: R.https ? 443 : 80, s3: R.https ? 443 : 80 }[k];
-    var kinds = '<div class="seg" id="rKind">' + BC.REMOTE_KINDS.map(function (x) {
+    var kinds = '<div class="seg" id="rKind">' + BC.REMOTE_KINDS.filter(function (x) {
+        return x.kind !== "vault" || BC.state.isAdmin || k === "vault";
+    }).map(function (x) {
         return '<button type="button" data-rkind="' + x.kind + '" class="' + (k === x.kind ? "on" : "") + '"' + (R.id ? " disabled" : "") + '><i class="' + x.icon + ' icon"></i>' + x.label + "</button>";
     }).join("") + "</div>";
+    if (k === "vault") {
+        remoteDrawVault(kinds);
+        return;
+    }
     var hostLabel = k === "s3" ? BC.T("remote/endpoint", "Endpoint") : BC.T("remote/host", "Server address");
     var hostHint = k === "s3" ? BC.T("remote/endpointHint", "Such as s3.eu-west-1.amazonaws.com, or your MinIO or B2 address.") : "";
     var html = rField(BC.T("remote/name", "Name"), rInput("rName", R.name, ' maxlength="80" placeholder="' + BC.esc(BC.T("remote/namePh", "Office NAS")) + '"')) +
@@ -250,7 +279,34 @@ function remoteDraw() {
     var pathPh = { sftp: "/srv/backups", ftp: "/backups", smb: "Backups/arozos", webdav: "/remote.php/dav/files/me/Backups", s3: "my-bucket/arozos" }[k];
     var pathHint = { sftp: BC.T("remote/homeHint", "Without a leading / it is inside the account's home folder."), ftp: BC.T("remote/homeHint", "Without a leading / it is inside the account's home folder."), smb: BC.T("remote/shareHint", "The share name first, then the folder inside it."), webdav: "", s3: BC.T("remote/bucketHint", "The bucket first, then an optional prefix.") }[k];
     html += rField(pathLabel, rInput("rPath", R.path, ' placeholder="' + pathPh + '"'), pathHint);
-    html += '<details class="more"' + (R.limitMB || R.shared ? " open" : "") + "><summary>" + BC.esc(BC.T("wiz/more", "More options")) + "</summary>" +
+    html += remoteMore();
+    html += remoteTestNote();
+    $("#remoteDlg .dialog-body").html(html);
+    $("#remoteDlg [data-rgo]").prop("disabled", R.busy);
+}
+
+// remoteDrawVault is the form of a vault on another ArozOS server: an
+// invite when pairing, the address after.
+function remoteDrawVault(kinds) {
+    var html = rField(BC.T("remote/name", "Name"), rInput("rName", R.name, ' maxlength="80" placeholder="' + BC.esc(R.id ? "" : BC.T("remote/vaultNamePh", "The vault's own name")) + '"')) +
+        '<div class="field"><label>' + BC.esc(BC.T("remote/kind", "Kind")) + "</label>" + kinds + "</div>";
+    if (!R.id) {
+        html += '<div class="note"><i class="shield alternate icon"></i><div>' + BC.esc(BC.T("remote/vaultLead", "Another ArozOS server keeps your backups. There, an administrator turns on Keep backups for other servers in the Backup Center settings and makes an invite. Paste it here.")) + "</div></div>" +
+            rField(BC.T("remote/invite", "Invite"), '<textarea class="input mono" id="rInvite" rows="3" spellcheck="false" placeholder="arozvault1:...">' + BC.esc(R.invite) + "</textarea>",
+                BC.T("remote/inviteHint", "An invite works once, and only until it expires."));
+    } else {
+        html += rField(BC.T("remote/vaultAddr", "Address"), '<div class="mono ellipsis" style="padding:6px 0">' + BC.esc(R.url) + "</div>");
+    }
+    html += '<div class="note"><i class="lock icon"></i><div>' + BC.esc(BC.T("remote/vaultEncrypted", "Only encrypted versioned backups go to a vault, so the other server's administrator cannot read them.")) + "</div></div>";
+    html += remoteMore();
+    html += remoteTestNote();
+    $("#remoteDlg .dialog-body").html(html);
+    $("#remoteDlg [data-rgo]").prop("disabled", R.busy);
+}
+
+// remoteMore is the speed limit and, for administrators, sharing.
+function remoteMore() {
+    var html = '<details class="more"' + (R.limitMB || R.shared ? " open" : "") + "><summary>" + BC.esc(BC.T("wiz/more", "More options")) + "</summary>" +
         rField(BC.T("wiz/limit", "Speed limit"), '<div class="row"><input class="input narrow" id="rLimit" type="number" min="0" step="0.5" value="' + BC.esc(R.limitMB) + '" placeholder="0"><span class="muted">MB/s</span></div>',
             BC.T("remote/limitHint", "Caps every backup to this server. Empty for no limit."));
     if (BC.state.isAdmin) {
@@ -261,10 +317,7 @@ function remoteDraw() {
                 BC.esc(R.quotaGB) + '" placeholder="0"><span class="muted">GB</span></div><div class="hint">' + BC.esc(BC.T("remote/quotaHint", "Empty for no limit.")) + "</div></div>";
         }
     }
-    html += "</details>";
-    html += remoteTestNote();
-    $("#remoteDlg .dialog-body").html(html);
-    $("#remoteDlg [data-rgo]").prop("disabled", R.busy);
+    return html + "</details>";
 }
 
 function remoteTestNote() {
@@ -277,7 +330,7 @@ function remoteTestNote() {
     }
     if (t.ok) {
         return '<div class="note good"><i class="check circle icon"></i><div><b>' + BC.esc(BC.T("remote/connected", "Connected")) + "</b><br>" +
-            BC.esc(t.keepsTimes ? BC.T("remote/allKinds", "Holds mirror, sync and versioned backups") : BC.T("remote/onlyVersioned", "Holds versioned backups only: it keeps no file dates")) + "</div></div>";
+            BC.esc(BC.remoteHolds({ kind: R.kind, keepsTimes: t.keepsTimes })) + "</div></div>";
     }
     if (t.hostKey) {
         return '<div class="note ' + (t.hostKey.changed ? "bad" : "warn") + '"><i class="key icon"></i><div><b>' +
@@ -304,10 +357,15 @@ function remoteRead() {
     };
     if (v("rName") !== null) {
         R.name = v("rName");
+    }
+    if (v("rHost") !== null) {
         R.host = v("rHost");
         R.port = v("rPort");
         R.user = v("rUser");
         R.path = v("rPath");
+    }
+    if (v("rInvite") !== null) {
+        R.invite = v("rInvite");
     }
     if (v("rDomain") !== null) {
         R.domain = v("rDomain");
@@ -346,6 +404,12 @@ function remoteRead() {
 }
 
 function remoteCheck() {
+    if (R.kind === "vault") {
+        if (!R.id && !$.trim(R.invite)) {
+            return BC.T("remote/needInvite", "Paste the invite from the other server");
+        }
+        return R.id && !$.trim(R.name) ? BC.T("remote/needName", "Give the server a name") : "";
+    }
     if (!$.trim(R.name)) {
         return BC.T("remote/needName", "Give the server a name");
     }
@@ -386,7 +450,45 @@ function remoteTest(then) {
     });
 }
 
+// remotePair redeems the invite of a vault.
+function remotePair() {
+    remoteRead();
+    var err = remoteCheck();
+    if (err) {
+        BC.toast(err, true);
+        return;
+    }
+    R.busy = true;
+    R.test = null;
+    remoteDraw();
+    BC.post("system/backup/remotes/pair", { remote: JSON.stringify(remoteInput()), invite: $.trim(R.invite) }).then(function (res) {
+        if (!res.ok) {
+            R.busy = false;
+            R.test = res;
+            remoteDraw();
+            return;
+        }
+        var done = R.onSaved;
+        remoteClose();
+        BC.toast(BC.T("remote/paired", "Paired with {name}", { name: res.remote.name }));
+        BC.loadRemotes().always(function () {
+            if (done) {
+                done(res.remote);
+            }
+            BC.refresh();
+        });
+    }, function (e) {
+        R.busy = false;
+        R.test = { ok: false, problem: e };
+        remoteDraw();
+    });
+}
+
 function remoteSave() {
+    if (R.kind === "vault" && !R.id) {
+        remotePair();
+        return;
+    }
     remoteTest(function (t) {
         if (!t.ok) {
             return;
@@ -478,6 +580,10 @@ $(document).on("click", "#remoteLayer [data-rtrust]", function () {
         R.hostKey = R.test.hostKey.fingerprint;
     } else if (R.test.certificate) {
         R.certPin = R.test.certificate.fingerprint;
+    }
+    if (R.kind === "vault" && !R.id) {
+        remotePair();
+        return;
     }
     remoteTest();
 });

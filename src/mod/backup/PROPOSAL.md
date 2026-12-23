@@ -1,6 +1,6 @@
 # Backup Center - proposal
 
-Status: **engine milestones A1 to A6 and integration phases B1 to B5
+Status: **engine milestones A1 to A6 and integration phases B1 to B6
 built** (see [README.md](README.md) for what exists, and the "as built" notes
 under section 8 for where they differ from this plan). Written
 2026-12-14 and revised the same day: the engine and its restore command are
@@ -1052,6 +1052,55 @@ places:
   set of four drives wait eight seconds before each task.
 - **Not built:** adding a drive to an existing set, and using a set as the
   repair source of other backups (A6).
+
+B6 as built differs from the row above and from sections 3.1, 4.3, 5.5 and
+7.5 in these places:
+
+- **Copies instead of copy jobs or a second target.** A job keeps up to
+  three copies of its own backup, each with its own place, schedule
+  (`after` each good backup, or any job schedule), speed limit and pause.
+  A run never writes two targets at once: the copy is brought up to date
+  from the finished backup, as a task of the job, so it never reads a
+  backup being written. A versioned backup is copied object for object
+  (`repo.Copy`, the same repository id and keys); a mirror or sync backup
+  is mirrored from its backed up files (`mirror.Target.Source`), so copies
+  exist for every kind, not only repositories. A copy is the same backup,
+  so the restore command, the passphrase and the recovery kit work on it
+  alone.
+- **Copies have their own safety check.** A versioned copy that would lose
+  more than a fifth of its snapshots in one run, and more than three, keeps
+  them all, so a backup emptied by mistake or malware leaves its copies as
+  they were; a mirror copy has the mirror checks of its job.
+- **Repair uses the copies.** What the recovery records cannot rebuild is
+  fetched from a copy (the engine's `From`), the result names the copy, and
+  a copy's Check reads all of it and writes again what differs. A SMART
+  warning on a backup disk now suggests adding a copy when the job has
+  none (5.5).
+- **Near-real-time mirrors watch the folder, not ArozOS's write paths**
+  (3.1). The system's change notifications (`github.com/syncthing/notify`,
+  MIT) see changes made by any program, SMB and SFTP included, which a
+  feed from ArozOS's handlers would miss. Changes settle for a minute (at
+  most 10 while they keep coming) and the run looks at the changed paths
+  only; more than 2000 paths, or lost notifications, make it compare
+  everything, as the daily full comparison does. The folder must be on a
+  local disk of Linux, Windows or macOS built with cgo; elsewhere the
+  schedule is not offered. A day of quiet partial runs folds into one line
+  of the history.
+- **The peer vault is an object store, not a folder** (7.5). The vault
+  keeps each paired server's backups in a folder of its own, with a quota,
+  as plain repositories the command can restore from once the folder is
+  copied off; but the protocol carries the methods of `backend.Store`
+  (stat, list, get, put, delete) in pieces of at most 4 MiB, each checked
+  by SHA-256, so the sending side is just another backup server (kind
+  `vault`). The invite is one line (`arozvault1:`), valid 1 hour to 7 days
+  and once. Only encrypted versioned backups and copies may go to a vault.
+  Endpoints are `/system/backup/vault`, `vault/{invite,cancelInvites,peer,revoke}`
+  and `remotes/pair` rather than the planned four, and unpairing may delete
+  the server's data.
+- **The AGI library reads and starts, it does not make.** `backup.jobs`,
+  `job`, `runs`, `snapshots` and `status` read; `run`, `verify`, `pause`
+  and `resume` act. Creating jobs, restoring and answering safety checks
+  stay in the app, which also holds the passphrases. AGI 4.4.
 
 ---
 
