@@ -44,7 +44,7 @@ func (p *unixPTY) Kill() {
 // startDockerExecPTY launches `docker exec -it <ref> <shell>` attached to a new
 // pseudo-terminal and returns the session.
 func startDockerExecPTY(ref, shell string) (ptySession, error) {
-	cmd := exec.Command("docker", "exec", "-it", ref, shell)
+	cmd := dockerCommand("exec", "-it", ref, shell)
 	ptmx, err := pty.Start(cmd)
 	if err != nil {
 		return nil, err

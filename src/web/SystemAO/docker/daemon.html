@@ -42,17 +42,17 @@
         </div>
     </div>
 
-    <div class="dkd-notice">
+    <div class="dkd-notice" id="dkd-notice" style="visibility:hidden;">
         <i class="exclamation triangle icon"></i>
-        <div locale="docker/daemon/notice">Service control uses the host init system (systemd) and requires ArozOS to run with sufficient privilege (root). Stopping the daemon stops every running container.</div>
+        <div id="dkd-notice-text" locale="docker/daemon/notice">Service control uses the host init system (systemd) and requires ArozOS to run with sufficient privilege (root). Stopping the daemon stops every running container.</div>
     </div>
 
     <div class="dkd-card">
         <div class="dkd-card-title" locale="docker/daemon/service">Service</div>
-        <div class="dkd-card-desc" locale="docker/daemon/service_desc">Current state of the <code>docker</code> system service.</div>
+        <div class="dkd-card-desc" id="dkd-svc-desc" locale="docker/daemon/service_desc">Current state of the <code>docker</code> system service.</div>
         <div class="dkd-grid">
             <div class="dkd-metric"><div class="lab" locale="docker/daemon/service">Service</div><div class="val" id="dkd-active">...</div></div>
-            <div class="dkd-metric"><div class="lab" locale="docker/daemon/start_on_boot">Start on boot</div><div class="val" id="dkd-enabled">...</div></div>
+            <div class="dkd-metric" id="dkd-enabled-box"><div class="lab" locale="docker/daemon/start_on_boot">Start on boot</div><div class="val" id="dkd-enabled">...</div></div>
         </div>
         <div class="dkd-actions">
             <button class="dkd-btn primary" id="dkd-start"><i class="play icon"></i> <span locale="docker/daemon/start">Start</span></button>
@@ -62,13 +62,15 @@
             <button class="dkd-btn" id="dkd-disable"><i class="times icon"></i> <span locale="docker/daemon/disable">Disable autostart</span></button>
             <span class="dkd-result" id="dkd-svc-result"></span>
         </div>
+        <div class="dkd-card-desc" id="dkd-autostart-note" style="display:none;margin:12px 0 0;"></div>
     </div>
 
     <div class="dkd-card">
         <div class="dkd-card-title" locale="docker/config_title">Daemon Configuration</div>
         <div class="dkd-card-desc">
-            <span locale="docker/file_at"><code>daemon.json</code> at</span> <code id="dkd-path">...</code><span locale="docker/path_end">.</span> <span id="dkd-editbadge"></span>
+            <span id="dkd-file" locale="docker/file_at"><code>daemon.json</code> at</span> <code id="dkd-path">...</code><span locale="docker/path_end">.</span> <span id="dkd-editbadge"></span>
             <span locale="docker/daemon/apply_note">Changes apply only after the daemon is restarted (use the Restart button above), which briefly stops all containers.</span>
+            <span id="dkd-colima-note" style="display:none;" locale="docker/daemon/colima_note">Colima keeps these settings under <code>docker:</code> in this file. Change them with <code>colima start --edit</code>.</span>
         </div>
         <textarea id="dkd-content" spellcheck="false" style="width:100%;height:150px;background:var(--dk-bg);border:1px solid var(--dk-border);color:var(--dk-text);border-radius:8px;padding:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;" placeholder='{ "registry-mirrors": [] }'></textarea>
         <div class="dkd-actions" style="margin-top:10px;">
@@ -93,21 +95,67 @@
 
     function el(id){ return document.getElementById(id); }
 
+    var BUTTONS = ["dkd-start","dkd-stop","dkd-restart","dkd-enable","dkd-disable"];
+    // The engine is an app of the desktop (macOS) instead of a system service
+    var isApp = false;
+    var busy = false;
+
+    function setButtons(enabled){ BUTTONS.forEach(function(i){ el(i).disabled = !enabled; }); }
+
+    function describeManager(d){
+        isApp = ["docker-desktop", "orbstack", "colima"].indexOf(d.manager) >= 0;
+        if (isApp){
+            var withName = function(key, fallback){ return t(key, fallback).replace("{engine}", d.engine); };
+            var notice = withName("daemon/notice_app", "ArozOS starts and stops {engine} on this Mac. Stopping it stops every running container.");
+            if (d.manager === "orbstack"){ notice += " " + t("daemon/notice_orbstack", "The Linux machines of OrbStack stop with it."); }
+            el("dkd-notice-text").textContent = notice;
+            el("dkd-svc-desc").textContent = withName("daemon/service_desc_app", "Current state of {engine}.");
+            if (d.manager === "colima"){
+                el("dkd-autostart-note").innerHTML = t("daemon/autostart_colima", "To start Colima when you log in, run <code>brew services start colima</code>.");
+            } else {
+                el("dkd-autostart-note").textContent = withName("daemon/autostart_app", "Starting at login is set in {engine} itself.");
+            }
+        }
+        var autostart = d.autostart === true;
+        el("dkd-enabled-box").style.display = isApp && !autostart ? "none" : "";
+        el("dkd-enable").style.display = el("dkd-disable").style.display = isApp && !autostart ? "none" : "";
+        el("dkd-autostart-note").style.display = isApp && !autostart ? "" : "none";
+        el("dkd-colima-note").style.display = d.manager === "colima" ? "" : "none";
+        el("dkd-notice").style.visibility = "";
+    }
+
+    // An app is started and stopped in the background: follow it until it is done
+    function showProgress(d){
+        if (d.busy){
+            busy = true;
+            setButtons(false);
+            el("dkd-svc-result").textContent = t("daemon/busy/" + d.busy, "Working...");
+            setTimeout(loadStatus, 2000);
+            return;
+        }
+        setButtons(true);
+        if (d.lastError){ el("dkd-svc-result").textContent = t("error", "Error: ") + d.lastError; }
+        else if (busy){ el("dkd-svc-result").textContent = t("done", "Done."); }
+        busy = false;
+    }
+
     function loadStatus(){
         $.get(API + "service/status", function(d){
             if (d && d.error){ el("dkd-svc-result").textContent = d.error; return; }
+            describeManager(d);
             if (!d.available){
                 el("dkd-active").textContent = t("daemon/unsupported", "Unsupported");
                 el("dkd-active").className = "val off";
                 el("dkd-enabled").textContent = "-";
-                el("dkd-svc-result").textContent = d.message || t("daemon/unavailable", "Service control not available on this host.");
-                ["dkd-start","dkd-stop","dkd-restart","dkd-enable","dkd-disable"].forEach(function(i){ el(i).disabled = true; });
+                el("dkd-svc-result").textContent = (d.messageCode ? t("daemon/" + d.messageCode, d.message) : d.message) || t("daemon/unavailable", "Service control not available on this host.");
+                setButtons(false);
                 return;
             }
             el("dkd-active").textContent = d.active ? t("running", "Running") : t("daemon/stopped", "Stopped");
             el("dkd-active").className = "val " + (d.active ? "ok" : "off");
             el("dkd-enabled").textContent = d.enabled ? t("daemon/enabled", "Enabled") : t("daemon/disabled", "Disabled");
             el("dkd-enabled").className = "val " + (d.enabled ? "ok" : "off");
+            if (isApp){ showProgress(d); }
         }).fail(function(){ el("dkd-svc-result").textContent = t("load_failed", "Failed to load (admin only)."); });
     }
 
@@ -116,6 +164,7 @@
         el("dkd-svc-result").textContent = t("daemon/working", "Working...");
         $.post(API + "service/action", { action: action }, function(r){
             if (r && r.error){ el("dkd-svc-result").textContent = t("error", "Error: ") + r.error; return; }
+            if (isApp){ busy = true; loadStatus(); return; }
             el("dkd-svc-result").textContent = t("daemon/ok/" + action, action + " ok.");
             setTimeout(loadStatus, 600);
         }).fail(function(){ el("dkd-svc-result").textContent = t("daemon/failed/" + action, action + " request failed."); });
@@ -143,6 +192,7 @@
     }
     window.handleDaemonServiceCallback = function(data){
         if (data && data.error){ el("dkd-svc-result").textContent = t("error", "Error: ") + data.error; }
+        else if (isApp){ busy = true; loadStatus(); }
         else { el("dkd-svc-result").textContent = t("done", "Done."); setTimeout(loadStatus, 800); }
     };
 
@@ -151,6 +201,13 @@
         $.get(API + "daemon/get", function(d){
             if (d && d.error){ el("dkd-cfg-result").textContent = d.error; return; }
             el("dkd-path").textContent = d.path || "?";
+            // OrbStack and Colima name the file differently
+            var file = String(d.path || "").split(/[\\/]/).pop();
+            if (file && file !== "daemon.json"){
+                $("#dkd-file code").text(file);
+                el("dkd-save").textContent = el("dkd-save").textContent.replace("daemon.json", file);
+                if (!/\.json$/.test(file)){ el("dkd-content").placeholder = ""; }
+            }
             el("dkd-content").value = d.content || "";
             if (d.editable){
                 el("dkd-editbadge").innerHTML = '<b style="color:var(--dk-ok);">' + t("editable", "Editable.") + '</b>';

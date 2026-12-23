@@ -45,7 +45,7 @@ func getHomeDir() (string, error) {
 		}
 	}
 
-	return os.UserHomeDir()
+	return homeDirWithFallback()
 }
 
 const windowsDisallowedCharacters = (`<>:"|?*` +

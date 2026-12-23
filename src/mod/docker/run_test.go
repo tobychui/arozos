@@ -105,3 +105,54 @@ func TestValidateVolume(t *testing.T) {
 		}
 	}
 }
+
+func TestMemorySwapFor(t *testing.T) {
+	tests := []struct {
+		memory string
+		want   string
+	}{
+		{"512m", "1024m"},
+		{"1G", "2G"},
+		{"268435456", "536870912"},
+		{"100b", "200b"},
+		{"0", "0"},
+		{"", ""},
+		{"1.5g", ""},
+		{"-1", ""},
+		{"512mb", ""},
+		{"9223372036854775807", ""},
+		{"99999999999999999999g", ""},
+	}
+	for _, tt := range tests {
+		got, err := memorySwapFor(tt.memory)
+		if got != tt.want || (err != nil) != (tt.want == "") {
+			t.Errorf("memorySwapFor(%q) = %q, %v, want %q", tt.memory, got, err, tt.want)
+		}
+	}
+}
+
+func TestBuildUpdateArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  UpdateConfig
+		want string //Empty when an error is expected
+	}{
+		{"memory brings its swap total", UpdateConfig{Ref: "web", Memory: "256m"}, "update --memory 256m --memory-swap 512m web"},
+		{"cpus leave memory alone", UpdateConfig{Ref: "web", CPUs: "1.5"}, "update --cpus 1.5 web"},
+		{"everything", UpdateConfig{Ref: "web", RestartPolicy: "always", Memory: "1g", CPUs: "2"},
+			"update --restart always --memory 1g --memory-swap 2g --cpus 2 web"},
+		{"nothing to update", UpdateConfig{Ref: "web"}, ""},
+		{"bad container", UpdateConfig{Ref: "--all", CPUs: "1"}, ""},
+		{"bad memory", UpdateConfig{Ref: "web", Memory: "lots"}, ""},
+		{"bad cpus", UpdateConfig{Ref: "web", CPUs: "-1"}, ""},
+		{"bad restart policy", UpdateConfig{Ref: "web", RestartPolicy: "maybe"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args, err := buildUpdateArgs(tt.cfg)
+			if got := strings.Join(args, " "); got != tt.want || (err != nil) != (tt.want == "") {
+				t.Errorf("buildUpdateArgs() = %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}

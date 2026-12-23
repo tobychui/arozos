@@ -2,39 +2,41 @@ package docker
 
 import (
 	"errors"
-	"os/exec"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 )
 
-// dockerCLIAvailable reports whether the docker binary is on PATH in the test
+// dockerCLIAvailable reports whether the docker binary is found in the test
 // environment. CI hosts generally do not have docker installed, so any test
 // that needs the daemon must skip when this is false (same guard convention as
 // mod/disk/diskmg's tests).
 func dockerCLIAvailable() bool {
-	_, err := exec.LookPath("docker")
-	return err == nil
+	return detectDockerCLI() == nil
 }
 
-// TestDetectDockerCLI asserts the detection result matches the host reality:
-// it must error iff the docker binary is absent.
+// TestDetectDockerCLI checks that a docker binary on PATH is found
 func TestDetectDockerCLI(t *testing.T) {
-	err := detectDockerCLI()
-	if dockerCLIAvailable() {
-		if err != nil {
-			t.Errorf("detectDockerCLI() returned error with docker present: %v", err)
-		}
-	} else {
-		if err == nil {
-			t.Error("detectDockerCLI() returned nil with docker absent, want error")
-		}
+	name := "docker"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), nil, 0755); err != nil {
+		t.Fatalf("write the fake docker: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	if err := detectDockerCLI(); err != nil {
+		t.Errorf("detectDockerCLI() returned error with docker on PATH: %v", err)
 	}
 }
 
 // TestDetectErrorsAreTyped checks that a host without docker and an
 // unreachable daemon give the errors callers tell apart with errors.Is.
 func TestDetectErrorsAreTyped(t *testing.T) {
-	t.Run("no docker on PATH", func(t *testing.T) {
-		t.Setenv("PATH", t.TempDir())
+	t.Run("no docker on this host", func(t *testing.T) {
+		withoutDocker(t)
 		if err := detectDockerCLI(); !errors.Is(err, ErrDockerNotInstalled) {
 			t.Errorf("detectDockerCLI() = %v, want ErrDockerNotInstalled", err)
 		}

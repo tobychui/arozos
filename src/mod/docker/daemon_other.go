@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package docker
 
@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 )
 
-// daemonConfigPath returns the daemon.json location for non-Linux hosts. Docker
-// Desktop (macOS / Windows) keeps the daemon config under the user's ~/.docker
+// daemonConfigPath returns the daemon.json location for the other hosts. Docker
+// Desktop on Windows keeps the daemon config under the user's ~/.docker
 // directory rather than a system path.
 func daemonConfigPath() string {
 	home, err := os.UserHomeDir()
@@ -18,4 +18,9 @@ func daemonConfigPath() string {
 		return filepath.Join(".docker", "daemon.json")
 	}
 	return filepath.Join(home, ".docker", "daemon.json")
+}
+
+// daemonRestartCommand is empty: the pages name systemctl by default
+func daemonRestartCommand() string {
+	return ""
 }

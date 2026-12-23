@@ -30,7 +30,7 @@ Items marked **[New]** were added recently.
 | Minimum | 512 MB memory and 1.5 GB storage (e.g. Raspberry Pi Zero W) |
 | Recommended | 4 GB memory or more (e.g. Raspberry Pi 4 / 5 or an x86 mini PC) |
 | Operating system | Debian based Linux (Debian, Ubuntu, Raspberry Pi OS, Armbian), Windows or macOS. Some hardware features are Linux only |
-| Optional | ffmpeg (media transcoding), mdadm (RAID), nmcli or wpa_supplicant (Wi-Fi), Docker (containers) |
+| Optional | ffmpeg (media transcoding), mdadm (RAID), nmcli or wpa_supplicant (Wi-Fi), Docker (containers; on macOS through Docker Desktop, OrbStack or Colima) |
 | Client | Any modern browser on a computer, tablet or phone |
 
 ## Build from Source

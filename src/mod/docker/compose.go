@@ -24,9 +24,9 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/utils"
@@ -107,7 +107,7 @@ func (d *DockerManager) stackHasRunning(name string) bool {
 	if d.requireCompose() != nil {
 		return false
 	}
-	out, err := runDocker("compose", "-p", name, "-f", d.composeFilePath(name), "ps", "-q")
+	out, err := d.runCompose("-p", name, "-f", d.composeFilePath(name), "ps", "-q")
 	if err != nil {
 		return false
 	}
@@ -151,7 +151,7 @@ func (d *DockerManager) SaveStack(name, content string) error {
 	}
 
 	//Validate. `config -q` exits non-zero with a descriptive stderr on bad YAML.
-	if _, err := runDocker("compose", "-f", tmpPath, "config", "-q"); err != nil {
+	if _, err := d.runCompose("-f", tmpPath, "config", "-q"); err != nil {
 		os.Remove(tmpPath)
 		return errors.New("invalid compose file: " + err.Error())
 	}
@@ -175,7 +175,7 @@ func (d *DockerManager) DeployStack(name string) error {
 	if !utils.FileExists(d.composeFilePath(name)) {
 		return errors.New("stack not found")
 	}
-	_, err := runDocker("compose", "-p", name, "-f", d.composeFilePath(name), "up", "-d")
+	_, err := d.runCompose("-p", name, "-f", d.composeFilePath(name), "up", "-d")
 	return err
 }
 
@@ -187,7 +187,7 @@ func (d *DockerManager) DownStack(name string) error {
 	if err := validateStackName(name); err != nil {
 		return err
 	}
-	_, err := runDocker("compose", "-p", name, "-f", d.composeFilePath(name), "down")
+	_, err := d.runCompose("-p", name, "-f", d.composeFilePath(name), "down")
 	return err
 }
 
@@ -198,7 +198,7 @@ func (d *DockerManager) DeleteStack(name string) error {
 	}
 	//Best-effort down (ignore error: the stack may already be stopped).
 	if d.composeAvailable && utils.FileExists(d.composeFilePath(name)) {
-		runDocker("compose", "-p", name, "-f", d.composeFilePath(name), "down")
+		d.runCompose("-p", name, "-f", d.composeFilePath(name), "down")
 	}
 	return os.RemoveAll(d.stackDir(name))
 }
@@ -230,7 +230,7 @@ func (d *DockerManager) StackStatus(name string) ([]byte, error) {
 	if err := validateStackName(name); err != nil {
 		return nil, err
 	}
-	return runDocker("compose", "-p", name, "-f", d.composeFilePath(name), "ps", "--format", "json")
+	return d.runCompose("-p", name, "-f", d.composeFilePath(name), "ps", "--format", "json")
 }
 
 // AutoStartStacks brings up every non-disabled stack at boot, mirroring
@@ -253,6 +253,31 @@ func (d *DockerManager) AutoStartStacks() {
 		name := filepath.Base(dir)
 		if err := d.DeployStack(name); err != nil {
 			logger.PrintAndLog("Docker", "Failed to auto-start compose stack "+name, err)
+		}
+	}
+}
+
+// AutoStartStacksWhenReady runs AutoStartStacks now, or once the engine answers
+// when it was not running yet as ArozOS started
+func (d *DockerManager) AutoStartStacksWhenReady() {
+	if d.EngineRunning() {
+		d.AutoStartStacks()
+		return
+	}
+	go func() {
+		waitForEngine(d.engineAnswers, time.Sleep)
+		logger.PrintAndLog("Docker", "The Docker engine is running now, starting compose stacks", nil)
+		d.AutoStartStacks()
+	}()
+}
+
+// waitForEngine returns once answers does, asking less often over time
+func waitForEngine(answers func() bool, sleep func(time.Duration)) {
+	delay := 5 * time.Second
+	for !answers() {
+		sleep(delay)
+		if delay *= 2; delay > time.Minute {
+			delay = time.Minute
 		}
 	}
 }
@@ -390,6 +415,6 @@ func (d *DockerManager) HandleComposeLogs(w http.ResponseWriter, r *http.Request
 	}
 	defer conn.Close()
 
-	cmd := exec.Command("docker", "compose", "-p", name, "-f", d.composeFilePath(name), "logs", "-f", "--tail", "200")
+	cmd := d.composeCommand("-p", name, "-f", d.composeFilePath(name), "logs", "-f", "--tail", "200")
 	streamCommandToWS(conn, cmd)
 }

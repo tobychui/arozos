@@ -25,8 +25,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"imuslab.com/arozos/mod/utils"
@@ -184,35 +186,61 @@ func (d *DockerManager) CreateContainer(cfg RunConfig) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// UpdateContainer applies live config changes (restart policy / memory / cpus).
-func (d *DockerManager) UpdateContainer(cfg UpdateConfig) error {
+// memorySwapFor returns the memory + swap total that goes with a memory limit:
+// twice the limit, which is what `docker run --memory` sets by itself
+func memorySwapFor(memory string) (string, error) {
+	if !memoryLimitRegex.MatchString(memory) {
+		return "", errors.New("invalid memory limit")
+	}
+	digits := strings.TrimRight(memory, "bkmgBKMG")
+	amount, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || amount > math.MaxInt64/2 {
+		return "", errors.New("invalid memory limit")
+	}
+	return strconv.FormatInt(amount*2, 10) + memory[len(digits):], nil
+}
+
+// buildUpdateArgs assembles the docker argv for `update`. Pure function so it
+// is unit-testable without a daemon.
+func buildUpdateArgs(cfg UpdateConfig) ([]string, error) {
 	if err := validateContainerRef(cfg.Ref); err != nil {
-		return err
+		return nil, err
 	}
 	args := []string{"update"}
 	if cfg.RestartPolicy != "" {
 		if !restartPolicyRe.MatchString(cfg.RestartPolicy) {
-			return errors.New("invalid restart policy")
+			return nil, errors.New("invalid restart policy")
 		}
 		args = append(args, "--restart", cfg.RestartPolicy)
 	}
 	if cfg.Memory != "" {
-		if !memoryLimitRegex.MatchString(cfg.Memory) {
-			return errors.New("invalid memory limit")
+		//Docker refuses a limit above the swap total the container has, which is
+		//0 when it never had a limit, so both are always set together
+		swap, err := memorySwapFor(cfg.Memory)
+		if err != nil {
+			return nil, err
 		}
-		args = append(args, "--memory", cfg.Memory)
+		args = append(args, "--memory", cfg.Memory, "--memory-swap", swap)
 	}
 	if cfg.CPUs != "" {
 		if !cpuLimitRegex.MatchString(cfg.CPUs) {
-			return errors.New("invalid cpu limit")
+			return nil, errors.New("invalid cpu limit")
 		}
 		args = append(args, "--cpus", cfg.CPUs)
 	}
 	if len(args) == 1 {
-		return errors.New("no updatable fields provided")
+		return nil, errors.New("no updatable fields provided")
 	}
-	args = append(args, cfg.Ref)
-	_, err := runDocker(args...)
+	return append(args, cfg.Ref), nil
+}
+
+// UpdateContainer applies live config changes (restart policy / memory / cpus).
+func (d *DockerManager) UpdateContainer(cfg UpdateConfig) error {
+	args, err := buildUpdateArgs(cfg)
+	if err != nil {
+		return err
+	}
+	_, err = runDocker(args...)
 	return err
 }
 

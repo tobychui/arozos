@@ -211,6 +211,17 @@
 
         #dm-toast { display:none; position:fixed; bottom:22px; right:22px; z-index:1300; padding:11px 16px; border-radius:10px; font-size:12.5px; font-weight:600; color:#fff; box-shadow:0 6px 24px rgba(0,0,0,.28); }
 
+        /* ---------- Card for actions that take long ---------- */
+        #dm-wait { display:none; position:fixed; top:72px; left:50%; transform:translateX(-50%); width:430px; max-width:92vw; z-index:1250; background:var(--panel); border:1px solid var(--border); border-radius:12px; box-shadow:0 12px 44px rgba(0,0,0,.3); padding:16px; }
+        #dm-wait.show { display:block; }
+        .wait-head { display:flex; align-items:center; gap:13px; }
+        .wait-spinner { flex-shrink:0; width:26px; height:26px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:dmspin .8s linear infinite; }
+        .wait-text { flex:1; min-width:0; }
+        .wait-title { font-size:14px; font-weight:650; }
+        .wait-sub { font-size:12px; color:var(--dim); margin-top:2px; }
+        #dm-wait .msg { margin-top:13px; }
+        #dm-wait .msg b { display:block; margin-bottom:2px; }
+
         /* ---------- Responsive ---------- */
         @media (max-width: 860px) {
             .dm-app { flex-direction:column; }
@@ -382,6 +393,7 @@
                 <div class="field2"><label class="lbl" locale="run/ports">Port mappings (one per line)</label><textarea class="fld" id="dm-run-ports" rows="3" placeholder="8080:80&#10;127.0.0.1:443:443/tcp"></textarea></div>
                 <div class="field2"><label class="lbl" locale="run/volumes">Volumes (src:dst[:mode])</label><textarea class="fld" id="dm-run-volumes" rows="3" placeholder="/srv/data:/data&#10;named:/var/lib:ro"></textarea></div>
             </div>
+            <div class="msg warn" id="dm-run-macnote" style="display:none; margin-bottom:14px;"><span class="ic ic-warning"></span><div locale="wait/macVolume">macOS protects this folder. The first time a container uses it, macOS asks for permission on the screen of the Mac running ArozOS, and nothing happens here until someone allows it.</div></div>
             <div class="field2"><label class="lbl" locale="run/env">Environment variables (KEY=value per line)</label><textarea class="fld" id="dm-run-env" rows="2" placeholder="TZ=UTC&#10;APP_DEBUG=1"></textarea></div>
             <div class="row2">
                 <div class="field2"><label class="lbl" locale="run/restart">Restart policy</label><select class="fld" id="dm-run-restart"><option value="">no</option><option value="always">always</option><option value="unless-stopped">unless-stopped</option><option value="on-failure">on-failure</option></select></div>
@@ -419,6 +431,7 @@
         <div class="drawer-body">
             <div class="field2"><label class="lbl" locale="compose/nameLabel">Stack name (letters, digits, dash, underscore)</label><input type="text" class="fld" id="dm-stack-name" placeholder="my-stack"></div>
             <div class="field2"><label class="lbl">docker-compose.yml</label><div id="dm-stack-editor" style="height:48vh; width:100%; border:1px solid var(--border); border-radius:8px;"></div></div>
+            <div class="msg warn" id="dm-stack-macnote" style="display:none; margin-bottom:14px;"><span class="ic ic-warning"></span><div locale="wait/macVolume">macOS protects this folder. The first time a container uses it, macOS asks for permission on the screen of the Mac running ArozOS, and nothing happens here until someone allows it.</div></div>
             <div class="msg" id="dm-stack-validate-msg" style="display:none;"></div>
         </div>
         <div class="drawer-foot">
@@ -449,6 +462,22 @@
         </div>
     </aside>
 
+    <!-- Shown while an action takes long, see track() -->
+    <div id="dm-wait">
+        <div class="wait-head">
+            <div class="wait-spinner"></div>
+            <div class="wait-text">
+                <div class="wait-title" role="status" locale="wait/title">Still working…</div>
+                <div class="wait-sub" id="dm-wait-sub"></div>
+            </div>
+            <button class="btn sm" id="dm-wait-hide" locale="wait/hide">Hide</button>
+        </div>
+        <div class="msg warn" id="dm-wait-mac" role="alert" style="display:none;"><span class="ic ic-warning"></span><div>
+            <b locale="wait/macTitle">Check the screen of the Mac</b>
+            <span locale="wait/macBody">macOS may be asking for permission to access a folder. It asks only on the screen of the Mac running ArozOS, and nothing happens here until someone answers. The request may name ArozOS, Terminal or your Docker app. If you are not at the Mac, use Screen Sharing.</span>
+        </div></div>
+    </div>
+
     <div id="dm-toast"></div>
 
     <script>
@@ -464,7 +493,51 @@
         function progressStart() { pending++; document.getElementById("dm-progress").classList.add("active"); }
         function progressDone() { pending = Math.max(0, pending - 1); if (pending === 0) document.getElementById("dm-progress").classList.remove("active"); }
         function setBusy($btn, on) { if ($btn && $btn.length) { $btn.toggleClass("is-busy", !!on); $btn.prop("disabled", !!on); } }
-        function track(xhr, $btn) { setBusy($btn, true); progressStart(); xhr.always(function () { setBusy($btn, false); progressDone(); }); return xhr; }
+        // Follow a request: busy button, progress bar and, when it takes long, the
+        // wait card. label names the action there; mounts tells that it makes
+        // Docker open the container's folders, which is what macOS asks about.
+        function track(xhr, $btn, label, mounts) {
+            var wait = waitBegin(label, mounts);
+            setBusy($btn, true); progressStart();
+            xhr.always(function () { setBusy($btn, false); progressDone(); waitEnd(wait); });
+            return xhr;
+        }
+
+        /* wait card */
+        var WAIT_SHOW = 4;      // seconds before the card appears
+        var WAIT_MAC = 20;      // seconds before other actions get the macOS notice too: all of Docker can hang behind one prompt
+        var hostIsMac = false;  // set by loadHostStats, which does not need Docker
+        var waits = [], waitTimer = null;
+        function waitBegin(label, mounts) {
+            var wait = { label: label || T("common/loading", "Loading…"), mounts: !!mounts, since: Date.now(), hidden: false };
+            waits.push(wait);
+            if (!waitTimer) waitTimer = setInterval(renderWait, 500);
+            return wait;
+        }
+        function waitEnd(wait) {
+            waits = waits.filter(function (w) { return w !== wait; });
+            if (waits.length === 0) { clearInterval(waitTimer); waitTimer = null; }
+            renderWait();
+        }
+        function waitSeconds(wait) { return Math.floor((Date.now() - wait.since) / 1000); }
+        function renderWait() {
+            var shown = waits.filter(function (w) { return !w.hidden && waitSeconds(w) >= WAIT_SHOW; });
+            document.getElementById("dm-wait").classList.toggle("show", shown.length > 0);
+            var mac = hostIsMac && shown.some(function (w) { return w.mounts || waitSeconds(w) >= WAIT_MAC; });
+            $("#dm-wait-mac").toggle(mac);
+            if (shown.length === 0) return;
+            // Name the action the notice is about, not a list loading beside it
+            var wait = shown.filter(function (w) { return w.mounts; })[0] || shown[0];
+            $("#dm-wait-sub").text(T("wait/elapsed", "{action} ({n} s)", { action: wait.label, n: waitSeconds(wait) }));
+        }
+        $("#dm-wait-hide").on("click", function () { waits.forEach(function (w) { w.hidden = true; }); renderWait(); });
+
+        // Tell before the action that macOS will ask about the folders in the form
+        function renderMacNotes() {
+            $("#dm-run-macnote").toggle(hostIsMac && DM.usesMacProtectedFolder($("#dm-run-volumes").val()));
+            $("#dm-stack-macnote").toggle(hostIsMac && !!aceEditor && DM.usesMacProtectedFolder(aceEditor.getValue()));
+        }
+        $("#dm-run-volumes").on("input", renderMacNotes);
 
         /* drawer manager — a stack so layered drawers open/close independently */
         var drawerStack = [];
@@ -532,11 +605,12 @@
             }, function () { $cBody.html('<tr><td colspan="3" class="dm-empty">' + T("containers/loadFailed", "Failed to load (administrator access required).") + '</td></tr>'); }));
         }
         function verb(act) { return T("verb/" + act, act); }
+        function actName(act) { if (act === "down") act = "stop"; return T("act/" + act, act.charAt(0).toUpperCase() + act.slice(1)); }
         function doAction(act, id, $btn) {
             track(DM.post("containers/" + act, { id: id }, function (r) {
                 if (r && r.error) { DM.toast(T("toast/actFailed", "{action} failed: {error}", { action: verb(act), error: r.error }), false); return; }
                 DM.toast(T("toast/containerOk", "Container {action} ok.", { action: verb(act) }), true); loadContainers();
-            }, function () { DM.toast(T("toast/actRequestFailed", "{action} request failed.", { action: verb(act) }), false); }), $btn);
+            }, function () { DM.toast(T("toast/actRequestFailed", "{action} request failed.", { action: verb(act) }), false); }), $btn, actName(act), act === "start" || act === "restart");
         }
         function handleContainerAction(act, id, name, $btn) {
             if (act === "logs") { openLogs(id, name); return; }
@@ -744,6 +818,7 @@
             $("#dm-run-image").val(cfg.image || ""); $("#dm-run-name").val(cfg.name || "");
             $("#dm-run-ports").val((cfg.ports || []).join("\n")); $("#dm-run-volumes").val((cfg.volumes || []).join("\n"));
             $("#dm-run-env").val((cfg.env || []).join("\n")); $("#dm-run-network").val(cfg.network || ""); $("#dm-run-command").val(cfg.command || ""); $("#dm-run-restart").val(cfg.restartPolicy || "");
+            renderMacNotes();
         }
         function openRunDrawer(prefill, oldId) {
             recreateOldId = oldId || ""; var recreate = !!recreateOldId;
@@ -768,7 +843,7 @@
             var url = recreateOldId ? (DM.api + "containers/recreate?oldId=" + encodeURIComponent(recreateOldId)) : (DM.api + "containers/" + (createOnly ? "create" : "run"));
             track($.ajax({ url: url, method: "POST", data: JSON.stringify(cfg), contentType: "application/json" })
                 .done(function (r) { if (r && r.error) { DM.toast(T("common/failed", "Failed: {error}", { error: r.error }), false); return; } DM.toast(recreateOldId ? T("run/recreated", "Container recreated.") : (createOnly ? T("run/created", "Container created.") : T("run/started", "Container started.")), true); closeAllDrawers(); showSection("containers"); loadContainers(); })
-                .fail(function () { DM.toast(T("common/requestFailed", "Request failed."), false); }), $btn);
+                .fail(function () { DM.toast(T("common/requestFailed", "Request failed."), false); }), $btn, recreateOldId ? T("run/recreateTitle", "Recreate Container") : T("run/title", "Run Image"), true);
         }
         $("#dm-run-go").on("click", function () { runOrRecreate(false, $(this)); });
         $("#dm-run-createonly").on("click", function () { runOrRecreate(true, $(this)); });
@@ -792,7 +867,7 @@
 
         /* ============ Compose ============ */
         var $stackBody = $("#dm-stack-body"); var aceEditor = null, composeUnavailable = false;
-        function ensureEditor() { if (aceEditor) return aceEditor; aceEditor = ace.edit("dm-stack-editor"); aceEditor.session.setMode("ace/mode/yaml"); aceEditor.setOptions({ fontSize: "13px", showPrintMargin: false, tabSize: 2, useSoftTabs: true }); aceEditor.setTheme(document.body.classList.contains("dark") ? "ace/theme/monokai" : "ace/theme/chrome"); return aceEditor; }
+        function ensureEditor() { if (aceEditor) return aceEditor; aceEditor = ace.edit("dm-stack-editor"); aceEditor.session.setMode("ace/mode/yaml"); aceEditor.setOptions({ fontSize: "13px", showPrintMargin: false, tabSize: 2, useSoftTabs: true }); aceEditor.setTheme(document.body.classList.contains("dark") ? "ace/theme/monokai" : "ace/theme/chrome"); aceEditor.session.on("change", renderMacNotes); return aceEditor; }
         function loadStacks() {
             $stackBody.html('<tr><td colspan="4" class="dm-empty">' + T("common/loading", "Loading…") + '</td></tr>');
             track(DM.get("compose/list", function (list) {
@@ -829,7 +904,7 @@
                     if (r && r.error) { setStackStatus(""); showValidateMsg(false, r.error); return; }
                     if (thenDeploy) {
                         setStackStatus(T("compose/deploying", "Deploying… pulling images may take a while."));
-                        track(DM.post("compose/deploy", { name: payload.name }, function (rr) { setStackStatus(""); if (rr && rr.error) { DM.toast(T("compose/deployFailed", "Deploy failed: {error}", { error: rr.error }), false); return; } DM.toast(T("compose/deployed", "Stack deployed."), true); closeAllDrawers(); loadStacks(); }, function () { setStackStatus(""); DM.toast(T("compose/deployRequestFailed", "Deploy request failed."), false); }), $btn);
+                        track(DM.post("compose/deploy", { name: payload.name }, function (rr) { setStackStatus(""); if (rr && rr.error) { DM.toast(T("compose/deployFailed", "Deploy failed: {error}", { error: rr.error }), false); return; } DM.toast(T("compose/deployed", "Stack deployed."), true); closeAllDrawers(); loadStacks(); }, function () { setStackStatus(""); DM.toast(T("compose/deployRequestFailed", "Deploy request failed."), false); }), $btn, actName("deploy"), true);
                     } else { setStackStatus(""); DM.toast(T("compose/saved", "Stack saved."), true); closeAllDrawers(); loadStacks(); }
                 })
                 .fail(function () { setStackStatus(""); DM.toast(T("compose/saveRequestFailed", "Save request failed."), false); }), thenDeploy ? null : $btn);
@@ -853,7 +928,7 @@
             if (act === "delete") { if (!confirm(T("compose/confirmDelete", "Delete stack \"{name}\"? This stops its containers and deletes the stack files. This cannot be undone.", { name: name }))) return; track(DM.post("compose/delete", { name: name }, function (r) { if (r && r.error) { DM.toast(T("compose/deleteFailed", "Delete failed: {error}", { error: r.error }), false); return; } DM.toast(T("compose/deleted", "Stack deleted."), true); loadStacks(); }, function () { DM.toast(T("compose/deleteRequestFailed", "Delete request failed."), false); }), $b); return; }
             if (act === "down" && !confirm(T("compose/confirmDown", "Stop stack \"{name}\"? This removes its running containers (the stack files are kept).", { name: name }))) return;
             if (act === "deploy") DM.toast(T("compose/deployingStack", "Deploying stack… this can take a while."), null);
-            track(DM.post("compose/" + act, { name: name }, function (r) { if (r && r.error) { DM.toast(T("toast/actFailed", "{action} failed: {error}", { action: verb(act), error: r.error }), false); return; } DM.toast(T("toast/stackOk", "Stack {action} ok.", { action: verb(act) }), true); loadStacks(); }, function () { DM.toast(T("toast/actRequestFailed", "{action} request failed.", { action: verb(act) }), false); }), $b);
+            track(DM.post("compose/" + act, { name: name }, function (r) { if (r && r.error) { DM.toast(T("toast/actFailed", "{action} failed: {error}", { action: verb(act), error: r.error }), false); return; } DM.toast(T("toast/stackOk", "Stack {action} ok.", { action: verb(act) }), true); loadStacks(); }, function () { DM.toast(T("toast/actRequestFailed", "{action} request failed.", { action: verb(act) }), false); }), $b, actName(act), act === "deploy");
         });
         function loadComposeTab() {
             DM.get("engine/status", function (st) { composeUnavailable = !(st && st.composeAvailable); $("#dm-compose-unavail").toggle(composeUnavailable); $("#dm-stack-card").toggle(!composeUnavailable); $("#dm-stack-new").prop("disabled", composeUnavailable); if (!composeUnavailable) loadStacks(); }, function () { loadStacks(); });
@@ -912,6 +987,7 @@
         function loadHostStats() {
             DM.get("host/stats", function (s) {
                 if (!s || s.error) return;
+                if (hostIsMac !== (s.hostOS === "darwin")) { hostIsMac = !hostIsMac; renderMacNotes(); }
                 $("#st-cpu").text((s.cpuPercent || 0).toFixed(1) + "%");
                 $("#st-cpu-sub").text(T("stats/cores", "{n} cores", { n: s.cpuCores || 0 }));
                 pushHist("cpu", s.cpuPercent || 0);

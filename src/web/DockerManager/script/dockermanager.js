@@ -60,6 +60,14 @@ var DM = (function () {
             return s;
         },
 
+        // Whether a volume list or compose file mounts a folder of the Mac that
+        // macOS guards with a privacy prompt: Desktop, Documents, Downloads and
+        // iCloud Drive in a home folder, and other drives.
+        usesMacProtectedFolder: function (text) {
+            return /(\/Users\/[^\/\s:"']+|~|\$HOME|\$\{HOME\})\/(Desktop|Documents|Downloads|Library\/Mobile Documents)(?![\w-])/i.test(text) ||
+                /(^|[\s"'])\/Volumes\/[^\s:"']/m.test(text);
+        },
+
         // Load the locale file, translate the static markup, then start the page.
         // The page still starts (in English) when the locale file is unavailable.
         initLocale: function (file, start) {

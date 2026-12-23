@@ -21,6 +21,7 @@ import (
 
 // HostStats is the JSON payload for /system/docker/host/stats.
 type HostStats struct {
+	HostOS           string  `json:"hostOS"` // GOOS; on a Mac the engine itself reports linux
 	CPUPercent       float64 `json:"cpuPercent"`
 	CPUCores         int     `json:"cpuCores"`
 	RAMUsed          int64   `json:"ramUsed"`  // bytes
@@ -38,7 +39,7 @@ type HostStats struct {
 
 // GetHostStats samples the current host resource usage.
 func (d *DockerManager) GetHostStats() HostStats {
-	s := HostStats{CPUCores: runtime.NumCPU()}
+	s := HostStats{HostOS: runtime.GOOS, CPUCores: runtime.NumCPU()}
 
 	//CPU% and RAM% from the shared (non-blocking) background monitor when ready.
 	cpu, _, _, ramPct, ready := usageinfo.GetCachedStats()

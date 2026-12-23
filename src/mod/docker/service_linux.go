@@ -25,7 +25,7 @@ func systemctlAvailable() bool {
 
 // dockerServiceStatus reports the docker unit's active/enabled state.
 func dockerServiceStatus() ServiceStatus {
-	st := ServiceStatus{}
+	st := ServiceStatus{Manager: "systemd", Engine: "Docker Engine", Autostart: true}
 	if !systemctlAvailable() {
 		st.Message = "systemctl is not available on this host"
 		return st

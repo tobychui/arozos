@@ -7,3 +7,8 @@ package docker
 func daemonConfigPath() string {
 	return "/etc/docker/daemon.json" // arozos-lint-ignore: fixed Linux docker daemon config location, isolated in a linux-only build-tagged file
 }
+
+// daemonRestartCommand is empty: the pages name systemctl by default
+func daemonRestartCommand() string {
+	return ""
+}
