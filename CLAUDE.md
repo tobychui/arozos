@@ -97,6 +97,13 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
     receive). Both run scripts scoped to the invoking user's permissions.
   - **Serverless / external endpoints**, plus nightly tasks and user-approved
     scheduled (cron) tasks.
+- **Running scripts and ending them:** every VM is registered while it runs
+  ([`agi.vm_registry.go`](src/mod/agi/agi.vm_registry.go)): `ListRuntimes`
+  and `StopRuntime` serve the Task Manager and the AGI Runtimes settings page.
+  Stopping keeps interrupting the VM until it returns, so a script cannot
+  catch its way out, and cancels the context of `delay()`, `http` and
+  WebSocket calls. A new native function that can block must watch
+  `g.scriptContext(vm)` (or have its own timeout) to be endable.
 - **Full API reference:** [`src/mod/agi/README.md`](src/mod/agi/README.md). When
   you change AGI functions or signatures, also update the in-app help data file
   [`src/web/Terminal/docs/api.json`](src/web/Terminal/docs/api.json) to match

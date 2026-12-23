@@ -308,7 +308,6 @@ func (g *Gateway) ExecuteAGIScript(scriptContent string, fsh *filesystem.FileSys
 
 	//Create a new vm for this request
 	vm := otto.New()
-	vm.Interrupt = make(chan func(), 1) // required for force-stop support
 	//Inject standard libs into the vm; capture execID for registry correlation
 	execID := g.injectStandardLibs(vm, scriptFile, scriptScope)
 	releaseLibResources := g.injectUserFunctions(vm, fsh, scriptFile, scriptScope, thisuser, w, r)
@@ -319,15 +318,13 @@ func (g *Gateway) ExecuteAGIScript(scriptContent string, fsh *filesystem.FileSys
 	}
 
 	// Register in the VM lifecycle registry so it can be listed and force-stopped
-	g.vmReg.register(&VMRecord{
-		ExecID:      execID,
-		ScriptFile:  scriptFile,
-		Username:    username,
-		StartTime:   time.Now(),
-		interruptCh: vm.Interrupt,
-	})
+	kind := RuntimeKindApp
+	if scriptFile == "" {
+		kind = RuntimeKindAPI
+	}
+	rec, leaveVM := g.enterVM(vm, execID, scriptFile, username, kind)
 	defer func() {
-		g.vmReg.unregister(execID)
+		leaveVM()
 		//Release library resources (open SQLite handles, etc.) on every exit path
 		releaseLibResources()
 		if caught := recover(); caught != nil {
@@ -377,6 +374,9 @@ func (g *Gateway) ExecuteAGIScript(scriptContent string, fsh *filesystem.FileSys
 	}
 
 	_, err := vm.Run(scriptContent)
+	if reason := rec.reason(); reason != nil {
+		panic(reason) //stopped, however the script ended because of it
+	}
 	if err != nil {
 		username := ""
 		if thisuser != nil {
@@ -444,21 +444,21 @@ func (g *Gateway) ExecuteAGIScriptAsUser(fsh *filesystem.FileSystemHandler, scri
 		//Inject serverless script to enable access to GET / POST paramters
 		g.injectServerlessFunctions(vm, scriptFile, "", targetUser, r)
 	}
-	//Inject interrupt Channel
-	vm.Interrupt = make(chan func(), 1)
 
 	// Register in the VM lifecycle registry
-	g.vmReg.register(&VMRecord{
-		ExecID:      execID,
-		ScriptFile:  scriptFile,
-		Username:    targetUser.Username,
-		StartTime:   time.Now(),
-		interruptCh: vm.Interrupt,
-	})
+	kind := RuntimeKindServerless
+	if r == nil {
+		kind = RuntimeKindScheduled
+	}
+	rec, leaveVM := g.enterVM(vm, execID, scriptFile, targetUser.Username, kind)
+
+	//Create a max runtime of 5 minutes
+	timeout := time.AfterFunc(300*time.Second, func() { rec.stop(errTimeout) })
 
 	//Create a panic recovery logic
 	defer func() {
-		g.vmReg.unregister(execID)
+		timeout.Stop()
+		leaveVM()
 		//Release library resources (open SQLite handles, etc.) on every exit path
 		releaseLibResources()
 		if caught := recover(); caught != nil {
@@ -499,14 +499,6 @@ func (g *Gateway) ExecuteAGIScriptAsUser(fsh *filesystem.FileSystemHandler, scri
 		}
 	}()
 
-	//Create a max runtime of 5 minutes
-	go func() {
-		time.Sleep(300 * time.Second) // Stop after 300 seconds
-		vm.Interrupt <- func() {
-			panic(errTimeout)
-		}
-	}()
-
 	//Try to read the script content.
 	// When fsh is nil (e.g. app-root scripts), fall back to reading from the OS filesystem.
 	var scriptContent []byte
@@ -521,6 +513,9 @@ func (g *Gateway) ExecuteAGIScriptAsUser(fsh *filesystem.FileSystemHandler, scri
 	}
 
 	_, err = vm.Run(scriptContent)
+	if reason := rec.reason(); reason != nil {
+		panic(reason) //stopped, however the script ended because of it
+	}
 	if err != nil {
 		logger.PrintAndLog("Agi", fmt.Sprintf("[AGI][%s] Script error in %s (user: %s): %s", execID, scriptFile, targetUser.Username, err.Error()), nil)
 		return execID, "", err
