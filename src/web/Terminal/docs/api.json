@@ -294,9 +294,15 @@
         {
           "name": "filelib.aglob",
           "sig": "filelib.aglob(pattern, sortMode)",
-          "desc": "Advanced glob supporting ** recursive patterns. Cannot scan bare root dirs.",
+          "desc": "Find files with * and ? in folder names too, and ** for any number of folders, also none. Hidden files are left out. Cannot scan bare root dirs.",
           "ret": "string[]",
           "since": "1.0",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "** searches every folder level; it matched exactly one before."
+            }
+          ],
           "example": "requirelib(\"filelib\");\nvar pngs = filelib.aglob(\"user:/Desktop/**/*.png\", \"default\");"
         },
         {

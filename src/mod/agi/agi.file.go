@@ -166,14 +166,9 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		return userSortMode
 	}
 
-	//globFiles lists the files matching a pattern in one folder, sorted and
-	//without hidden files, as virtual paths
-	globFiles := func(fsh *filesystem.FileSystemHandler, rrootPath string, pattern string, sortMode string) otto.Value {
-		suitableFiles, err := fsh.FileSystemAbstraction.Glob(filepath.Join(rrootPath, pattern))
-		if err != nil {
-			return raise(err)
-		}
-
+	//listFound answers with the files a pattern matched, sorted and without
+	//hidden files, as virtual paths
+	listFound := func(fsh *filesystem.FileSystemHandler, suitableFiles []string, sortMode string) otto.Value {
 		fileList := []string{}
 		fis := []fs.FileInfo{}
 		for _, thisFile := range suitableFiles {
@@ -203,6 +198,15 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 		}
 		reply, _ := vm.ToValue(results)
 		return reply
+	}
+
+	//globFiles lists the files matching a pattern in one folder
+	globFiles := func(fsh *filesystem.FileSystemHandler, rrootPath string, pattern string, sortMode string) otto.Value {
+		suitableFiles, err := fsh.FileSystemAbstraction.Glob(filepath.Join(rrootPath, pattern))
+		if err != nil {
+			return raise(err)
+		}
+		return listFound(fsh, suitableFiles, sortMode)
 	}
 
 	//writeFile(virtualFilepath, content) => true, throws on failure
@@ -341,6 +345,8 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 	})
 
 	//Advance Glob using file system special Glob, cannot use to scan root dirs
+	//aglob("user:/Music/*/*.mp3") => wildcards in folder names
+	//aglob("user:/Music/**/*.mp3") => in Music and every folder below it
 	vm.Set("_filelib_aglob", func(call otto.FunctionCall) otto.Value {
 		regex, err := call.Argument(0).ToString()
 		if err != nil {
@@ -351,7 +357,42 @@ func (g *Gateway) injectFileLibFunctions(payload *static.AgiLibInjectionPayload)
 			return g.raisePermissionDenied(vm, regex)
 		}
 
-		//This function can only handle wildcard in filename but not in dir name
+		if vbase, pattern, ok := filesystem.SplitGlobstar(regex); ok {
+			if !u.CanRead(vbase) {
+				return g.raisePermissionDenied(vm, vbase)
+			}
+			fsh, err := u.GetFileSystemHandlerFromVirtualPath(vbase)
+			if err != nil {
+				return raise(err)
+			}
+			rbase, err := fsh.FileSystemAbstraction.VirtualPathToRealPath(vbase, u.Username)
+			if err != nil {
+				return raise(err)
+			}
+
+			//The folders to search: one, unless there are wildcards before the **
+			folders := []string{rbase}
+			if strings.ContainsAny(vbase, "*?[") && !fsh.FileSystemAbstraction.IsDir(rbase) {
+				folders, err = fsh.FileSystemAbstraction.Glob(rbase)
+				if err != nil {
+					return raise(err)
+				}
+			}
+			found := []string{}
+			for _, folder := range folders {
+				if !fsh.FileSystemAbstraction.IsDir(folder) {
+					continue
+				}
+				files, err := filesystem.GlobBelow(g.scriptContext(vm), fsh.FileSystemAbstraction, folder, pattern)
+				if err != nil {
+					return raise(err)
+				}
+				found = append(found, files...)
+			}
+			return listFound(fsh, found, sortModeOf(call, 1, vbase))
+		}
+
+		//Without ** the drive does it, with wildcards in folder names as well
 		vrootPath := filepath.Dir(regex)
 		regexFilename := filepath.Base(regex)
 		userSortMode := sortModeOf(call, 1, vrootPath)

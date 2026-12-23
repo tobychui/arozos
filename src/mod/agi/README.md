@@ -452,10 +452,14 @@ var list = filelib.glob("user:/Desktop/*.jpg", "default");
 ```
 
 ### `filelib.aglob(pattern, sortMode)`
-Advanced glob.
+`*` and `?` also work in folder names, and `**` stands for any number of folders,
+also none. Hidden files and folders are left out. Cannot list the drives (`/`).
 
 ```javascript
+//PNG files on the Desktop and in every folder below it
 var list = filelib.aglob("user:/Desktop/**/*.png", "default");
+//In the folders directly on the Desktop only
+var oneLevel = filelib.aglob("user:/Desktop/*/*.png", "default");
 ```
 
 ### `filelib.readdir(vpath, sortMode, showHidden)`

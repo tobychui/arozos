@@ -583,3 +583,44 @@ func TestSameOrInside(t *testing.T) {
 		}
 	}
 }
+
+func TestFileLibAglob(t *testing.T) {
+	cases := []struct {
+		script string
+		want   string
+	}{
+		{`filelib.aglob("test:/Music/*.mp3")`, "test:/Music/one.mp3"},
+		{`filelib.aglob("test:/Music/*/*.mp3")`, "test:/Music/Album/two.mp3"},
+		{`filelib.aglob("test:/Music/**/*.mp3", "default").sort()`, "test:/Music/Album/Disc 1/three.mp3,test:/Music/Album/two.mp3,test:/Music/one.mp3"},
+		{`filelib.aglob("test:/**/three.mp3")`, "test:/Music/Album/Disc 1/three.mp3"},
+		{`filelib.aglob("test:/M*/**/two.mp3")`, "test:/Music/Album/two.mp3"},
+		{`filelib.aglob("test:/[Live]/**/*.mp3")`, "test:/[Live]/four.mp3"},
+		{`filelib.aglob("test:/Music/Album/**")`, "test:/Music/Album/cover.jpg,test:/Music/Album/Disc 1,test:/Music/Album/Disc 1/three.mp3,test:/Music/Album/two.mp3"},
+		{`filelib.aglob("test:/Nowhere/**/*.mp3")`, ""},
+		//glob() keeps to one folder
+		{`filelib.glob("test:/Music/*.mp3")`, "test:/Music/one.mp3"},
+	}
+	vm, dir := newFileLibTestVM(t)
+	writeTree(t, dir, map[string]string{
+		"Music/one.mp3": "1", "Music/Album/two.mp3": "2", "Music/Album/Disc 1/three.mp3": "3",
+		"Music/Album/cover.jpg": "4", "Music/.metadata/hidden.mp3": "5", "[Live]/four.mp3": "6",
+	})
+	for _, c := range cases {
+		val, err := vm.Run(c.script + `.join(",")`)
+		if err != nil {
+			t.Errorf("%s: %v", c.script, err)
+			continue
+		}
+		if got, _ := val.ToString(); got != c.want {
+			t.Errorf("%s = %q, want %q", c.script, got, c.want)
+		}
+	}
+
+	//A search never leaves the drive, and an unknown one is refused
+	for _, pattern := range []string{"test:/../**/*", "nodrive:/**/*.mp3", "**/*.mp3"} {
+		val, err := vm.Run(`filelib.aglob("` + pattern + `").join(",")`)
+		if err == nil && val.String() != "" {
+			t.Errorf("aglob(%q) found %s", pattern, val.String())
+		}
+	}
+}

@@ -390,6 +390,63 @@ func (m *memFS) Glob(pattern string) ([]Entry, error) {
 	return out, nil
 }
 
+// GlobAll is Glob with ** as well, which stands for any number of folders,
+// also none (what filelib.aglob supports).
+func (m *memFS) GlobAll(pattern string) ([]Entry, error) {
+	elements := strings.Split(Clean(pattern), "/")
+	first := -1
+	for i, e := range elements {
+		if _, err := path.Match(e, ""); err != nil {
+			return nil, err
+		}
+		if first < 0 && strings.ContainsAny(e, "*?[") {
+			first = i
+		}
+	}
+	if first < 1 {
+		return m.Glob(pattern)
+	}
+	base := strings.Join(elements[:first], "/")
+	if first == 1 {
+		base += "/"
+	}
+	list, err := m.Walk(base)
+	if err == errNotExist {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, e := range list[1:] {
+		names := strings.Split(strings.TrimPrefix(strings.TrimPrefix(e.Vpath, base), "/"), "/")
+		if matchLevels(elements[first:], names) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// matchLevels matches the names of a path with a pattern, one element per
+// folder level. reach[j] tells that the elements so far can end after j names.
+func matchLevels(pattern, names []string) bool {
+	reach := make([]bool, len(names)+1)
+	reach[0] = true
+	for i, p := range pattern {
+		next := make([]bool, len(names)+1)
+		for j := range next {
+			if p == "**" {
+				//A ** at the end needs something to match
+				next[j] = (reach[j] && i < len(pattern)-1) || (j > 0 && (next[j-1] || reach[j-1]))
+			} else if j > 0 && reach[j-1] {
+				ok, _ := path.Match(p, names[j-1])
+				next[j] = ok || p == names[j-1]
+			}
+		}
+		reach = next
+	}
+	return reach[len(names)]
+}
+
 // UsedBytes is the size of every file under a root.
 func (m *memFS) UsedBytes(root string) int64 {
 	m.mu.Lock()
