@@ -147,3 +147,18 @@ func TestVolumeDisks(t *testing.T) {
 		t.Errorf("VolumeDisks(%s) names no disk", dir)
 	}
 }
+
+func TestDisks(t *testing.T) {
+	disks, err := Disks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[uint32]bool{}
+	for _, d := range disks {
+		t.Logf("disk %d: %s, %s, %d bytes", d.Number, d.Model, d.Bus, d.Size)
+		if d.Model == "" || d.InstanceID == "" || seen[d.Number] {
+			t.Errorf("disk = %+v", d)
+		}
+		seen[d.Number] = true
+	}
+}

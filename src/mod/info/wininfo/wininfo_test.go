@@ -136,3 +136,34 @@ func TestDiskNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestParseStorageDescriptor(t *testing.T) {
+	build := func(removable byte, bus uint32, vendor, product, revision, serial string) []byte {
+		b := make([]byte, 36)
+		b[10] = removable
+		binary.LittleEndian.PutUint32(b[28:], bus)
+		for i, s := range []string{vendor, product, revision, serial} {
+			if s != "" {
+				binary.LittleEndian.PutUint32(b[12+4*i:], uint32(len(b)))
+				b = append(append(b, s...), 0)
+			}
+		}
+		return b
+	}
+	d, ok := parseStorageDescriptor(build(1, 7, "SanDisk ", "Ultra Fit       ", "1.00", "4C53.1 "))
+	if !ok || d.Model != "SanDisk Ultra Fit" || d.Bus != "USB" || d.Firmware != "1.00" || d.Serial != "4C53.1" || !d.Removable {
+		t.Errorf("%+v, %v", d, ok)
+	}
+	d, _ = parseStorageDescriptor(build(0, 99, "", "WDC", "", "ab\x01cd"))
+	if d.Model != "WDC" || d.Bus != "" || d.Serial != "" || d.Removable {
+		t.Errorf("%+v", d)
+	}
+	bad := build(0, 11, "x", "", "", "")
+	binary.LittleEndian.PutUint32(bad[12:], 0xffffffff)
+	if d, ok := parseStorageDescriptor(bad); !ok || d.Model != "" || d.Bus != "SATA" {
+		t.Errorf("text outside the answer: %+v, %v", d, ok)
+	}
+	if _, ok := parseStorageDescriptor(bad[:31]); ok {
+		t.Error("a cut descriptor was accepted")
+	}
+}
