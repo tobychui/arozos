@@ -153,6 +153,7 @@ func RunStartup() {
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)
+	TaskManagerInit()         //Task Manager WebApp: host load, AGI scripts and host processes
 	NotificationSettingInit() //Notification agents config + per-user preferences + desktop delivery endpoints
 	StartupFlagsInit()        //System BootFlag settibg
 	HardwarePowerInit()       //Start host power manager
