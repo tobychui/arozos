@@ -402,8 +402,7 @@ func (g *Gateway) ExecuteAGIScript(scriptContent string, fsh *filesystem.FileSys
 			w.WriteHeader(http.StatusInternalServerError)
 			w.Write(errPayload)
 		} else {
-			scriptpath, _ := filepath.Abs(scriptFile)
-			g.RenderErrorTemplate(w, err.Error(), scriptpath)
+			g.RenderErrorTemplate(w, err.Error(), scriptFile)
 		}
 		return
 	}
