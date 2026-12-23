@@ -1001,6 +1001,10 @@ function dockBuildContextMenu(item){
         dockRefreshTrash();
         return true;
     }
+    if (role == "launcher"){
+        //The menu of the start button (launcher.js)
+        return launcherBuildButtonMenu(menu);
+    }
     if (role != undefined){
         return false;
     }
@@ -1305,6 +1309,9 @@ function initStartMenuLayout(){
             if (change.shortcuts !== undefined && typeof launcherSetShortcuts == "function"){
                 //The footer shortcuts of the launcher (launcher.js)
                 launcherSetShortcuts(change.shortcuts);
+            }
+            if (change.internals !== undefined && typeof launcherSetInternals == "function"){
+                launcherSetInternals(change.internals);
             }
         } catch (err) {}
     });

@@ -136,15 +136,23 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   [`src/web/Photo/init.agi`](src/web/Photo/init.agi) for a minimal example.
 - **`Group` (start menu category):** use one of `Media`, `Office`, `Internet`
   (shown as *Network*), `Engineering` (e.g. Gerber Viewer, 3D Viewer),
-  `Development` (Code Studio, GitApp, Terminal, SQLite Admin, …), `System Tools`
-  or `Utilities`; anything else lands under *Other*. The desktop maps groups
+  `Development` (Code Studio, GitApp, Terminal, SQLite Admin, …), `System Tools`,
+  `Utilities` or `Internals`; anything else lands under *Other*. The desktop maps groups
   to categories in `listMenuCategories` ([`src/web/script/desktop/state.js`](src/web/script/desktop/state.js),
   used by `listMenuCategoryOf` in `launcher.js`),
   and adds a *Container Apps* category (published container apps, not
   modules) only when `/system/appproxy/apps` reports `Containers: true`.
   The group is also a **permission** decision: `Utilities`, `System Tools`
   modules are open to every user (`modules.IsUniversalGroup`);
-  every other group needs a permission group grant.
+  every other group needs a permission group grant, unless the module sets
+  `OpenToAll`.
+- **`Internals`** is for tools that look into the system itself (Task Manager,
+  Device Manager, Task Scheduler, Unit Tester). They are in the menu a right click on the dock's launcher
+  button opens (`launcherBuildButtonMenu` in `launcher.js`), and in the app
+  launcher and its search only when the user turned on *Show internal tools*
+  (System Settings > Desktop & Themes > Start Menu, preference
+  `startmenu-internals`). They cannot be uninstalled. The mobile home has no
+  such menu, so it lists them like other apps.
 - **Launch modes:** full page (`StartDir`), **floatWindow** (`SupportFW` +
   `LaunchFWDir`, sized by `InitFWSize`), and **embedded** (`SupportEmb` +
   `LaunchEmb`, sized by `InitEmbSize`) — embedded is what loads when a file is

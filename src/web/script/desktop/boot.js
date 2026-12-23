@@ -55,6 +55,7 @@ function initDesktop(){
     hookFloatWindowEvents();
     hookLaunchMenuEvents();
     initLauncherShortcuts();
+    initLauncherInternals();
     initTheme();
     initStartupSounds();
     initUploadCuttoffValues();

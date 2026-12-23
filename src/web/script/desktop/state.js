@@ -73,6 +73,7 @@ var listMenuCategories = {
     "Engineering": ["Engineering"],
     "Development": ["Development"],
     "System": ["System Tools", "System Settings"],
+    "Internals": ["Internals"], //in the start button's menu, here only when the user wants them (launcher.js)
     "Utilities": ["Utilities", "Files"]
 };
 

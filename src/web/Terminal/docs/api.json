@@ -82,9 +82,15 @@
         {
           "name": "registerModule",
           "sig": "registerModule(jsonConfigString)",
-          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt. Relative paths are resolved against the module folder.",
+          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt, OpenToAll (open to every user without a permission group grant, whatever the Group). Relative paths are resolved against the module folder.",
           "ret": "bool",
           "since": "1.0",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "Added the OpenToAll field and the group Internals."
+            }
+          ],
           "example": "registerModule(JSON.stringify({\n    Name: \"MyApp\",\n    Desc: \"Example module\",\n    Group: \"Utilities\",\n    IconPath: \"icon.png\",\n    Version: \"1.0\",\n    StartDir: \"index.html\",\n    SupportFW: true,\n    LaunchFWDir: \"index.html\"\n}));"
         },
         {

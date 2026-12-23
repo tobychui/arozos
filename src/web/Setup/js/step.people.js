@@ -13,7 +13,7 @@
     var GB = 1000 * 1000 * 1000;
     var QUOTAS = [5, 15, 50, 100, 500, -1];
     var UNIVERSAL_GROUPS = ["utilities", "system tools"];
-    var UNCHECKED_GROUPS = ["development"];
+    var UNCHECKED_GROUPS = ["development", "internals"];
     var appsCache = null;
 
     function quotaLabel(gb) {
@@ -35,7 +35,7 @@
     function pickableApps(all) {
         return all.filter(function (m) {
             var group = String(m.Group || "").toLowerCase();
-            return m.StartDir && group !== "interface module" && UNIVERSAL_GROUPS.indexOf(group) < 0;
+            return m.StartDir && group !== "interface module" && UNIVERSAL_GROUPS.indexOf(group) < 0 && !m.OpenToAll;
         }).sort(function (a, b) {
             return (a.Group || "").localeCompare(b.Group || "") || a.Name.localeCompare(b.Name);
         });

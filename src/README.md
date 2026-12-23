@@ -100,6 +100,7 @@ type serviecInfo struct{
     InitFWSize []int         //Floatwindow init size. [0] => Width, [1] => Height
     InitEmbSize []int        //Embedded mode init size. [0] => Width, [1] => Height
     SupportedExt []string     //Supported File Extensions. e.g. ".mp3", ".flac", ".wav"
+    OpenToAll bool            //Every user may open it, whatever its Group
 }
 
 //Example Usage when reciving the -info flag

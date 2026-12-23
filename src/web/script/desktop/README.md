@@ -38,7 +38,7 @@ Scripts (at the end of `<body>`, after the markup):
 | `dock.js` | dock and tray: clock, window groups (`dockAddWindow` / `dockRemoveWindow` / `dockUpdateFocus`), pins, trash (empty / full, *Empty Trash Bin*), window list, dock menus, tray server status (`setTrayServerStatus`), tray panel rules (`trayClosePanels`: one open at a time, closed by a press elsewhere, a click into a window or Escape), start menu layout (`setStartMenuLayout`: dock alignment, dock and app icon sizes from the Start Menu settings page), `getReservedBottom` |
 | `quickaccess.js` | quick access panel opened by the tray's server icon: server health (SMART, RAID; feeds the tray dot), network interfaces, dark mode / full screen / settings tiles, volume and brightness sliders, disk usage, all rendered from JSON endpoints |
 | `notifications.js` | notification centre (`toggleNotification`, `sendNotification`, relative times), calendar card (opens the Calendar app on a day), server notification polling, toasts |
-| `launcher.js` | the app launcher opened by the dock: live search, categories, grid, keyboard selection, tile and power menus, the footer shortcuts next to the power button (preference `startmenu-shortcuts`: File Manager, System Setting and home folders such as Document or Music, picked in the Start Menu settings page), the account panel (switch / add / sign out accounts), drag to desktop / dock |
+| `launcher.js` | the app launcher opened by the dock: live search, categories, grid, keyboard selection, tile and power menus, the footer shortcuts next to the power button (preference `startmenu-shortcuts`: File Manager, System Setting and home folders such as Document or Music, picked in the Start Menu settings page), the account panel (switch / add / sign out accounts), drag to desktop / dock, the right click menu of the launcher button (`launcherBuildButtonMenu`: internal tools, File Manager, settings, power) and whether the launcher lists the internal tools itself (module group `Internals`, preference `startmenu-internals`, off by default) |
 | `launch.js` | `openModule`, `openFileWithModule`, opening icons, folders and shortcuts |
 | `windows.js` | float window manager: `newFloatWindow`, focus / z-order, min / max / close, setters |
 | `windowmove.js` | window drag, resize, docking, title bar event hooks |
@@ -70,7 +70,7 @@ Scripts (at the end of `<body>`, after the markup):
    | `theme.js` | `initTheme`, `setThemeColor`, `toggleDesktopTheme`, `setAssistiveTitles` |
    | `dock.js` | `setStartMenuLayout` (System Settings > Desktop & Themes > Start Menu) |
    | `widgets.js` | `setDesktopWidget(name, enabled, size)`, `setDesktopWidgetLayout(layout)`, `getDesktopWidgetScreen()` (System Settings > Desktop & Themes > Widgets) |
-   | `launcher.js` | `launcherSetShortcuts` (the same settings page) |
+   | `launcher.js` | `launcherSetShortcuts`, `launcherSetInternals` (the same settings page) |
    | `wallpaper.js` | `changeDesktopTheme`, `initBackgroundSwitchingAnimation` |
    | `backgroundtasks.js` | `startFileOperation`, `openFileOperationDialog` |
    | `launcher.js` / `icons.js` / `session.js` / `utils.js` / `boot.js` | `initModuleList` / `refresh` / `logout` / `bindObjectToIMEEvents` / `initDesktop` |

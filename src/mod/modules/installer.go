@@ -231,7 +231,7 @@ func (m *ModuleHandler) HandleModuleInstallationListing(w http.ResponseWriter, r
 		}
 
 		canUninstall := true
-		if mod.Name == "System Setting" || mod.Group == "System Tools" {
+		if mod.Name == "System Setting" || isSystemGroup(mod.Group) {
 			canUninstall = false
 		}
 
@@ -285,7 +285,7 @@ func (m *ModuleHandler) UninstallModule(moduleName string) error {
 		return errors.New("Module not exists")
 	}
 
-	if targetModuleInfo.Group == "System Tools" || targetModuleInfo.Name == "System Setting" {
+	if isSystemGroup(targetModuleInfo.Group) || targetModuleInfo.Name == "System Setting" {
 		//Reject Remove Operation
 		return errors.New("Protected modules cannot be removed")
 	}
