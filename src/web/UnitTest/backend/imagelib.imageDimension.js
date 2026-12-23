@@ -1,18 +1,10 @@
-console.log("Image Properties Access Test");
-//To test this, put a test.jpg on your desktop
-var imagePath = "user:/Desktop/test.jpg";
-//Check if the file exists
-requirelib("filelib");
-if (!filelib.fileExists(imagePath)){
-	sendResp("File not exists!")
-}else{
-    //Require the image library
-    var loaded = requirelib("imagelib");
-    if (loaded) {
-        //Library loaded. Call to the functions
-        var dimension = imagelib.getImageDimension(imagePath);
-        sendJSONResp(JSON.stringify(dimension));
-    } else {
-        console.log("Failed to load lib: imagelib");
-    }
-}
+/*
+    imagelib.imageDimension.js
+    The width and height of a picture
+*/
+includes("../lib/unittest.js");
+
+unittest(function (t) {
+    t.needLib("imagelib");
+    t.same("The size of the photo", imagelib.getImageDimension(t.fixture("photo.jpg")), [320, 240]);
+});

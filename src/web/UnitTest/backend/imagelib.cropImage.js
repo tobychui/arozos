@@ -1,20 +1,12 @@
 /*
-    Image Cropping Function
-
-    This script demonstrate how to crop an image using imagelib
-    Try to resize an image on desktop test.jpg to crop.jpg
+    imagelib.cropImage.js
+    Cutting a part out of a picture
 */
+includes("../lib/unittest.js");
 
-if (requirelib("imagelib")){
-    //if (imagelib.cropImage("ccns:/test.jpg", "user:/Desktop/ccns.jpg",100,100,200,200)){
-    if (imagelib.cropImage("user:/Desktop/test.jpg", "user:/Desktop/out.jpg",100,100,200,200)){
-        //Cropping suceed
-        sendJSONResp(JSON.stringify("ok"))
-    }else{
-        sendJSONResp(JSON.stringify({
-            error: "Unable to crop image"
-        }))
-    }
-}else{
-    console.log("Image lib not found");
-}
+unittest(function (t) {
+    t.needLib("imagelib");
+    var part = t.path("part.jpg");
+    t.ok("cropImage()", imagelib.cropImage(t.fixture("photo.jpg"), part, 10, 20, 100, 80));
+    t.same("The size of the part", imagelib.getImageDimension(part), [100, 80]);
+});

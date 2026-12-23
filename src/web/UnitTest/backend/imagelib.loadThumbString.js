@@ -1,19 +1,12 @@
 /*
-    Image Thumbnail Loading
-
-    This script demonstrate the methods to load a thumbnail as base64 string given
-    its virtual filepath
+    imagelib.loadThumbString.js
+    The thumbnail of a picture as base64 text
 */
+includes("../lib/unittest.js");
 
-if (requirelib("imagelib")){
-    var thumbImageBase64 = imagelib.loadThumbString("user:/Desktop/test.jpg");
-    if (thumbImageBase64 != false){
-        //Set the respond header to image
-        HTTP_HEADER = "text/html"
-        sendResp('<img src="data:image/jpg;base64,' + thumbImageBase64 + '"></img>');
-    }else{
-        sendResp('Failed to load thumbnail for this resource (You sure the format is supported?)')
-    }
-}else{
-    console.log("Image lib not found");
-}
+unittest(function (t) {
+    t.needLib("imagelib");
+    var thumb = imagelib.loadThumbString(t.fixture("photo.jpg"));
+    t.ok("It is a JPEG file", typeof thumb === "string" && thumb.indexOf("/9j/") === 0);
+    t.log(thumb.length + " characters");
+});

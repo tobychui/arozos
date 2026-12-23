@@ -1,17 +1,16 @@
 /*
-    http.download Download the given file to the given path
+    http.download.js
+    Downloading a file into a folder
+    @needs admin
 */
+includes("../lib/unittest.js");
 
-requirelib("http")
-
-//Download the file
-//Usage: URL, save directory, filename (optional)
-try {
-    http.download("https://filesamples.com/samples/audio/mp3/Symphony%20No.6%20(1st%20movement).mp3", "user:/Desktop", "My Music.mp3");
-    sendResp("OK");
-} catch (e) {
-    //HTTPError on a network failure, PermissionDenied for a folder you cannot write
-    sendJSONResp(JSON.stringify({
-        error: "Download failed: " + e.message
-    }));
-}
+unittest(function (t) {
+    t.needLib("http");
+    var url = t.server() + "/robots.txt";
+    t.ok("download()", http.download(url, t.dir, "saved.txt"));
+    t.equal("The file holds the body of the page", filelib.readFile(t.path("saved.txt")), http.get(url));
+    t.throws("A folder that is not there throws", function () {
+        http.download(url, t.path("not_there"), "saved.txt");
+    }, "HTTPError");
+});

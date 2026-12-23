@@ -1,13 +1,15 @@
 /*
-    File Walk. Recursive scan all files and subdirs under this root
+    filelib.delete.js
+    Deleting a file
 */
-console.log("Testing File Delete");
-requirelib("filelib");
+includes("../lib/unittest.js");
 
-//Create a file
-if (filelib.writeFile("user:/Desktop/test.txt")){
-    //Delete the file
-    filelib.deleteFile("user:/Desktop/test.txt");
-}else{
-    console.log("File create failed")
-}
+unittest(function (t) {
+    var path = t.write("delete me.txt", "x");
+    t.ok("The file is there", filelib.fileExists(path));
+    t.ok("deleteFile()", filelib.deleteFile(path));
+    t.equal("The file is gone", filelib.fileExists(path), false);
+    t.throws("Deleting it again throws", function () {
+        filelib.deleteFile(path);
+    });
+});

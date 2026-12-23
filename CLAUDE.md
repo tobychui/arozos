@@ -111,6 +111,11 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   A new function bumps `AgiVersion` and gets it as its entry's `since`; a
   changed one gets a `changes` entry (`{version, note}`). The docs show both
   next to the function name.
+- **Unit Tester:** [`src/web/UnitTest/`](src/web/UnitTest/) (read its
+  `README.md`) runs a test script per AGI function on the live server. A new or
+  changed function gets a script in `backend/`, written with
+  `lib/unittest.js`: `unittest(function (t) {...})`, which gives it a folder
+  of its own on `tmp:/` and removes what it made, also when it fails.
 - **Developer docs and playground:** [`scripts/agidocgen/`](scripts/agidocgen/)
   builds the AGI documentation site into the gitignored `docs/agi/` from
   api.json plus its own `reference/*.md` and `pages/*.md`, and prints the drift

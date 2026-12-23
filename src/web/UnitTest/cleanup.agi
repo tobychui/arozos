@@ -1,0 +1,69 @@
+/*
+    cleanup.agi
+
+    Removes what tests left on this server because they were ended before they
+    could clean up. The page calls it after every run.
+
+    unittest_run    the run that is over
+    unittest_name   only the folder of this test (optional)
+*/
+
+includes("lib/unittest.js");
+
+var STALE = 3600; //seconds after which the remains of any other run go too
+
+function main() {
+    var run = unittestRun();
+    var only = typeof unittest_name === "string" ? unittestSafeName(unittest_name) : "";
+    var out = { cleaned: [], left: [] };
+
+    function remove(label, fn) {
+        try {
+            var removed = fn();
+            if (removed) {
+                out.cleaned.push(label + (typeof removed === "string" ? " (" + removed + ")" : ""));
+            }
+        } catch (e) {
+            out.left.push(label + ": " + e.message);
+        }
+    }
+
+    //Every test makes its folder first and removes it last, so the folder of
+    //a test that was ended tells what else to look for
+    function sweep(folder) {
+        var cut = folder.Filename.indexOf("-");
+        var itsRun = folder.Filename.substring(0, cut);
+        var name = folder.Filename.substring(cut + 1);
+        var table = unittestTable(itsRun, name);
+        var account = unittestAccount(itsRun);
+        remove("Database table " + table, function () { return unittestRemoveTable(table); });
+        remove("Account " + account, function () { return unittestRemoveAccount(account); });
+        remove("Folder " + UNITTEST_ROOT + "/" + folder.Filename, function () {
+            var files = unittestRemoveTree(UNITTEST_ROOT + "/" + folder.Filename);
+            return files === 1 ? "1 file" : files + " files";
+        });
+    }
+
+    if (filelib.fileExists(UNITTEST_ROOT)) {
+        var now = Math.floor(new Date().getTime() / 1000);
+        filelib.readdir(UNITTEST_ROOT, "default", true).forEach(function (folder) {
+            var mine = only ? folder.Filename === run + "-" + only : folder.Filename.indexOf(run + "-") === 0;
+            if (mine || (!only && now - folder.Modtime > STALE)) {
+                sweep(folder);
+            }
+        });
+        if (!only && filelib.readdir(UNITTEST_ROOT, "default", true).length === 0) {
+            filelib.deleteFile(UNITTEST_ROOT);
+        }
+    }
+    if (!only) {
+        filelib.readdir("tmp:/", "default", true).forEach(function (item) {
+            if (!item.IsDir && item.Filename.indexOf(UNITTEST_TMP_PREFIX) === 0) {
+                remove("File tmp:/" + item.Filename, function () { return unittestRemoveTree("tmp:/" + item.Filename) > 0; });
+            }
+        });
+    }
+    sendJSONResp(JSON.stringify(out));
+}
+
+main();
