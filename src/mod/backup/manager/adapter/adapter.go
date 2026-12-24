@@ -114,7 +114,7 @@ func OpenTarget(f Folder, access Access, quota Quota) (backend.Tree, error) {
 		}
 		inner = t
 	} else {
-		t, err := newFSTree(f)
+		t, err := newFSTree(f, true)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +140,7 @@ func OpenTargetReadOnly(f Folder, access Access) (backend.Tree, error) {
 		}
 		inner = t
 	} else {
-		t, err := newFSTree(f)
+		t, err := newFSTree(f, false)
 		if err != nil {
 			return nil, err
 		}

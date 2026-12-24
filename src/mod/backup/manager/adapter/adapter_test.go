@@ -14,6 +14,7 @@ import (
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/backendtest"
 	"imuslab.com/arozos/mod/backup/source"
+	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/abstractions/localfs"
 )
 
@@ -367,6 +368,119 @@ func TestFolderVPath(t *testing.T) {
 	for _, c := range cases {
 		if got := (Folder{VPath: c.folder}).vpath(c.name); got != c.want {
 			t.Errorf("vpath(%q, %q) = %q, want %q", c.folder, c.name, got, c.want)
+		}
+	}
+}
+
+// unsteady answers with an error while down is set, as a drive whose
+// connection was lost does.
+type unsteady struct {
+	filesystem.FileSystemAbstraction
+	down bool
+}
+
+var errLost = errors.New("connection reset by peer")
+
+func (u *unsteady) Stat(p string) (os.FileInfo, error) {
+	if u.down {
+		return nil, errLost
+	}
+	return u.FileSystemAbstraction.Stat(p)
+}
+
+func (u *unsteady) FileExists(p string) bool {
+	return !u.down && u.FileSystemAbstraction.FileExists(p)
+}
+
+func (u *unsteady) ReadDir(p string) ([]os.DirEntry, error) {
+	if u.down {
+		return nil, errLost
+	}
+	return u.FileSystemAbstraction.ReadDir(p)
+}
+
+// A lost connection is not the same as a missing file.
+func TestLostConnectionIsNotMissing(t *testing.T) {
+	ctx := context.Background()
+	f := networkFolder(t)
+	drive := &unsteady{FileSystemAbstraction: f.FS}
+	f.FS = drive
+	tree, err := OpenTarget(f, &fakeAccess{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.Put(ctx, "a.txt", strings.NewReader("hello"), 5); err != nil {
+		t.Fatal(err)
+	}
+	src, err := OpenSource(f, &fakeAccess{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive.down = true
+	if _, err := tree.Stat(ctx, "a.txt"); !errors.Is(err, errLost) {
+		t.Errorf("Stat = %v", err)
+	}
+	if _, err := src.Stat(ctx, "a.txt"); !errors.Is(err, errLost) {
+		t.Errorf("source Stat = %v", err)
+	}
+	if err := tree.Delete(ctx, "a.txt"); err == nil {
+		t.Error("Delete reported success without a connection")
+	}
+	if err := tree.Put(ctx, "a.txt", strings.NewReader("new"), 3); err == nil {
+		t.Error("Put reported success without a connection")
+	}
+	drive.down = false
+	if i, err := tree.Stat(ctx, "a.txt"); err != nil || i.Size != 5 {
+		t.Errorf("afterwards the file is %+v, %v", i, err)
+	}
+}
+
+// vague drives give an error of their own for a missing file.
+type vague struct {
+	filesystem.FileSystemAbstraction
+}
+
+func (v vague) Stat(p string) (os.FileInfo, error) {
+	fi, err := v.FileSystemAbstraction.Stat(p)
+	if err != nil {
+		return nil, errors.New("SSH_FX_FAILURE")
+	}
+	return fi, nil
+}
+
+func TestMissingOnVagueDrives(t *testing.T) {
+	ctx := context.Background()
+	f := networkFolder(t)
+	f.FS = vague{f.FS}
+	tree, err := OpenTarget(f, &fakeAccess{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.Put(ctx, "dir/a.txt", strings.NewReader("hello"), 5); err != nil {
+		t.Errorf("Put into an empty folder = %v", err)
+	}
+	if err := f.FS.WriteFile(f.Root+"/b.txt", []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tree.Stat(ctx, "none.txt"); !errors.Is(err, backend.ErrNotExist) {
+		t.Errorf("Stat = %v", err)
+	}
+	if err := tree.Delete(ctx, "none.txt"); err != nil {
+		t.Errorf("Delete = %v", err)
+	}
+}
+
+func TestReadOnlyTargetIsNotCreated(t *testing.T) {
+	for _, f := range []Folder{networkFolder(t), localFolder(t)} {
+		f.Root += "/not-there"
+		if f.Local != "" {
+			f.Local = filepath.Join(f.Local, "not-there")
+		}
+		if _, err := OpenTargetReadOnly(f, &fakeAccess{}); err == nil {
+			t.Errorf("%s: a missing folder opened", f.VPath)
+		}
+		if f.FS != nil && f.FS.FileExists(f.Root) {
+			t.Errorf("%s: opening for reading made the folder", f.VPath)
 		}
 	}
 }

@@ -30,7 +30,8 @@ type fsTree struct {
 	root string
 }
 
-func newFSTree(f Folder) (*fsTree, error) {
+// newFSTree opens a folder of a drive, creating it when create is set.
+func newFSTree(f Folder, create bool) (*fsTree, error) {
 	if f.FS == nil {
 		return nil, errors.New("adapter: the drive is not mounted")
 	}
@@ -38,8 +39,10 @@ func newFSTree(f Folder) (*fsTree, error) {
 	if root == "" {
 		root = "/"
 	}
-	if err := f.FS.MkdirAll(root, 0o775); err != nil && !f.FS.IsDir(root) {
-		return nil, fmt.Errorf("create the backup folder: %w", err)
+	if create {
+		if err := f.FS.MkdirAll(root, 0o775); err != nil && !f.FS.IsDir(root) {
+			return nil, fmt.Errorf("create the backup folder: %w", err)
+		}
 	}
 	if !f.FS.IsDir(root) {
 		return nil, fmt.Errorf("the backup folder %s is not a folder", f.VPath)
@@ -62,11 +65,37 @@ func notExist(name string) error {
 	return &fs.PathError{Op: "stat", Path: name, Err: backend.ErrNotExist}
 }
 
+// isMissing tells whether err from Stat(p) means that nothing is there. A
+// lost connection gives an error as well, and taking it for a missing file
+// would make a run delete or replace what it cannot see. Drives say
+// fs.ErrNotExist; for any other error the listing of the folder decides.
+// (FileExists does not help: it is false whenever Stat fails.)
+func isMissing(d filesystem.FileSystemAbstraction, p string, err error) bool {
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	dir, name := path.Dir(p), path.Base(p)
+	if dir == p || name == "." || name == "/" {
+		return false
+	}
+	entries, lerr := d.ReadDir(dir)
+	if lerr != nil {
+		return errors.Is(lerr, fs.ErrNotExist)
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Name(), name) {
+			return false
+		}
+	}
+	// Some drives list an unreachable folder as an empty one.
+	return len(entries) > 0 || d.IsDir(dir)
+}
+
 // stat describes a name; ok is false when nothing is there.
 func (t *fsTree) stat(name string) (fs.FileInfo, bool, error) {
 	fi, err := t.fs.Stat(t.full(name))
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) || !t.fs.FileExists(t.full(name)) {
+		if isMissing(t.fs, t.full(name), err) {
 			return nil, false, nil
 		}
 		return nil, false, err
@@ -197,7 +226,9 @@ func (t *fsTree) Put(ctx context.Context, name string, r io.Reader, size int64) 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if fi, ok, _ := t.stat(name); ok && fi.IsDir() {
+	if fi, ok, err := t.stat(name); err != nil {
+		return fmt.Errorf("put %s: %w", name, err)
+	} else if ok && fi.IsDir() {
 		return fmt.Errorf("put %s: %w", name, backend.ErrIsDir)
 	}
 	if dir := path.Dir(name); dir != "." {
@@ -263,8 +294,10 @@ func (t *fsTree) Delete(ctx context.Context, name string) error {
 	if fi.IsDir() {
 		return fmt.Errorf("delete %s: %w", name, backend.ErrIsDir)
 	}
-	if err := t.fs.Remove(t.full(name)); err != nil && t.fs.FileExists(t.full(name)) {
-		return err
+	if err := t.fs.Remove(t.full(name)); err != nil {
+		if _, ok, serr := t.stat(name); ok || serr != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -526,7 +559,7 @@ func (s *fsSource) Stat(ctx context.Context, p string) (source.Entry, error) {
 	}
 	fi, err := s.fs.Stat(s.full(p))
 	if err != nil {
-		if !s.fs.FileExists(s.full(p)) {
+		if isMissing(s.fs, s.full(p), err) {
 			return source.Entry{}, &fs.PathError{Op: "stat", Path: p, Err: source.ErrNotExist}
 		}
 		return source.Entry{}, err
