@@ -60,6 +60,28 @@ func mountShare(t *testing.T, pendingAfter time.Duration, wrap func(smbsrv.Share
 	return fsa, dir
 }
 
+// slowShare is a drive that has to wake up when a file is opened.
+type slowShare struct{ smbsrv.Share }
+
+func (s slowShare) Open(p string, flag int) (smbsrv.File, error) {
+	time.Sleep(60 * time.Millisecond)
+	return s.Share.Open(p, flag)
+}
+
+// The interim responses of a slow server must not fail a request.
+func TestSlowServer(t *testing.T) {
+	fsa, _ := mountShare(t, 5*time.Millisecond, func(s smbsrv.Share) smbsrv.Share { return slowShare{s} })
+	for i := range 8 {
+		name, data := "/f"+string(rune('a'+i)), bytes.Repeat([]byte("x"), 1000*i)
+		if err := fsa.WriteFile(name, data, 0o644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if got, err := fsa.ReadFile(name); err != nil || !bytes.Equal(got, data) {
+			t.Fatalf("ReadFile: %d bytes, want %d (%v)", len(got), len(data), err)
+		}
+	}
+}
+
 // smallReads returns a few bytes per Read, as a network stream does.
 type smallReads struct {
 	r io.Reader

@@ -149,6 +149,7 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `backend/faulty` | wraps a backend and injects failures, cut uploads, delays and bit rot, for tests |
 | `backend/remote` | what the server backends share: location URLs, secrets, TLS pinning and trust on first use, reconnecting sessions, and `Tree`, one `backend.Tree` over the small file interface of a protocol |
 | `backend/sftp`, `backend/smb`, `backend/ftp`, `backend/webdav` | servers with folders: `backend.Tree`s, so they hold every kind of backup when they keep file times |
+| `backend/smb/interim` | lets the SMB client wait for slow servers that insist on signing |
 | `backend/s3` | an S3 bucket (AWS, MinIO, B2, ...) as a `backend.Store`: versioned backups only |
 | `backend/connect` | opens any location URL with the right backend, and says whether it can hold mirrors |
 | `source` | what a backup reads: the `Source` interface and a sorted walk |

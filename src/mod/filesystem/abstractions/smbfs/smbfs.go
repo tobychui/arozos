@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hirochachacha/go-smb2"
+	"imuslab.com/arozos/mod/backup/backend/smb/interim"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
 	"imuslab.com/arozos/mod/info/logger"
 )
@@ -59,7 +60,7 @@ func NewServerMessageBlockFileSystemAbstraction(uuid string, hierarchy string, i
 		},
 	}
 
-	s, err := d.Dial(conn)
+	s, err := d.Dial(interim.Conn(conn))
 	if err != nil {
 		logger.PrintAndLog("Smbfs", fmt.Sprint("[SMB-FS] Unable to connect to remote: ", err.Error()), nil)
 		return ServerMessageBlockFileSystemAbstraction{}, err

@@ -20,6 +20,7 @@ import (
 	"github.com/hirochachacha/go-smb2"
 
 	"imuslab.com/arozos/mod/backup/backend/remote"
+	"imuslab.com/arozos/mod/backup/backend/smb/interim"
 )
 
 // NTSTATUS codes the backend tells apart.
@@ -81,7 +82,7 @@ func (f *fsys) dial(ctx context.Context) (remote.Conn[*smb2.Share], error) {
 	hctx, cancel := context.WithTimeout(ctx, f.opts.ConnectTimeout())
 	defer cancel()
 	d := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: f.cfg.User, Password: f.sec.Password, Domain: f.cfg.Domain}}
-	s, err := d.DialContext(hctx, conn)
+	s, err := d.DialContext(hctx, interim.Conn(conn))
 	if err != nil {
 		conn.Close()
 		if code(err) == statusLogonFailure || code(err) == statusAccountRestriction || code(err) == statusPasswordExpired {

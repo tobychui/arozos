@@ -29,10 +29,18 @@ const (
 // made the same way on both ends.
 func startServer(t *testing.T) remote.Config {
 	t.Helper()
-	share, err := localfs.New(localfs.Config{Name: "data", Path: t.TempDir(), NoStreams: true})
+	return serve(t, 0, func(s smbsrv.Share) smbsrv.Share { return s })
+}
+
+// serve is startServer with a share that wrap may change. Requests that take
+// longer than pendingAfter get an interim response first.
+func serve(t *testing.T, pendingAfter time.Duration, wrap func(smbsrv.Share) smbsrv.Share) remote.Config {
+	t.Helper()
+	folder, err := localfs.New(localfs.Config{Name: "data", Path: t.TempDir(), NoStreams: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+	share := wrap(folder)
 	hash := smbsrv.NTHash(testPassword)
 	be, err := localfs.NewBackend(localfs.Options{
 		Lookup: func(name string) (string, []byte, bool) {
@@ -47,11 +55,12 @@ func startServer(t *testing.T) remote.Config {
 		t.Fatal(err)
 	}
 	srv, err := smbsrv.New(smbsrv.Config{
-		Address:    "127.0.0.1:0",
-		ServerName: "AROZTEST",
-		Backend:    be,
-		LoginDelay: time.Millisecond,
-		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Address:      "127.0.0.1:0",
+		ServerName:   "AROZTEST",
+		Backend:      be,
+		LoginDelay:   time.Millisecond,
+		PendingAfter: pendingAfter,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +92,50 @@ func TestConformance(t *testing.T) {
 	backendtest.RunTree(t, func(t *testing.T) backend.Tree {
 		return openTree(t, startServer(t))
 	})
+}
+
+// slowShare is a drive that has to wake up for some requests.
+type slowShare struct {
+	smbsrv.Share
+	delay time.Duration
+}
+
+func (s slowShare) Open(p string, flag int) (smbsrv.File, error) {
+	time.Sleep(s.delay)
+	return s.Share.Open(p, flag)
+}
+
+func (s slowShare) Rename(from, to string) error {
+	time.Sleep(s.delay)
+	return s.Share.Rename(from, to)
+}
+
+// A server that insists on signing sends unsigned interim responses while a
+// request takes long. They must not fail it.
+func TestSlowServer(t *testing.T) {
+	tree := openTree(t, serve(t, 5*time.Millisecond, func(s smbsrv.Share) smbsrv.Share {
+		return slowShare{Share: s, delay: 60 * time.Millisecond}
+	}))
+	ctx := context.Background()
+	// Many in a row, so credits lost with an interim response would show.
+	for i := range 12 {
+		name, data := fmt.Sprintf("d/%d", i), strings.Repeat("x", 1000*i)
+		if err := tree.Put(ctx, name, strings.NewReader(data), int64(len(data))); err != nil {
+			t.Fatalf("Put %s: %v", name, err)
+		}
+		if err := tree.Rename(ctx, name, name+".moved"); err != nil {
+			t.Fatalf("Rename %s: %v", name, err)
+		}
+		r, err := tree.Get(ctx, name+".moved", 0, -1)
+		if err != nil {
+			t.Fatalf("Get %s: %v", name, err)
+		}
+		got, err := io.ReadAll(r)
+		r.Close()
+		if err != nil || string(got) != data {
+			t.Fatalf("%s came back with %d bytes, want %d (%v)", name, len(got), len(data), err)
+		}
+	}
 }
 
 func TestShareRoot(t *testing.T) {
