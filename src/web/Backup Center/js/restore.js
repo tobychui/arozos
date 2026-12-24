@@ -809,8 +809,8 @@ BC.openImport = function () {
                 "<div><span>" + BC.esc(BC.T("import/latest", "Newest")) + "</span><b>" + BC.esc(l ? BC.date(l.time) : "-") + "</b></div>" +
                 "<div><span>" + BC.esc(BC.T("import/encrypted", "Encrypted")) + "</span><b>" + BC.esc(info.encrypted ? BC.T("common/yes", "Yes") : BC.T("common/no", "No")) + "</b></div>" +
                 "<div><span>" + BC.esc(BC.T("import/madeBy", "Made by")) + "</span><b>" + BC.esc(info.createdBy || "-") + "</b></div></div>";
-            if (info.usedBy) {
-                body += '<div class="note warn"><i class="info circle icon"></i><div>' + BC.esc(BC.T("import/used", "The backup “{name}” on this server already uses this folder.", { name: info.usedBy })) + "</div></div>";
+            if (info.used) {
+                body += '<div class="note warn"><i class="info circle icon"></i><div>' + BC.esc(info.usedBy ? BC.T("import/used", "The backup “{name}” on this server already uses this folder.", { name: info.usedBy }) : BC.T("import/usedOther", "A backup of another user already uses this folder.")) + "</div></div>";
             } else {
                 body += '<div class="field"><label>' + BC.esc(BC.T("wiz/name", "Name")) + '</label><input class="input" id="iName" maxlength="80" value="' +
                     BC.esc((l && l.label) || folderName(st.path)) + '"></div>' +
@@ -822,7 +822,7 @@ BC.openImport = function () {
         if (err) {
             body += '<div class="note bad"><i class="times circle icon"></i><div>' + BC.esc(err) + "</div></div>";
         }
-        var ready = info && (info.unlocked || !info.encrypted) && !info.usedBy;
+        var ready = info && (info.unlocked || !info.encrypted) && !info.used;
         BC.openLayer('<div class="dialog narrow" id="importDlg"><div class="dialog-head"><div class="kind-ico"><i class="download icon"></i></div><h2>' +
             BC.esc(BC.T("import/title", "Import a backup")) + '</h2><button class="icon-btn" data-close><i class="close icon"></i></button></div><div class="dialog-body">' + body +
             '</div><div class="dialog-foot"><div class="spacer"></div><button class="btn ghost" data-close>' + BC.esc(BC.T("action/cancel", "Cancel")) + "</button>" +

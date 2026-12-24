@@ -59,6 +59,7 @@ type liveWatch struct {
 	m      *Manager
 	jobID  string
 	root   string // the local folder watched
+	real   string // where it really is, when it is reached through a link
 	source string // the job's source when the watch started
 	closer io.Closer
 
@@ -72,10 +73,18 @@ type liveWatch struct {
 	watching bool
 }
 
+// relTo is the path of p from a folder, when it is in it.
+func relTo(dir, p string) (string, bool) {
+	rel, err := filepath.Rel(dir, p)
+	return rel, err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func (lw *liveWatch) changed(p string) {
-	rel, err := filepath.Rel(lw.root, p)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return
+	rel, ok := relTo(lw.root, p)
+	if !ok {
+		if rel, ok = relTo(lw.real, p); !ok {
+			return
+		}
 	}
 	rel = source.FromOS(filepath.ToSlash(rel))
 	lw.mu.Lock()
@@ -265,8 +274,13 @@ func (m *Manager) startWatch(j Job) (*liveWatch, error) {
 	if loc.Folder.Local == "" {
 		return nil, errors.New("only a folder on a disk of this server can be followed as it changes")
 	}
-	lw := &liveWatch{m: m, jobID: j.ID, root: loc.Folder.Local, source: j.Source}
-	c, err := m.opts.Watch(lw.root, lw.changed, lw.lost)
+	lw := &liveWatch{m: m, jobID: j.ID, root: loc.Folder.Local, real: realFolder(loc.Folder.Local), source: j.Source}
+	// Systems report changes under the real path, and some cannot watch a
+	// link at all.
+	c, err := m.opts.Watch(lw.real, lw.changed, lw.lost)
+	if err != nil && lw.real != lw.root {
+		c, err = m.opts.Watch(lw.root, lw.changed, lw.lost)
+	}
 	if err != nil {
 		return nil, err
 	}

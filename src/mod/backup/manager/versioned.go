@@ -480,8 +480,8 @@ func (m *Manager) RestoreNow(jobID string, req RestoreRequest) error {
 	if req.Snapshot == "" || req.User == "" || !containsDrive(req.To) {
 		return errors.New("pick a snapshot and a folder to restore into")
 	}
-	if overlaps(req.To, j.Target) {
-		return errors.New("files cannot be restored into the backup folder")
+	if err := m.checkRestoreTo(req.User, req.To, j); err != nil {
+		return err
 	}
 	if len(req.Paths) > 10000 {
 		return errors.New("pick at most 10,000 files and folders")
@@ -628,7 +628,9 @@ type Inspection struct {
 	Snapshots int       `json:"snapshots"`
 	// Latest is known once the backup is unlocked (or not encrypted).
 	Latest *repo.Snapshot `json:"-"`
-	// UsedBy names a job of this server that already uses the folder.
+	// Used is set when a backup of this server already uses the folder, and
+	// UsedBy names it when it is the user's own.
+	Used   bool   `json:"used,omitempty"`
 	UsedBy string `json:"usedBy,omitempty"`
 }
 
@@ -646,10 +648,13 @@ func (m *Manager) Inspect(ctx context.Context, user, vpath, passphrase, kit stri
 	}
 	in := &Inspection{ID: man.ID, Label: man.Label, Kind: string(man.Kind), Created: man.Created, CreatedBy: man.CreatedBy}
 	m.mu.Lock()
-	place := m.placeOfLocked(user, vpath)
-	for _, j := range m.jobs {
-		if overlaps(m.placeOfLocked(j.Owner, j.Target), place) {
-			in.UsedBy = j.Name
+	at := m.placeOfLocked(user, vpath)
+	for _, p := range m.placesLocked("", "") {
+		if overlaps(p.at, at) {
+			in.Used = true
+			if p.owner == user {
+				in.UsedBy = p.name
+			}
 		}
 	}
 	m.mu.Unlock()

@@ -88,15 +88,9 @@ func (m *Manager) openTargetTree(ctx context.Context, owner, target string, writ
 // prepare checks a job's folders as its owner and makes the backup folder a
 // backup of the job's kind, or adopts the backup already there.
 func (m *Manager) prepare(ctx context.Context, j Job) (prepared, error) {
-	m.mu.Lock()
-	place := m.placeOfLocked(j.Owner, j.Target)
-	for _, p := range m.placesLocked(j.ID, "") {
-		if overlaps(p.place, place) {
-			m.mu.Unlock()
-			return prepared{}, fmt.Errorf("the backup folder is already used by the backup %q", p.name)
-		}
+	if p, found := m.findPlace(j.Owner, j.Target, j.ID, "", false); found {
+		return prepared{}, p.taken(j.Owner, "the backup folder")
 	}
-	m.mu.Unlock()
 
 	s, err := m.openSource(j)
 	if err != nil {

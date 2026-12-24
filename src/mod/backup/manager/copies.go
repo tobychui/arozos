@@ -96,8 +96,8 @@ func validateCopy(j Job, c Copy) error {
 	if c.Target == "" {
 		return errors.New("pick the folder for the copy")
 	}
-	if len(c.Target) > maxPathLength || !strings.Contains(c.Target, ":/") || strings.ContainsRune(c.Target, 0) {
-		return fmt.Errorf("%q is not a path on a drive", c.Target)
+	if err := checkVPath(c.Target); err != nil {
+		return err
 	}
 	if IsRemoteTarget(c.Target) {
 		_, folder, ok := splitRemoteTarget(c.Target)
@@ -126,24 +126,6 @@ func validateCopy(j Job, c Copy) error {
 		return errors.New("the speed limit must not be negative")
 	}
 	return nil
-}
-
-// copyTargetsLocked lists every backup folder in use, of jobs and their
-// copies, but the one named by skipJob and skipCopy.
-func (m *Manager) placesLocked(skipJob, skipCopy string) []struct{ place, name string } {
-	var out []struct{ place, name string }
-	for _, j := range m.jobs {
-		if j.ID != skipJob || skipCopy != "" {
-			out = append(out, struct{ place, name string }{m.placeOfLocked(j.Owner, j.Target), j.Name})
-		}
-		for _, c := range j.Copies {
-			if j.ID == skipJob && c.ID == skipCopy {
-				continue
-			}
-			out = append(out, struct{ place, name string }{m.placeOfLocked(j.Owner, c.Target), j.Name})
-		}
-	}
-	return out
 }
 
 // AddCopy adds a copy to a job and makes it in its folder: an empty
@@ -218,8 +200,8 @@ func (m *Manager) saveCopy(jobID string, c Copy, restart bool, now time.Time) (J
 	}
 	place := m.placeOfLocked(j.Owner, c.Target)
 	for _, p := range m.placesLocked(jobID, c.ID) {
-		if overlaps(p.place, place) {
-			return JobView{}, fmt.Errorf("the folder is already used by the backup %q", p.name)
+		if overlaps(p.at, place) {
+			return JobView{}, p.taken(j.Owner, "the folder")
 		}
 	}
 	_, i, exists := j.copyOf(c.ID)
@@ -307,6 +289,9 @@ func (st *JobState) setCopy(id string, cs CopyState) {
 // prepareCopy checks a copy's folder as the job's owner and starts the copy
 // there, returning the id of the backup the folder then holds.
 func (m *Manager) prepareCopy(ctx context.Context, j Job, c Copy) (string, error) {
+	if p, found := m.findPlace(j.Owner, c.Target, j.ID, c.ID, false); found {
+		return "", p.taken(j.Owner, "the folder")
+	}
 	if IsRemoteTarget(c.Target) {
 		if err := m.checkVaultTarget(j.Owner, c.Target, j.Kind == KindVersioned && j.Versioned.Encrypted); err != nil {
 			return "", err

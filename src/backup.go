@@ -198,6 +198,18 @@ func (backupHost) Resolve(owner, vpath string) (backupmgr.Location, error) {
 	return loc, nil
 }
 
+// PerUser reports whether a drive keeps a folder per user, so the same path
+// is another folder for each of them.
+func (backupHost) PerUser(vpath string) bool {
+	id, _, _ := strings.Cut(vpath, ":")
+	for _, fsh := range GetAllLoadedFsh() {
+		if fsh.UUID == id {
+			return fsh.Hierarchy == "user" || fsh.Hierarchy == "backup"
+		}
+	}
+	return false
+}
+
 func (backupHost) Notify(owner string, n backupmgr.Notice) {
 	sendBackupNotice([]string{owner}, n, "#job="+n.JobID)
 }

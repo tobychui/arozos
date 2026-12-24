@@ -111,7 +111,7 @@ func remoteSecretKey(id string) string { return "remote/" + id }
 
 // IsRemoteTarget reports whether a job's target is a remote.
 func IsRemoteTarget(target string) bool {
-	return strings.HasPrefix(strings.TrimSpace(target), RemotePrefix)
+	return strings.HasPrefix(target, RemotePrefix)
 }
 
 // splitRemoteTarget reads "remote:/<id>/<folder>".
@@ -561,19 +561,6 @@ func joinFolder(a, b string) string {
 		return a
 	}
 	return a + "/" + b
-}
-
-// placeOfLocked is where a target really is, for the checks that two jobs
-// do not share a folder: on a shared remote, users' folders differ.
-func (m *Manager) placeOfLocked(owner, target string) string {
-	if !IsRemoteTarget(target) {
-		return target
-	}
-	r, folder, err := m.remoteForLocked(owner, target)
-	if err != nil {
-		return target
-	}
-	return RemotePrefix + r.ID + "/" + folder
 }
 
 // openRemote opens a job's folder on a remote as owner: read-only unless

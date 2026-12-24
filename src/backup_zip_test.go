@@ -17,6 +17,7 @@ import (
 	"imuslab.com/arozos/mod/backup/backend/memory"
 	"imuslab.com/arozos/mod/backup/repo"
 	"imuslab.com/arozos/mod/backup/source/localdir"
+	fs "imuslab.com/arozos/mod/filesystem"
 )
 
 // zipRepo backs files up and returns the repository, its store and the
@@ -179,4 +180,17 @@ func damageData(t *testing.T, store *memory.Tree, data []byte) {
 		return
 	}
 	t.Fatal("the data is in no pack")
+}
+
+func TestPerUserDrives(t *testing.T) {
+	withDrives(t,
+		&fs.FileSystemHandler{UUID: "home", Hierarchy: "user"},
+		&fs.FileSystemHandler{UUID: "bk", Hierarchy: "backup"},
+		&fs.FileSystemHandler{UUID: "media", Hierarchy: "public"},
+	)
+	for p, want := range map[string]bool{"home:/a": true, "bk:/": true, "media:/a": false, "nothere:/a": false} {
+		if got := (backupHost{}).PerUser(p); got != want {
+			t.Errorf("PerUser(%s) = %v", p, got)
+		}
+	}
 }

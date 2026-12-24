@@ -342,6 +342,11 @@ func (m *Manager) SetVault(s VaultSettings) (VaultView, error) {
 	if s.Name == "" {
 		return VaultView{}, errors.New("give the vault a name")
 	}
+	if s.Folder != "" {
+		if err := checkVPath(s.Folder); err != nil {
+			return VaultView{}, err
+		}
+	}
 	if utf8.RuneCountInString(s.Name) > maxNameLength {
 		return VaultView{}, fmt.Errorf("the name is longer than %d characters", maxNameLength)
 	}

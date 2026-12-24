@@ -134,8 +134,6 @@ type JobState struct {
 // normalize fills defaults and settles fields that follow others.
 func (j *Job) normalize() {
 	j.Name = strings.TrimSpace(j.Name)
-	j.Source = strings.TrimSpace(j.Source)
-	j.Target = strings.TrimSpace(j.Target)
 	if j.Notify == "" {
 		j.Notify = NotifyFailures
 	}
@@ -202,8 +200,8 @@ func (j *Job) Validate() error {
 		if p.path == "" {
 			return fmt.Errorf("pick the %s", p.what)
 		}
-		if len(p.path) > maxPathLength || !strings.Contains(p.path, ":/") || strings.ContainsRune(p.path, 0) {
-			return fmt.Errorf("%q is not a path on a drive", p.path)
+		if err := checkVPath(p.path); err != nil {
+			return err
 		}
 	}
 	if IsRemoteTarget(j.Source) {
@@ -277,7 +275,7 @@ func (j *Job) Validate() error {
 // cleanVPath gives a virtual path one form: no trailing slash except after
 // the drive, no doubled slashes.
 func cleanVPath(p string) string {
-	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	p = strings.ReplaceAll(p, "\\", "/")
 	drive, rest, ok := strings.Cut(p, ":/")
 	if !ok {
 		return p
@@ -289,23 +287,4 @@ func cleanVPath(p string) string {
 		}
 	}
 	return drive + ":/" + strings.Join(parts, "/")
-}
-
-// overlaps reports whether one virtual path is inside the other (or the
-// same). Drive ids compare as written; names compare without case, since
-// many drives ignore it.
-func overlaps(a, b string) bool {
-	a = strings.ToLower(strings.TrimSuffix(cleanVPath(a), "/")) + "/"
-	b = strings.ToLower(strings.TrimSuffix(cleanVPath(b), "/")) + "/"
-	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
-}
-
-// realOverlap is overlaps for two local folders on this machine.
-func realOverlap(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	a = strings.ToLower(strings.TrimSuffix(strings.ReplaceAll(a, "\\", "/"), "/")) + "/"
-	b = strings.ToLower(strings.TrimSuffix(strings.ReplaceAll(b, "\\", "/"), "/")) + "/"
-	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }

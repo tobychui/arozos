@@ -50,7 +50,7 @@ func (fw *fakeWatch) Close() error {
 func (f *fakeWatcher) active(dir string) *fakeWatch {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.watches[dir]
+	return f.watches[realFolder(dir)]
 }
 
 func liveEnv(t *testing.T) (*env, *fakeWatcher) {
