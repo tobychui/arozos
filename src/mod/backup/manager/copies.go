@@ -740,7 +740,7 @@ func copyHealth(j Job, c Copy, cs CopyState, now time.Time, waiting bool) Health
 	}
 	var age time.Duration
 	if !cs.LastSuccess.IsZero() {
-		age = now.Sub(cs.LastSuccess)
+		age = since(now, cs.LastSuccess)
 	}
 	switch cs.LastStatus {
 	case "":

@@ -810,7 +810,7 @@ func (m *Manager) closeIdleRepos() {
 	defer m.mu.Unlock()
 	now := m.now()
 	for id, e := range m.repos {
-		if e.refs == 0 && now.Sub(e.used) > repoIdle {
+		if e.refs == 0 && now.Sub(e.used).Abs() > repoIdle {
 			m.dropRepoLocked(id)
 		}
 	}

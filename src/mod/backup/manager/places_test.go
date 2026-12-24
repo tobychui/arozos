@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // linkDir makes link lead to the folder target, with a junction on Windows,
@@ -165,6 +166,71 @@ func TestRestoreIntoBackupsIsRefused(t *testing.T) {
 			t.Errorf("restore to %s: %v", to, err)
 		}
 		e.waitIdle(v.ID)
+	}
+}
+
+// A clock that was years ahead must not stop everything until then.
+func TestClockWasAhead(t *testing.T) {
+	e := newEnv(t)
+	e.host.writeFiles(t, "data:/Docs", files(2))
+	right := e.clk.now()
+	e.clk.add(3 * 365 * 24 * time.Hour)
+	j := e.job("Docs", "data:/Docs", "usb:/Docs")
+	j.Schedule = Schedule{Type: ScheduleDaily, At: "02:00"}
+	j.Checks = Checks{DrillDays: 7}
+	v := e.add(j)
+	v = e.addCopy(v.ID, Copy{Target: "usb:/Copy", Schedule: Schedule{Type: ScheduleDaily, At: "03:00"}})
+	e.tick(24*time.Hour, v.ID)
+	e.tick(2*time.Hour, v.ID)
+	runs := len(e.runsOf(v.ID, TaskBackup))
+	if runs == 0 {
+		t.Fatal("no scheduled run")
+	}
+	e.clk.add(right.Sub(e.clk.now())) // the clock is put right
+	if got, _ := e.m.Job(v.ID); got.Health.Age != 0 {
+		t.Errorf("age of the last backup: %v", got.Health.Age)
+	}
+	for range clockChecks {
+		e.tick(time.Minute, v.ID)
+	}
+	got, _ := e.m.Job(v.ID)
+	if got.Next.Sub(e.clk.now()) > 24*time.Hour || got.Copies[0].Next.Sub(e.clk.now()) > 24*time.Hour {
+		t.Errorf("next run %v, next copy %v, now %v", got.Next, got.Copies[0].Next, e.clk.now())
+	}
+	e.tick(24*time.Hour, v.ID)
+	if n := len(e.runsOf(v.ID, TaskBackup)); n != runs+1 {
+		t.Errorf("%d runs a day after the clock was put right, want %d", n, runs+1)
+	}
+	drills := len(e.runsOf(v.ID, TaskDrill))
+	e.tick(7*24*time.Hour, v.ID)
+	for range 3 {
+		e.tick(time.Minute, v.ID)
+	}
+	if n := len(e.runsOf(v.ID, TaskDrill)); n != drills+1 {
+		t.Errorf("%d restore tests a week later, want %d", n, drills+1)
+	}
+}
+
+// A small computer starts with a clock that is far behind. That must not
+// touch the schedules once it has the time.
+func TestClockIsBehindAtStart(t *testing.T) {
+	e := newEnv(t)
+	e.host.writeFiles(t, "data:/Docs", files(2))
+	j := e.job("Docs", "data:/Docs", "usb:/Docs")
+	j.Schedule = Schedule{Type: ScheduleDaily, At: "02:00"}
+	v := e.add(j)
+	e.runNow(v.ID)
+	before, _ := e.m.Job(v.ID)
+	right := e.clk.now()
+	e.clk.add(-20 * 365 * 24 * time.Hour)
+	for range clockChecks - 1 {
+		e.tick(time.Minute, v.ID)
+	}
+	e.clk.add(right.Sub(e.clk.now()))
+	e.tick(time.Minute, v.ID)
+	after, _ := e.m.Job(v.ID)
+	if !after.Next.Equal(before.Next) || !after.State.LastSuccess.Equal(before.State.LastSuccess) || len(e.runsOf(v.ID, TaskBackup)) != 1 {
+		t.Errorf("next %v, was %v; last success %v, was %v", after.Next, before.Next, after.State.LastSuccess, before.State.LastSuccess)
 	}
 }
 

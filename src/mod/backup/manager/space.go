@@ -144,7 +144,7 @@ func forecast(samples []spaceSample, now time.Time) SpaceForecast {
 	sort.Slice(samples, func(a, b int) bool { return samples[a].T.Before(samples[b].T) })
 	var use []spaceSample
 	for _, x := range samples {
-		if now.Sub(x.T) <= spaceWindow {
+		if now.Sub(x.T).Abs() <= spaceWindow && !x.T.After(now) {
 			use = append(use, x)
 		}
 	}

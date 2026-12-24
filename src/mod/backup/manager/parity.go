@@ -1051,7 +1051,7 @@ func parityHealth(v *ParityView, now time.Time) Health {
 	st := &v.State
 	var age time.Duration
 	if !st.LastSuccess.IsZero() {
-		age = now.Sub(st.LastSuccess)
+		age = since(now, st.LastSuccess)
 	}
 	is := func(level, code, reason string) Health {
 		return Health{Level: level, Code: code, Reason: reason, Age: age}
@@ -1125,7 +1125,7 @@ func (m *Manager) CountParity(id string, force bool) error {
 	if m.closed || m.tasks[id] != nil || m.counting[id] != nil {
 		return nil
 	}
-	if c := m.st.parityState(id).Counts; !force && c != nil && m.now().Sub(c.At) < countsFor {
+	if c := m.st.parityState(id).Counts; !force && c != nil && m.now().Sub(c.At).Abs() < countsFor {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())

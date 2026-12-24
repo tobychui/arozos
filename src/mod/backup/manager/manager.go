@@ -151,6 +151,7 @@ type Manager struct {
 	counting   map[string]*counter     // running counts of unprotected changes, by set id
 	checking   bool                    // disks and space are being checked
 	lastHealth time.Time
+	aheadSeen  int // checks in a row that found a stored time in the future
 	settings   Settings
 	busy       int
 	closed     bool
@@ -321,7 +322,7 @@ func (m *Manager) checkHealthDue() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	if m.closed || m.checking || (!m.lastHealth.IsZero() && now.Sub(m.lastHealth) < m.opts.HealthEvery) {
+	if m.closed || m.checking || (!m.lastHealth.IsZero() && now.Sub(m.lastHealth).Abs() < m.opts.HealthEvery) {
 		return
 	}
 	m.checking, m.lastHealth = true, now
@@ -725,6 +726,7 @@ func (m *Manager) cancelLocked(t *task) {
 // CheckSchedules queues every job and parity set whose schedule or health
 // check is due. Start calls it periodically; tests call it directly.
 func (m *Manager) CheckSchedules() {
+	m.fixClock()
 	m.syncLive()
 	m.checkTimed()
 	m.checkLive()
@@ -1122,7 +1124,7 @@ func health(j Job, st JobState, now time.Time) Health {
 	}
 	var age time.Duration
 	if !st.LastSuccess.IsZero() {
-		age = now.Sub(st.LastSuccess)
+		age = since(now, st.LastSuccess)
 	}
 	if st.Damage != nil {
 		if st.Damage.Task == TaskDrill {

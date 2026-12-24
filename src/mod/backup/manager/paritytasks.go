@@ -316,7 +316,7 @@ func (m *Manager) checkParity() {
 			kind = TaskSync
 		} else {
 			delete(m.waiting, id)
-			if ps.ScrubDays > 0 && !st.LastSuccess.IsZero() && now.Sub(later(st.LastScrub, ps.Created)) >= 24*time.Hour {
+			if ps.ScrubDays > 0 && !st.LastSuccess.IsZero() && now.Sub(later(st.LastScrub, ps.Created, now)) >= 24*time.Hour {
 				kind = TaskScrub
 			}
 		}

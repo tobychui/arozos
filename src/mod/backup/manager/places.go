@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // FolderHost is implemented by hosts with drives that keep a folder per
@@ -191,4 +192,79 @@ func (m *Manager) checkRestoreTo(user, to string, j Job) error {
 		return errRestoreIntoBackup
 	}
 	return nil
+}
+
+// --- the clock -----------------------------------------------------------------
+
+// clockChecks in a row must find a stored time in the future before it is
+// put right. A small computer without a clock of its own starts years in
+// the past until it has asked the network for the time.
+const clockChecks = 10
+
+// since is how long ago t was, 0 for a time in the future.
+func since(now, t time.Time) time.Duration {
+	if t.After(now) {
+		return 0
+	}
+	return now.Sub(t)
+}
+
+// notAhead sets the times that are in the future to now and reports whether
+// there were any.
+func notAhead(now time.Time, times ...*time.Time) bool {
+	found := false
+	for _, t := range times {
+		if t.After(now) {
+			*t, found = now, true
+		}
+	}
+	return found
+}
+
+// fixClock keeps a clock that was ahead for a while, and is right again,
+// from holding up everything until the time it once showed: schedules,
+// checks and the age of backups start again from now.
+func (m *Manager) fixClock() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	now := m.now()
+	jobs, sets := map[string]JobState{}, map[string]ParityState{}
+	for id := range m.jobs {
+		st := m.st.state(id)
+		found := notAhead(now, &st.LastScheduled, &st.LastSuccess, &st.LastPrune, &st.LastScrub, &st.ScrubRound, &st.LastDrill)
+		for cid, cs := range st.Copies {
+			if notAhead(now, &cs.LastScheduled, &cs.LastSuccess) {
+				st.Copies[cid], found = cs, true
+			}
+		}
+		if found {
+			jobs[id] = st
+		}
+	}
+	for id := range m.sets {
+		st := m.st.parityState(id)
+		if notAhead(now, &st.LastScheduled, &st.LastSuccess, &st.LastScrub, &st.ScrubRound) {
+			sets[id] = st
+		}
+	}
+	if len(jobs)+len(sets) == 0 {
+		m.aheadSeen = 0
+		return
+	}
+	if m.aheadSeen++; m.aheadSeen < clockChecks {
+		return
+	}
+	m.aheadSeen = 0
+	m.log.Warn("the clock of this server was ahead; schedules start again from now", "jobs", len(jobs), "paritySets", len(sets))
+	for id, st := range jobs {
+		if err := m.st.putState(id, st); err != nil {
+			m.log.Warn("could not save a job's schedule state", "job", id, "error", err)
+		}
+	}
+	for id, st := range sets {
+		m.saveParityStateLocked(id, st)
+	}
 }

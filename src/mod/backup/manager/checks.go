@@ -67,8 +67,8 @@ func scrubShare(j Job) float64 {
 	return 1 / float64(days)
 }
 
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
+func later(a, b, now time.Time) time.Time {
+	if a.After(b) || b.After(now) {
 		return a
 	}
 	return b
@@ -85,7 +85,7 @@ func (m *Manager) dueCheckLocked(j Job, st JobState, now time.Time) string {
 	if j.Schedule.Type == ScheduleConnected && !m.present[j.ID] {
 		return ""
 	}
-	if j.Checks.ScrubDays > 0 && now.Sub(later(st.LastScrub, j.Created)) >= 24*time.Hour {
+	if j.Checks.ScrubDays > 0 && now.Sub(later(st.LastScrub, j.Created, now)) >= 24*time.Hour {
 		return TaskScrub
 	}
 	if j.Checks.DrillDays > 0 {
@@ -93,7 +93,7 @@ func (m *Manager) dueCheckLocked(j Job, st JobState, now time.Time) string {
 		if st.LastDrill.IsZero() {
 			every = 24 * time.Hour
 		}
-		if now.Sub(later(st.LastDrill, j.Created)) >= every {
+		if now.Sub(later(st.LastDrill, j.Created, now)) >= every {
 			return TaskDrill
 		}
 	}
