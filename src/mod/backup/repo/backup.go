@@ -484,14 +484,15 @@ func (b *backupRun) file(ctx context.Context, e source.Entry, name string, pn *N
 	b.rep.Add(1, 0, e.Path)
 	switch {
 	case rehash && !sameContent(content, pn.Content):
-		// Same size and time, other content: silent corruption is far more
-		// likely than an edit. The good copy stays in the snapshot.
+		// Same size and time, other content: disk damage, or a program that
+		// edits in place and puts the time back, such as an encrypted
+		// container. The new content goes into this snapshot, which the
+		// safety check marks, and the last good snapshot is pinned: neither
+		// version can be lost, and the next run compares with the new one.
 		b.gs.BitRot++
 		b.sample(guard.RuleBitRot, e.Path)
-		b.fileError(e.Path, "the file's content changed although its size and time did not, which may be disk damage; the previous version is kept", nil)
-		b.stats.Unchanged++
-		b.count(*pn)
-		return *pn, nil
+		b.rep.Warning(e.Path, "the content changed although size and date did not, which may be disk damage; this snapshot has the new content, the pinned one before it the old")
+		b.stats.Changed++
 	case rehash:
 		b.stats.Unchanged++
 	case pn != nil:

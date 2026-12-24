@@ -911,7 +911,7 @@ func TestRansomwareGuard(t *testing.T) {
 }
 
 // A file whose content changes while its size and time stay is reported,
-// and the snapshot keeps the good copy.
+// and the good copy stays in the snapshot before, which is pinned.
 func TestBitRotGuard(t *testing.T) {
 	ctx := context.Background()
 	src := t.TempDir()
@@ -919,7 +919,7 @@ func TestBitRotGuard(t *testing.T) {
 	writeTree(t, src, map[string][]byte{"a.txt": orig, "b.txt": text(4, 100)})
 	r := newRepo(t, memory.New(memory.Options{}), "").Repo
 	c := &clock{baseTime}
-	runBackup(t, r, src, c, BackupOptions{RehashDays: 7})
+	good := runBackup(t, r, src, c, BackupOptions{RehashDays: 7}).Snapshot
 	rotted := append([]byte(nil), orig...)
 	rotted[100] ^= 0x10
 	writeTree(t, src, map[string][]byte{"a.txt": rotted})
@@ -930,14 +930,14 @@ func TestBitRotGuard(t *testing.T) {
 	}
 	c.add(6 * 24 * time.Hour)
 	res = runBackup(t, r, src, c, BackupOptions{RehashDays: 7})
-	if !res.Guard.Has(guard.RuleBitRot) || len(res.Errors) != 1 {
+	if !res.Guard.Has(guard.RuleBitRot) || !res.Snapshot.Suspect || res.Pinned == "" {
 		t.Fatalf("bit rot was not reported: %+v %+v", res.Guard, res.Errors)
 	}
-	n, _ := r.Lookup(ctx, res.Snapshot, "a.txt")
+	n, _ := r.Lookup(ctx, good, "a.txt")
 	var buf bytes.Buffer
 	r.WriteFile(ctx, n, &buf)
 	if !bytes.Equal(buf.Bytes(), orig) {
-		t.Error("the snapshot took the damaged copy")
+		t.Error("the good copy is gone")
 	}
 }
 

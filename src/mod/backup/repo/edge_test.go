@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/local"
 	"imuslab.com/arozos/mod/backup/backend/memory"
+	"imuslab.com/arozos/mod/backup/guard"
 	"imuslab.com/arozos/mod/backup/source"
 )
 
@@ -260,6 +262,35 @@ func TestStandInNames(t *testing.T) {
 	for n, b := range s.files {
 		if string(read(t, dst, n)) != b {
 			t.Errorf("%q was not restored", n)
+		}
+	}
+}
+
+// Content that changes under the same size and date is stored, flagged
+// once, and the version before it is pinned.
+func TestSilentChangeIsStoredOnce(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t, memory.New(memory.Options{}), "").Repo
+	a, b := strings.Repeat("a", 5000), strings.Repeat("b", 5000)
+	s := &mapSource{files: map[string]string{"vault.hc": a, "z": "z"}}
+	c := &clock{baseTime}
+	first := backupOf(t, r, s, c, BackupOptions{RehashDays: 1}).Snapshot
+	s.files["vault.hc"] = b
+	for i := range 3 {
+		c.add(48 * time.Hour)
+		res := backupOf(t, r, s, c, BackupOptions{RehashDays: 1})
+		if flagged := i == 0; res.Snapshot.Suspect != flagged || res.Guard.Has(guard.RuleBitRot) != flagged || (res.Pinned != "") != flagged {
+			t.Errorf("run %d: suspect %v, pinned %q", i+1, res.Snapshot.Suspect, res.Pinned)
+		}
+		for snap, want := range map[*Snapshot]string{first: a, res.Snapshot: b} {
+			n, err := r.Lookup(ctx, snap, "vault.hc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			if _, err := r.WriteFile(ctx, n, &buf); err != nil || buf.String() != want {
+				t.Errorf("run %d: snapshot %s has the wrong content (%v)", i+1, snap.ID.Short(), err)
+			}
 		}
 	}
 }

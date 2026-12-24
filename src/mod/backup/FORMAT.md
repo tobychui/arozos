@@ -609,7 +609,7 @@ A tree blob is JSON:
 | `subtree` | Folders: the tree blob of the folder. |
 | `target` | Symbolic links: the link as stored, not resolved. |
 | `entropy` | Files, optional: bits per byte of the first 64 KiB, which the ransomware guard compares between runs. |
-| `checked` | Files, optional: when the content was last read in full (RFC 3339, UTC). A run reads a file again when this is older than the job's rehash days, even if size and time are unchanged, to find bit rot. |
+| `checked` | Files, optional: when the content was last read in full (RFC 3339, UTC). A run reads a file again when this is older than the job's rehash days, even if size and time are unchanged, to find bit rot. Content that changed under the same size and time goes into the new snapshot, which is marked suspect; the last good snapshot is pinned. |
 
 Nodes are sorted by name, byte by byte, and names are unique. A reader
 refuses a tree that breaks a rule of the `name` row: restoring such a name

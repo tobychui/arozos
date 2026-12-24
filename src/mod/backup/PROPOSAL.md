@@ -287,7 +287,11 @@ unrepaired is reported with the exact files affected.
 If a file's content hash changed but its size and modification time did not,
 it is almost certainly corruption, not an edit. The run **does not overwrite
 the good copy**: the change is quarantined and reported, and the host offers
-"restore this file from backup".
+"restore this file from backup". (Built differently for versioned backups:
+some programs edit in place and put the date back, such as encrypted
+containers, and their files would never have been backed up again. The new
+content goes into the new snapshot, the run is marked suspect once and the
+last good snapshot is pinned, so neither version can be lost.)
 
 ### 5.4 Mass-change (ransomware) guard (library verdict, host decision)
 
