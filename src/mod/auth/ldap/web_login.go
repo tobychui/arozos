@@ -2,9 +2,9 @@ package ldap
 
 import (
 	"encoding/json"
-	"fmt"
+	"html"
 	"net/http"
-	"os"
+	"net/url"
 	"strconv"
 
 	"imuslab.com/arozos/mod/info/logger"
@@ -14,8 +14,7 @@ import (
 // LOGIN related function
 // functions basically same as arozos's original function
 func (ldap *ldapHandler) HandleLoginPage(w http.ResponseWriter, r *http.Request) {
-	checkLDAPenabled := ldap.readSingleConfig("enabled")
-	if checkLDAPenabled == "false" {
+	if !ldap.isEnabled() {
 		utils.SendTextResponse(w, "LDAP not enabled.")
 		return
 	}
@@ -29,7 +28,7 @@ func (ldap *ldapHandler) HandleLoginPage(w http.ResponseWriter, r *http.Request)
 	}
 	imageBase64, _ := utils.LoadImageAsBase64(imgsrc)
 	parsedPage, err := utils.Templateload("web/login.html", map[string]string{
-		"redirection_addr": red,
+		"redirection_addr": utils.EscapeJSString(utils.SafeRedirect(red, r.Host)),
 		"usercount":        strconv.Itoa(ldap.ag.GetUserCounts()),
 		"service_logo":     imageBase64,
 		"login_addr":       "system/auth/ldap/login",
@@ -42,8 +41,7 @@ func (ldap *ldapHandler) HandleLoginPage(w http.ResponseWriter, r *http.Request)
 }
 
 func (ldap *ldapHandler) HandleNewPasswordPage(w http.ResponseWriter, r *http.Request) {
-	checkLDAPenabled := ldap.readSingleConfig("enabled")
-	if checkLDAPenabled == "false" {
+	if !ldap.isEnabled() {
 		utils.SendTextResponse(w, "LDAP not enabled.")
 		return
 	}
@@ -71,21 +69,21 @@ func (ldap *ldapHandler) HandleNewPasswordPage(w http.ResponseWriter, r *http.Re
 	imageBase64, _ := utils.LoadImageAsBase64(imgsrc)
 	template, err := utils.Templateload("system/ldap/newPasswordTemplate.html", map[string]string{
 		"vendor_logo":  imageBase64,
-		"username":     acc,
-		"display_name": displayname,
-		"key":          key,
+		"username":     utils.EscapeJSString(acc),
+		"display_name": html.EscapeString(displayname),
+		"key":          utils.EscapeJSString(key),
 	})
 	if err != nil {
-		logger.PrintAndLog("Ldap", fmt.Sprint(err), nil)
-		os.Exit(1)
+		logger.PrintAndLog("Ldap", "Unable to load the page to set a password", err)
+		utils.SendErrorResponse(w, "This page is not available")
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 	w.Write([]byte(template))
 }
 
 func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
-	checkLDAPenabled := ldap.readSingleConfig("enabled")
-	if checkLDAPenabled == "false" {
+	if !ldap.isEnabled() {
 		utils.SendTextResponse(w, "LDAP not enabled.")
 		return
 	}
@@ -116,6 +114,22 @@ func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		rememberme = true
 	}
 
+	//Wrong passwords and blocked addresses are treated as on the login page
+	if ok, wait := ldap.ag.ExpDelayHandler.AllowImmediateAccess(username, r); !ok {
+		ldap.ag.ExpDelayHandler.AddUserRetrycount(username, r)
+		utils.SendErrorResponse(w, "Too many request! Next retry in "+strconv.Itoa(int(wait))+" seconds")
+		return
+	}
+	if ok, err := ldap.ag.ValidateLoginRequest(w, r); !ok {
+		reason := "This address may not sign in"
+		if err != nil {
+			reason = err.Error()
+		}
+		ldap.ag.Logger.LogAuth(r, false)
+		utils.SendErrorResponse(w, reason)
+		return
+	}
+
 	//Check the database and see if this user is in the database
 	passwordCorrect, err := ldap.ldapreader.Authenticate(username, password)
 	if err != nil {
@@ -127,10 +141,17 @@ func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	//The database contain this user information. Check its password if it is correct
 	if passwordCorrect {
 		//Password correct
+		ldap.ag.ExpDelayHandler.ResetUserRetryCount(username, r)
 		//if user not exist then redirect to create pwd screen
 		if !ldap.ag.UserExists(username) {
 			authkey := ldap.syncdb.Store(username)
-			utils.SendJSONResponse(w, "{\"redirect\":\"system/auth/ldap/newPassword?username="+username+"&displayname="+username+"&authkey="+authkey+"\"}")
+			page := "system/auth/ldap/newPassword?" + url.Values{
+				"username":    {username},
+				"displayname": {username},
+				"authkey":     {authkey},
+			}.Encode()
+			js, _ := json.Marshal(map[string]string{"redirect": page})
+			utils.SendJSONResponse(w, string(js))
 		} else {
 			// Set user as authenticated
 			ldap.ag.LoginUserByRequest(w, r, username, rememberme)
@@ -141,6 +162,7 @@ func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		//Password incorrect
+		ldap.ag.ExpDelayHandler.AddUserRetrycount(username, r)
 		logger.PrintAndLog("Ldap", username+" has entered an invalid username or password", nil)
 		utils.SendErrorResponse(w, "Invalid username or password")
 		ldap.ag.Logger.LogAuth(r, false)
@@ -149,8 +171,7 @@ func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (ldap *ldapHandler) HandleSetPassword(w http.ResponseWriter, r *http.Request) {
-	checkLDAPenabled := ldap.readSingleConfig("enabled")
-	if checkLDAPenabled == "false" {
+	if !ldap.isEnabled() {
 		utils.SendTextResponse(w, "LDAP not enabled.")
 		return
 	}
@@ -209,16 +230,10 @@ func (ldap *ldapHandler) HandleSetPassword(w http.ResponseWriter, r *http.Reques
 
 // HandleCheckLDAP check if ldap is enabled
 func (ldap *ldapHandler) HandleCheckLDAP(w http.ResponseWriter, r *http.Request) {
-	enabledB := false
-	enabled := ldap.readSingleConfig("enabled")
-	if enabled == "true" {
-		enabledB = true
-	}
-
 	type returnFormat struct {
 		Enabled bool `json:"enabled"`
 	}
-	json, err := json.Marshal(returnFormat{Enabled: enabledB})
+	json, err := json.Marshal(returnFormat{Enabled: ldap.isEnabled()})
 	if err != nil {
 		utils.SendErrorResponse(w, "Error occurred while marshalling JSON response")
 	}

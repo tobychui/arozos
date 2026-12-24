@@ -28,7 +28,14 @@
                 "ldap/synced": "已成功同步使用者",
                 "ldap/error/request": "要求失敗，請再試一次。",
                 "ldap/error/test": "連線測試失敗，請檢查伺服器設定。",
-                "ldap/error/sync": "同步失敗，請再試一次。"
+                "ldap/error/sync": "同步失敗，請再試一次。",
+                "ldap/security": "連線安全性",
+                "ldap/security/ldaps": "加密（LDAPS，連接埠 636）",
+                "ldap/security/starttls": "加密（StartTLS，連接埠 389）",
+                "ldap/security/none": "不加密（連接埠 389）",
+                "ldap/security/warning": "密碼會以未加密的方式在網路上傳送，途中的任何人都能讀取。",
+                "ldap/security/skip_verify": "接受任何憑證（適用於使用自我簽署憑證的伺服器）",
+                "ldap/password_saved": "已儲存密碼。留空即可保留。"
             },
             "titles": {},
             "placeholder": {
@@ -62,7 +69,14 @@
                 "ldap/synced": "已成功同步使用者",
                 "ldap/error/request": "要求失敗，請再試一次。",
                 "ldap/error/test": "連線測試失敗，請檢查伺服器設定。",
-                "ldap/error/sync": "同步失敗，請再試一次。"
+                "ldap/error/sync": "同步失敗，請再試一次。",
+                "ldap/security": "連線安全性",
+                "ldap/security/ldaps": "加密（LDAPS，連接埠 636）",
+                "ldap/security/starttls": "加密（StartTLS，連接埠 389）",
+                "ldap/security/none": "不加密（連接埠 389）",
+                "ldap/security/warning": "密碼會以未加密的方式在網絡上傳送，途中的任何人都能讀取。",
+                "ldap/security/skip_verify": "接受任何憑證（適用於使用自我簽署憑證的伺服器）",
+                "ldap/password_saved": "已儲存密碼。留空即可保留。"
             },
             "titles": {},
             "placeholder": {
@@ -96,7 +110,14 @@
                 "ldap/synced": "用户同步成功",
                 "ldap/error/request": "请求失败，请重试。",
                 "ldap/error/test": "连接测试失败，请检查服务器设置。",
-                "ldap/error/sync": "同步失败，请重试。"
+                "ldap/error/sync": "同步失败，请重试。",
+                "ldap/security": "连接安全性",
+                "ldap/security/ldaps": "加密（LDAPS，端口 636）",
+                "ldap/security/starttls": "加密（StartTLS，端口 389）",
+                "ldap/security/none": "不加密（端口 389）",
+                "ldap/security/warning": "密码会以未加密的方式在网络上传输，途中的任何人都能读取。",
+                "ldap/security/skip_verify": "接受任何证书（适用于使用自签名证书的服务器）",
+                "ldap/password_saved": "已保存密码。留空即可保留。"
             },
             "titles": {},
             "placeholder": {
@@ -130,7 +151,14 @@
                 "ldap/synced": "Users synchronised successfully",
                 "ldap/error/request": "Request failed. Please try again.",
                 "ldap/error/test": "Connection test failed. Check server settings.",
-                "ldap/error/sync": "Synchronisation failed. Please try again."
+                "ldap/error/sync": "Synchronisation failed. Please try again.",
+                "ldap/security": "Connection security",
+                "ldap/security/ldaps": "Encrypted (LDAPS, port 636)",
+                "ldap/security/starttls": "Encrypted (StartTLS, port 389)",
+                "ldap/security/none": "Not encrypted (port 389)",
+                "ldap/security/warning": "Passwords cross the network unencrypted. Anybody on the way can read them.",
+                "ldap/security/skip_verify": "Accept any certificate (for servers with a self-signed one)",
+                "ldap/password_saved": "A password is saved. Leave this empty to keep it."
             },
             "titles": {},
             "placeholder": {
@@ -164,7 +192,14 @@
                 "ldap/synced": "ユーザーを同期しました",
                 "ldap/error/request": "要求に失敗しました。もう一度お試しください。",
                 "ldap/error/test": "接続テストに失敗しました。サーバーの設定を確認してください。",
-                "ldap/error/sync": "同期に失敗しました。もう一度お試しください。"
+                "ldap/error/sync": "同期に失敗しました。もう一度お試しください。",
+                "ldap/security": "接続の保護",
+                "ldap/security/ldaps": "暗号化（LDAPS、ポート 636）",
+                "ldap/security/starttls": "暗号化（StartTLS、ポート 389）",
+                "ldap/security/none": "暗号化なし（ポート 389）",
+                "ldap/security/warning": "パスワードは暗号化されずにネットワークを流れ、途中の誰でも読み取れます。",
+                "ldap/security/skip_verify": "すべての証明書を受け入れる（自己署名証明書のサーバー用）",
+                "ldap/password_saved": "パスワードは保存済みです。変更しない場合は空のままにしてください。"
             },
             "titles": {},
             "placeholder": {
@@ -198,7 +233,14 @@
                 "ldap/synced": "사용자를 동기화했습니다",
                 "ldap/error/request": "요청에 실패했습니다. 다시 시도하세요.",
                 "ldap/error/test": "연결 테스트에 실패했습니다. 서버 설정을 확인하세요.",
-                "ldap/error/sync": "동기화에 실패했습니다. 다시 시도하세요."
+                "ldap/error/sync": "동기화에 실패했습니다. 다시 시도하세요.",
+                "ldap/security": "연결 보안",
+                "ldap/security/ldaps": "암호화 (LDAPS, 포트 636)",
+                "ldap/security/starttls": "암호화 (StartTLS, 포트 389)",
+                "ldap/security/none": "암호화 안 함 (포트 389)",
+                "ldap/security/warning": "비밀번호가 암호화되지 않은 채 네트워크로 전송되어 중간의 누구나 읽을 수 있습니다.",
+                "ldap/security/skip_verify": "모든 인증서 허용 (자체 서명 인증서를 쓰는 서버용)",
+                "ldap/password_saved": "비밀번호가 저장되어 있습니다. 유지하려면 비워 두세요."
             },
             "titles": {},
             "placeholder": {

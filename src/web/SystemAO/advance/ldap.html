@@ -347,6 +347,27 @@
             <label class="la-label" locale="ldap/server">LDAP Server (FQDN or IP)</label>
             <input class="la-input" type="text" id="la-fqdn" placeholder="ldap.example.com or 10.0.0.1">
 
+            <label class="la-label" for="la-security" locale="ldap/security">Connection security</label>
+            <select class="la-input" id="la-security" onchange="laSecurityChanged()">
+                <option value="ldaps" locale="ldap/security/ldaps">Encrypted (LDAPS, port 636)</option>
+                <option value="starttls" locale="ldap/security/starttls">Encrypted (StartTLS, port 389)</option>
+                <option value="none" locale="ldap/security/none">Not encrypted (port 389)</option>
+            </select>
+            <div class="la-callout la-callout-warn" id="la-security-warning" style="display:none;">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                    <path d="M8 1L15 14H1L8 1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                    <path d="M8 6v4M8 11.5v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                <span locale="ldap/security/warning">Passwords cross the network unencrypted. Anybody on the way can read them.</span>
+            </div>
+            <div class="la-toggle-row" id="la-skip-verify-row">
+                <label class="la-toggle" for="la-skip-verify">
+                    <input type="checkbox" id="la-skip-verify">
+                    <span class="la-slider"></span>
+                </label>
+                <label class="la-toggle-label" for="la-skip-verify" locale="ldap/security/skip_verify">Accept any certificate (for servers with a self-signed one)</label>
+            </div>
+
             <label class="la-label" locale="ldap/base_dn">Base DN</label>
             <input class="la-input" type="text" id="la-base-dn" placeholder="cn=users,dc=example,dc=com">
 
@@ -355,6 +376,7 @@
 
             <label class="la-label" locale="ldap/bind_password">Bind Password</label>
             <input class="la-input" type="password" id="la-bind-password" placeholder="Bind password" autocomplete="new-password">
+            <div id="la-password-saved" style="display:none; font-size:12px; color:var(--la-muted); margin-top:4px;" locale="ldap/password_saved">A password is saved. Leave this empty to keep it.</div>
 
             <div class="la-actions">
                 <button class="la-btn la-btn-primary" id="la-save-btn" onclick="laSave()">
@@ -470,10 +492,20 @@ function laRead() {
     $.getJSON('../../system/auth/ldap/config/read', function(data) {
         document.getElementById('la-enable').checked       = !!data.enabled;
         document.getElementById('la-bind-username').value  = data.bind_username || '';
-        document.getElementById('la-bind-password').value  = data.bind_password || '';
+        document.getElementById('la-bind-password').value  = '';
+        document.getElementById('la-password-saved').style.display = data.has_password ? '' : 'none';
+        document.getElementById('la-security').value       = data.security || 'none';
+        document.getElementById('la-skip-verify').checked  = !!data.skip_verify;
+        laSecurityChanged();
         document.getElementById('la-fqdn').value           = data.fqdn || '';
         document.getElementById('la-base-dn').value        = data.base_dn || '';
     });
+}
+
+function laSecurityChanged() {
+    var plain = document.getElementById('la-security').value === 'none';
+    document.getElementById('la-security-warning').style.display = plain ? '' : 'none';
+    document.getElementById('la-skip-verify-row').style.display  = plain ? 'none' : '';
 }
 
 function laSave() {
@@ -485,13 +517,16 @@ function laSave() {
         bind_username: document.getElementById('la-bind-username').value,
         bind_password: document.getElementById('la-bind-password').value,
         fqdn:          document.getElementById('la-fqdn').value,
-        base_dn:       document.getElementById('la-base-dn').value
+        base_dn:       document.getElementById('la-base-dn').value,
+        security:      document.getElementById('la-security').value,
+        skip_verify:   document.getElementById('la-skip-verify').checked ? 'true' : 'false'
     }).done(function(data) {
         btn.disabled = false;
         if (data.error !== undefined) {
             laToast(data.error, false);
         } else {
             laToast(laStr('ldap/saved', 'Settings saved successfully'), true);
+            laRead();
         }
     }).fail(function() {
         btn.disabled = false;

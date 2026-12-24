@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -13,32 +12,23 @@ import (
 )
 
 func (ldap *ldapHandler) ReadConfig(w http.ResponseWriter, r *http.Request) {
-	//basic components
-	enabled, err := strconv.ParseBool(ldap.readSingleConfig("enabled"))
-	if err != nil {
-		// Default to false when the key has never been persisted.
-		enabled = false
+	security := ldap.readSingleConfig("Security")
+	if !ldapreader.ValidSecurity(security) {
+		security = ldapreader.SecurityNone
 	}
-	//get the LDAP config from db
-	BindUsername := ldap.readSingleConfig("BindUsername")
-	BindPassword := ldap.readSingleConfig("BindPassword")
-	FQDN := ldap.readSingleConfig("FQDN")
-	BaseDN := ldap.readSingleConfig("BaseDN")
-
-	//marshall it and return
+	//The bind password stays on the server, the page only learns there is one
 	config, err := json.Marshal(Config{
-		Enabled:      enabled,
-		BindUsername: BindUsername,
-		BindPassword: BindPassword,
-		FQDN:         FQDN,
-		BaseDN:       BaseDN,
+		Enabled:      ldap.isEnabled(),
+		BindUsername: ldap.readSingleConfig("BindUsername"),
+		HasPassword:  ldap.readSingleConfig("BindPassword") != "",
+		FQDN:         ldap.readSingleConfig("FQDN"),
+		BaseDN:       ldap.readSingleConfig("BaseDN"),
+		Security:     security,
+		SkipVerify:   ldap.readSingleConfig("SkipVerify") == "true",
 	})
 	if err != nil {
-		empty, err := json.Marshal(Config{})
-		if err != nil {
-			utils.SendErrorResponse(w, "Error while marshalling config")
-		}
-		utils.SendJSONResponse(w, string(empty))
+		utils.SendErrorResponse(w, "Error while marshalling config")
+		return
 	}
 	utils.SendJSONResponse(w, string(config))
 }
@@ -52,50 +42,62 @@ func (ldap *ldapHandler) WriteConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//allow empty fields if enabled is false
-	showError := true
-	if enabled != "true" {
-		showError = false
-	}
-
-	//four fields to store the LDAP authentication information
-	BindUsername, err := utils.PostPara(r, "bind_username")
-	if err != nil {
-		if showError {
-			utils.SendErrorResponse(w, "bind_username field can't be empty")
+	mustBeFilled := enabled == "true"
+	values := map[string]string{}
+	for _, field := range []string{"bind_username", "fqdn", "base_dn"} {
+		value, err := utils.PostPara(r, field)
+		if err != nil && mustBeFilled {
+			utils.SendErrorResponse(w, field+" field can't be empty")
 			return
 		}
+		values[field] = value
 	}
+
+	//An empty password keeps the saved one, which is never sent to the page.
+	//It belongs to the server it was entered for and is not sent to another.
 	BindPassword, err := utils.PostPara(r, "bind_password")
 	if err != nil {
-		if showError {
+		if values["fqdn"] == ldap.readSingleConfig("FQDN") {
+			BindPassword = ldap.readSingleConfig("BindPassword")
+		}
+		if BindPassword == "" && mustBeFilled {
 			utils.SendErrorResponse(w, "bind_password field can't be empty")
 			return
 		}
 	}
-	FQDN, err := utils.PostPara(r, "fqdn")
+
+	//Pages from before these settings existed do not send them
+	security, err := utils.PostPara(r, "security")
 	if err != nil {
-		if showError {
-			utils.SendErrorResponse(w, "fqdn field can't be empty")
-			return
-		}
+		security = ldap.readSingleConfig("Security")
 	}
-	BaseDN, err := utils.PostPara(r, "base_dn")
-	if err != nil {
-		if showError {
-			utils.SendErrorResponse(w, "base_dn field can't be empty")
-			return
-		}
+	if security == "" {
+		security = ldapreader.SecurityNone
 	}
+	if !ldapreader.ValidSecurity(security) {
+		utils.SendErrorResponse(w, "unknown connection security")
+		return
+	}
+	skipVerify, _ := utils.PostPara(r, "skip_verify")
 
 	//write the data back to db
-	ldap.coredb.Write("ldap", "enabled", enabled)
-	ldap.coredb.Write("ldap", "BindUsername", BindUsername)
-	ldap.coredb.Write("ldap", "BindPassword", BindPassword)
-	ldap.coredb.Write("ldap", "FQDN", FQDN)
-	ldap.coredb.Write("ldap", "BaseDN", BaseDN)
+	for key, value := range map[string]string{
+		"enabled":      strconv.FormatBool(mustBeFilled),
+		"BindUsername": values["bind_username"],
+		"BindPassword": BindPassword,
+		"FQDN":         values["fqdn"],
+		"BaseDN":       values["base_dn"],
+		"Security":     security,
+		"SkipVerify":   strconv.FormatBool(skipVerify == "true"),
+	} {
+		if err := ldap.coredb.Write("ldap", key, value); err != nil {
+			utils.SendErrorResponse(w, err.Error())
+			return
+		}
+	}
 
 	//update the new authencation infromation
-	ldap.ldapreader = ldapreader.NewLDAPReader(BindUsername, BindPassword, FQDN, BaseDN)
+	ldap.ldapreader = newReader(ldap.coredb)
 
 	//return ok
 	utils.SendOK(w)
@@ -138,19 +140,10 @@ func (ldap *ldapHandler) checkCurrUserAdmin(w http.ResponseWriter, r *http.Reque
 		return false, errors.New(err.Error() + ", probably due to your account is not in the LDAP server")
 	}
 	isAdmin := false
-	//get the croups out from LDAP group list
-	regexSyntax := regexp.MustCompile("cn=([^,]+),")
-	for _, v := range ldapCurrUserInfo.GetAttributeValues("memberOf") {
-		//loop through all memberOf's array
-		groups := regexSyntax.FindStringSubmatch(v)
-		//if after regex there is still groups exists
-		if len(groups) > 0 {
-			//check if the LDAP group is already exists in ArOZOS system
-			if ldap.permissionHandler.GroupExists(groups[1]) {
-				if ldap.permissionHandler.GetPermissionGroupByName(groups[1]).IsAdmin {
-					isAdmin = true
-				}
-			}
+	for _, name := range groupNames(ldapCurrUserInfo) {
+		//check if the LDAP group is already exists in ArOZOS system
+		if group := ldap.permissionHandler.GetPermissionGroupByName(name); group != nil && group.IsAdmin {
+			isAdmin = true
 		}
 	}
 	return isAdmin, nil

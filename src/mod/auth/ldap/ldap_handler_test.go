@@ -177,13 +177,49 @@ func TestLdapWriteConfig_RoundTrip(t *testing.T) {
 
 	checks := []struct{ field, got, want string }{
 		{"BindUsername", cfg.BindUsername, "cn=admin,dc=example,dc=com"},
-		{"BindPassword", cfg.BindPassword, "s3cr3t"},
+		{"BindPassword", cfg.BindPassword, ""}, //Never sent back
 		{"FQDN", cfg.FQDN, "ldap.example.com"},
 		{"BaseDN", cfg.BaseDN, "cn=users,dc=example,dc=com"},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
 			t.Errorf("%s: got %q, want %q", c.field, c.got, c.want)
+		}
+	}
+	if !cfg.HasPassword || strings.Contains(wRead.Body.String(), "s3cr3t") {
+		t.Errorf("the page was told %s", wRead.Body.String())
+	}
+
+	//Saving without typing the password again keeps it, unless it would go
+	//to another server
+	writeVals.Del("bind_password")
+	postForm(t, h.WriteConfig, writeVals)
+	if got := readSingleConfig("BindPassword", coredb); got != "s3cr3t" {
+		t.Errorf("the saved password became %q", got)
+	}
+	writeVals.Set("fqdn", "evil.example.com")
+	postForm(t, h.WriteConfig, writeVals)
+	if got := readSingleConfig("BindPassword", coredb); got == "s3cr3t" && readSingleConfig("FQDN", coredb) == "evil.example.com" {
+		t.Error("the saved password would be sent to another server")
+	}
+}
+
+func TestLdapIsOffUntilTurnedOn(t *testing.T) {
+	coredb, cleanup := newTestDB(t)
+	defer cleanup()
+	h := minimalLdapHandler(coredb)
+	for value, want := range map[string]bool{"": false, "false": false, "true": true, "x": false} {
+		if value != "" {
+			coredb.Write("ldap", "enabled", value)
+		}
+		if got := h.isEnabled(); got != want {
+			t.Errorf("%q counts as %v", value, got)
+		}
+	}
+	coredb.Delete("ldap", "enabled")
+	for name, handler := range map[string]http.HandlerFunc{"login": h.HandleLogin, "login page": h.HandleLoginPage, "new password page": h.HandleNewPasswordPage} {
+		if body := postForm(t, handler, url.Values{"username": {"a"}, "password": {"b"}}).Body.String(); !strings.Contains(body, "not enabled") {
+			t.Errorf("%s answered %q", name, body)
 		}
 	}
 }
