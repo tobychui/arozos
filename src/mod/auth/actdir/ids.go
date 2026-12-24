@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"crypto/rand"

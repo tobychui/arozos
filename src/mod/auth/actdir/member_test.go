@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"fmt"
@@ -363,7 +363,7 @@ func TestJoinCodesWorkOnce(t *testing.T) {
 
 func TestDamagedJoinCodes(t *testing.T) {
 	t.Parallel()
-	good := joinCode{Domain: "home.arozad", Addresses: []string{"127.0.0.1:636"}, Fingerprint: strings.Repeat("ab", 32), Service: "x", Password: "y"}
+	good := joinCode{Domain: "home.example", Addresses: []string{"127.0.0.1:636"}, Fingerprint: strings.Repeat("ab", 32), Service: "x", Password: "y"}
 	if _, err := parseJoinCode(good.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +483,7 @@ func TestJoinedStaysJoinedAfterRestart(t *testing.T) {
 func TestNoCircles(t *testing.T) {
 	t.Parallel()
 	d, m := joinedPair(t, MemberChoice{})
-	wantProblem(t, "a joined server as directory server", m.SetServer(ServerSettings{Enabled: true, Domain: "x.arozad", SecurePort: freePort(t)}), "joined")
+	wantProblem(t, "a joined server as directory server", m.SetServer(ServerSettings{Enabled: true, Domain: "x.example", SecurePort: freePort(t)}), "joined")
 	code, _ := d.NewJoinCode("itself")
 	wantProblem(t, "a directory server joining", d.Join(code, MemberChoice{}), "offering")
 	wantProblem(t, "joining twice", m.Join(code, MemberChoice{}), "alreadyjoined")
@@ -569,7 +569,7 @@ func TestLDAPPageOfOtherServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings, _, _ := d.Server()
-	reader := ldapreader.NewLDAPReader(dn, password, fmt.Sprintf("127.0.0.1:%d", settings.PlainPort), "ou=people,dc=home,dc=arozad")
+	reader := ldapreader.NewLDAPReader(dn, password, fmt.Sprintf("127.0.0.1:%d", settings.PlainPort), "ou=people,dc=home,dc=example")
 	users, err := reader.GetAllUser()
 	if err != nil || len(users) != 3 {
 		t.Errorf("%d users, %v", len(users), err)

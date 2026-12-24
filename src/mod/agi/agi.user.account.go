@@ -19,7 +19,7 @@ import (
 	are throttled like logins); an administrator sets anyone else's without
 	it. Throws AGIError, or PermissionDenied for someone else's account
 	without admin rights; returns true. The password of an account that
-	belongs to an ArozAD directory is changed there, which takes the current
+	belongs to a directory is changed there, which takes the current
 	one: an administrator has to do it on the directory server.
 */
 

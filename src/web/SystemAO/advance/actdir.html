@@ -39,7 +39,7 @@
 </head>
 <body>
 <div id="ad-root">
-    <p class="ss-page-desc" locale="arozad/desc">Keep the accounts on one ArozOS server, and let other ArozOS servers and apps sign people in with them.</p>
+    <p class="ss-page-desc" locale="actdir/desc">Keep the accounts on one ArozOS server, and let other ArozOS servers and apps sign people in with them.</p>
 
     <div class="ss-note ad-note warning" id="ad-origin" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M8 2l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>
@@ -55,7 +55,7 @@
             </div>
         </div>
         <div id="ad-secret-body"></div>
-        <div class="ad-actions"><button class="ss-btn primary" id="ad-secret-copy" locale="arozad/copy">Copy</button><button class="ss-btn" id="ad-secret-done" locale="arozad/done">Done</button></div>
+        <div class="ad-actions"><button class="ss-btn primary" id="ad-secret-copy" locale="actdir/copy">Copy</button><button class="ss-btn" id="ad-secret-done" locale="actdir/done">Done</button></div>
     </div>
 
     <!-- This server is joined -->
@@ -65,49 +65,49 @@
             <span></span>
         </div>
         <div class="ss-section">
-            <div class="ss-section-title" locale="arozad/member/title">Joined directory</div>
+            <div class="ss-section-title" locale="actdir/member/title">Joined directory</div>
             <div class="ss-card">
                 <div class="ss-row">
                     <div class="ss-row-text">
                         <div class="ss-row-label"><span id="ad-member-domain"></span><span class="ss-badge" id="ad-member-state"></span></div>
                         <div class="ss-row-desc" id="ad-member-sync"></div>
                     </div>
-                    <div class="ss-control"><button class="ss-btn" id="ad-sync" locale="arozad/member/sync">Sync now</button></div>
+                    <div class="ss-control"><button class="ss-btn" id="ad-sync" locale="actdir/member/sync">Sync now</button></div>
                 </div>
                 <div class="ss-row">
                     <div class="ss-row-text">
-                        <div class="ss-row-label" locale="arozad/member/addresses">Addresses of the directory server</div>
-                        <div class="ss-row-desc" locale="arozad/member/addresses_desc">Separated by commas. Only the server this one joined is accepted there, whatever its address.</div>
+                        <div class="ss-row-label" locale="actdir/member/addresses">Addresses of the directory server</div>
+                        <div class="ss-row-desc" locale="actdir/member/addresses_desc">Separated by commas. Only the server this one joined is accepted there, whatever its address.</div>
                     </div>
                     <div class="ss-control ad-fill"><input class="ss-input ad-wide" id="ad-member-addresses" type="text" spellcheck="false" autocomplete="off"></div>
                 </div>
             </div>
         </div>
         <div class="ss-section">
-            <div class="ss-section-title" locale="arozad/groups/title">Rights on this server</div>
+            <div class="ss-section-title" locale="actdir/groups/title">Rights on this server</div>
             <div class="ss-card" id="ad-member-choice"></div>
-            <div class="ss-card" style="border:none; background:none;"><div class="ad-actions" style="border:none; padding:10px 0 0;"><button class="ss-btn primary" id="ad-member-save" locale="arozad/save">Save changes</button></div></div>
+            <div class="ss-card" style="border:none; background:none;"><div class="ad-actions" style="border:none; padding:10px 0 0;"><button class="ss-btn primary" id="ad-member-save" locale="actdir/save">Save changes</button></div></div>
         </div>
         <div class="ss-section" id="ad-held-section" hidden>
-            <div class="ss-section-title" locale="arozad/held/title">Names that are held back</div>
+            <div class="ss-section-title" locale="actdir/held/title">Names that are held back</div>
             <div class="ss-card" id="ad-held"></div>
         </div>
         <div class="ss-section" id="ad-both-section" hidden>
-            <div class="ss-section-title" locale="arozad/both/title">Accounts that exist on both servers</div>
+            <div class="ss-section-title" locale="actdir/both/title">Accounts that exist on both servers</div>
             <div class="ss-card" id="ad-both"></div>
         </div>
         <div class="ss-section">
-            <div class="ss-section-title" locale="arozad/accounts/title">Accounts from the directory</div>
+            <div class="ss-section-title" locale="actdir/accounts/title">Accounts from the directory</div>
             <div class="ss-card" id="ad-accounts"></div>
         </div>
         <div class="ss-section">
             <div class="ss-card">
                 <div class="ss-row">
                     <div class="ss-row-text">
-                        <div class="ss-row-label" locale="arozad/leave/title">Leave the directory</div>
-                        <div class="ss-row-desc" locale="arozad/leave/desc">This server goes back to its own accounts only.</div>
+                        <div class="ss-row-label" locale="actdir/leave/title">Leave the directory</div>
+                        <div class="ss-row-desc" locale="actdir/leave/desc">This server goes back to its own accounts only.</div>
                     </div>
-                    <div class="ss-control"><button class="ss-btn danger-outline" id="ad-leave" locale="arozad/leave/button">Leave</button></div>
+                    <div class="ss-control"><button class="ss-btn danger-outline" id="ad-leave" locale="actdir/leave/button">Leave</button></div>
                 </div>
             </div>
         </div>
@@ -120,76 +120,76 @@
             <span></span>
         </div>
         <div class="ss-section">
-            <div class="ss-section-title" locale="arozad/server/title">Directory server</div>
+            <div class="ss-section-title" locale="actdir/server/title">Directory server</div>
             <div class="ss-card">
                 <div class="ss-row">
                     <div class="ss-row-text">
-                        <div class="ss-row-label"><span locale="arozad/server/enable">Share the accounts of this server</span><span class="ss-badge" id="ad-server-state"></span></div>
-                        <div class="ss-row-desc" locale="arozad/server/enable_desc">Other ArozOS servers can join, and apps that know LDAP, such as Nextcloud or a Synology NAS, can check passwords here.</div>
+                        <div class="ss-row-label"><span locale="actdir/server/enable">Share the accounts of this server</span><span class="ss-badge" id="ad-server-state"></span></div>
+                        <div class="ss-row-desc" locale="actdir/server/enable_desc">Other ArozOS servers can join, and apps that know LDAP, such as Nextcloud or a Synology NAS, can check passwords here.</div>
                     </div>
                     <label class="ss-switch"><input type="checkbox" id="ad-enabled"><span class="ss-track"></span></label>
                 </div>
                 <div id="ad-server-settings" hidden>
                     <div class="ss-row">
                         <div class="ss-row-text">
-                            <div class="ss-row-label" locale="arozad/server/domain">Directory name</div>
-                            <div class="ss-row-desc" locale="arozad/server/domain_desc">Part of the name of every account. After changing it, servers have to join again and apps need new settings.</div>
+                            <div class="ss-row-label" locale="actdir/server/domain">Directory name</div>
+                            <div class="ss-row-desc" locale="actdir/server/domain_desc">Part of the name of every account. After changing it, servers have to join again and apps need new settings.</div>
                         </div>
                         <div class="ss-control ad-fill"><input class="ss-input ad-wide" id="ad-domain" type="text" spellcheck="false" autocomplete="off"></div>
                     </div>
                     <div class="ss-row">
                         <div class="ss-row-text">
-                            <div class="ss-row-label" locale="arozad/server/address">Address of this server</div>
-                            <div class="ss-row-desc" locale="arozad/server/address_desc">Host name or IP address others reach it by. Leave it empty to use its IP addresses.</div>
+                            <div class="ss-row-label" locale="actdir/server/address">Address of this server</div>
+                            <div class="ss-row-desc" locale="actdir/server/address_desc">Host name or IP address others reach it by. Leave it empty to use its IP addresses.</div>
                         </div>
                         <div class="ss-control ad-fill"><input class="ss-input ad-wide" id="ad-address" type="text" spellcheck="false" autocomplete="off" placeholder="nas.example.com"></div>
                     </div>
                     <div class="ss-row">
                         <div class="ss-row-text">
-                            <div class="ss-row-label" locale="arozad/server/secure_port">Encrypted port (LDAPS)</div>
-                            <div class="ss-row-desc" locale="arozad/server/secure_port_desc">Usually 636. Joined servers always use this one.</div>
+                            <div class="ss-row-label" locale="actdir/server/secure_port">Encrypted port (LDAPS)</div>
+                            <div class="ss-row-desc" locale="actdir/server/secure_port_desc">Usually 636. Joined servers always use this one.</div>
                         </div>
                         <div class="ss-control"><input class="ss-input ad-port" id="ad-secure-port" type="number" min="1" max="65535"></div>
                     </div>
                     <div class="ss-row">
                         <div class="ss-row-text">
-                            <div class="ss-row-label" locale="arozad/server/plain_port">Normal port (LDAP with StartTLS)</div>
-                            <div class="ss-row-desc" locale="arozad/server/plain_port_desc">Usually 389. Enter 0 to keep it closed.</div>
+                            <div class="ss-row-label" locale="actdir/server/plain_port">Normal port (LDAP with StartTLS)</div>
+                            <div class="ss-row-desc" locale="actdir/server/plain_port_desc">Usually 389. Enter 0 to keep it closed.</div>
                         </div>
                         <div class="ss-control"><input class="ss-input ad-port" id="ad-plain-port" type="number" min="0" max="65535"></div>
                     </div>
                     <div class="ss-row">
                         <div class="ss-row-text">
-                            <div class="ss-row-label" locale="arozad/server/allow_plain">Accept unencrypted passwords</div>
-                            <div class="ss-row-desc" locale="arozad/server/allow_plain_desc">Only for old devices that cannot encrypt. Anybody on the network could read the passwords.</div>
+                            <div class="ss-row-label" locale="actdir/server/allow_plain">Accept unencrypted passwords</div>
+                            <div class="ss-row-desc" locale="actdir/server/allow_plain_desc">Only for old devices that cannot encrypt. Anybody on the network could read the passwords.</div>
                         </div>
                         <label class="ss-switch"><input type="checkbox" id="ad-allow-plain"><span class="ss-track"></span></label>
                     </div>
-                    <div class="ad-actions"><button class="ss-btn primary" id="ad-server-save" locale="arozad/save">Save changes</button></div>
+                    <div class="ad-actions"><button class="ss-btn primary" id="ad-server-save" locale="actdir/save">Save changes</button></div>
                 </div>
             </div>
         </div>
         <div id="ad-server-more" hidden>
             <div class="ss-section">
-                <div class="ss-section-title" locale="arozad/services/title">Servers and apps with access</div>
+                <div class="ss-section-title" locale="actdir/services/title">Servers and apps with access</div>
                 <div class="ss-card">
                     <div class="ad-list" id="ad-services"></div>
                     <div class="ad-actions start">
-                        <button class="ss-btn" id="ad-add-server" locale="arozad/services/add_server">Add an ArozOS server</button>
-                        <button class="ss-btn" id="ad-add-app" locale="arozad/services/add_app">Add an app or device</button>
+                        <button class="ss-btn" id="ad-add-server" locale="actdir/services/add_server">Add an ArozOS server</button>
+                        <button class="ss-btn" id="ad-add-app" locale="actdir/services/add_app">Add an app or device</button>
                     </div>
                 </div>
             </div>
             <div class="ss-section">
-                <div class="ss-section-title" locale="arozad/values/title">Settings for apps and devices</div>
+                <div class="ss-section-title" locale="actdir/values/title">Settings for apps and devices</div>
                 <div class="ss-card">
                     <div id="ad-values"></div>
                     <div class="ss-row">
                         <div class="ss-row-text" style="max-width:none; flex:1;">
-                            <div class="ss-row-label" locale="arozad/certificate/title">Certificate</div>
-                            <div class="ss-row-desc" locale="arozad/certificate/desc">Apps have to trust this certificate to connect encrypted. It stays the same.</div>
+                            <div class="ss-row-label" locale="actdir/certificate/title">Certificate</div>
+                            <div class="ss-row-desc" locale="actdir/certificate/desc">Apps have to trust this certificate to connect encrypted. It stays the same.</div>
                         </div>
-                        <div class="ss-control"><a class="ss-btn" href="../../system/arozad/certificate" download locale="arozad/certificate/download">Download</a></div>
+                        <div class="ss-control"><a class="ss-btn" href="../../system/actdir/certificate" download locale="actdir/certificate/download">Download</a></div>
                     </div>
                 </div>
             </div>
@@ -198,16 +198,16 @@
 
     <!-- This server can join another one -->
     <div class="ss-section" id="ad-join" hidden>
-        <div class="ss-section-title" locale="arozad/join/title">Join another server</div>
+        <div class="ss-section-title" locale="actdir/join/title">Join another server</div>
         <div class="ss-card" id="ad-join-code">
             <div class="ss-row" style="border-bottom:none; padding-bottom:0;">
                 <div class="ss-row-text">
-                    <div class="ss-row-label" locale="arozad/join/code">Join code</div>
-                    <div class="ss-row-desc" locale="arozad/join/code_desc">On the server that has the accounts, open this page and choose "Add an ArozOS server". Paste the code you get here.</div>
+                    <div class="ss-row-label" locale="actdir/join/code">Join code</div>
+                    <div class="ss-row-desc" locale="actdir/join/code_desc">On the server that has the accounts, open this page and choose "Add an ArozOS server". Paste the code you get here.</div>
                 </div>
             </div>
             <div class="ad-pad"><textarea class="ss-input" id="ad-code" spellcheck="false" autocomplete="off" placeholder="AROZAD1-..."></textarea></div>
-            <div class="ad-actions"><button class="ss-btn primary" id="ad-look" locale="arozad/join/continue">Continue</button></div>
+            <div class="ad-actions"><button class="ss-btn primary" id="ad-look" locale="actdir/join/continue">Continue</button></div>
         </div>
         <div class="ss-card" id="ad-preview" hidden>
             <div class="ss-row">
@@ -222,8 +222,8 @@
                 <span></span>
             </div>
             <div class="ad-actions" style="border-top:none;">
-                <button class="ss-btn" id="ad-join-cancel" locale="arozad/cancel">Cancel</button>
-                <button class="ss-btn primary" id="ad-join-button" locale="arozad/join/button">Join</button>
+                <button class="ss-btn" id="ad-join-cancel" locale="actdir/cancel">Cancel</button>
+                <button class="ss-btn primary" id="ad-join-button" locale="actdir/join/button">Join</button>
             </div>
         </div>
     </div>
@@ -233,7 +233,7 @@
 (function () {
     "use strict";
 
-    var api = "../../system/arozad/";
+    var api = "../../system/actdir/";
     var locale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
     var state = null;      //Last answer of the server
     var preview = null;    //What the join code says
@@ -272,7 +272,7 @@
         function finish() { if (button) button.disabled = false; }
         function failed() {
             finish();
-            msgbox(str("arozad/failed", "The server did not answer. Please try again."), false);
+            msgbox(str("actdir/failed", "The server did not answer. Please try again."), false);
             load();
         }
         $.get("../../system/csrf/new").done(function (token) {
@@ -332,7 +332,7 @@
         //Only offered over HTTPS
         if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).catch(old);
         else old();
-        msgbox(str("arozad/copied", "Copied"), true, 1500);
+        msgbox(str("actdir/copied", "Copied"), true, 1500);
     }
 
     function valueRow(label, value, noCopy) {
@@ -342,7 +342,7 @@
         line.appendChild(make("div", "ad-value", value));
         if (noCopy) return line;
         var b = button("", "ad-icon", function () { copy(value); });
-        b.title = str("arozad/copy", "Copy");
+        b.title = str("actdir/copy", "Copy");
         b.setAttribute("aria-label", b.title);
         b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
         line.appendChild(b);
@@ -389,10 +389,10 @@
         theirs.forEach(function (name) {
             wanted[name] = choice.groups && choice.groups[name] !== undefined ? choice.groups[name] : sameName(name);
         });
-        var none = str("arozad/groups/none", "Like everybody else");
+        var none = str("actdir/groups/none", "Like everybody else");
         var list = make("div"), head = make("div", "ss-row compact ad-head");
-        head.appendChild(make("span", "", str("arozad/groups/there", "Group in the directory")));
-        head.appendChild(make("span", "ad-wide", str("arozad/groups/here", "Group on this server")));
+        head.appendChild(make("span", "", str("actdir/groups/there", "Group in the directory")));
+        head.appendChild(make("span", "ad-wide", str("actdir/groups/here", "Group on this server")));
         var fallback = null, fallbackWanted = choice.defaultGroup;
         function build() {
             list.innerHTML = "";
@@ -402,16 +402,16 @@
                 picks[name].setAttribute("aria-label", name);
                 list.appendChild(row(name, "", picks[name]));
             });
-            fallback = select(fallbackWanted, str("arozad/groups/refuse", "May not sign in"));
+            fallback = select(fallbackWanted, str("actdir/groups/refuse", "May not sign in"));
             fallback.onchange = function () { fallbackWanted = this.value; };
-            list.appendChild(row(str("arozad/groups/others", "Everybody else"), str("arozad/groups/others_desc", "People with no group chosen above."), fallback));
+            list.appendChild(row(str("actdir/groups/others", "Everybody else"), str("actdir/groups/others_desc", "People with no group chosen above."), fallback));
         }
         admins.onchange = function () {
             //An administrator group that could not be picked before
             if (admins.checked) theirs.forEach(function (name) { if (!wanted[name]) wanted[name] = sameName(name); });
             build();
         };
-        host.appendChild(row(str("arozad/groups/admins", "Let the directory make administrators"), str("arozad/groups/admins_desc", "Off, an administrator of the directory is an ordinary person on this server."), toggle));
+        host.appendChild(row(str("actdir/groups/admins", "Let the directory make administrators"), str("actdir/groups/admins_desc", "Off, an administrator of the directory is an ordinary person on this server."), toggle));
         if (theirs.length) host.appendChild(head);
         host.appendChild(list);
         build();
@@ -437,7 +437,7 @@
 
     function saveServer(settings, button) {
         post("server", { settings: JSON.stringify(settings) }, function () {
-            msgbox(str("arozad/saved", "Settings saved"), true);
+            msgbox(str("actdir/saved", "Settings saved"), true);
             load(fillServer);
         }, button);
     }
@@ -455,7 +455,7 @@
     function renderServer() {
         var s = state.server;
         note("server-problem", s.problem ? problemText(s.problem) : "");
-        badge("server-state", s.running ? "success" : "danger", s.running ? str("arozad/server/running", "Running") : s.enabled ? str("arozad/server/stopped", "Not running") : "");
+        badge("server-state", s.running ? "success" : "danger", s.running ? str("actdir/server/running", "Running") : s.enabled ? str("actdir/server/stopped", "Not running") : "");
         el("server-settings").hidden = !s.enabled;
         el("server-more").hidden = !s.running;
         if (!s.running) return;
@@ -464,18 +464,18 @@
         list.innerHTML = "";
         s.services.forEach(function (service) {
             var server = service.kind === "server", desc;
-            if (service.expires) desc = str("arozad/services/waiting", "Join code not used yet, works until {time}", { time: when(service.expires) });
-            else if (service.lastUsed) desc = str("arozad/services/used", "Last used {time} from {address}", { time: when(service.lastUsed), address: service.lastIP });
-            else desc = str("arozad/services/unused", "Never used");
-            var kind = make("span", "ss-badge" + (server ? " accent" : ""), server ? str("arozad/services/server", "ArozOS server") : str("arozad/services/app", "App"));
-            list.appendChild(row([service.name, kind], desc, button(str("arozad/remove", "Remove"), "danger-outline", function (b) {
+            if (service.expires) desc = str("actdir/services/waiting", "Join code not used yet, works until {time}", { time: when(service.expires) });
+            else if (service.lastUsed) desc = str("actdir/services/used", "Last used {time} from {address}", { time: when(service.lastUsed), address: service.lastIP });
+            else desc = str("actdir/services/unused", "Never used");
+            var kind = make("span", "ss-badge" + (server ? " accent" : ""), server ? str("actdir/services/server", "ArozOS server") : str("actdir/services/app", "App"));
+            list.appendChild(row([service.name, kind], desc, button(str("actdir/remove", "Remove"), "danger-outline", function (b) {
                 ssConfirm({
-                    title: str("arozad/services/remove_title", "Remove {name}?", { name: service.name }),
+                    title: str("actdir/services/remove_title", "Remove {name}?", { name: service.name }),
                     text: server && !service.expires
-                        ? str("arozad/services/remove_server", "People can no longer sign in there with the accounts of this server.")
-                        : str("arozad/services/remove_app", "Its password stops working at once."),
-                    confirmLabel: str("arozad/remove", "Remove"),
-                    cancelLabel: str("arozad/cancel", "Cancel"),
+                        ? str("actdir/services/remove_server", "People can no longer sign in there with the accounts of this server.")
+                        : str("actdir/services/remove_app", "Its password stops working at once."),
+                    confirmLabel: str("actdir/remove", "Remove"),
+                    cancelLabel: str("actdir/cancel", "Cancel"),
                     danger: true
                 }, function () { post("services/remove", { name: service.name }, function () { load(); }, b); });
             })));
@@ -486,17 +486,17 @@
         if (!c) return;
         var hosts = (s.addresses || []).map(function (a) { return a.slice(0, a.lastIndexOf(":")).replace(/^\[|\]$/g, ""); });
         var ports = s.securePort + " (LDAPS)" + (s.plainPort ? ", " + s.plainPort + " (StartTLS)" : "");
-        values.appendChild(valueRow(str("arozad/values/host", "Server"), s.address || hosts.join(", "), !s.address && hosts.length !== 1));
-        values.appendChild(valueRow(str("arozad/values/port", "Port"), ports, true));
+        values.appendChild(valueRow(str("actdir/values/host", "Server"), s.address || hosts.join(", "), !s.address && hosts.length !== 1));
+        values.appendChild(valueRow(str("actdir/values/port", "Port"), ports, true));
         values.appendChild(valueRow("Base DN", c.baseDN));
-        values.appendChild(valueRow(str("arozad/values/users", "Users ({count})", { count: c.people }), c.peopleDN));
-        values.appendChild(valueRow(str("arozad/values/groups", "Groups ({count})", { count: c.groups }), c.groupsDN));
-        values.appendChild(valueRow(str("arozad/values/user_filter", "User filter"), "(objectClass=inetOrgPerson)"));
-        values.appendChild(valueRow(str("arozad/values/user_name", "User name attribute"), "uid"));
-        values.appendChild(valueRow(str("arozad/values/group_filter", "Group filter"), "(objectClass=posixGroup)"));
-        values.appendChild(valueRow(str("arozad/values/group_member", "Group member attribute"), "memberUid"));
+        values.appendChild(valueRow(str("actdir/values/users", "Users ({count})", { count: c.people }), c.peopleDN));
+        values.appendChild(valueRow(str("actdir/values/groups", "Groups ({count})", { count: c.groups }), c.groupsDN));
+        values.appendChild(valueRow(str("actdir/values/user_filter", "User filter"), "(objectClass=inetOrgPerson)"));
+        values.appendChild(valueRow(str("actdir/values/user_name", "User name attribute"), "uid"));
+        values.appendChild(valueRow(str("actdir/values/group_filter", "Group filter"), "(objectClass=posixGroup)"));
+        values.appendChild(valueRow(str("actdir/values/group_member", "Group member attribute"), "memberUid"));
         if (c.hidden.length) {
-            var hint = make("div", "ss-note ad-inner", str("arozad/values/hidden", "Not shared, because the name differs from another one only in upper and lower case: {names}", { names: c.hidden.join(", ") }));
+            var hint = make("div", "ss-note ad-inner", str("actdir/values/hidden", "Not shared, because the name differs from another one only in upper and lower case: {names}", { names: c.hidden.join(", ") }));
             values.appendChild(hint);
         }
     }
@@ -514,15 +514,15 @@
     function addService(kind) {
         var server = kind === "server";
         ssPrompt({
-            title: server ? str("arozad/services/add_server", "Add an ArozOS server") : str("arozad/services/add_app", "Add an app or device"),
-            text: str("arozad/services/name", "Name it, so that you recognise it in the list."),
-            confirmLabel: str("arozad/services/create", "Create"),
-            cancelLabel: str("arozad/cancel", "Cancel")
+            title: server ? str("actdir/services/add_server", "Add an ArozOS server") : str("actdir/services/add_app", "Add an app or device"),
+            text: str("actdir/services/name", "Name it, so that you recognise it in the list."),
+            confirmLabel: str("actdir/services/create", "Create"),
+            cancelLabel: str("actdir/cancel", "Cancel")
         }, function (name) {
             post("services/add", { name: name, kind: kind }, function (answer) {
                 if (server) {
-                    showSecret(str("arozad/secret/code", "Join code for {name}", { name: name }),
-                        str("arozad/secret/code_desc", "Paste it on the other server in System Settings > ArozAD. It works once, within 24 hours, and is only shown now. Keep it secret."),
+                    showSecret(str("actdir/secret/code", "Join code for {name}", { name: name }),
+                        str("actdir/secret/code_desc", "Paste it on the other server in System Settings > ArozAD. It works once, within 24 hours, and is only shown now. Keep it secret."),
                         function (body) {
                             var box = make("div", "ad-pad"), area = make("textarea", "ss-input");
                             area.readOnly = true;
@@ -534,11 +534,11 @@
                             el("secret-copy").onclick = function () { copy(answer.code); };
                         });
                 } else {
-                    showSecret(str("arozad/secret/app", "Sign-in for {name}", { name: name }),
-                        str("arozad/secret/app_desc", "Enter these in the app. It can read names, e-mail addresses and groups, but no passwords. The password is only shown now."),
+                    showSecret(str("actdir/secret/app", "Sign-in for {name}", { name: name }),
+                        str("actdir/secret/app_desc", "Enter these in the app. It can read names, e-mail addresses and groups, but no passwords. The password is only shown now."),
                         function (body) {
                             body.appendChild(valueRow("Bind DN", answer.dn));
-                            body.appendChild(valueRow(str("arozad/secret/password", "Password"), answer.password));
+                            body.appendChild(valueRow(str("actdir/secret/password", "Password"), answer.password));
                         });
                 }
                 load();
@@ -559,10 +559,10 @@
         var m = state.member, p = m.problem;
         note("member-problem", p ? problemText(p) : "");
         el("member-domain").textContent = m.domain;
-        badge("member-state", p ? "danger" : m.lastSync ? "success" : "", p ? str("arozad/member/away", "Not connected") : m.lastSync ? str("arozad/member/connected", "Connected") : "");
+        badge("member-state", p ? "danger" : m.lastSync ? "success" : "", p ? str("actdir/member/away", "Not connected") : m.lastSync ? str("actdir/member/connected", "Connected") : "");
         el("member-sync").textContent = m.lastSync
-            ? str("arozad/member/synced", "Known there as {name}. Accounts compared {time}.", { name: m.service, time: when(m.lastSync) })
-            : str("arozad/member/not_synced", "Known there as {name}. Accounts not compared yet.", { name: m.service });
+            ? str("actdir/member/synced", "Known there as {name}. Accounts compared {time}.", { name: m.service, time: when(m.lastSync) })
+            : str("actdir/member/not_synced", "Known there as {name}. Accounts not compared yet.", { name: m.service });
 
         var accounts = el("accounts"), held = el("held"), both = el("both"), any = false, anyHeld = false;
         accounts.innerHTML = held.innerHTML = both.innerHTML = "";
@@ -573,29 +573,29 @@
                 return;
             }
             anyHeld = true;
-            held.appendChild(row(a.name, str("arozad/held/desc", "Files of an earlier account may still be here, so nobody new gets the name."), button(str("arozad/held/release", "Release"), "", function (b) {
+            held.appendChild(row(a.name, str("actdir/held/desc", "Files of an earlier account may still be here, so nobody new gets the name."), button(str("actdir/held/release", "Release"), "", function (b) {
                 ssConfirm({
-                    title: str("arozad/held/release_title", "Release {name}?", { name: a.name }),
-                    text: str("arozad/held/release_text", "Whoever has this name in the directory can then sign in and gets all files the earlier account left on this server."),
-                    confirmLabel: str("arozad/held/release", "Release"),
-                    cancelLabel: str("arozad/cancel", "Cancel"),
+                    title: str("actdir/held/release_title", "Release {name}?", { name: a.name }),
+                    text: str("actdir/held/release_text", "Whoever has this name in the directory can then sign in and gets all files the earlier account left on this server."),
+                    confirmLabel: str("actdir/held/release", "Release"),
+                    cancelLabel: str("actdir/cancel", "Cancel"),
                     danger: true
                 }, function () { post("member/release", { name: a.name }, function () { load(); }, b); });
             })));
         });
-        if (!any) accounts.appendChild(make("div", "ss-empty", str("arozad/accounts/none", "Nobody of the directory has signed in here yet")));
+        if (!any) accounts.appendChild(make("div", "ss-empty", str("actdir/accounts/none", "Nobody of the directory has signed in here yet")));
         el("held-section").hidden = !anyHeld;
         m.both.forEach(function (name) {
             if (m.admins.indexOf(name) >= 0) {
-                both.appendChild(row(name, str("arozad/both/admin", "An administrator of this server. The account stays here, so that somebody can always sign in.")));
+                both.appendChild(row(name, str("actdir/both/admin", "An administrator of this server. The account stays here, so that somebody can always sign in.")));
                 return;
             }
-            both.appendChild(row(name, str("arozad/both/desc", "Signs in with the password of this server."), button(str("arozad/both/adopt", "Use the directory account"), "", function (b) {
+            both.appendChild(row(name, str("actdir/both/desc", "Signs in with the password of this server."), button(str("actdir/both/adopt", "Use the directory account"), "", function (b) {
                 ssConfirm({
-                    title: str("arozad/both/adopt_title", "Use the directory account for {name}?", { name: name }),
-                    text: str("arozad/both/adopt_text", "Do this if both accounts belong to the same person. Files and settings stay, but the password and groups come from the directory from now on."),
-                    confirmLabel: str("arozad/both/adopt", "Use the directory account"),
-                    cancelLabel: str("arozad/cancel", "Cancel")
+                    title: str("actdir/both/adopt_title", "Use the directory account for {name}?", { name: name }),
+                    text: str("actdir/both/adopt_text", "Do this if both accounts belong to the same person. Files and settings stay, but the password and groups come from the directory from now on."),
+                    confirmLabel: str("actdir/both/adopt", "Use the directory account"),
+                    cancelLabel: str("actdir/cancel", "Cancel")
                 }, function () { post("member/adopt", { name: name }, function () { load(); }, b); });
             })));
         });
@@ -610,11 +610,11 @@
         el("join-code").hidden = !!preview;
         el("preview").hidden = !preview;
         if (!preview) return;
-        el("preview-title").textContent = str("arozad/join/found", "Join {domain}", { domain: preview.domain });
-        el("preview-desc").textContent = str("arozad/join/found_desc", "{count} people can then sign in here, if their groups have rights on this server. They get an account here the first time they do.", { count: preview.people });
+        el("preview-title").textContent = str("actdir/join/found", "Join {domain}", { domain: preview.domain });
+        el("preview-desc").textContent = str("actdir/join/found_desc", "{count} people can then sign in here, if their groups have rights on this server. They get an account here the first time they do.", { count: preview.people });
         var ordinary = state.groups.filter(function (g) { return !g.admin; });
         readJoinChoice = choiceEditor(el("preview-choice"), preview.groups, { groups: null, defaultGroup: ordinary.length ? ordinary[0].name : "", allowAdmins: false });
-        note("preview-both", preview.both.length ? str("arozad/join/both", "These names exist on both servers and keep their account of this one: {names}. You can hand them over later.", { names: preview.both.join(", ") }) : "");
+        note("preview-both", preview.both.length ? str("actdir/join/both", "These names exist on both servers and keep their account of this one: {names}. You can hand them over later.", { names: preview.both.join(", ") }) : "");
     }
 
     //--- everything ---
@@ -626,7 +626,7 @@
         el("member").hidden = mode !== "member";
         el("server").hidden = mode === "member";
         el("join").hidden = mode !== "alone";
-        note("origin", state.member && state.member.origin ? str("arozad/origin", "The logins of this server are decided by {name} in its cluster, not by the directory.", { name: state.member.origin }) : "");
+        note("origin", state.member && state.member.origin ? str("actdir/origin", "The logins of this server are decided by {name} in its cluster, not by the directory.", { name: state.member.origin }) : "");
         if (mode === "member") renderMember(); else renderServer();
         if (mode !== shown) {
             //Fields are only filled when they appear, never while somebody types
@@ -645,10 +645,10 @@
         }
         box.checked = true;
         ssConfirm({
-            title: str("arozad/server/off_title", "Stop sharing the accounts?"),
-            text: str("arozad/server/off_text", "Apps can no longer sign anybody in with them. On joined servers only people who signed in there before can still do so."),
-            confirmLabel: str("arozad/server/off", "Stop sharing"),
-            cancelLabel: str("arozad/cancel", "Cancel"),
+            title: str("actdir/server/off_title", "Stop sharing the accounts?"),
+            text: str("actdir/server/off_text", "Apps can no longer sign anybody in with them. On joined servers only people who signed in there before can still do so."),
+            confirmLabel: str("actdir/server/off", "Stop sharing"),
+            cancelLabel: str("actdir/cancel", "Cancel"),
             danger: true
         }, function () { saveServer(settings, box); });
     };
@@ -659,10 +659,10 @@
             return;
         }
         ssConfirm({
-            title: str("arozad/server/rename_title", "Rename the directory?"),
-            text: str("arozad/server/rename_text", "Joined servers have to leave and join again, and apps need the new names, before anybody can sign in there."),
-            confirmLabel: str("arozad/server/rename", "Rename"),
-            cancelLabel: str("arozad/cancel", "Cancel"),
+            title: str("actdir/server/rename_title", "Rename the directory?"),
+            text: str("actdir/server/rename_text", "Joined servers have to leave and join again, and apps need the new names, before anybody can sign in there."),
+            confirmLabel: str("actdir/server/rename", "Rename"),
+            cancelLabel: str("actdir/cancel", "Cancel"),
             danger: true
         }, function () { saveServer(settings, b); });
     };
@@ -682,34 +682,34 @@
     el("join-button").onclick = function () {
         post("member/join", { code: el("code").value.trim(), choice: readJoinChoice() }, function () {
             el("code").value = "";
-            msgbox(str("arozad/join/done", "This server has joined the directory"), true);
+            msgbox(str("actdir/join/done", "This server has joined the directory"), true);
             load();
         }, this);
     };
 
     el("sync").onclick = function () {
         post("member/sync", {}, function () {
-            msgbox(str("arozad/member/sync_done", "The accounts are up to date"), true);
+            msgbox(str("actdir/member/sync_done", "The accounts are up to date"), true);
             load(fillMember);
         }, this);
     };
     el("member-save").onclick = function () {
         post("member/settings", { choice: readMemberChoice(), addresses: el("member-addresses").value }, function () {
-            msgbox(str("arozad/saved", "Settings saved"), true);
+            msgbox(str("actdir/saved", "Settings saved"), true);
             load(fillMember);
         }, this);
     };
     el("leave").onclick = function () {
         var b = this;
         ssConfirm({
-            title: str("arozad/leave/question", "Leave the directory?"),
-            text: str("arozad/leave/text", "What should happen to the accounts that came from it?"),
+            title: str("actdir/leave/question", "Leave the directory?"),
+            text: str("actdir/leave/text", "What should happen to the accounts that came from it?"),
             choices: [
-                { value: "false", label: str("arozad/leave/keep", "Keep them on this server"), note: str("arozad/leave/keep_note", "They sign in with the last password they used here."), checked: true },
-                { value: "true", label: str("arozad/leave/remove", "Remove them"), note: str("arozad/leave/remove_note", "Their files stay on the drives.") }
+                { value: "false", label: str("actdir/leave/keep", "Keep them on this server"), note: str("actdir/leave/keep_note", "They sign in with the last password they used here."), checked: true },
+                { value: "true", label: str("actdir/leave/remove", "Remove them"), note: str("actdir/leave/remove_note", "Their files stay on the drives.") }
             ],
-            confirmLabel: str("arozad/leave/button", "Leave"),
-            cancelLabel: str("arozad/cancel", "Cancel"),
+            confirmLabel: str("actdir/leave/button", "Leave"),
+            cancelLabel: str("actdir/cancel", "Cancel"),
             danger: true
         }, function (choice) { post("member/leave", { remove: choice }, function () { load(); }, b); });
     };
@@ -721,7 +721,7 @@
         timer = setInterval(function () { if (!document.hidden) load(); }, 15000);
     }
     window.ssOnPageLeave = function () { left = true; clearInterval(timer); };
-    if (locale) locale.init("../locale/system_settings/arozad.json", start, start);
+    if (locale) locale.init("../locale/system_settings/actdir.json", start, start);
     else start();
 })();
 </script>

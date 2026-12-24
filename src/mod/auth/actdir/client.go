@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 
 	"imuslab.com/arozos/mod/info/logger"
 )

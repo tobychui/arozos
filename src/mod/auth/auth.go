@@ -72,7 +72,7 @@ type AuthAgent struct {
 	//Optional external login decision (cluster identity), consulted before the local table
 	ForwardAuth ForwardAuthHandler
 
-	//Optional, for a server joined to the directory of another one (ArozAD).
+	//Optional, for a server joined to the directory of another one (mod/auth/actdir).
 	//DirectoryAuth decides every sign-in with a password before the local
 	//table, DirectoryPassword changes the password of an account where it
 	//belongs, ManagedByDirectory tells which accounts those are

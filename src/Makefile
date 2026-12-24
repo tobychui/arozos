@@ -86,7 +86,7 @@ web.tar.gz:
 	-rm ./dist/system/auth/authlog.db
 	-rm -rf ./dist/system/git/
 	-rm -rf ./dist/system/mail/
-	-rm -rf ./dist/system/arozad/
+	-rm -rf ./dist/system/actdir/
 	-rm -rf ./dist/system/cluster/
 	-rm ./dist/system/cluster.db
 	-rm ./dist/system/telegram_conf.json

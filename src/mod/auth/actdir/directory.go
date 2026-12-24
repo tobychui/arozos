@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"math"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/auth"
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 )
 
 /*
@@ -18,7 +18,7 @@ import (
 
 	The accounts of this server as a directory:
 
-		dc=home,dc=arozad
+		dc=home,dc=example
 		  ou=people    uid=alice    inetOrgPerson, posixAccount
 		  ou=groups    cn=family    groupOfNames, posixGroup
 		  ou=services  cn=...       service accounts, only seen by themselves
@@ -218,7 +218,7 @@ func (d *directory) branches() []*ldapserver.Entry {
 		{Name: d.base, Attributes: []ldapserver.Attribute{
 			{Name: "objectClass", Values: []string{"top", "dcObject", "organization"}},
 			{Name: "dc", Values: []string{d.base[0][0].Value}},
-			{Name: "o", Values: []string{"ArozAD"}},
+			{Name: "o", Values: []string{ProductName}},
 		}},
 		branch(d.people, "people"),
 		branch(d.groups, "groups"),

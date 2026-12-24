@@ -72,7 +72,7 @@ Both stay. A server can use one of them as its source of accounts, not both.
 
 ## 4. Proposed design
 
-**The directory server** (`mod/auth/arozad/`), off until an administrator turns it on:
+**The directory server** (`mod/auth/actdir/`), off until an administrator turns it on:
 
 - LDAPv3: sign-in, search with all standard filters, paging, compare,
   "who am I", StartTLS and LDAPS. Written here on `go-asn1-ber` (MIT, already

@@ -1,4 +1,4 @@
-// Package arozad shares the accounts of one ArozOS server with other servers
+// Package actdir shares the accounts of one ArozOS server with other servers
 // and apps. A server is one of three things:
 //
 //   - on its own, which is the default,
@@ -10,7 +10,7 @@
 //     the name and password they have there (member.go, client.go).
 //
 // See README.md for how the parts work together.
-package arozad
+package actdir
 
 import (
 	"encoding/json"
@@ -23,14 +23,22 @@ import (
 	"sync"
 	"time"
 
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 	"imuslab.com/arozos/mod/database"
 	"imuslab.com/arozos/mod/info/logger"
 )
 
+// The name people know this package by. It is part of what they read or type;
+// the code, the endpoints and the files on disk are called actdir.
 const (
-	logTitle = "ArozAD"
-	table    = "arozad"
+	ProductName    = "ArozAD"
+	domainSuffix   = ".arozad" //Of the domain suggested for a directory
+	joinCodePrefix = "AROZAD1-"
+)
+
+const (
+	logTitle = ProductName
+	table    = "actdir"
 
 	keyServer = "server"
 	keyMember = "member"
@@ -110,14 +118,14 @@ func problem(key, text string, args ...string) *Problem {
 // ServerSettings is how this server offers its directory
 type ServerSettings struct {
 	Enabled    bool   `json:"enabled"`
-	Domain     string `json:"domain"`     //home.arozad is dc=home,dc=arozad
+	Domain     string `json:"domain"`     //home.example is dc=home,dc=example
 	Address    string `json:"address"`    //How others reach this server, "" for its IP addresses
 	PlainPort  int    `json:"plainPort"`  //0 leaves it closed
 	SecurePort int    `json:"securePort"` //0 leaves it closed
 	AllowPlain bool   `json:"allowPlain"` //Accept passwords without encryption
 }
 
-// Manager is the ArozAD of this server
+// Manager is the directory, or the membership in one, of this server
 type Manager struct {
 	opt    Option
 	sealer *sealer
@@ -139,7 +147,7 @@ type Manager struct {
 // New loads the settings and starts what was left on
 func New(opt Option) (*Manager, error) {
 	if opt.Accounts == nil || opt.Database == nil {
-		return nil, errors.New("arozad: accounts and database are required")
+		return nil, errors.New("actdir: accounts and database are required")
 	}
 	if err := opt.Database.NewTable(table); err != nil {
 		return nil, err
@@ -190,7 +198,8 @@ func (m *Manager) Close() {
 	}
 }
 
-// suggestDomain turns the name of a host into a domain, MyNAS to mynas.arozad
+// suggestDomain turns the name of a host into a domain, "My NAS" to my-nas
+// and the suffix
 func suggestDomain(host string) string {
 	var label strings.Builder
 	for _, r := range strings.ToLower(host) {
@@ -207,7 +216,7 @@ func suggestDomain(host string) string {
 	if name = strings.Trim(name, "-"); name == "" {
 		name = "home"
 	}
-	return name + ".arozad"
+	return name + domainSuffix
 }
 
 // validDomain checks a domain of the usual letters, digits and hyphens

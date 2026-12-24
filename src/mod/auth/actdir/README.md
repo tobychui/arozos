@@ -6,13 +6,15 @@ It is not a Microsoft Active Directory: Windows PCs cannot join it as a domain
 (why: [`PROPOSAL.md`](PROPOSAL.md), section 5).
 
 The page is System Settings > Security & Auth > ArozAD
-(`web/SystemAO/advance/arozad.html`), off until an administrator turns it on.
+(`web/SystemAO/advance/actdir.html`), off until an administrator turns it on.
+The package, its endpoints and its files are called `actdir`; ArozAD is the name
+people see, kept in one place (`ProductName` and the lines below it).
 
 ## Parts
 
 | File | What |
 |---|---|
-| `arozad.go` | `Manager`: settings, start and stop, what the rest of ArozOS calls |
+| `actdir.go` | `Manager`: settings, start and stop, what the rest of ArozOS calls |
 | `directory.go` | What the directory holds, who may read what, password checks |
 | `services.go` | Service accounts of joined servers and apps |
 | `ids.go` | User and group numbers (from 70000) and UUIDs, never given out twice |
@@ -24,11 +26,11 @@ The page is System Settings > Security & Auth > ArozAD
 | `web.go` | Requests of the settings page |
 | `ldapserver/` | The LDAP protocol. Knows nothing about ArozOS |
 
-`src/arozad.go` connects this to the accounts, groups and drives, and sets
+`src/actdir.go` connects this to the accounts, groups and drives, and sets
 the hooks of `mod/auth` (`DirectoryAuth`, `DirectoryPassword`,
 `ManagedByDirectory`, `OnUserRemoved`).
 
-State: table `arozad` in the system database; `system/arozad/` holds the
+State: table `actdir` in the system database; `system/actdir/` holds the
 certificate authority, the certificate and the key that seals passwords.
 **Without `authority.pem` every joined server has to join again**, so a new
 one is never made quietly while an old one exists but cannot be read.
@@ -102,7 +104,7 @@ unused one ends after 24 hours.
   a limit and cases in `parse_test.go`; run the tests with `GOARCH=386`, too.
 - Nothing may be answered before StartTLS that was sent after it.
 - Every error an administrator can see is a `problem(key, text)` and needs
-  its translation in `system/locale/system_settings/arozad.json`
+  its translation in `system/locale/system_settings/actdir.json`
   (`TestEveryTextIsTranslated`). People who are not administrators get no
   addresses or network errors (`forPeople`).
 - Change the password or groups of an account through `mod/auth`, which

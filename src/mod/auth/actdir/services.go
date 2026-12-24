@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"sort"
@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 	"imuslab.com/arozos/mod/info/logger"
 )
 

@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 // appear on it, is there in every language with the same placeholders
 func TestEveryTextIsTranslated(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	content, err := os.ReadFile(filepath.Join(root, "system", "locale", "system_settings", "arozad.json"))
+	content, err := os.ReadFile(filepath.Join(root, "system", "locale", "system_settings", "actdir.json"))
 	if err != nil {
 		t.Skip("the locale files are not here:", err)
 	}
@@ -27,7 +27,7 @@ func TestEveryTextIsTranslated(t *testing.T) {
 	if err := json.Unmarshal(content, &file); err != nil {
 		t.Fatal(err)
 	}
-	page, err := os.ReadFile(filepath.Join(root, "web", "SystemAO", "advance", "arozad.html"))
+	page, err := os.ReadFile(filepath.Join(root, "web", "SystemAO", "advance", "actdir.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +44,8 @@ func TestEveryTextIsTranslated(t *testing.T) {
 			english[prefix+m[1]] = text
 		}
 	}
-	collect(string(page), `locale="(arozad/[^"]+)"[^>]*>([^<]*)<`, "")
-	collect(string(page), `str\("(arozad/[^"]+)", "((?:[^"\\]|\\.)*)"`, "")
+	collect(string(page), `locale="(actdir/[^"]+)"[^>]*>([^<]*)<`, "")
+	collect(string(page), `str\("(actdir/[^"]+)", "((?:[^"\\]|\\.)*)"`, "")
 	sources, _ := filepath.Glob("*.go")
 	for _, name := range sources {
 		if strings.HasSuffix(name, "_test.go") {

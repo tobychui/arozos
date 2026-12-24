@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"errors"
@@ -15,7 +15,7 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 	"imuslab.com/arozos/mod/auth"
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 	"imuslab.com/arozos/mod/database"
 )
 
@@ -126,7 +126,7 @@ func newHost(t *testing.T, change func(*Option)) *testHost {
 		hashes: map[string]string{}, groups: map[string][]string{}, files: map[string]bool{},
 		known: []Group{{"administrator", true}, {"family", false}, {"guests", false}},
 	}}
-	h.opt = Option{Accounts: h.testAccounts, Database: db, Folder: filepath.Join(folder, "arozad"), HostName: "My NAS"}
+	h.opt = Option{Accounts: h.testAccounts, Database: db, Folder: filepath.Join(folder, "actdir"), HostName: "My NAS"}
 	if change != nil {
 		change(&h.opt)
 	}
@@ -172,7 +172,7 @@ func newDirectoryHost(t *testing.T) *testHost {
 	h.add("bob", "bob-pw", "guests")
 	var err error
 	for try := 0; try < 5; try++ {
-		err = h.SetServer(ServerSettings{Enabled: true, Domain: "home.arozad", Address: "127.0.0.1", PlainPort: freePort(t), SecurePort: freePort(t)})
+		err = h.SetServer(ServerSettings{Enabled: true, Domain: "home.example", Address: "127.0.0.1", PlainPort: freePort(t), SecurePort: freePort(t)})
 		if !isProblem(err, "portbusy") { //Another program was faster
 			break
 		}
@@ -202,7 +202,7 @@ func (h *testHost) dial(t *testing.T) *ldap.Conn {
 
 func find(t *testing.T, c *ldap.Conn, filter string) []*ldap.Entry {
 	t.Helper()
-	result, err := c.Search(ldap.NewSearchRequest("dc=home,dc=arozad", 2, 0, 0, 0, false, filter, []string{"*", "+"}, nil))
+	result, err := c.Search(ldap.NewSearchRequest("dc=home,dc=example", 2, 0, 0, 0, false, filter, []string{"*", "+"}, nil))
 	if err != nil {
 		t.Fatalf("%s: %v", filter, err)
 	}
@@ -210,9 +210,9 @@ func find(t *testing.T, c *ldap.Conn, filter string) []*ldap.Entry {
 }
 
 const (
-	aliceDN = "uid=alice,ou=people,dc=home,dc=arozad"
-	bobDN   = "uid=bob,ou=people,dc=home,dc=arozad"
-	adminDN = "uid=admin,ou=people,dc=home,dc=arozad"
+	aliceDN = "uid=alice,ou=people,dc=home,dc=example"
+	bobDN   = "uid=bob,ou=people,dc=home,dc=example"
+	adminDN = "uid=admin,ou=people,dc=home,dc=example"
 )
 
 func isProblem(err error, key string) bool {
@@ -272,7 +272,7 @@ func TestDirectoryForApps(t *testing.T) {
 	if len(guests) != 1 || guests[0].GetAttributeValue("cn") != "guests" || len(guests[0].GetAttributeValues("member")) != 2 {
 		t.Errorf("groups of bob: %v", guests)
 	}
-	if got := find(t, c, "(memberOf=cn=guests,ou=groups,dc=home,dc=arozad)"); len(got) != 2 {
+	if got := find(t, c, "(memberOf=cn=guests,ou=groups,dc=home,dc=example)"); len(got) != 2 {
 		t.Errorf("%d people are guests", len(got))
 	}
 	for _, e := range find(t, c, "(objectClass=*)") {
@@ -295,7 +295,7 @@ func TestDirectoryForApps(t *testing.T) {
 	if err := h.RemoveService("NEXTCLOUD"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Search(ldap.NewSearchRequest("dc=home,dc=arozad", 2, 0, 0, 0, false, "(uid=*)", nil, nil)); err == nil {
+	if _, err := c.Search(ldap.NewSearchRequest("dc=home,dc=example", 2, 0, 0, 0, false, "(uid=*)", nil, nil)); err == nil {
 		t.Error("a withdrawn account still reads")
 	}
 	if err := h.dial(t).Bind(dn, password); !ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
@@ -323,21 +323,21 @@ func TestDirectoryForPeople(t *testing.T) {
 		}
 	}
 	admin := h.dial(t)
-	if err := admin.Bind("uid=ADMIN,ou=people,dc=home,dc=arozad", "admin-pw"); err != nil {
+	if err := admin.Bind("uid=ADMIN,ou=people,dc=home,dc=example", "admin-pw"); err != nil {
 		t.Fatal(err)
 	}
 	if people := find(t, admin, "(objectClass=person)"); len(people) != 3 {
 		t.Errorf("the administrator sees %d people", len(people))
 	}
 	//A name from another branch is not a person
-	for _, name := range []string{"cn=alice,ou=people,dc=home,dc=arozad", "uid=alice,ou=groups,dc=home,dc=arozad", "uid=alice,dc=home,dc=arozad", "dc=home,dc=arozad", "uid=alice,ou=people,dc=com"} {
+	for _, name := range []string{"cn=alice,ou=people,dc=home,dc=example", "uid=alice,ou=groups,dc=home,dc=example", "uid=alice,dc=home,dc=example", "dc=home,dc=example", "uid=alice,ou=people,dc=com"} {
 		if err := h.dial(t).Bind(name, "alice-pw"); !ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	//Somebody removed sees nothing any more
 	h.DeleteUser("alice")
-	if _, err := c.Search(ldap.NewSearchRequest("dc=home,dc=arozad", 2, 0, 0, 0, false, "(uid=*)", nil, nil)); err == nil {
+	if _, err := c.Search(ldap.NewSearchRequest("dc=home,dc=example", 2, 0, 0, 0, false, "(uid=*)", nil, nil)); err == nil {
 		t.Error("a removed account still reads")
 	}
 }
@@ -352,7 +352,7 @@ func TestNewAccountSignsInAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.add("carol", "carol-pw", "family")
-	if err := c.Bind("uid=carol,ou=people,dc=home,dc=arozad", "carol-pw"); err != nil {
+	if err := c.Bind("uid=carol,ou=people,dc=home,dc=example", "carol-pw"); err != nil {
 		t.Fatal(err)
 	}
 	if found := find(t, c, "(uid=carol)"); len(found) != 1 {
@@ -448,7 +448,7 @@ func TestBlockedAddressMaySignInNowhere(t *testing.T) {
 	blocked := false
 	h := newHost(t, func(o *Option) { o.AllowIP = func(string) bool { return !blocked } })
 	h.add("admin", "admin-pw", "administrator")
-	if err := h.SetServer(ServerSettings{Enabled: true, Domain: "home.arozad", SecurePort: freePort(t)}); err != nil {
+	if err := h.SetServer(ServerSettings{Enabled: true, Domain: "home.example", SecurePort: freePort(t)}); err != nil {
 		t.Fatal(err)
 	}
 	c := h.dial(t)
@@ -509,10 +509,10 @@ func TestNamesThatDifferInCaseOnly(t *testing.T) {
 	if err != nil || contents.People != 3 || contents.Groups != 3 || !reflect.DeepEqual(contents.Hidden, []string{"Bob"}) {
 		t.Errorf("contents: %+v, %v", contents, err)
 	}
-	if err := h.dial(t).Bind("uid=Bob,ou=people,dc=home,dc=arozad", "other-pw"); err == nil {
+	if err := h.dial(t).Bind("uid=Bob,ou=people,dc=home,dc=example", "other-pw"); err == nil {
 		t.Error("Bob signed in as bob")
 	}
-	if err := h.dial(t).Bind("uid=Bob,ou=people,dc=home,dc=arozad", "bob-pw"); err != nil {
+	if err := h.dial(t).Bind("uid=Bob,ou=people,dc=home,dc=example", "bob-pw"); err != nil {
 		t.Errorf("bob in other letters: %v", err)
 	}
 }
@@ -520,7 +520,7 @@ func TestNamesThatDifferInCaseOnly(t *testing.T) {
 func TestCertificates(t *testing.T) {
 	defer func() { now = time.Now }()
 	folder := t.TempDir()
-	first, err := loadCertificates(folder, "home.arozad", "nas.example.com")
+	first, err := loadCertificates(folder, "home.example", "nas.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,14 +531,14 @@ func TestCertificates(t *testing.T) {
 	if served.Leaf.VerifyHostname("127.0.0.1") != nil || served.Leaf.IsCA || len(served.Certificate) != 2 {
 		t.Error("the certificate is not made as it should")
 	}
-	again, err := loadCertificates(folder, "home.arozad", "nas.example.com")
+	again, err := loadCertificates(folder, "home.example", "nas.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := again.current(); fingerprint(kept.Leaf) != fingerprint(served.Leaf) {
 		t.Error("a good certificate was replaced")
 	}
-	moved, err := loadCertificates(folder, "home.arozad", "10.1.2.3")
+	moved, err := loadCertificates(folder, "home.example", "10.1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +556,7 @@ func TestCertificates(t *testing.T) {
 	}
 	//A damaged authority must not be replaced silently
 	os.WriteFile(filepath.Join(folder, authorityFile), []byte("broken"), 0600)
-	if _, err := loadCertificates(folder, "home.arozad", ""); err == nil {
+	if _, err := loadCertificates(folder, "home.example", ""); err == nil {
 		t.Error("a damaged authority was accepted")
 	}
 }
@@ -564,10 +564,10 @@ func TestCertificates(t *testing.T) {
 func TestServerSettings(t *testing.T) {
 	t.Parallel()
 	h := newHost(t, nil)
-	if settings, running, _ := h.Server(); settings.Domain != "my-nas.arozad" || running || settings.Enabled {
+	if settings, running, _ := h.Server(); settings.Domain != "my-nas"+domainSuffix || running || settings.Enabled {
 		t.Errorf("fresh: %+v", settings)
 	}
-	good := ServerSettings{Enabled: true, Domain: "home.arozad", SecurePort: freePort(t)}
+	good := ServerSettings{Enabled: true, Domain: "home.example", SecurePort: freePort(t)}
 	for key, change := range map[string]func(*ServerSettings){
 		"domain":     func(s *ServerSettings) { s.Domain = "home,dc=evil" },
 		"address":    func(s *ServerSettings) { s.Address = "nas:636" },
@@ -604,12 +604,12 @@ func TestServerSettings(t *testing.T) {
 func TestSuggestedDomain(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"My ArOZ": "my-aroz.arozad", "": "home.arozad", "陳": "home.arozad", "--a--": "a.arozad", "nas.local": "nas-local.arozad",
-		strings.Repeat("a", 100): strings.Repeat("a", 40) + ".arozad",
+		"My ArOZ": "my-aroz", "": "home", "陳": "home", "--a--": "a", "nas.local": "nas-local",
+		strings.Repeat("a", 100): strings.Repeat("a", 40),
 	} {
 		got := suggestDomain(in)
-		if got != want || !validDomain(got) {
-			t.Errorf("%q: %q, want %q", in, got, want)
+		if got != want+domainSuffix || !validDomain(got) {
+			t.Errorf("%q: %q, want %q", in, got, want+domainSuffix)
 		}
 	}
 }

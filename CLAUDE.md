@@ -635,11 +635,13 @@ directory over LDAP, so other ArozOS servers, NAS boxes and apps sign people
 in with them. Off by default; System Settings > Security & Auth > ArozAD. It is
 not a Windows domain.
 
-- **Where it lives:** [`src/mod/auth/arozad/`](src/mod/auth/arozad/) (read its
+- **Where it lives:** [`src/mod/auth/actdir/`](src/mod/auth/actdir/) (read its
   `README.md` first, `PROPOSAL.md` for the reasons), with the LDAP protocol in
-  its `ldapserver/`; wiring and the `/system/arozad/*` endpoints in
-  [`src/arozad.go`](src/arozad.go), the page in
-  [`arozad.html`](src/web/SystemAO/advance/arozad.html).
+  its `ldapserver/`; wiring and the `/system/actdir/*` endpoints in
+  [`src/actdir.go`](src/actdir.go), the page in
+  [`actdir.html`](src/web/SystemAO/advance/actdir.html). The code, endpoints
+  and files are called `actdir`; "ArozAD" is only what people read, in Go through
+  `actdir.ProductName`.
 - **Three roles:** on its own, directory server, or joined to one with a join
   code. Never two at once, and not next to a cluster identity origin on
   another node.
@@ -1066,7 +1068,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
 - [`src/mod/backup/`](src/mod/backup/) — the Backup Center engine (mirror / sync, and the versioned repository in `repo/`), its ArozOS side `manager/`, and `cmd/arozbackup`, the restore command that ships with releases and runs without a server (see "What Backup Center is"). The engine must not import the rest of ArozOS (only `manager/` may; `imports_test.go` enforces it), and the command never makes backups. Read its `README.md`, `FORMAT.md` and `PROPOSAL.md` (decisions in section 11).
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
-- [`src/mod/auth/arozad/`](src/mod/auth/arozad/) — ArozAD: the LDAP directory server and joining another ArozOS (see "What ArozAD is").
+- [`src/mod/auth/actdir/`](src/mod/auth/actdir/) — ArozAD: the LDAP directory server and joining another ArozOS (see "What ArozAD is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
 - [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).
 - [`src/mod/netguard/`](src/mod/netguard/) — keeps connections that a non-admin causes off the local network (loopback, private, link local and other special purpose addresses, checked when dialling, so redirects and DNS rebinding are covered). The downloader and the AGI `http` library dial through `netguard.Dialer`; use it for any new feature that connects to a host a user typed in.

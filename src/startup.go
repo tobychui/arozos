@@ -176,7 +176,7 @@ func RunStartup() {
 	storageHeartbeatTickerInit()
 	OAuthInit()  //Oauth system init
 	ldapInit()   //LDAP system init
-	ArozADInit() //Accounts shared between servers over LDAP, before the file servers
+	ActDirInit() //Accounts shared between servers over LDAP, before the file servers
 
 	//Start High Level Services that requires full arozos architectures
 	FileServerInit()

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 )
 
 // openDirectory lets everybody read without signing in, as many LDAP servers

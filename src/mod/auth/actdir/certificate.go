@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"bytes"
@@ -140,7 +140,7 @@ func makeAuthority(file, domain string) (*tls.Certificate, error) {
 	}
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "ArozAD " + domain, Organization: []string{"ArozOS"}},
+		Subject:               pkix.Name{CommonName: ProductName + " " + domain, Organization: []string{"ArozOS"}},
 		NotBefore:             authorityStart,
 		NotAfter:              end.AddDate(20, 0, 0),
 		IsCA:                  true,
@@ -267,7 +267,7 @@ func (c *certificates) makeServer() (*tls.Certificate, error) {
 		common = names[0]
 	}
 	if len(common) > 64 {
-		common = "ArozAD"
+		common = ProductName
 	}
 	start := now().Add(-48 * time.Hour)
 	template := &x509.Certificate{

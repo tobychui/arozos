@@ -1,4 +1,4 @@
-package arozad
+package actdir
 
 import (
 	"encoding/base64"
@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"imuslab.com/arozos/mod/auth/arozad/ldapserver"
+	"imuslab.com/arozos/mod/auth/actdir/ldapserver"
 )
 
 /*
@@ -19,9 +19,8 @@ import (
 */
 
 const (
-	joinCodePrefix = "AROZAD1-"
-	maxJoinCode    = 8 << 10
-	maxAddresses   = 16
+	maxJoinCode  = 8 << 10
+	maxAddresses = 16
 )
 
 type joinCode struct {

@@ -11,7 +11,7 @@ import (
 
 // A name whose earlier account left files behind must not go to a stranger,
 // but the empty folders every account gets are nothing to keep
-func TestArozADFolderHasFiles(t *testing.T) {
+func TestActDirFolderHasFiles(t *testing.T) {
 	root := t.TempDir()
 	fsh := &filesystem.FileSystemHandler{
 		UUID:                  "user",
@@ -27,7 +27,7 @@ func TestArozADFolderHasFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]bool{"empty": false, "full": true, "nobody": false} {
-		if got := arozADFolderHasFiles(fsh, name); got != want {
+		if got := actDirFolderHasFiles(fsh, name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
@@ -36,7 +36,7 @@ func TestArozADFolderHasFiles(t *testing.T) {
 	}
 }
 
-func TestManagedByDirectoryWithoutArozAD(t *testing.T) {
+func TestManagedByDirectoryWithoutActDir(t *testing.T) {
 	if authAgent == nil {
 		t.Skip("no accounts in this test run")
 	}

@@ -20,7 +20,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 )
 
-const testBase = "dc=home,dc=arozad"
+const testBase = "dc=home,dc=test"
 
 type testIdentity string
 
@@ -246,7 +246,7 @@ func TestSearch(t *testing.T) {
 		{"one level", testBase, 1, "(objectClass=*)", 1, 0},
 		{"one level of people", "ou=people," + testBase, 1, "(objectClass=*)", 25, 0},
 		{"only the entry", person(3), 0, "(objectClass=*)", 1, 0},
-		{"other spelling of the base", "UID=User3, OU=PEOPLE, dc=home,dc=arozad", 0, "(objectClass=*)", 1, 0},
+		{"other spelling of the base", "UID=User3, OU=PEOPLE, dc=home,dc=test", 0, "(objectClass=*)", 1, 0},
 		{"by name", testBase, 2, "(&(objectClass=person)(uid=USER7))", 1, 0},
 		{"by group", testBase, 2, "(memberOf=cn=family,ou=groups," + testBase + ")", 25, 0},
 		{"start of the name", testBase, 2, "(uid=user1*)", 11, 0},

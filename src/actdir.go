@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"imuslab.com/arozos/mod/auth/arozad"
+	"imuslab.com/arozos/mod/auth/actdir"
 	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
 	prout "imuslab.com/arozos/mod/prouter"
@@ -16,23 +16,23 @@ import (
 )
 
 /*
-	arozad.go
+	actdir.go
 
-	Connects ArozAD (mod/auth/arozad) to the accounts of this server: the
+	Connects mod/auth/actdir to the accounts of this server: the
 	directory server that offers them over LDAP, and the membership in the
 	directory of another ArozOS. Everything is set up on its page in System
-	Settings > Security.
+	Settings > Security, where people know it as actdir.ProductName.
 */
 
-// arozADManager is nil when ArozAD could not start.
-var arozADManager *arozad.Manager
+// actDirManager is nil when it could not start.
+var actDirManager *actdir.Manager
 
-// ArozADInit runs before the file servers, whose sign-ins it may decide.
-func ArozADInit() {
-	m, err := arozad.New(arozad.Option{
-		Accounts: arozADAccounts{},
+// ActDirInit runs before the file servers, whose sign-ins it may decide.
+func ActDirInit() {
+	m, err := actdir.New(actdir.Option{
+		Accounts: actDirAccounts{},
 		Database: sysdb,
-		Folder:   filepath.Join("system", "arozad"),
+		Folder:   filepath.Join("system", "actdir"),
 		HostName: *host_name,
 		AllowIP: func(ip string) bool {
 			allowed, _ := authAgent.ValidateLoginIpAccess(ip)
@@ -58,10 +58,10 @@ func ArozADInit() {
 		},
 	})
 	if err != nil {
-		systemWideLogger.PrintAndLog("ArozAD", "ArozAD is not available", err)
+		systemWideLogger.PrintAndLog(actdir.ProductName, actdir.ProductName+" is not available", err)
 		return
 	}
-	arozADManager = m
+	actDirManager = m
 
 	authAgent.DirectoryAuth = m.SignIn
 	authAgent.DirectoryPassword = m.ChangePassword
@@ -73,11 +73,11 @@ func ArozADInit() {
 	}
 
 	registerSetting(settingModule{
-		Name:         "ArozAD",
+		Name:         actdir.ProductName,
 		Desc:         "Use the same accounts on several servers and apps",
 		IconPath:     "SystemAO/advance/img/small_icon.png",
 		Group:        "Security",
-		StartDir:     "SystemAO/advance/arozad.html",
+		StartDir:     "SystemAO/advance/actdir.html",
 		RequireAdmin: true,
 	})
 	adminRouter := prout.NewModuleRouter(prout.RouterOption{
@@ -89,8 +89,8 @@ func ArozADInit() {
 		},
 	})
 	for route, handler := range m.Routes() {
-		adminRouter.HandleFunc("/system/arozad/"+route, func(w http.ResponseWriter, r *http.Request) {
-			if !arozad.ReadOnlyRoute(route) {
+		adminRouter.HandleFunc("/system/actdir/"+route, func(w http.ResponseWriter, r *http.Request) {
+			if !actdir.ReadOnlyRoute(route) {
 				if r.Method != http.MethodPost {
 					utils.SendErrorResponse(w, "Use POST")
 					return
@@ -105,53 +105,53 @@ func ArozADInit() {
 	}
 }
 
-// ArozADShutdown ends the connections of apps and other servers.
-func ArozADShutdown() {
-	if arozADManager != nil {
-		arozADManager.Close()
+// ActDirShutdown ends the connections of apps and other servers.
+func ActDirShutdown() {
+	if actDirManager != nil {
+		actDirManager.Close()
 	}
 }
 
-// arozADAccounts are the accounts of this server.
-type arozADAccounts struct{}
+// actDirAccounts are the accounts of this server.
+type actDirAccounts struct{}
 
-func (arozADAccounts) ListUsers() []string             { return authAgent.ListUsers() }
-func (arozADAccounts) UserExists(username string) bool { return authAgent.UserExists(username) }
-func (arozADAccounts) CheckPassword(username, password string) bool {
+func (actDirAccounts) ListUsers() []string             { return authAgent.ListUsers() }
+func (actDirAccounts) UserExists(username string) bool { return authAgent.UserExists(username) }
+func (actDirAccounts) CheckPassword(username, password string) bool {
 	return authAgent.CheckPassword(username, password, nil) == nil
 }
-func (arozADAccounts) ChangePassword(username, password string) error {
+func (actDirAccounts) ChangePassword(username, password string) error {
 	return authAgent.ChangePassword(username, password)
 }
 
-func (arozADAccounts) Email(username string) string {
+func (actDirAccounts) Email(username string) string {
 	email := ""
 	sysdb.Read("register", "user/email/"+username, &email)
 	return email
 }
 
-func (arozADAccounts) Groups(username string) []string {
+func (actDirAccounts) Groups(username string) []string {
 	groups, _ := authAgent.GetUserGroups(username)
 	return groups
 }
 
-func (arozADAccounts) ListGroups() []arozad.Group {
-	list := []arozad.Group{}
+func (actDirAccounts) ListGroups() []actdir.Group {
+	list := []actdir.Group{}
 	for _, g := range permissionHandler.PermissionGroups {
-		list = append(list, arozad.Group{Name: g.Name, Admin: g.IsAdmin})
+		list = append(list, actdir.Group{Name: g.Name, Admin: g.IsAdmin})
 	}
 	return list
 }
 
-func (arozADAccounts) PasswordHash(username string) string {
+func (actDirAccounts) PasswordHash(username string) string {
 	hash, _ := authAgent.GetPasswordHash(username)
 	return hash
 }
-func (arozADAccounts) SetPasswordHash(username, hash string) error {
+func (actDirAccounts) SetPasswordHash(username, hash string) error {
 	return authAgent.SetPasswordHash(username, hash)
 }
 
-func (arozADAccounts) SetGroups(username string, groups []string) error {
+func (actDirAccounts) SetGroups(username string, groups []string) error {
 	if err := authAgent.SetUserGroups(username, groups); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (arozADAccounts) SetGroups(username string, groups []string) error {
 	return nil
 }
 
-func (arozADAccounts) DeleteUser(username string) error {
+func (actDirAccounts) DeleteUser(username string) error {
 	userinfo, err := userHandler.GetUserInfoFromUsername(username)
 	if err != nil {
 		return err
@@ -175,19 +175,19 @@ func (arozADAccounts) DeleteUser(username string) error {
 
 // HasFiles looks for files an earlier account of this name left on a drive
 // with a folder per user. Such a folder alone means nothing.
-func (arozADAccounts) HasFiles(username string) bool {
+func (actDirAccounts) HasFiles(username string) bool {
 	for _, fsh := range GetAllLoadedFsh() {
 		if fsh.Closed || fsh.FileSystemAbstraction == nil || !arozfs.HasUserFolders(fsh.Hierarchy) {
 			continue
 		}
-		if arozADFolderHasFiles(fsh, username) {
+		if actDirFolderHasFiles(fsh, username) {
 			return true
 		}
 	}
 	return false
 }
 
-func arozADFolderHasFiles(fsh *filesystem.FileSystemHandler, username string) bool {
+func actDirFolderHasFiles(fsh *filesystem.FileSystemHandler, username string) bool {
 	root, err := fsh.FileSystemAbstraction.VirtualPathToRealPath("/", username)
 	if err != nil || path.Base(filepath.ToSlash(root)) != username || !fsh.FileSystemAbstraction.FileExists(root) {
 		return false
