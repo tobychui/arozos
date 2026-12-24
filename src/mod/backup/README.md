@@ -466,6 +466,39 @@ What recovery records can and cannot do:
   10 %) can be repaired where it is damaged but not made again when it is
   gone completely.
 
+## When something goes wrong
+
+What the engine and the manager do so that one bad file, name, disk block or
+clock does not cost more than itself:
+
+- **A refused file does not stop a run.** Ten failed writes in a row make a
+  mirror run write a small test file (`backend.CheckWritable`): it goes on
+  when that works, and stops when the target is gone or full.
+- **A slow SMB server is waited for.** Its unsigned "still working" answers
+  are not taken for forged ones (`backend/smb/interim`; the SMB drives of
+  ArozOS use it too).
+- **The old copy goes last.** A moved file whose new copy fails keeps the old
+  one and its entry in the hash list.
+- **Restores compare content.** A file at the destination with the same size
+  and date is read and compared; damaged ones are what people restore for.
+  Damaged files and folders of the backup are listed and the rest is
+  restored. On a disk that ignores case, the second of two names that differ
+  only in case gets a new name.
+- **Content that changed under the same size and date** is stored in the new
+  snapshot; the run is marked once and the last good snapshot pinned. In a
+  mirror it stays a question for the guard.
+- **Damaged index files** make a backup store data again and keep every
+  recovery record until the repository is repaired.
+- **A download of a folder as ZIP** checks each file before it goes in and
+  lists damaged ones in `Missing files.txt` (`src/backup.zip.go`). When it
+  has to stop halfway, it cuts the connection.
+- **Two backups never share a folder**, whichever drive or link leads there
+  (`manager/places.go`). On drives with a folder per user, the same path is
+  a different folder for each of them.
+- **A clock that was ahead** does not hold schedules and checks back until
+  the time it showed (`fixClock`); one that is behind for the first minutes
+  after a start changes nothing.
+
 ## Design rules
 
 - **The engine imports nothing else from ArozOS.** Only `manager/` may; the

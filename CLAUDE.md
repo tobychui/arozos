@@ -581,6 +581,12 @@ Tools).
   [`src/backup.health.go`](src/backup.health.go). A drive that is not
   mounted makes `Resolve` wrap `ErrUnavailable`, so runs wait for it
   instead of failing.
+- **One bad file, name, disk block or clock costs only itself:** the rules are
+  in "When something goes wrong" of `mod/backup/README.md`. Names that are not
+  text or hold a backslash go through `source.FromOS` / `ToOS`, times through
+  `internal/times`, and every check whether two backup folders are the same
+  through `manager/places.go` (`findPlace`), which knows links and drives with
+  a folder per user.
 - **Server settings (`system:/`):** an admin-only source holding the
   server's `system/` folder, with databases in use exported first
   (`database.Opened`, `Export`), in
