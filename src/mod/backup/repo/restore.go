@@ -14,6 +14,7 @@ import (
 	"imuslab.com/arozos/mod/backup/internal/names"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/repo/pack"
+	"imuslab.com/arozos/mod/backup/scan"
 )
 
 // Conflict is what a restore does when the destination already has a
@@ -46,7 +47,7 @@ type RestoreResult struct {
 	Files     int64       `json:"files"`
 	Dirs      int64       `json:"dirs"`
 	Bytes     int64       `json:"bytes"`
-	Unchanged int64       `json:"unchanged"` // already there, same size and time
+	Unchanged int64       `json:"unchanged"` // already there with the same content
 	Skipped   int64       `json:"skipped"`   // different file there, left alone (Skip)
 	Renamed   int64       `json:"renamed"`   // restored under a new name (KeepBoth)
 	Links     int64       `json:"links"`     // symbolic links, which a destination cannot hold
@@ -75,9 +76,9 @@ func (rs *restorer) fileError(p, message string, err error) {
 }
 
 // Restore copies files of a snapshot into dst. Files already there with
-// the same size and time are left as they are; other files of the same
-// name are handled by ro.Conflict. Errors on single files are collected
-// and the restore goes on.
+// the same size, time and content are left as they are; other files of the
+// same name are handled by ro.Conflict. Errors on single files and folders
+// are collected and the restore goes on.
 func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree, opts *backup.Options, ro RestoreOptions) (*RestoreResult, error) {
 	if _, err := r.getCodec(); err != nil {
 		return nil, err
@@ -104,6 +105,12 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 		src, dst string
 		node     *Node
 	}
+	rs := &restorer{
+		r: r, dst: dst, ro: ro,
+		rep:  runner.New(opts, backup.NewRunID(opts.Now())),
+		lim:  runner.NewLimiter(opts.Limit),
+		prec: dst.Capabilities().ModTimePrecision,
+	}
 	var items []item
 	var files, size int64
 	for _, p := range paths {
@@ -119,6 +126,10 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 			rel = strings.TrimPrefix(strings.TrimPrefix(cp, base), "/")
 		}
 		n, err := r.Lookup(ctx, s, cp)
+		if errors.Is(err, backup.ErrCorrupt) && len(paths) > 1 {
+			rs.fileError(cp, "it cannot be read from the backup", err)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -127,13 +138,7 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 		}
 		items = append(items, item{src: cp, dst: joinPath(to, rel), node: n})
 		if n.Type == TypeDir {
-			if err := r.walkTree(ctx, cp, *n.Subtree, func(_ string, c *Node) error {
-				if c.Type == TypeFile {
-					files++
-					size += c.Size
-				}
-				return nil
-			}); err != nil {
+			if err := r.countTree(ctx, *n.Subtree, &files, &size); err != nil {
 				return nil, err
 			}
 		} else if n.Type == TypeFile {
@@ -141,24 +146,71 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 			size += n.Size
 		}
 	}
-	rs := &restorer{
-		r: r, dst: dst, ro: ro,
-		rep:  runner.New(opts, backup.NewRunID(opts.Now())),
-		lim:  runner.NewLimiter(opts.Limit),
-		prec: dst.Capabilities().ModTimePrecision,
-	}
 	rs.rep.Start(backup.PhaseApply, files, size)
 	defer rs.rep.End()
+	twins := twinFinder{}
 	for _, it := range items {
-		if err := rs.node(ctx, it.src, it.dst, it.node); err != nil {
+		if err := rs.node(ctx, it.src, it.dst, it.node, twins.seen(it.dst)); err != nil {
 			return &rs.res, err
 		}
 	}
 	return &rs.res, nil
 }
 
+// countTree adds up the files below a tree. A folder that cannot be read
+// counts nothing: the restore reports it.
+func (r *Repository) countTree(ctx context.Context, id pack.ID, files, size *int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	t, err := r.LoadTree(ctx, id)
+	if err != nil {
+		return ctx.Err()
+	}
+	for i := range t.Nodes {
+		switch c := &t.Nodes[i]; c.Type {
+		case TypeFile:
+			*files++
+			*size += c.Size
+		case TypeDir:
+			if err := r.countTree(ctx, *c.Subtree, files, size); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// twinFinder finds names that differ only in letter case, which are the
+// same name on many destinations.
+type twinFinder map[string]bool
+
+func (f twinFinder) seen(name string) bool {
+	k := scan.Fold(name)
+	was := f[k]
+	f[k] = true
+	return was
+}
+
+// taken reports whether what is at dst is not dst but its twin, restored
+// before it under a name in other letter case.
+func (rs *restorer) taken(ctx context.Context, dst string) bool {
+	dir, _ := path.Split(dst)
+	entries, err := rs.dst.ReadDir(ctx, strings.TrimSuffix(dir, "/"))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name == dst {
+			return false
+		}
+	}
+	return true
+}
+
 // node restores one node; it returns only errors that stop the restore.
-func (rs *restorer) node(ctx context.Context, src, dst string, n *Node) error {
+// twin is set when a name in other letter case was restored before it.
+func (rs *restorer) node(ctx context.Context, src, dst string, n *Node, twin bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -168,11 +220,11 @@ func (rs *restorer) node(ctx context.Context, src, dst string, n *Node) error {
 		rs.rep.Warning(src, "symbolic links are not restored; it pointed to "+n.Target)
 		return nil
 	case TypeFile:
-		rs.file(ctx, src, dst, n)
+		rs.file(ctx, src, dst, n, twin)
 		return ctx.Err()
 	}
 	if dst != "" {
-		target, ok := rs.dirTarget(ctx, src, dst, n)
+		target, ok := rs.dirTarget(ctx, src, dst, n, twin)
 		if !ok {
 			return ctx.Err()
 		}
@@ -188,9 +240,10 @@ func (rs *restorer) node(ctx context.Context, src, dst string, n *Node) error {
 		rs.fileError(src, "the folder cannot be read from the backup", err)
 		return ctx.Err()
 	}
+	twins := twinFinder{}
 	for i := range t.Nodes {
 		c := &t.Nodes[i]
-		if err := rs.node(ctx, joinPath(src, c.Name), joinPath(dst, c.Name), c); err != nil {
+		if err := rs.node(ctx, joinPath(src, c.Name), joinPath(dst, c.Name), c, twins.seen(c.Name)); err != nil {
 			return err
 		}
 	}
@@ -203,13 +256,14 @@ func (rs *restorer) node(ctx context.Context, src, dst string, n *Node) error {
 }
 
 // dirTarget decides where a folder goes when a file is in its way.
-func (rs *restorer) dirTarget(ctx context.Context, src, dst string, n *Node) (string, bool) {
+func (rs *restorer) dirTarget(ctx context.Context, src, dst string, n *Node, twin bool) (string, bool) {
 	info, err := rs.dst.Stat(ctx, dst)
-	if err != nil || info.IsDir {
+	twin = twin && err == nil && rs.taken(ctx, dst)
+	if err != nil || info.IsDir && !twin {
 		return dst, true
 	}
-	switch rs.ro.Conflict {
-	case KeepBoth:
+	switch {
+	case twin, rs.ro.Conflict == KeepBoth:
 		name, err := rs.freeName(ctx, dst, n.ModTime)
 		if err != nil {
 			rs.fileError(src, "no free name was found next to the file in the way", err)
@@ -217,7 +271,7 @@ func (rs *restorer) dirTarget(ctx context.Context, src, dst string, n *Node) (st
 		}
 		rs.res.Renamed++
 		return name, true
-	case Skip:
+	case rs.ro.Conflict == Skip:
 		rs.res.Skipped++
 		return "", false
 	}
@@ -233,24 +287,65 @@ func (rs *restorer) sameTime(a, b time.Time) bool {
 	return rs.prec > 0 && d <= rs.prec
 }
 
-func (rs *restorer) file(ctx context.Context, src, dst string, n *Node) {
+// sameContent compares a file at the destination with the backup, by the
+// ids of its chunks, so nothing but the file is read.
+func (rs *restorer) sameContent(ctx context.Context, dst string, n *Node) bool {
+	codec, err := rs.r.getCodec()
+	if err != nil {
+		return false
+	}
+	idx, err := rs.r.index(ctx)
+	if err != nil {
+		return false
+	}
+	rc, err := rs.dst.Get(ctx, dst, 0, -1)
+	if err != nil {
+		return false
+	}
+	defer rc.Close()
+	var buf []byte
+	for _, id := range n.Content {
+		loc, ok := idx.Lookup(id)
+		if !ok || ctx.Err() != nil {
+			return false
+		}
+		if int(loc.Length) > cap(buf) {
+			buf = make([]byte, loc.Length)
+		}
+		buf = buf[:loc.Length]
+		if _, err := io.ReadFull(rc, buf); err != nil || pack.ID(codec.ID(buf)) != id {
+			return false
+		}
+	}
+	n1, err := io.ReadFull(rc, make([]byte, 1))
+	return n1 == 0 && err == io.EOF
+}
+
+func (rs *restorer) file(ctx context.Context, src, dst string, n *Node, twin bool) {
 	info, err := rs.dst.Stat(ctx, dst)
+	twin = twin && err == nil && rs.taken(ctx, dst)
+	same := false
+	if err == nil && !twin && !info.IsDir && info.Size == n.Size && rs.sameTime(info.ModTime, n.ModTime) {
+		if same = rs.sameContent(ctx, dst, n); !same && ctx.Err() == nil {
+			rs.rep.Warning(src, "the file at the destination has the same size and date but other content, so it may be damaged")
+		}
+	}
 	switch {
 	case errors.Is(err, backend.ErrNotExist):
 	case err != nil:
 		rs.fileError(src, "the destination cannot be checked", err)
 		rs.rep.Add(1, n.Size, src)
 		return
-	case !info.IsDir && info.Size == n.Size && rs.sameTime(info.ModTime, n.ModTime):
+	case same:
 		rs.res.Unchanged++
 		rs.rep.Add(1, n.Size, src)
 		return
-	case rs.ro.Conflict == Skip:
+	case rs.ro.Conflict == Skip && !twin:
 		rs.res.Skipped++
 		rs.rep.Add(1, n.Size, src)
 		return
-	case rs.ro.Conflict == KeepBoth || info.IsDir:
-		if rs.ro.Conflict == Overwrite {
+	case rs.ro.Conflict == KeepBoth || twin || info.IsDir:
+		if rs.ro.Conflict == Overwrite && !twin {
 			rs.fileError(src, "a folder of the same name is in the way of this file", nil)
 			rs.rep.Add(1, n.Size, src)
 			return

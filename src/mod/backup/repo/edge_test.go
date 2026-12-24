@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/local"
 	"imuslab.com/arozos/mod/backup/backend/memory"
 	"imuslab.com/arozos/mod/backup/source"
@@ -83,6 +85,126 @@ func backupOf(t *testing.T, r *Repository, s source.Source, c *clock, bo BackupO
 		t.Fatalf("Backup: %v", err)
 	}
 	return res
+}
+
+func reopen(t *testing.T, s backend.Store) *Repository {
+	t.Helper()
+	r, err := Open(context.Background(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// A file whose size and date match the backup, but not its content, is
+// damaged: that is what somebody restores for.
+func TestRestoreOverDamagedFile(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t, memory.New(memory.Options{}), "").Repo
+	good := string(random(1, 3<<20))
+	s := &mapSource{files: map[string]string{"photo.jpg": good, "same.txt": "same", "empty": ""}}
+	snap := backupOf(t, r, s, &clock{baseTime}, BackupOptions{}).Snapshot
+	bad := []byte(good)
+	bad[2<<20] ^= 1
+	for _, c := range []struct {
+		conflict Conflict
+		want     RestoreResult
+		content  string
+		files    int
+	}{
+		{Overwrite, RestoreResult{Files: 1, Unchanged: 2}, good, 3},
+		{KeepBoth, RestoreResult{Files: 1, Unchanged: 2, Renamed: 1}, string(bad), 4},
+		{Skip, RestoreResult{Skipped: 1, Unchanged: 2}, string(bad), 3},
+	} {
+		dst := memory.New(memory.Options{ModTimePrecision: time.Second})
+		for n, b := range map[string][]byte{"photo.jpg": bad, "same.txt": []byte("same"), "empty": nil} {
+			write(t, dst, n, b)
+			if err := dst.SetModTime(ctx, n, baseTime); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rr, err := r.Restore(ctx, snap, dst, testOpts(nil), RestoreOptions{Conflict: c.conflict})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rr.Bytes = 0
+		if fmt.Sprint(*rr) != fmt.Sprint(c.want) {
+			t.Errorf("%s: %+v, want %+v", c.conflict, *rr, c.want)
+		}
+		if got := read(t, dst, "photo.jpg"); string(got) != c.content || len(dst.Files()) != c.files {
+			t.Errorf("%s: wrong content, or %d files instead of %d", c.conflict, len(dst.Files()), c.files)
+		}
+	}
+}
+
+// A folder that is damaged in the backup costs only what is in it.
+func TestRestorePastDamagedFolder(t *testing.T) {
+	ctx := context.Background()
+	store := memory.New(memory.Options{})
+	r := newRepo(t, store, "").Repo
+	c := &clock{baseTime}
+	s := &mapSource{files: map[string]string{"a/one.txt": "one", "b/two.txt": "two", "b/deep/x.txt": "x", "c/three.txt": "three"}}
+	backupOf(t, r, s, c, BackupOptions{})
+	// The changed folder is in a pack of its own.
+	s.files["b/new.txt"] = "new"
+	c.add(time.Hour)
+	snap := backupOf(t, r, s, c, BackupOptions{}).Snapshot
+	n, err := r.Lookup(ctx, snap, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, ok := r.idx.Lookup(*n.Subtree)
+	if !ok {
+		t.Fatal("the folder is not in the index")
+	}
+	damage(t, store, objectName(dataDir, ".pack", loc.Pack), int(loc.Offset+loc.Stored/2))
+	r = reopen(t, store)
+	for _, paths := range [][]string{nil, {"a", "b", "c"}, {"b/two.txt", "a", "c"}} {
+		dst := memory.New(memory.Options{ModTimePrecision: time.Second})
+		rr, err := r.Restore(ctx, snap, dst, testOpts(nil), RestoreOptions{Paths: paths})
+		if err != nil {
+			t.Errorf("%v: %v", paths, err)
+			continue
+		}
+		if len(rr.Errors) != 1 || !strings.HasPrefix(rr.Errors[0].Path, "b") || rr.Files != 2 {
+			t.Errorf("%v: %+v", paths, rr)
+		}
+	}
+	// Asked for alone, it is an error.
+	if _, err := r.Restore(ctx, snap, memory.New(memory.Options{}), testOpts(nil), RestoreOptions{Paths: []string{"b/two.txt"}}); err == nil {
+		t.Error("restoring a file of the damaged folder reported success")
+	}
+}
+
+// Names that differ only in letter case keep apart on a destination that
+// ignores it, whatever the conflict policy.
+func TestRestoreTwins(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t, memory.New(memory.Options{}), "").Repo
+	s := &mapSource{files: map[string]string{"A.txt": "first", "a.txt": "other", "Dir/x": "1", "dir/x": "2", "z": "z"}}
+	snap := backupOf(t, r, s, &clock{baseTime}, BackupOptions{}).Snapshot
+	for _, c := range []Conflict{Overwrite, KeepBoth, Skip} {
+		dst := memory.New(memory.Options{CaseInsensitive: true, ModTimePrecision: time.Second})
+		rr, err := r.Restore(ctx, snap, dst, testOpts(nil), RestoreOptions{Conflict: c})
+		if err != nil || rr.Files != 5 || rr.Renamed != 2 || len(rr.Errors) != 0 {
+			t.Errorf("%s: %+v, %v", c, rr, err)
+		}
+		var got []string
+		for _, b := range dst.Files() {
+			got = append(got, string(b))
+		}
+		sort.Strings(got)
+		if fmt.Sprint(got) != "[1 2 first other z]" {
+			t.Errorf("%s: the destination holds %v", c, got)
+		}
+	}
+	// Where case counts, nothing is renamed.
+	dst := memory.New(memory.Options{ModTimePrecision: time.Second})
+	for range 2 {
+		if rr, err := r.Restore(ctx, snap, dst, testOpts(nil), RestoreOptions{}); err != nil || rr.Renamed != 0 || rr.Files+rr.Unchanged != 5 {
+			t.Errorf("with case: %+v, %v", rr, err)
+		}
+	}
 }
 
 // The new name of a file with a long name fits, too.

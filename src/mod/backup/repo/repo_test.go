@@ -1003,10 +1003,16 @@ func TestHostileTree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Restore(ctx, s, tree, testOpts(nil), RestoreOptions{}); !errors.Is(err, backup.ErrCorrupt) {
-			t.Errorf("name %q: Restore = %v, want ErrCorrupt", name, err)
+		if rr, err := r.Restore(ctx, s, tree, testOpts(nil), RestoreOptions{}); err != nil || rr.Files != 0 || len(rr.Errors) != 1 {
+			t.Errorf("name %q: Restore = %+v, %v, want one error and no file", name, rr, err)
+		}
+		if _, err := r.LoadTree(ctx, id); !errors.Is(err, backup.ErrCorrupt) {
+			t.Errorf("name %q: LoadTree = %v, want ErrCorrupt", name, err)
 		}
 		tree.Close()
+		if entries, _ := os.ReadDir(filepath.Join(dst, "inside")); len(entries) > 0 {
+			t.Errorf("name %q: something was written", name)
+		}
 		if entries, _ := os.ReadDir(dst); len(entries) > 1 {
 			t.Errorf("name %q: something was written next to the destination", name)
 		}
