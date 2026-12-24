@@ -44,6 +44,7 @@ func executeShutdownSequence() {
 
 	//Shutdown the SMB server before the drives it serves
 	SMBServerShutdown()
+	ArozADShutdown()    //Connections of apps and joined servers
 	SyncthingShutdown() //Syncthing writes into the drives too
 
 	//Shutdown authAgent

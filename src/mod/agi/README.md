@@ -371,7 +371,9 @@ as `oldPassword` (even for an administrator; wrong guesses are slowed down like
 failed logins); an administrator sets anyone else's without it. Other users get
 `PermissionDenied` for someone else's account; a wrong current password, an
 unknown user or an empty new password throw `AGIError`. In a cluster the change
-also reaches the identity origin.
+also reaches the identity origin. On a server joined to an ArozAD directory,
+people change the password of a directory account there with it, and nobody
+can set someone else's.
 
 ```javascript
 changeUserPassword(USERNAME, "NewPass", "OldPass");

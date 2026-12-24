@@ -236,7 +236,7 @@
         {
           "name": "changeUserPassword",
           "sig": "changeUserPassword(username, newPassword, oldPassword)",
-          "desc": "Change a password; returns true. Your own password needs the current one as oldPassword (even for an administrator; wrong guesses are slowed down like failed logins). An administrator sets anyone else's without it; other users get PermissionDenied. A wrong current password, an unknown user or an empty new password throw AGIError. In a cluster the change also reaches the identity origin.",
+          "desc": "Change a password; returns true. Your own password needs the current one as oldPassword (even for an administrator; wrong guesses are slowed down like failed logins). An administrator sets anyone else's without it; other users get PermissionDenied. A wrong current password, an unknown user or an empty new password throw AGIError. In a cluster the change also reaches the identity origin. On a server joined to an ArozAD directory, people change the password of a directory account there with it, and nobody can set someone else's.",
           "ret": "bool",
           "since": "4.3",
           "example": "changeUserPassword(USERNAME, \"NewPass\", \"OldPass\");\nif (userIsAdmin()) changeUserPassword(\"alice\", \"Temp1234\");"

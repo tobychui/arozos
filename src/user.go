@@ -16,6 +16,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -319,6 +320,15 @@ func user_handleUserEdit(w http.ResponseWriter, r *http.Request) {
 				//The user want to unset himself from administrator group
 				//Reject the operation as this will cause system lockdown
 				utils.SendErrorResponse(w, "You are the only administrator. You cannot remove yourself from the administrator group.")
+				return
+			}
+		}
+
+		//The groups of an account of a directory are set there
+		if managedByDirectory(username) {
+			current, _ := authAgent.GetUserGroups(username)
+			if !slices.Equal(slices.Sorted(slices.Values(current)), slices.Sorted(slices.Values(newGroupKeys))) {
+				utils.SendErrorResponse(w, "This account belongs to a directory. Change its groups on the directory server.")
 				return
 			}
 		}
