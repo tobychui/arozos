@@ -144,14 +144,23 @@ func (h *testHost) start(t *testing.T) {
 	h.Manager, h.testAccounts.m = m, m
 }
 
+var givenPorts sync.Map
+
+// freePort returns a port nothing listens on. The system may name the same one
+// twice in a row, so the ones given out before are left out.
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		l.Close()
+		if _, given := givenPorts.LoadOrStore(port, true); !given {
+			return port
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 // newDirectoryHost makes a directory server with a few people
@@ -161,7 +170,14 @@ func newDirectoryHost(t *testing.T) *testHost {
 	h.add("admin", "admin-pw", "administrator")
 	h.add("alice", "alice-pw", "family", "guests")
 	h.add("bob", "bob-pw", "guests")
-	if err := h.SetServer(ServerSettings{Enabled: true, Domain: "home.arozad", Address: "127.0.0.1", PlainPort: freePort(t), SecurePort: freePort(t)}); err != nil {
+	var err error
+	for try := 0; try < 5; try++ {
+		err = h.SetServer(ServerSettings{Enabled: true, Domain: "home.arozad", Address: "127.0.0.1", PlainPort: freePort(t), SecurePort: freePort(t)})
+		if !isProblem(err, "portbusy") { //Another program was faster
+			break
+		}
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	return h
