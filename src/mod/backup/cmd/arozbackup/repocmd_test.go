@@ -377,3 +377,20 @@ func TestServe(t *testing.T) {
 		t.Errorf("writable open = %v", err)
 	}
 }
+
+// A web page that points a name of its own at this computer gets nothing.
+func TestServeLocalOnly(t *testing.T) {
+	h := localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for host, want := range map[string]int{
+		"127.0.0.1:8099": 200, "localhost:8099": 200, "LOCALHOST": 200, "[::1]:8099": 200, "127.0.0.1": 200,
+		"evil.example:8099": 403, "evil.example": 403, "192.168.1.5:8099": 403, "": 403, "localhost.evil.example": 403,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("host %q: %d, want %d", host, w.Code, want)
+		}
+	}
+}

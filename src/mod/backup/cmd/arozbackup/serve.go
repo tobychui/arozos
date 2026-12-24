@@ -61,7 +61,12 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if err != nil {
 		return fail(stderr, err)
 	}
-	srv := &http.Server{Handler: snapshotHandler(sfs), ReadHeaderTimeout: 30 * time.Second}
+	handler := snapshotHandler(sfs)
+	local := false
+	if a, ok := ln.Addr().(*net.TCPAddr); ok && a.IP.IsLoopback() {
+		handler, local = localOnly(handler), true
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -70,16 +75,32 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}()
 	host := ln.Addr().String()
 	fmt.Fprintf(stdout, "Serving %s read-only at http://%s/\n", pos[0], host)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		if ip := net.ParseIP(h); ip == nil || !ip.IsLoopback() {
-			fmt.Fprintln(stdout, "Warning: anyone who can reach this address can read the backup.")
-		}
+	if !local {
+		fmt.Fprintln(stdout, "Warning: anyone who can reach this address can read the backup.")
 	}
 	fmt.Fprintln(stdout, "Press Ctrl+C to stop.")
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fail(stderr, err)
 	}
 	return exitOK
+}
+
+// localOnly refuses requests made to a name of the internet. A web page
+// could otherwise point its own name at this computer and read the backup
+// through the browser.
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		host := req.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		if ip := net.ParseIP(host); !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
+			http.Error(w, "Open this page at localhost or 127.0.0.1.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, req)
+	})
 }
 
 // snapshotHandler answers browsers with plain pages and WebDAV clients
