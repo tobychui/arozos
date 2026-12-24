@@ -131,6 +131,10 @@ libraries in `vendor/` are all the viewers use.
   `fetchJSON` gives up on any non-JSON reply.
 - pdf.js resolves URLs against the page, not `<base>`: the worker, cMaps and
   the file are passed as absolute URLs.
+- `viewer.pdf.js` draws through one queue (`drawNext`): pages in view, printing,
+  then thumbnails, never two at once. Two drawings of the same pdf.js page at
+  the same time leave a white page when it holds a big picture, so do not call
+  `page.render()` anywhere else.
 - Markdown goes through marked, then an allow-list sanitizer (scripts, event
   attributes and `javascript:` links are dropped).
 - The PDF Viewer app runs a copy of `viewer.pdf.js` (`PDF Viewer/js/reader.pdf.js`,

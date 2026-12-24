@@ -121,7 +121,7 @@ window.PE = window.PE || {};
         box.appendChild(inner);
         card.appendChild(box);
         card.appendChild(PE.el('div', 'n'));
-        card._t = { id: p.id, box: box, inner: inner, under: under, canvas: canvas, over: over, objs: objs, sig: '', drawn: false, token: 0 };
+        card._t = { id: p.id, box: box, inner: inner, under: under, canvas: canvas, over: over, objs: objs, sig: '', drawn: false, near: false, token: 0 };
         return card;
     }
 
@@ -145,6 +145,21 @@ window.PE = window.PE || {};
             x.style.height = d.H * s + 'px';
         });
         card.querySelector('.n').textContent = k + 1;
+    }
+
+    /* Halves the picture until it is close to the wanted size, one big step would look jagged */
+    function shrinkInto(c, src) {
+        var w = src.width, h = src.height;
+        while (w > c.width * 2) {
+            var half = document.createElement('canvas');
+            half.width = Math.ceil(w / 2);
+            half.height = Math.ceil(h / 2);
+            half.getContext('2d').drawImage(src, 0, 0, w, h, 0, 0, half.width, half.height);
+            src = half;
+            w = half.width;
+            h = half.height;
+        }
+        c.getContext('2d').drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
     }
 
     function drawThumb(card) {
@@ -172,18 +187,35 @@ window.PE = window.PE || {};
             return;
         }
         D.pdfPage(k).then(function (page) {
-            if (token !== t.token) {
-                return;
-            }
-            var vp = page.getViewport({ scale: s * dpr, rotation: D.totalRot(p) });
             var off = document.createElement('canvas');
-            off.width = Math.ceil(vp.width);
-            off.height = Math.ceil(vp.height);
-            return page.render({ canvasContext: off.getContext('2d'), viewport: vp, background: 'rgba(0,0,0,0)', intent: document.hidden ? 'print' : 'display' }).promise.then(function () {
+            var copied = false;
+            return D.draw('thumb', page, function () {
                 if (token !== t.token) {
+                    return null;
+                }
+                if (!t.near) {
+                    //scrolled away while it waited, the observer asks again when it is back
+                    t.drawn = false;
+                    return null;
+                }
+                var vp = page.getViewport({ scale: s * dpr, rotation: D.totalRot(p) });
+                off.width = Math.ceil(vp.width);
+                off.height = Math.ceil(vp.height);
+                //a page on the screen only has to be scaled down, Edit PDF's changes included
+                var big = V.drawnCanvas(p);
+                if (big && big.width >= off.width) {
+                    shrinkInto(off, big);
+                    copied = true;
+                    return null;
+                }
+                return { canvasContext: off.getContext('2d'), viewport: vp, background: 'rgba(0,0,0,0)' };
+            }).then(function (drawn) {
+                if (!(drawn || copied) || token !== t.token) {
                     return;
                 }
-                PE.textedit.patchCanvas(off, k, s * dpr);
+                if (drawn) {
+                    PE.textedit.patchCanvas(off, k, s * dpr);
+                }
                 t.canvas.width = off.width;
                 t.canvas.height = off.height;
                 t.canvas.getContext('2d').drawImage(off, 0, 0);
@@ -201,6 +233,7 @@ window.PE = window.PE || {};
             }
             thumbObserver = new IntersectionObserver(function (entries) {
                 entries.forEach(function (e) {
+                    e.target._t.near = e.isIntersecting;
                     if (e.isIntersecting) {
                         drawThumb(e.target);
                     }
