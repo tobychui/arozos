@@ -628,6 +628,37 @@ Tools).
   vault folder never overlaps a backup, and only encrypted versioned
   backups may target a vault (`checkVaultTarget`).
 
+## What ArozAD is
+
+ArozAD offers the users and permission groups of one ArozOS server as a
+directory over LDAP, so other ArozOS servers, NAS boxes and apps sign people
+in with them. Off by default; System Settings > Security & Auth > ArozAD. It is
+not a Windows domain.
+
+- **Where it lives:** [`src/mod/auth/arozad/`](src/mod/auth/arozad/) (read its
+  `README.md` first, `PROPOSAL.md` for the reasons), with the LDAP protocol in
+  its `ldapserver/`; wiring and the `/system/arozad/*` endpoints in
+  [`src/arozad.go`](src/arozad.go), the page in
+  [`arozad.html`](src/web/SystemAO/advance/arozad.html).
+- **Three roles:** on its own, directory server, or joined to one with a join
+  code. Never two at once, and not next to a cluster identity origin on
+  another node.
+- **Joined server:** `AuthAgent.DirectoryAuth` decides sign-ins for every
+  name without a local account of its own. Accounts of the directory are
+  mirrored at the first sign-in, follow its groups through a mapping the
+  administrator picks, and are removed when they leave it; their name is then
+  held until an administrator releases it, as their files stay.
+- **Passwords and groups of a managed account cannot be changed here.** Change
+  passwords through `AuthAgent.ChangePassword` (an administrator, refused for
+  managed accounts) or `ChangeOwnPassword` (the owner, with the old password,
+  which reaches the directory), never by writing the hash. Ask
+  `managedByDirectory` before changing groups.
+- **The LDAP page** ([`src/mod/auth/ldap/`](src/mod/auth/ldap/)) is something
+  else: it signs people in from a foreign LDAP server through a button on the
+  login page.
+- **`ldapserver` parses input of anybody on the network:** limits and tests
+  in `parse_test.go` for everything new, also with `GOARCH=386`.
+
 ## What the built-in SMB server is
 
 A pure Go SMB 2.1 to 3.1.1 server, so Windows Explorer can open ArozOS drives
@@ -1035,6 +1066,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
 - [`src/mod/backup/`](src/mod/backup/) — the Backup Center engine (mirror / sync, and the versioned repository in `repo/`), its ArozOS side `manager/`, and `cmd/arozbackup`, the restore command that ships with releases and runs without a server (see "What Backup Center is"). The engine must not import the rest of ArozOS (only `manager/` may; `imports_test.go` enforces it), and the command never makes backups. Read its `README.md`, `FORMAT.md` and `PROPOSAL.md` (decisions in section 11).
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
+- [`src/mod/auth/arozad/`](src/mod/auth/arozad/) — ArozAD: the LDAP directory server and joining another ArozOS (see "What ArozAD is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
 - [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).
 - [`src/mod/netguard/`](src/mod/netguard/) — keeps connections that a non-admin causes off the local network (loopback, private, link local and other special purpose addresses, checked when dialling, so redirects and DNS rebinding are covered). The downloader and the AGI `http` library dial through `netguard.Dialer`; use it for any new feature that connects to a host a user typed in.
