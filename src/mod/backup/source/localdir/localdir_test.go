@@ -244,22 +244,36 @@ func TestKindString(t *testing.T) {
 	}
 }
 
-func TestBackslashNamesOnUnix(t *testing.T) {
+func TestOddNamesOnUnix(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("backslash is a separator on Windows")
+		t.Skip("a backslash is a separator on Windows")
 	}
 	dir := t.TempDir()
-	write(t, dir, `odd\name.txt`, "z")
+	for _, n := range []string{`odd\name.txt`, "caf\xe9/caf\xe8.txt"} {
+		p := filepath.Join(dir, n)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Skipf("this disk refuses names that are not UTF-8: %v", err)
+		}
+		if err := os.WriteFile(p, []byte(n), 0o644); err != nil {
+			t.Skipf("this disk refuses names that are not UTF-8: %v", err)
+		}
+	}
 	d := openDir(t, dir)
 	all := walk(t, d, "")
-	if _, ok := all[`odd\name.txt`]; !ok {
-		t.Fatalf("Walk did not report the backslash name: %v", keys(all))
+	for p, body := range map[string]string{"odd\uf05cname.txt": `odd\name.txt`, "caf\uf0e9/caf\uf0e8.txt": "caf\xe9/caf\xe8.txt"} {
+		if _, ok := all[p]; !ok {
+			t.Fatalf("Walk did not report %q: %v", p, keys(all))
+		}
+		rc, err := d.Open(context.Background(), p)
+		if err != nil {
+			t.Fatalf("Open(%q): %v", p, err)
+		}
+		got, _ := io.ReadAll(rc)
+		rc.Close()
+		if string(got) != body {
+			t.Errorf("%q holds %q", p, got)
+		}
 	}
-	rc, err := d.Open(context.Background(), `odd\name.txt`)
-	if err != nil {
-		t.Fatalf("Open(backslash name): %v", err)
-	}
-	rc.Close()
 }
 
 func TestReadDir(t *testing.T) {

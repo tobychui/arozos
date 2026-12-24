@@ -23,7 +23,7 @@ everything a backup holds is described here, in plain files.
 
 | Item | Rule |
 |---|---|
-| Names | Relative, `/`-separated paths. No empty, `.` or `..` elements, no NUL, no `\`. Compared byte for byte (backends on case-insensitive systems are flagged as such, see `backend.Capabilities`). |
+| Names | Relative, `/`-separated paths. No empty, `.` or `..` elements, no NUL, no `\`, valid UTF-8 (2.2 says how other names are written). Compared byte for byte (backends on case-insensitive systems are flagged as such, see `backend.Capabilities`). |
 | Text | UTF-8. JSON files have no byte order mark. |
 | Times | RFC 3339 in UTC, with fractional seconds where known, such as `2026-12-14T10:00:00.123456789Z`. Modification times before 1678 or after 2261 are written as the nearest time in that range. |
 | Hashes | SHA-256, written as 64 lowercase hex characters, unless a section says otherwise. |
@@ -42,8 +42,21 @@ elements byte by byte; a path comes right before everything inside it. So
 
 *Folded* path order compares the case-folded form of each element instead:
 every character mapped to upper case and then to lower case (Unicode simple
-case mapping). It is used for targets that ignore case, where `Photo.JPG`
-and `photo.jpg` are the same file.
+case mapping), except U+0130 and U+0131, the dotted capital and the dotless
+small i of Turkish, which stay as they are. It is used for targets that ignore
+case, where `Photo.JPG` and `photo.jpg` are the same file.
+
+### 2.2 Names that are not text
+
+On Linux a file name may hold a `\` or bytes that are not UTF-8. Such a byte
+is written as the private use character U+F000 plus its value, as WSL does on
+Windows disks: `\` is U+F05C, the byte E9 is U+F0E9. The characters U+F05C and
+U+F080 to U+F0FF of a name on disk are themselves written this way, byte by
+byte, so every name has exactly one written form. On Unix, a program that
+restores turns the characters back into bytes, and refuses a name whose
+written form would then be another one. On Windows only half surrogate pairs
+are treated like this (the three bytes ED A0..BF 80..BF); all other names are
+kept, and the characters stay in the name.
 
 ## 3. The `.arozbackup` folder
 
@@ -584,7 +597,7 @@ A tree blob is JSON:
 
 | Field | Meaning |
 |---|---|
-| `name` | One path element. Not empty, not `.` or `..`, no `/`, no NUL, at most 1024 bytes. |
+| `name` | One path element. Not empty, not `.` or `..`, no `/`, no `\`, no NUL, valid UTF-8 (2.2), at most 1024 bytes. |
 | `type` | `file`, `dir` or `symlink`. |
 | `size` | Files: the size in bytes, equal to the sum of the lengths of `content`. |
 | `mtime` | The modification time. |

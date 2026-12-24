@@ -117,6 +117,7 @@ var invalidNames = []string{
 	"a/",
 	"a\x00b",
 	`a\b`,
+	"caf\xe9",
 	"x" + backend.TempMarker + "0001",
 }
 

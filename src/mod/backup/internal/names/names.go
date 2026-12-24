@@ -8,47 +8,39 @@ package names
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 // ErrInvalid is returned for a name that breaks the rules below.
 var ErrInvalid = errors.New("invalid name")
 
-// Rules picks which characters a name may contain besides the universal ones.
-type Rules struct {
-	// AllowBackslash accepts '\' inside an element. Backends never do: on
-	// Windows, SMB and in most remote protocols it is a separator. Sources on
-	// Unix do, because a file there may really have a backslash in its name.
-	AllowBackslash bool
-}
-
-// Strict is the rule set backends use.
-var Strict = Rules{}
-
 // Valid reports whether name is a valid, non-empty name: relative, slash
-// separated, without empty, "." or ".." elements and without NUL bytes.
-func (r Rules) Valid(name string) error {
+// separated, valid UTF-8, without empty, "." or ".." elements and without NUL
+// bytes or backslashes. Backslashes are separators on Windows, on SMB shares
+// and in some protocols; names that have one on disk go through Escape.
+func Valid(name string) error {
 	if name == "" {
 		return ErrInvalid
 	}
-	return r.check(name)
+	return check(name)
 }
 
 // ValidDir is like Valid but also accepts "", meaning the root.
-func (r Rules) ValidDir(dir string) error {
+func ValidDir(dir string) error {
 	if dir == "" {
 		return nil
 	}
-	return r.check(dir)
+	return check(dir)
 }
 
-func (r Rules) check(name string) error {
+func check(name string) error {
 	if strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") {
 		return ErrInvalid
 	}
-	if strings.IndexByte(name, 0) >= 0 {
+	if strings.IndexByte(name, 0) >= 0 || strings.IndexByte(name, '\\') >= 0 {
 		return ErrInvalid
 	}
-	if !r.AllowBackslash && strings.IndexByte(name, '\\') >= 0 {
+	if !utf8.ValidString(name) {
 		return ErrInvalid
 	}
 	for _, elem := range strings.Split(name, "/") {
@@ -72,7 +64,7 @@ func ListDir(prefix string) (string, error) {
 		return "", nil
 	}
 	dir := prefix[:i]
-	if err := Strict.Valid(dir); err != nil {
+	if err := Valid(dir); err != nil {
 		return "", err
 	}
 	return dir, nil

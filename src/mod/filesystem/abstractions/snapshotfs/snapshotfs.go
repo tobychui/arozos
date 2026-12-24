@@ -186,7 +186,7 @@ type parsed struct {
 }
 
 func parseRealPath(rpath string) (parsed, error) {
-	p := path.Clean(arozfs.ToSlash(strings.TrimSpace(rpath)))
+	p := path.Clean(arozfs.ToSlash(rpath))
 	if !strings.HasPrefix(p, realPrefix+"/") {
 		return parsed{}, arozfs.ErrRpathResolveFailed
 	}
@@ -454,7 +454,7 @@ func (s *SnapshotFileSystem) VirtualPathToRealPath(subpath string, username stri
 	if !validUsername(username) {
 		return "", arozfs.ErrVpathResolveFailed
 	}
-	subpath = arozfs.ToSlash(strings.TrimSpace(subpath))
+	subpath = arozfs.ToSlash(subpath)
 	subpath = strings.TrimPrefix(subpath, s.UUID+":")
 	return realPath(username, subpath), nil
 }

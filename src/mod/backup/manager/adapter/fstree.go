@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/names"
 	"imuslab.com/arozos/mod/backup/internal/times"
 	"imuslab.com/arozos/mod/backup/source"
 	"imuslab.com/arozos/mod/filesystem"
@@ -434,6 +435,9 @@ func (t *fsTree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error
 		if backend.IsTemp(d.Name()) || (!d.IsDir() && !d.Type().IsRegular()) {
 			continue
 		}
+		if backend.ValidName(d.Name()) != nil {
+			continue // no backup writes such a name, and a drive cannot open it
+		}
 		fi, err := d.Info()
 		if err != nil {
 			continue // removed while listing
@@ -528,11 +532,23 @@ func newFSSource(f Folder) (*fsSource, error) {
 	return &fsSource{fs: f.FS, root: root}, nil
 }
 
-func (s *fsSource) full(p string) string {
-	if p == "" {
-		return s.root
+// full is the real path of p in the drive.
+func (s *fsSource) full(p string) (string, error) {
+	if err := source.ValidDir(p); err != nil {
+		return "", err
 	}
-	return path.Join(s.root, p)
+	if p == "" {
+		return s.root, nil
+	}
+	name, ok := names.Unescape(p)
+	if !ok {
+		return "", &fs.PathError{Op: "open", Path: p, Err: source.ErrNotExist}
+	}
+	if strings.ContainsRune(name, '\\') {
+		// Drives take it for a separator, so another file would be read.
+		return "", fmt.Errorf("%w: a file with a backslash in its name cannot be read over the network; rename it", source.ErrInvalidPath)
+	}
+	return path.Join(s.root, name), nil
 }
 
 func sourceEntry(p string, fi fs.FileInfo) source.Entry {
@@ -550,9 +566,13 @@ func (s *fsSource) Stat(ctx context.Context, p string) (source.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return source.Entry{}, err
 	}
-	fi, err := s.fs.Stat(s.full(p))
+	full, err := s.full(p)
 	if err != nil {
-		if isMissing(s.fs, s.full(p), err) {
+		return source.Entry{}, err
+	}
+	fi, err := s.fs.Stat(full)
+	if err != nil {
+		if isMissing(s.fs, full, err) {
 			return source.Entry{}, &fs.PathError{Op: "stat", Path: p, Err: source.ErrNotExist}
 		}
 		return source.Entry{}, err
@@ -568,11 +588,16 @@ func (s *fsSource) Open(ctx context.Context, p string) (io.ReadCloser, error) {
 	if e.Kind != source.KindFile {
 		return nil, fmt.Errorf("open %s: %w", p, source.ErrNotRegular)
 	}
-	return s.fs.ReadStream(s.full(p))
+	full, err := s.full(p)
+	if err != nil {
+		return nil, err
+	}
+	return s.fs.ReadStream(full)
 }
 
 func (s *fsSource) ReadDir(ctx context.Context, dir string) ([]source.Entry, error) {
-	if err := source.ValidDir(dir); err != nil {
+	full, err := s.full(dir)
+	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -587,7 +612,7 @@ func (s *fsSource) ReadDir(ctx context.Context, dir string) ([]source.Entry, err
 			return nil, fmt.Errorf("read directory %s: %w", dir, source.ErrNotDir)
 		}
 	}
-	entries, err := s.fs.ReadDir(s.full(dir))
+	entries, err := s.fs.ReadDir(full)
 	if err != nil {
 		return nil, err
 	}
@@ -597,7 +622,7 @@ func (s *fsSource) ReadDir(ctx context.Context, dir string) ([]source.Entry, err
 		if err != nil {
 			continue // removed while listing
 		}
-		out = append(out, sourceEntry(path.Join(dir, d.Name()), fi))
+		out = append(out, sourceEntry(path.Join(dir, names.Escape(d.Name())), fi))
 	}
 	return out, nil
 }

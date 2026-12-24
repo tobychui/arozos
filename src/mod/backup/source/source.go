@@ -4,9 +4,9 @@
 // ships source/localdir for a local folder; hosts supply their own, such as
 // ArozOS, whose source checks the job owner's read permission on every call.
 //
-// Paths are relative and slash-separated, like backend names. On Unix a path
-// element may contain a backslash, because a file there can really have one
-// in its name; everything else follows the backend rules.
+// Paths are relative and slash-separated and follow the rules for backend
+// names: valid UTF-8 without backslashes. A source whose files have other
+// names passes them through FromOS, and ToOS on the way back.
 package source
 
 import (
@@ -14,7 +14,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"runtime"
 	"sort"
 	"time"
 
@@ -87,18 +86,27 @@ type Source interface {
 	Close() error
 }
 
-// Rules are the path rules of this system: backslashes are allowed inside an
-// element everywhere but on Windows, where they are separators.
-var Rules = names.Rules{AllowBackslash: runtime.GOOS != "windows"}
+// FromOS turns a name (or slash-separated path) as a disk of this system
+// holds it into a valid path: what does not fit the rules becomes placeholder
+// characters.
+func FromOS(name string) string {
+	return names.FromOS(name)
+}
+
+// ToOS turns a path from FromOS back into the exact name on disk. ok is false
+// for a path FromOS cannot have made.
+func ToOS(p string) (name string, ok bool) {
+	return names.ToOS(p)
+}
 
 // ValidPath checks a non-empty source path.
 func ValidPath(p string) error {
-	return Rules.Valid(p)
+	return names.Valid(p)
 }
 
 // ValidDir checks a directory path; "" is the root.
 func ValidDir(dir string) error {
-	return Rules.ValidDir(dir)
+	return names.ValidDir(dir)
 }
 
 // Walk calls fn for every entry below dir ("" for the whole source), not for

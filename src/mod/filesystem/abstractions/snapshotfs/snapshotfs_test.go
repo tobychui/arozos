@@ -125,6 +125,11 @@ func TestPaths(t *testing.T) {
 			t.Errorf("bob turned alice's path %s into his", real)
 		}
 	}
+	// A name may end with a space.
+	spaced := "snapshots:/Fixture/" + newest + "/docs/note "
+	if back, err := d.RealPathToVirtualPath(rp(t, d, "alice", spaced), "alice"); err != nil || back != spaced {
+		t.Errorf("%q came back as %q, %v", spaced, back, err)
+	}
 	// Request input joined onto a real path cannot reach another user.
 	real := rp(t, d, "alice", "snapshots:/")
 	for _, bad := range []string{real + "/../" + "bob", realPrefix + "/0000-bob/Bob's", "files/" + real, ""} {

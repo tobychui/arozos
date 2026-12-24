@@ -571,7 +571,7 @@ func handleBackupFileVersions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	vpath := strings.TrimSpace(r.FormValue("path"))
+	vpath := r.FormValue("path")
 	if vpath == "" || !strings.Contains(vpath, ":/") {
 		utils.SendErrorResponse(w, "Give a path on a drive")
 		return
@@ -684,7 +684,7 @@ func handleBackupInspect(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	vpath := strings.TrimSpace(r.FormValue("path"))
+	vpath := r.FormValue("path")
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
 	in, err := backupManager.Inspect(ctx, userinfo.Username, vpath, r.FormValue("passphrase"), r.FormValue("kit"))

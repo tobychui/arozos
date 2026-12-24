@@ -189,7 +189,9 @@ func TestAdapter(t *testing.T) {
 The suite checks what backups depend on: a failed or cancelled write never
 leaves a partial object and keeps the previous one, sizes are exact, ranges
 are strict, listings hide objects still being written, and bad names
-(absolute, `..`, NUL, backslash) are refused everywhere.
+(absolute, `..`, NUL, backslash, not UTF-8) are refused everywhere. Files on
+a Unix disk may have such names all the same: `source.FromOS` and `ToOS`
+write them with placeholder characters and turn them back (FORMAT.md 2.2).
 
 A mirror run:
 

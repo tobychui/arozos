@@ -470,6 +470,25 @@ func TestMissingOnVagueDrives(t *testing.T) {
 	}
 }
 
+// A backslash or a byte that is not UTF-8 in the name of a file on a server.
+func TestOddNamesOnNetworkSource(t *testing.T) {
+	s := &fsSource{fs: networkFolder(t).FS, root: "/srv/data"}
+	for p, want := range map[string]string{
+		"a/b.txt":           "/srv/data/a/b.txt",
+		"caf\uf0e9.txt":     "/srv/data/caf\xe9.txt",
+		"box\uf001.txt":     "/srv/data/box\uf001.txt",
+		"..\uf05c..\uf05cx": "", // would be read as ../../x
+		"a\uf05cb.txt":      "",
+		"../x":              "",
+		`a\b`:               "",
+	} {
+		got, err := s.full(p)
+		if got != want || (err != nil) != (want == "") {
+			t.Errorf("full(%q) = %q, %v, want %q", p, got, err, want)
+		}
+	}
+}
+
 func TestReadOnlyTargetIsNotCreated(t *testing.T) {
 	for _, f := range []Folder{networkFolder(t), localFolder(t)} {
 		f.Root += "/not-there"

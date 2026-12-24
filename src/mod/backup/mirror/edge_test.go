@@ -2,6 +2,7 @@ package mirror
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend/local"
+	"imuslab.com/arozos/mod/backup/backend/memory"
 	"imuslab.com/arozos/mod/backup/source"
 	"imuslab.com/arozos/mod/backup/source/localdir"
 )
@@ -65,6 +67,30 @@ func (s mapSource) Stat(_ context.Context, p string) (source.Entry, error) {
 
 func (s mapSource) Close() error { return nil }
 
+// runMap runs the target of the environment against a map source.
+func (e *env) runMap(s mapSource) *Result {
+	e.t.Helper()
+	e.now = e.now.Add(time.Minute)
+	r, err := e.target.Run(e.ctx, s, e.opts, RunOptions{Source: "test"})
+	if err != nil {
+		e.t.Fatalf("Run: %v", err)
+	}
+	return r
+}
+
+// Names no backup can store cost only themselves.
+func TestInvalidSourceNames(t *testing.T) {
+	e := newEnv(t, DefaultSettings(ModeMirror), memory.Options{})
+	s := mapSource{"ok.txt": "ok"}
+	for i := range maxTargetFailures + 5 {
+		s[fmt.Sprintf("a\\%d", i)] = "x"
+	}
+	r := e.runMap(s)
+	if r.Status != StatusErrors || r.Counts.Copied != 1 || int(r.Counts.Failed) != len(s)-1 {
+		t.Errorf("%s, %+v", r.Status, r.Counts)
+	}
+}
+
 // The date put into the name of a kept version must not make it too long.
 func TestKeptVersionOfLongName(t *testing.T) {
 	st := DefaultSettings(ModeSync)
@@ -96,6 +122,19 @@ func TestKeptVersionOfLongName(t *testing.T) {
 	}
 	if kept != 1 {
 		t.Errorf("%d kept versions", kept)
+	}
+}
+
+// The Turkish i letters are not the same name, whether the target ignores
+// case or not.
+func TestTurkishNames(t *testing.T) {
+	s := mapSource{"s\u0131n\u0131f.txt": "one", "sinif.txt": "two", "\u0130.txt": "three"}
+	for _, folded := range []bool{false, true} {
+		e := newEnv(t, DefaultSettings(ModeMirror), memory.Options{CaseInsensitive: folded})
+		if r := e.runMap(s); r.Status != StatusOK {
+			t.Errorf("folded %v: %s %+v", folded, r.Status, r.Errors)
+		}
+		wantFiles(t, "target", e.files(), s)
 	}
 }
 

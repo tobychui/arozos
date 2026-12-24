@@ -51,7 +51,9 @@ func Compare(a, b string) int {
 // Fold returns the form of a name that a target ignoring case compares:
 // each letter mapped through upper and then lower case, which is how Go's
 // simple case folding treats nearly every script. Two names with the same
-// Fold are the same file on such a target.
+// Fold are the same file on such a target. The Turkish dotless and dotted i
+// stay letters of their own, as they are on every such file system: "sınıf"
+// and "sinif" are two files.
 func Fold(s string) string {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -63,6 +65,9 @@ func Fold(s string) string {
 }
 
 func foldRune(r rune) rune {
+	if r == '\u0131' || r == '\u0130' {
+		return r
+	}
 	return unicode.ToLower(unicode.ToUpper(r))
 }
 

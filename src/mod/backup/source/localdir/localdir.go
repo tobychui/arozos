@@ -21,7 +21,6 @@ import (
 // Dir is a local folder as a backup source.
 type Dir struct {
 	root *os.Root
-	fsys fs.FS
 	dir  string
 }
 
@@ -33,7 +32,7 @@ func Open(dir string) (*Dir, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Dir{root: root, fsys: root.FS(), dir: dir}, nil
+	return &Dir{root: root, dir: dir}, nil
 }
 
 // Path returns the folder this source was opened on.
@@ -46,7 +45,21 @@ func (d *Dir) Close() error {
 	return d.root.Close()
 }
 
-func (d *Dir) entry(p string, fi fs.FileInfo) source.Entry {
+// osPath checks a path and returns its form on disk.
+func osPath(p string) (string, error) {
+	if err := source.ValidPath(p); err != nil {
+		return "", err
+	}
+	name, ok := source.ToOS(p)
+	if !ok {
+		// No file here has this path: listing it would give another one.
+		return "", &fs.PathError{Op: "open", Path: p, Err: source.ErrNotExist}
+	}
+	return filepath.FromSlash(name), nil
+}
+
+// entry describes the file at osName, which goes by the path p.
+func (d *Dir) entry(p, osName string, fi fs.FileInfo) source.Entry {
 	e := source.Entry{
 		Path:    p,
 		Kind:    source.KindOf(fi.Mode()),
@@ -57,8 +70,8 @@ func (d *Dir) entry(p string, fi fs.FileInfo) source.Entry {
 	case source.KindFile:
 		e.Size = fi.Size()
 	case source.KindSymlink:
-		if target, err := d.root.Readlink(filepath.FromSlash(p)); err == nil {
-			e.LinkTarget = target
+		if target, err := d.root.Readlink(osName); err == nil {
+			e.LinkTarget = source.FromOS(target)
 		}
 	}
 	return e
@@ -66,36 +79,37 @@ func (d *Dir) entry(p string, fi fs.FileInfo) source.Entry {
 
 // Stat describes an entry without following a symbolic link.
 func (d *Dir) Stat(ctx context.Context, p string) (source.Entry, error) {
-	if err := source.ValidPath(p); err != nil {
+	osName, err := osPath(p)
+	if err != nil {
 		return source.Entry{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return source.Entry{}, err
 	}
-	fi, err := d.root.Lstat(filepath.FromSlash(p))
+	fi, err := d.root.Lstat(osName)
 	if err != nil {
 		return source.Entry{}, err
 	}
-	return d.entry(p, fi), nil
+	return d.entry(p, osName, fi), nil
 }
 
 // Open reads a regular file.
 func (d *Dir) Open(ctx context.Context, p string) (io.ReadCloser, error) {
-	if err := source.ValidPath(p); err != nil {
+	osName, err := osPath(p)
+	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	osPath := filepath.FromSlash(p)
-	fi, err := d.root.Lstat(osPath)
+	fi, err := d.root.Lstat(osName)
 	if err != nil {
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("open %s: %w", p, source.ErrNotRegular)
 	}
-	f, err := d.root.Open(osPath)
+	f, err := d.root.Open(osName)
 	if err != nil {
 		return nil, err
 	}
@@ -118,10 +132,13 @@ func (d *Dir) ReadDir(ctx context.Context, dir string) ([]source.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	start := "."
+	osDir := "."
 	if dir != "" {
-		start = dir
-		fi, err := d.root.Lstat(filepath.FromSlash(dir))
+		var err error
+		if osDir, err = osPath(dir); err != nil {
+			return nil, err
+		}
+		fi, err := d.root.Lstat(osDir)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +146,13 @@ func (d *Dir) ReadDir(ctx context.Context, dir string) ([]source.Entry, error) {
 			return nil, fmt.Errorf("read directory %s: %w", dir, source.ErrNotDir)
 		}
 	}
-	entries, err := fs.ReadDir(d.fsys, start)
+	// Not through fs.FS, which refuses names that are not UTF-8.
+	f, err := d.root.Open(osDir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := f.ReadDir(-1)
+	f.Close()
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +165,7 @@ func (d *Dir) ReadDir(ctx context.Context, dir string) ([]source.Entry, error) {
 			}
 			return nil, err
 		}
-		out = append(out, d.entry(path.Join(dir, de.Name()), fi))
+		out = append(out, d.entry(path.Join(dir, source.FromOS(de.Name())), filepath.Join(osDir, de.Name()), fi))
 	}
 	return out, nil
 }

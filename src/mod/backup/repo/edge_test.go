@@ -123,3 +123,21 @@ func TestDatesOutsideTheRange(t *testing.T) {
 		t.Errorf("second run: %+v", res.Snapshot.Stats)
 	}
 }
+
+// Names with a backslash or bytes that are not text arrive here already
+// written with stand-in characters, and are names like any other.
+func TestStandInNames(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t, memory.New(memory.Options{}), "").Repo
+	s := &mapSource{files: map[string]string{"a" + string(rune(0xf05c)) + "b.txt": "x", "dir" + string(rune(0xf0e9)) + "/y.txt": "y"}}
+	res := backupOf(t, r, s, &clock{baseTime}, BackupOptions{})
+	dst := memory.New(memory.Options{})
+	if rr, err := r.Restore(ctx, res.Snapshot, dst, testOpts(nil), RestoreOptions{}); err != nil || rr.Files != 2 || len(res.Errors) != 0 {
+		t.Errorf("Restore = %+v, %v", rr, err)
+	}
+	for n, b := range s.files {
+		if string(read(t, dst, n)) != b {
+			t.Errorf("%q was not restored", n)
+		}
+	}
+}

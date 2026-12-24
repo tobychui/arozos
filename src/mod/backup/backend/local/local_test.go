@@ -277,3 +277,70 @@ func TestWindowsNamesRejected(t *testing.T) {
 		}
 	}
 }
+
+// oddNames are names Unix disks may hold and JSON cannot.
+var oddNames = []string{`back\slash.txt`, "caf\xe9.jpg", "caf\xe8.jpg", "\xa7\xda/\xa6n.txt", "box\uf05c.txt", "\ufffd.txt"}
+
+func TestOddNamesOnUnix(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a backslash is a separator on Windows")
+	}
+	ctx := context.Background()
+	from, to := t.TempDir(), t.TempDir()
+	want := map[string]string{}
+	for i, n := range oddNames {
+		p := filepath.Join(from, n)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Skipf("this disk refuses names that are not UTF-8: %v", err)
+		}
+		body := strings.Repeat("x", i+1)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Skipf("this disk refuses names that are not UTF-8: %v", err)
+		}
+		want[n] = body
+	}
+	a, err := Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := Open(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	// Copied from one folder to the other through their names, the files
+	// keep their exact names.
+	copyOne := func(i backend.Info) error {
+		if backend.ValidName(i.Name) != nil {
+			t.Errorf("%q is not a valid name", i.Name)
+		}
+		if s, err := a.Stat(ctx, i.Name); err != nil || s.Name != i.Name || s.Size != i.Size {
+			t.Errorf("Stat(%q) = %+v, %v", i.Name, s, err)
+		}
+		rc, err := a.Get(ctx, i.Name, 0, -1)
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+		return b.Put(ctx, i.Name, rc, i.Size)
+	}
+	if err := a.List(ctx, "", copyOne); err != nil {
+		t.Fatal(err)
+	}
+	for n, body := range want {
+		if got, err := os.ReadFile(filepath.Join(to, n)); err != nil || string(got) != body {
+			t.Errorf("%q holds %q (%v), want %q", n, got, err, body)
+		}
+	}
+	seen := 0
+	if err := backend.Walk(ctx, b, "", func(i backend.Info) error {
+		if !i.IsDir {
+			seen++
+			return b.Delete(ctx, i.Name)
+		}
+		return nil
+	}); err != nil || seen != len(want) {
+		t.Errorf("Walk saw %d files, want %d (%v)", seen, len(want), err)
+	}
+}

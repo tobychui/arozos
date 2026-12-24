@@ -11,8 +11,10 @@
 // including host adapters outside this module, is expected to pass.
 //
 // Names are relative, slash-separated paths such as "data/ab/abcd.pack":
-// never absolute, never with empty, "." or ".." elements, NUL bytes or
-// backslashes. Every method rejects other names with ErrInvalidName.
+// always valid UTF-8, never absolute, never with empty, "." or ".." elements,
+// NUL bytes or backslashes. Every method rejects other names with
+// ErrInvalidName. Files on a Unix disk may have such names all the same; the
+// local backend shows them with placeholder characters (names.Escape).
 package backend
 
 import (
@@ -207,7 +209,7 @@ func SortInfos(entries []Info) {
 // ValidName checks name against the rules in the package comment, and
 // rejects names of objects still being written.
 func ValidName(name string) error {
-	if err := names.Strict.Valid(name); err != nil {
+	if err := names.Valid(name); err != nil {
 		return err
 	}
 	if strings.Contains(name, TempMarker) {

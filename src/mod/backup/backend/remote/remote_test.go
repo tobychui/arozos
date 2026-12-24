@@ -607,3 +607,20 @@ func TestMoveAsideLongName(t *testing.T) {
 		t.Errorf("after a crash the file holds %q", data)
 	}
 }
+
+// Files a backup cannot have written are left out of listings.
+func TestForeignNamesAreLeftOut(t *testing.T) {
+	ctx := context.Background()
+	m := newMemFS(true)
+	tree := NewTree(m, "/srv", memFeatures)
+	if err := tree.Put(ctx, "a.txt", strings.NewReader("x"), 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{`b\c.txt`, "caf\xe9.txt", "caf\xe8.txt"} {
+		m.files["/srv/"+n] = &memNode{}
+	}
+	list, err := tree.ReadDir(ctx, "")
+	if err != nil || len(list) != 1 || list[0].Name != "a.txt" {
+		t.Errorf("ReadDir = %+v, %v", list, err)
+	}
+}

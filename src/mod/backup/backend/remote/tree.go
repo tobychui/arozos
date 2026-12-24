@@ -594,8 +594,8 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 	out := make([]backend.Info, 0, len(list))
 	for _, fi := range list {
 		name := fi.Name
-		if name == "" || name == "." || name == ".." || fi.Other {
-			continue
+		if fi.Other || !backend.IsTemp(name) && backend.ValidName(name) != nil {
+			continue // "." and "..", links, and names no backup writes
 		}
 		if backend.IsTemp(name) {
 			// The old copy of a file whose swap a crash cut short: put

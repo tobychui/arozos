@@ -7,41 +7,38 @@ import (
 
 func TestValid(t *testing.T) {
 	tests := []struct {
-		name   string
-		strict bool // valid under Strict
-		loose  bool // valid when backslashes are allowed
+		name string
+		ok   bool
 	}{
-		{"a", true, true},
-		{"a/b/c.txt", true, true},
-		{"..hidden", true, true},
-		{"a/..b/c", true, true},
-		{"with space/and.dots...", true, true},
-		{`a\b`, false, true},
-		{"", false, false},
-		{"/abs", false, false},
-		{"a/", false, false},
-		{"a//b", false, false},
-		{".", false, false},
-		{"..", false, false},
-		{"./a", false, false},
-		{"a/./b", false, false},
-		{"a/../b", false, false},
-		{"../up", false, false},
-		{"a\x00b", false, false},
+		{"a", true},
+		{"a/b/c.txt", true},
+		{"..hidden", true},
+		{"a/..b/c", true},
+		{"with space/and.dots...", true},
+		{"\uf05c", true},
+		{`a\b`, false},
+		{"caf\xe9", false},
+		{"", false},
+		{"/abs", false},
+		{"a/", false},
+		{"a//b", false},
+		{".", false},
+		{"..", false},
+		{"./a", false},
+		{"a/./b", false},
+		{"a/../b", false},
+		{"../up", false},
+		{"a\x00b", false},
 	}
-	loose := Rules{AllowBackslash: true}
 	for _, tt := range tests {
-		if got := Strict.Valid(tt.name) == nil; got != tt.strict {
-			t.Errorf("Strict.Valid(%q) ok = %v, want %v", tt.name, got, tt.strict)
-		}
-		if got := loose.Valid(tt.name) == nil; got != tt.loose {
-			t.Errorf("loose.Valid(%q) ok = %v, want %v", tt.name, got, tt.loose)
+		if got := Valid(tt.name) == nil; got != tt.ok {
+			t.Errorf("Valid(%q) ok = %v, want %v", tt.name, got, tt.ok)
 		}
 	}
 }
 
 func TestValidErrorIsErrInvalid(t *testing.T) {
-	if err := Strict.Valid("../x"); !errors.Is(err, ErrInvalid) {
+	if err := Valid("../x"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("Valid(../x) = %v, want ErrInvalid", err)
 	}
 }
@@ -59,7 +56,7 @@ func TestValidDir(t *testing.T) {
 		{"..", false},
 	}
 	for _, tt := range tests {
-		if got := Strict.ValidDir(tt.dir) == nil; got != tt.ok {
+		if got := ValidDir(tt.dir) == nil; got != tt.ok {
 			t.Errorf("ValidDir(%q) ok = %v, want %v", tt.dir, got, tt.ok)
 		}
 	}

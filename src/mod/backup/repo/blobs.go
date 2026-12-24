@@ -266,7 +266,7 @@ func (t *Tree) Find(name string) *Node {
 // validName applies the name rules of FORMAT.md 6.2.7.
 func validName(n string) bool {
 	return n != "" && n != "." && n != ".." && len(n) <= 1024 && utf8.ValidString(n) &&
-		!strings.ContainsAny(n, "/\x00")
+		!strings.ContainsAny(n, "/\\\x00")
 }
 
 // check applies the rules a reader enforces on a tree.

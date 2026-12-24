@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/mirror"
+	"imuslab.com/arozos/mod/backup/source"
 )
 
 // A live mirror or sync job follows its folder as it changes: the system
@@ -76,7 +77,7 @@ func (lw *liveWatch) changed(p string) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return
 	}
-	rel = filepath.ToSlash(rel)
+	rel = source.FromOS(filepath.ToSlash(rel))
 	lw.mu.Lock()
 	defer lw.mu.Unlock()
 	if lw.stopped {

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/names"
 	"imuslab.com/arozos/mod/backup/internal/times"
 )
 
@@ -37,7 +38,6 @@ type Options struct {
 // Tree is a backend.Tree over a local folder.
 type Tree struct {
 	root *os.Root
-	fsys fs.FS
 	dir  string
 	opts Options
 }
@@ -65,7 +65,7 @@ func OpenWith(dir string, opts Options) (*Tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tree{root: root, fsys: root.FS(), dir: dir, opts: opts}, nil
+	return &Tree{root: root, dir: dir, opts: opts}, nil
 }
 
 // Path returns the folder this backend was opened on.
@@ -96,6 +96,10 @@ func check(name string) (string, error) {
 	if err := backend.ValidName(name); err != nil {
 		return "", err
 	}
+	osName, ok := names.ToOS(name)
+	if !ok {
+		return "", fmt.Errorf("%w: %q cannot be stored on this system", backend.ErrInvalidName, name)
+	}
 	if runtime.GOOS == "windows" {
 		for _, elem := range strings.Split(name, "/") {
 			if !windowsElemOK(elem) {
@@ -103,7 +107,7 @@ func check(name string) (string, error) {
 			}
 		}
 	}
-	return filepath.FromSlash(name), nil
+	return filepath.FromSlash(osName), nil
 }
 
 // checkDir is check that also accepts "" (the root), returned as ".".
@@ -114,12 +118,15 @@ func checkDir(dir string) (string, error) {
 	return check(dir)
 }
 
-// fsName is the fs.FS form of a directory name ("" is ".").
-func fsName(dir string) string {
-	if dir == "" {
-		return "."
+// readDir lists a folder by its OS name. It does not go through fs.FS, which
+// refuses names that are not UTF-8.
+func (t *Tree) readDir(osDir string) ([]fs.DirEntry, error) {
+	f, err := t.root.Open(osDir)
+	if err != nil {
+		return nil, err
 	}
-	return dir
+	defer f.Close()
+	return f.ReadDir(-1)
 }
 
 // missing reports errors that mean "there is nothing at this name", including
@@ -302,46 +309,65 @@ func (t *Tree) List(ctx context.Context, prefix string, fn func(backend.Info) er
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS == "windows" && dir != "" {
-		if _, err := check(dir); err != nil {
+	osDir := "."
+	if dir != "" {
+		if osDir, err = check(dir); err != nil {
 			return err
 		}
-	}
-	start := fsName(dir)
-	return fs.WalkDir(t.fsys, start, func(p string, d fs.DirEntry, err error) error {
+		// As in Stat, a folder reached through a link is not backup data.
+		fi, err := t.root.Lstat(osDir)
 		if err != nil {
-			if p == start && missing(err) {
+			if missing(err) {
 				return nil // nothing under this prefix
 			}
 			return err
 		}
+		if !fi.IsDir() {
+			return nil
+		}
+	}
+	return t.list(ctx, osDir, dir, prefix, fn)
+}
+
+func (t *Tree) list(ctx context.Context, osDir, dir, prefix string, fn func(backend.Info) error) error {
+	entries, err := t.readDir(osDir)
+	if err != nil {
+		if missing(err) {
+			return nil // removed while listing
+		}
+		return err
+	}
+	for _, d := range entries {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if backend.IsTemp(path.Base(p)) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+		if backend.IsTemp(d.Name()) {
+			continue
 		}
+		p := path.Join(dir, names.FromOS(d.Name()))
 		if d.IsDir() {
-			if p != start && !strings.HasPrefix(p+"/", prefix) && !strings.HasPrefix(prefix, p+"/") {
-				return fs.SkipDir
+			if strings.HasPrefix(p+"/", prefix) || strings.HasPrefix(prefix, p+"/") {
+				if err := t.list(ctx, filepath.Join(osDir, d.Name()), p, prefix, fn); err != nil {
+					return err
+				}
 			}
-			return nil
+			continue
 		}
 		if !d.Type().IsRegular() || !strings.HasPrefix(p, prefix) {
-			return nil
+			continue
 		}
 		fi, err := d.Info()
 		if err != nil {
 			if missing(err) {
-				return nil // removed while listing
+				continue // removed while listing
 			}
 			return err
 		}
-		return fn(infoOf(p, fi))
-	})
+		if err := fn(infoOf(p, fi)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- Tree ------------------------------------------------------------------
@@ -440,7 +466,7 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 	if !fi.IsDir() {
 		return nil, fmt.Errorf("read directory %s: %w", dir, backend.ErrNotDir)
 	}
-	entries, err := fs.ReadDir(t.fsys, fsName(dir))
+	entries, err := t.readDir(osDir)
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +482,7 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 			}
 			return nil, err
 		}
-		out = append(out, infoOf(path.Join(dir, d.Name()), fi))
+		out = append(out, infoOf(path.Join(dir, names.FromOS(d.Name())), fi))
 	}
 	return out, nil
 }
@@ -465,25 +491,40 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 func (t *Tree) CleanTemp(ctx context.Context, olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan)
 	removed := 0
-	err := fs.WalkDir(t.fsys, ".", func(p string, d fs.DirEntry, err error) error {
+	var visit func(osDir string) error
+	visit = func(osDir string) error {
+		entries, err := t.readDir(osDir)
 		if err != nil {
+			if missing(err) {
+				return nil // removed in between
+			}
 			return err
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if d.IsDir() || !backend.IsTemp(d.Name()) {
-			return nil
-		}
-		fi, err := d.Info()
-		if err != nil || fi.ModTime().After(cutoff) {
-			return nil
-		}
-		if err := t.root.Remove(filepath.FromSlash(p)); err == nil {
-			removed++
+		for _, d := range entries {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			p := filepath.Join(osDir, d.Name())
+			if d.IsDir() {
+				if err := visit(p); err != nil {
+					return err
+				}
+				continue
+			}
+			if !backend.IsTemp(d.Name()) {
+				continue
+			}
+			fi, err := d.Info()
+			if err != nil || fi.ModTime().After(cutoff) {
+				continue
+			}
+			if t.root.Remove(p) == nil {
+				removed++
+			}
 		}
 		return nil
-	})
+	}
+	err := visit(".")
 	return removed, err
 }
 
@@ -506,7 +547,7 @@ func (t *Tree) RemoveDir(ctx context.Context, dir string) error {
 	if !fi.IsDir() {
 		return fmt.Errorf("remove directory %s: %w", dir, backend.ErrNotDir)
 	}
-	entries, err := fs.ReadDir(t.fsys, dir)
+	entries, err := t.readDir(osDir)
 	if err != nil {
 		return err
 	}

@@ -180,6 +180,10 @@ func (p *planner) items(sdir, tdir string, sEnts []source.Entry, tEnts []backend
 			p.log.add(e.Path, "not copied: the target keeps its backup data in a folder of this name", nil)
 			continue
 		}
+		if err := source.ValidPath(e.Path); err != nil {
+			p.log.add(e.Path, "not copied: a backup cannot store this name", err)
+			continue
+		}
 		ss = append(ss, keyed{p.order.Key(name), name, i})
 	}
 	sortKeyed(ss)
