@@ -5,7 +5,9 @@
     shares, S3 buckets, and vaults on other ArozOS servers (paired by an
     administrator with an invite, see vault.js). A job on one has the target
     "remote:/<id>/<folder>". Passwords go to the server once, are sealed
-    there and never come back: the edit form leaves them empty.
+    there and never come back: the edit form leaves them empty. When the
+    address changes, the server asks for the user's own password before it
+    sends a saved one there.
 
     The server dialog draws into its own layer, above the wizard, so a
     server can be added in the middle of making a backup.
@@ -328,6 +330,14 @@ function remoteTestNote() {
     if (!t) {
         return "";
     }
+    if (t.confirm) {
+        // Outside the desktop the prompt is a tab of its own, which cannot
+        // report back.
+        var again = ao_module_virtualDesktop ? "" : " " + BC.T("remote/confirmAgain", "Then press Test connection or Save again.");
+        return '<div class="note warn"><i class="key icon"></i><div><b>' + BC.esc(BC.T("remote/confirmTitle", "Confirm it is you")) + "</b><br>" +
+            BC.esc(BC.T("remote/confirmHint", "The saved password would be sent to a new address. Enter your ArozOS password to allow it, or type the server's password again.") + again) +
+            '<br><button class="btn small" data-rconfirm><i class="key icon"></i>' + BC.esc(BC.T("remote/confirmButton", "Enter password")) + "</button></div></div>";
+    }
     if (t.ok) {
         return '<div class="note good"><i class="check circle icon"></i><div><b>' + BC.esc(BC.T("remote/connected", "Connected")) + "</b><br>" +
             BC.esc(BC.remoteHolds({ kind: R.kind, keepsTimes: t.keepsTimes })) + "</div></div>";
@@ -425,6 +435,56 @@ function remoteCheck() {
     return "";
 }
 
+// remoteAskPassword opens the password prompt that the restart and power
+// off actions use. It tells the server that the saved password may go to the
+// address in the form.
+function remoteAskPassword() {
+    var title = BC.T("remote/confirmWindow", "Authentication Required");
+    var apiObject = {
+        api: "system/backup/remotes/confirm",
+        data: { remote: JSON.stringify(remoteInput()) },
+        title: BC.esc(title),
+        desc: BC.esc(BC.T("remote/confirmDesc", "to send the saved password to a new address")),
+        thisuser: true,
+        method: "POST"
+    };
+    ao_module_newfw({
+        url: "SystemAO/security/authreq.html#" + encodeURIComponent(JSON.stringify(apiObject)),
+        width: 480,
+        height: 300,
+        appicon: "SystemAO/security/img/lock.svg",
+        title: title,
+        parent: ao_module_windowID,
+        callback: "backupRemoteConfirmed"
+    });
+}
+
+// remoteNeedsPassword shows why the server stopped; then goes on once the
+// password is confirmed.
+function remoteNeedsPassword(then) {
+    R.busy = false;
+    R.test = { confirm: true };
+    R.afterConfirm = then;
+    remoteDraw();
+    // A pop-up outside the desktop may only open from a click.
+    if (ao_module_virtualDesktop) {
+        remoteAskPassword();
+    }
+}
+
+// authreq.html reports back through this global; false is Cancel.
+window.backupRemoteConfirmed = function (data) {
+    if (!R || !R.test || !R.test.confirm || data === false) {
+        return;
+    }
+    if (data && data.error !== undefined) {
+        R.test = { ok: false, problem: data.error };
+        remoteDraw();
+        return;
+    }
+    R.afterConfirm();
+};
+
 // remoteTest connects; then is called with the result.
 function remoteTest(then) {
     remoteRead();
@@ -437,6 +497,12 @@ function remoteTest(then) {
     R.test = null;
     remoteDraw();
     BC.post("system/backup/remotes/test", { remote: JSON.stringify(remoteInput()), secret: remoteSecret() }).then(function (t) {
+        if (t.confirm) {
+            remoteNeedsPassword(then ? remoteSave : function () {
+                remoteTest();
+            });
+            return;
+        }
         R.busy = false;
         R.test = t;
         remoteDraw();
@@ -496,6 +562,10 @@ function remoteSave() {
         R.busy = true;
         remoteDraw();
         BC.post(R.id ? "system/backup/remotes/edit" : "system/backup/remotes/add", { remote: JSON.stringify(remoteInput()), secret: remoteSecret() }).then(function (v) {
+            if (v.confirm) {
+                remoteNeedsPassword(remoteSave);
+                return;
+            }
             var done = R.onSaved;
             remoteClose();
             BC.toast(BC.T("remote/saved", "Server saved"));
@@ -570,6 +640,13 @@ $(document).on("change", "#rTls, #rHttps, #rShared", function () {
     remoteRead();
     R.test = null;
     remoteDraw();
+});
+
+$(document).on("click", "#remoteLayer [data-rconfirm]", function () {
+    if (R && !R.busy) {
+        remoteRead();
+        remoteAskPassword();
+    }
 });
 
 $(document).on("click", "#remoteLayer [data-rtrust]", function () {

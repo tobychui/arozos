@@ -90,6 +90,9 @@ type RemoteTest struct {
 	// system and needs confirming.
 	Certificate *KeyToConfirm `json:"certificate,omitempty"`
 	KeepsTimes  bool          `json:"keepsTimes"`
+	// Confirm is set when the saved secret would go to another address:
+	// nothing was connected to, and the user has to confirm it first.
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 // KeyToConfirm is a host key or certificate shown to the user.
@@ -274,7 +277,8 @@ func (r *Remote) validate() error {
 
 // TestRemote connects to a server as owner and reports what it found.
 // With id set and sec empty, the saved secret of that remote is used, so a
-// form can test an edited remote without asking for the password again.
+// form can test an edited remote without asking for the password again. A
+// changed address needs ConfirmMove first.
 func (m *Manager) TestRemote(ctx context.Context, owner, id string, cfg remote.Config, sec remote.Secret) RemoteTest {
 	if err := cfg.Validate(); err != nil {
 		return RemoteTest{Error: err.Error()}
@@ -284,6 +288,9 @@ func (m *Manager) TestRemote(ctx context.Context, owner, id string, cfg remote.C
 		r, ok := m.remotes[id]
 		m.mu.Unlock()
 		if ok && r.Owner == owner {
+			if m.needsConfirm(owner, r, cfg) {
+				return RemoteTest{Confirm: true}
+			}
 			sec, _ = m.remoteSecret(id)
 		}
 	}
@@ -346,9 +353,10 @@ func (m *Manager) AddRemote(ctx context.Context, r Remote, sec remote.Secret) (R
 	return m.remoteViewLocked(r, r.Owner), nil
 }
 
-// UpdateRemote changes a remote; sec nil keeps the saved secret. A changed
+// UpdateRemote changes a remote for the user by; sec nil keeps the saved
+// secret, which needs ConfirmMove first when the address changes. A changed
 // address or secret is tested first. Jobs on it are not moved.
-func (m *Manager) UpdateRemote(ctx context.Context, r Remote, sec *remote.Secret) (RemoteView, error) {
+func (m *Manager) UpdateRemote(ctx context.Context, by string, r Remote, sec *remote.Secret) (RemoteView, error) {
 	m.mu.Lock()
 	old, ok := m.remotes[r.ID]
 	m.mu.Unlock()
@@ -380,6 +388,9 @@ func (m *Manager) UpdateRemote(ctx context.Context, r Remote, sec *remote.Secret
 		if sec != nil {
 			use = *sec
 		} else {
+			if m.needsConfirm(by, old, r.Config) {
+				return RemoteView{}, ErrConfirmPassword
+			}
 			use, _ = m.remoteSecret(r.ID)
 		}
 		keeps, err := m.checkRemote(ctx, r, use)
@@ -405,6 +416,7 @@ func (m *Manager) UpdateRemote(ctx context.Context, r Remote, sec *remote.Secret
 		return RemoteView{}, err
 	}
 	m.remotes[r.ID] = r
+	m.forgetConfirmationsLocked(r.ID)
 	for id, j := range m.jobs {
 		if rid, _, ok := splitRemoteTarget(j.Target); ok && rid == r.ID {
 			m.dropRepoLocked(id)

@@ -185,8 +185,9 @@ func (ldap *ldapHandler) SynchronizeUserFromLDAP() error {
 		return err
 	}
 	for _, ldapUser := range ldapUsersList {
-		//check if user exist in system
-		if ldap.ag.UserExists(ldapUser.Username) {
+		//Only accounts made from LDAP follow its groups: an account of the
+		//same name made any other way keeps its own
+		if ldap.ag.UserExists(ldapUser.Username) && ldap.ag.IsLDAPAccount(ldapUser.Username) {
 			//if exists, then check if the user group is the same with ldap's setting
 			//Get the permission groups by their ids
 			userinfo, err := ldap.userHandler.GetUserInfoFromUsername(ldapUser.Username)

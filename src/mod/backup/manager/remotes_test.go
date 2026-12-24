@@ -152,7 +152,7 @@ func TestRemoteMirror(t *testing.T) {
 	}
 	// A wrong saved password fails the run with a clear message.
 	bad := r.Remote
-	if _, err := e.m.UpdateRemote(context.Background(), bad, &remote.Secret{Password: "wrong"}); err == nil {
+	if _, err := e.m.UpdateRemote(context.Background(), "alice", bad, &remote.Secret{Password: "wrong"}); err == nil {
 		t.Fatal("UpdateRemote accepted a wrong password")
 	}
 	if err := e.m.Remove(v.ID); err != nil {
@@ -251,7 +251,7 @@ func TestSharedRemote(t *testing.T) {
 	// The quota stops a run that would go over it.
 	sv := shared.Remote
 	sv.Quota = used + 10
-	if _, err := e.m.UpdateRemote(context.Background(), sv, nil); err != nil {
+	if _, err := e.m.UpdateRemote(context.Background(), "admin", sv, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.host.writeFiles(t, "bob:/Docs", map[string]string{"big.bin": strings.Repeat("x", 300000)})
@@ -261,7 +261,7 @@ func TestSharedRemote(t *testing.T) {
 
 	// Unsharing stops other users' runs; the owner's own folder is the root.
 	sv.Shared = false
-	if _, err := e.m.UpdateRemote(context.Background(), sv, nil); err != nil {
+	if _, err := e.m.UpdateRemote(context.Background(), "admin", sv, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rec := e.runNow(vc.ID); rec.Status == "ok" || !strings.Contains(rec.Error, "no longer shared") {
@@ -366,7 +366,7 @@ func TestRemoteLimitAndRules(t *testing.T) {
 	r := e.addRemote("alice", "Cloud", cfg, davPass, false, 0)
 	rv := r.Remote
 	rv.Limit = 1000
-	if _, err := e.m.UpdateRemote(context.Background(), rv, nil); err != nil {
+	if _, err := e.m.UpdateRemote(context.Background(), "alice", rv, nil); err != nil {
 		t.Fatal(err)
 	}
 	j := e.job("x", "user:/Docs", RemotePrefix+r.ID+"/x")

@@ -140,6 +140,7 @@ type Manager struct {
 	repos      map[string]*repoEntry // open for the web app, by job id
 	remotes    map[string]Remote
 	usage      map[string]int64         // bytes on shared remotes, by "<remote>/<user>"
+	confirmed  map[moveKey]time.Time    // until when a saved secret may go to a new address
 	present    map[string]bool          // drives of "connected" jobs seen at the last check
 	waiting    map[string]string        // jobs due while a drive is missing: "source" or "target"
 	live       map[string]*liveWatch    // watches of live jobs, by job id
@@ -259,6 +260,7 @@ func New(opts Options) (*Manager, error) {
 
 		sets:      map[string]ParitySet{},
 		setDrives: map[string]*foundDrives{},
+		confirmed: map[moveKey]time.Time{},
 		counting:  map[string]*counter{},
 	}
 	jobs, err := st.jobs()

@@ -22,7 +22,8 @@ import (
 
 	Backup servers ("remotes"): SFTP, SMB, FTP and WebDAV shares and S3
 	buckets a user saves as places for backups. Passwords and keys go to
-	the manager, which seals them; no endpoint ever sends one back.
+	the manager, which seals them; no endpoint ever sends one back. Sending a
+	saved one to a new address needs the user's ArozOS password first.
 
 	A non-administrator's remote connects through netguard, so it cannot
 	reach the server's local network. Only administrators may share a
@@ -34,6 +35,7 @@ func backupRemoteRoutes(router *prout.RouterDef) {
 	router.HandleFunc("/system/backup/remotes/test", handleBackupRemoteTest)
 	router.HandleFunc("/system/backup/remotes/add", handleBackupRemoteAdd)
 	router.HandleFunc("/system/backup/remotes/edit", handleBackupRemoteEdit)
+	router.HandleFunc("/system/backup/remotes/confirm", handleBackupRemoteConfirm)
 	router.HandleFunc("/system/backup/remotes/remove", handleBackupRemoteRemove)
 }
 
@@ -187,12 +189,46 @@ func handleBackupRemoteEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
-	v, err := backupManager.UpdateRemote(ctx, rm, sec)
+	v, err := backupManager.UpdateRemote(ctx, userinfo.Username, rm, sec)
+	if errors.Is(err, backupmgr.ErrConfirmPassword) {
+		sendBackupJSON(w, backupmgr.RemoteTest{Confirm: true})
+		return
+	}
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
 	sendBackupJSON(w, v)
+}
+
+// handleBackupRemoteConfirm lets a saved password go to a new address. The
+// password prompt (SystemAO/security/authreq.html) calls it, as for a
+// restart of the host.
+func handleBackupRemoteConfirm(w http.ResponseWriter, r *http.Request) {
+	userinfo, ok := backupUser(w, r, false)
+	if !ok {
+		return
+	}
+	// The user's password stands in for a CSRF token: another site does not
+	// know it, and a token would expire while it is being typed.
+	if r.Method != http.MethodPost {
+		utils.SendErrorResponse(w, "Use POST")
+		return
+	}
+	if !AuthValidateSecureRequest(w, r, false) {
+		return
+	}
+	rm, _, err := readBackupRemote(r, userinfo)
+	if err != nil {
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+	if !backupRemoteFor(userinfo, rm.ID) {
+		utils.SendErrorResponse(w, backupmgr.ErrNoRemote.Error())
+		return
+	}
+	backupManager.ConfirmMove(userinfo.Username, rm.ID, rm.Config)
+	utils.SendOK(w)
 }
 
 func handleBackupRemoteRemove(w http.ResponseWriter, r *http.Request) {

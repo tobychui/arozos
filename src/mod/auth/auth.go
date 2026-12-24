@@ -582,6 +582,7 @@ func (a *AuthAgent) UnregisterUser(username string) error {
 	a.Database.Delete("auth", "group/"+username)
 	a.Database.Delete("auth", "acstatus/"+username)
 	a.Database.Delete("auth", "profilepic/"+username)
+	a.forgetLDAPAccount(username)
 
 	//Remove the user's autologin tokens
 	a.RemoveAutologinTokenByUsername(username)
@@ -671,6 +672,9 @@ func (a *AuthAgent) CreateUserAccount(newusername string, password string, group
 		return err
 	}
 	key := newusername
+
+	//A new account is not from LDAP, whatever an earlier one of the name was
+	a.forgetLDAPAccount(newusername)
 
 	hashedPassword := Hash(password)
 	err := a.Database.Write("auth", "passhash/"+key, hashedPassword)

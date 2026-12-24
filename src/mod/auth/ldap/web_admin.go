@@ -135,6 +135,10 @@ func (ldap *ldapHandler) checkCurrUserAdmin(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return false, err
 	}
+	//A synchronization only changes accounts made from LDAP
+	if !ldap.ag.IsLDAPAccount(currentLoggedInUser.Username) {
+		return true, nil
+	}
 	ldapCurrUserInfo, err := ldap.ldapreader.GetUser(currentLoggedInUser.Username)
 	if err != nil {
 		return false, errors.New(err.Error() + ", probably due to your account is not in the LDAP server")

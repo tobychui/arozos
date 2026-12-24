@@ -152,6 +152,12 @@ func (ldap *ldapHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			}.Encode()
 			js, _ := json.Marshal(map[string]string{"redirect": page})
 			utils.SendJSONResponse(w, string(js))
+		} else if !ldap.ag.IsLDAPAccount(username) {
+			//The directory has an entry of this name, but the account was not
+			//made from it, so the directory's password does not open it
+			logger.PrintAndLog("Ldap", username+" is not an LDAP account, sign in refused", nil)
+			ldap.ag.Logger.LogAuth(r, false)
+			utils.SendErrorResponse(w, "This account was not created with LDAP. Please use the normal login page.")
 		} else {
 			// Set user as authenticated
 			ldap.ag.LoginUserByRequest(w, r, username, rememberme)
@@ -211,6 +217,10 @@ func (ldap *ldapHandler) HandleSetPassword(w http.ResponseWriter, r *http.Reques
 			if err := ldap.ag.CreateUserAccount(username, password, convertedInfo.EquivGroup); err != nil {
 				utils.SendErrorResponse(w, "This LDAP account cannot be used here: "+err.Error())
 				return
+			}
+			if err := ldap.ag.MarkLDAPAccount(username); err != nil {
+				//Without the mark it only works on the normal login page
+				logger.PrintAndLog("Ldap", "Unable to mark "+username+" as an LDAP account", err)
 			}
 			ldap.ag.Logger.LogAuth(r, true)
 			ldap.ag.LoginUserByRequest(w, r, username, false)

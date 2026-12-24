@@ -174,7 +174,7 @@ func TestVaultRules(t *testing.T) {
 	rv, _ := e.m.Remote(rid, "alice")
 	rv.Remote.Name = "Renamed"
 	rv.Remote.Vault = nil
-	if got, err := e.m.UpdateRemote(ctx, rv.Remote, nil); err != nil || got.Vault == nil || got.Vault.Peer == "" || got.Name != "Renamed" {
+	if got, err := e.m.UpdateRemote(ctx, "alice", rv.Remote, nil); err != nil || got.Vault == nil || got.Vault.Peer == "" || got.Name != "Renamed" {
 		t.Errorf("edit of a vault remote: %+v, %v", got, err)
 	}
 }
