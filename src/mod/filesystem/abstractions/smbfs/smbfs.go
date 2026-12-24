@@ -292,28 +292,22 @@ func (a ServerMessageBlockFileSystemAbstraction) ReadDir(filename string) ([]fs.
 
 func (a ServerMessageBlockFileSystemAbstraction) WriteStream(filename string, stream io.Reader, mode os.FileMode) error {
 	filename = toWinPath(a.filterFilepath(filename))
-	f, err := a.share.OpenFile(filename, os.O_CREATE|os.O_WRONLY, mode)
+	//O_TRUNC: WriteStream replaces the file, so no tail of a longer old
+	//version may stay behind
+	f, err := a.share.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
-
-	p := make([]byte, 32768)
-	for {
-		_, err := stream.Read(p)
-		if err != nil {
-			if err == io.EOF {
-				break
-			} else {
-				return err
-			}
-		}
-		_, err = f.Write(p)
-		if err != nil {
-			return err
-		}
+	//The wrapper keeps go-smb2 from seeing that the stream may be a file of
+	//the same share: it would ask the server to copy it, which servers refuse
+	//when the new file is open for writing only
+	_, err = f.ReadFrom(struct{ io.Reader }{stream})
+	//The server may only report a failed write (a full disk) when the file is
+	//closed, and an open file can be neither renamed nor deleted
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
-
-	return nil
+	return err
 }
 func (a ServerMessageBlockFileSystemAbstraction) ReadStream(filename string) (io.ReadCloser, error) {
 	filename = toWinPath(a.filterFilepath(filename))
