@@ -3,30 +3,27 @@ package backend
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
-	"syscall"
 )
 
-func isErrno(err error, list []syscall.Errno) bool {
-	var e syscall.Errno
-	if !errors.As(err, &e) {
-		return false
-	}
-	for _, x := range list {
-		if e == x {
-			return true
-		}
-	}
-	return false
+// isOneOf reports whether err wraps one of the listed error numbers. The
+// numbers differ between systems, so the lists are in the errno_*.go files.
+func isOneOf[E interface {
+	comparable
+	error
+}](err error, list []E) bool {
+	var e E
+	return errors.As(err, &e) && slices.Contains(list, e)
 }
 
 // IsNoSpace reports whether a write failed because the disk is full or a
 // quota is used up, as far as the error says so.
-func IsNoSpace(err error) bool { return isErrno(err, noSpace) }
+func IsNoSpace(err error) bool { return isOneOf(err, noSpace) }
 
 // IsDiskError reports whether a read failed because the disk could not read
 // its sectors, as opposed to a file that is locked or not allowed.
-func IsDiskError(err error) bool { return isErrno(err, badDisk) }
+func IsDiskError(err error) bool { return isOneOf(err, badDisk) }
 
 // CheckWritable writes and deletes a small object called name. After a file
 // could not be written it tells whether that is because of the file, such as a
