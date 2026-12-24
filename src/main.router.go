@@ -41,6 +41,7 @@ func mrouter(h http.Handler) http.Handler {
 			//Login page. Require special treatment for template.
 			//Get the redirection address from the request URL
 			red, _ := utils.GetPara(r, "redirect")
+			red = utils.EscapeJSString(utils.SafeRedirect(red, r.Host))
 
 			//Append the redirection addr into the template
 			imgsrc := filepath.Join(vendorResRoot, "auth_icon.png")
