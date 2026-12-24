@@ -8,13 +8,14 @@ import (
 	"io"
 	"math/rand/v2"
 	"os"
-	"path/filepath"
 	"time"
 
 	backup "imuslab.com/arozos/mod/backup"
+	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/backend/local"
 	"imuslab.com/arozos/mod/backup/mirror"
 	"imuslab.com/arozos/mod/backup/repo"
+	"imuslab.com/arozos/mod/backup/scan"
 	"imuslab.com/arozos/mod/backup/source"
 )
 
@@ -220,7 +221,7 @@ func (m *Manager) drillVersioned(t *task) (*DrillSummary, error) {
 		return nil, fmt.Errorf("no temporary folder for the restore test: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	dst, err := local.Open(dir)
+	dst, err := openDrillFolder(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -248,22 +249,32 @@ func (m *Manager) drillVersioned(t *task) (*DrillSummary, error) {
 	m.drillProgress(t, backup.EventPhaseStart, p, "")
 	for _, pk := range picks {
 		f := DrillFile{Path: pk.path, Size: pk.node.Size}
-		if msg, bad := failed[pk.path]; bad {
-			f.Result, f.Error = DrillFailed, msg
-		} else {
-			hash, n, err := hashOf(ctx, func() (io.ReadCloser, error) {
-				return os.Open(filepath.Join(dir, filepath.FromSlash(pk.path)))
-			})
-			switch {
-			case ctx.Err() != nil:
-				return nil, ctx.Err()
-			case err != nil:
-				f.Result, f.Error = DrillFailed, "was not restored: "+err.Error()
-			case n != pk.node.Size:
-				f.Result, f.Error = DrillFailed, fmt.Sprintf("was restored with %d bytes instead of %d", n, pk.node.Size)
-			default:
-				f.Result = compareOriginal(ctx, src, pk.path, pk.node.Size, pk.node.ModTime, hash)
+		msg, bad := failed[pk.path]
+		hash, n, err := "", int64(0), error(nil)
+		if !bad {
+			hash, n, err = hashOf(ctx, func() (io.ReadCloser, error) { return dst.Get(ctx, pk.path, 0, -1) })
+			if err != nil {
+				msg, bad = "was not restored: "+err.Error(), true
 			}
+		}
+		if bad && ctx.Err() == nil {
+			// The temporary folder may refuse a name that is fine where the
+			// file came from. That says nothing about the backup, so look at
+			// what is in it.
+			h := sha256.New()
+			if n, err = r.WriteFile(ctx, &pk.node, h); err == nil {
+				hash, bad = hex.EncodeToString(h.Sum(nil)), false
+			}
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case bad:
+			f.Result, f.Error = DrillFailed, msg
+		case n != pk.node.Size:
+			f.Result, f.Error = DrillFailed, fmt.Sprintf("was restored with %d bytes instead of %d", n, pk.node.Size)
+		default:
+			f.Result = compareOriginal(ctx, src, pk.path, pk.node.Size, pk.node.ModTime, hash)
 		}
 		sum.add(f)
 		p.FilesDone++
@@ -272,6 +283,10 @@ func (m *Manager) drillVersioned(t *task) (*DrillSummary, error) {
 	}
 	return sum, nil
 }
+
+// openDrillFolder opens the temporary folder of a restore test. Tests
+// replace it.
+var openDrillFolder = func(dir string) (backend.Tree, error) { return local.Open(dir) }
 
 type drillPick struct {
 	path string
@@ -315,8 +330,10 @@ func sampleSnapshot(ctx context.Context, r *repo.Repository, s *repo.Snapshot) (
 				dir = p
 				continue
 			}
-			if !used[p] {
-				used[p] = true
+			// One of two names that differ only in letter case is enough: the
+			// temporary folder may hold only one of them.
+			if k := scan.Fold(p); !used[k] {
+				used[k] = true
 				picks = append(picks, drillPick{path: p, node: n})
 				total += n.Size
 			}

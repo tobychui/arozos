@@ -1,14 +1,20 @@
 package manager
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/source"
 	"imuslab.com/arozos/mod/backup/source/localdir"
 )
@@ -247,6 +253,66 @@ func TestDrillMirror(t *testing.T) {
 	e.repairNow(v.ID)
 	if got, _ := e.m.Job(v.ID); got.State.Damage != nil {
 		t.Errorf("damage after the repair: %+v", got.State.Damage)
+	}
+}
+
+// pickyTree refuses names with "refused" in them, as a temporary folder on a
+// disk with stricter rules does.
+type pickyTree struct{ backend.Tree }
+
+func (p pickyTree) Put(ctx context.Context, name string, r io.Reader, size int64) error {
+	if strings.Contains(name, "refused") {
+		return fmt.Errorf("put %s: %w", name, backend.ErrInvalidName)
+	}
+	return p.Tree.Put(ctx, name, r, size)
+}
+
+// A name only the temporary folder refuses says nothing about the backup.
+func TestDrillNamesTheTemporaryFolderRefuses(t *testing.T) {
+	open := openDrillFolder
+	defer func() { openDrillFolder = open }()
+	openDrillFolder = func(dir string) (backend.Tree, error) {
+		tree, err := open(dir)
+		return pickyTree{tree}, err
+	}
+	e := versionedEnv(t)
+	noise := make([]byte, 60000)
+	rand.New(rand.NewSource(5)).Read(noise)
+	e.host.writeFiles(t, "data:/Docs", map[string]string{"plain.txt": "one", "refused.bin": string(noise)})
+	v := e.add(e.versionedJob("Docs", "data:/Docs", "usb:/Repo", false))
+	e.runNow(v.ID)
+	drill := func() RunRecord {
+		t.Helper()
+		e.clk.add(time.Minute)
+		if err := e.m.DrillNow(v.ID); err != nil {
+			t.Fatal(err)
+		}
+		e.waitIdle(v.ID)
+		return e.lastRun(v.ID)
+	}
+	if r := drill(); r.Status != "ok" || r.Drill == nil || r.Drill.Matched != 2 || r.Drill.Failed != 0 {
+		t.Fatalf("drill of a good backup: %s %s %+v", r.Status, r.Error, r.Drill)
+	}
+
+	// Damage to such a file is still found.
+	hit := false
+	filepath.WalkDir(e.host.path("usb", "Repo/.arozbackup/data"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, _ := os.ReadFile(p)
+		if i := bytes.Index(b, noise[3000:3032]); i >= 0 {
+			b[i] ^= 1
+			os.Chmod(p, 0o644)
+			hit = os.WriteFile(p, b, 0o644) == nil
+		}
+		return nil
+	})
+	if !hit {
+		t.Fatal("the content was not found in the backup")
+	}
+	if r := drill(); r.Status != StatusDamaged || r.Drill == nil || r.Drill.Failed != 1 || r.Drill.Matched != 1 {
+		t.Fatalf("drill of a damaged backup: %s %s %+v", r.Status, r.Error, r.Drill)
 	}
 }
 
