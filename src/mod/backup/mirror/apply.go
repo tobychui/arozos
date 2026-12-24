@@ -48,6 +48,7 @@ type applier struct {
 	results  []Entry
 	written  []int // indexes into results of files this run wrote
 	failures int   // target failures in a row
+	asides   int   // files that waited for their new place
 }
 
 // sourceError marks errors that come from the source, not the target.
@@ -71,14 +72,23 @@ func isSourceError(err error) bool {
 	return errors.As(err, &se) || errors.Is(err, backend.ErrSizeMismatch)
 }
 
-// targetFailed counts a failed write and stops the run after too many.
+// targetFailed counts a failed write and stops the run after too many, but
+// only when the target takes nothing any more: a folder full of names it
+// cannot store must not keep the rest from being backed up.
 func (a *applier) targetFailed(path, message string, err error) error {
 	a.log.add(path, message, err)
 	if a.ctx.Err() != nil {
 		return a.ctx.Err()
 	}
+	if errors.Is(err, backend.ErrInvalidName) {
+		return nil
+	}
 	a.failures++
 	if a.failures >= maxTargetFailures {
+		if !backend.IsNoSpace(err) && backend.CheckWritable(a.ctx, a.tree, ScratchDir+"/write-test") == nil {
+			a.failures = 0
+			return nil
+		}
 		return fmt.Errorf("%w: %d writes in a row failed, the last one with: %v", ErrTargetFailing, a.failures, err)
 	}
 	return nil
@@ -124,7 +134,7 @@ func (a *applier) run(acts []action) error {
 	for pass := 0; pass < 2; pass++ {
 		for i := range acts {
 			x := &acts[i]
-			if x.kind == actNone || (pass == 0) != (x.kind == actMove) {
+			if x.kind == actNone || (pass == 0) != (x.kind == actMove && x.waiting == "") {
 				continue
 			}
 			if err := a.ctx.Err(); err != nil {
@@ -135,6 +145,9 @@ func (a *applier) run(acts []action) error {
 			}
 			if err := a.do(x); err != nil {
 				return err
+			}
+			if x.waiting != "" && pass == 0 {
+				continue // done in the second pass
 			}
 			a.rep.Add(1, 0, x.path)
 		}
@@ -296,8 +309,15 @@ func (a *applier) keptName(x *action) string {
 	return ""
 }
 
+// move renames a file on the target. The old copy goes only once the new
+// one is there.
 func (a *applier) move(x *action) error {
-	if err := a.tree.Rename(a.ctx, x.from, x.path); err == nil {
+	at := x.from // where the old copy is
+	if x.waiting != "" {
+		at = x.waiting
+	}
+	if err := a.tree.Rename(a.ctx, at, x.path); err == nil {
+		at = x.path
 		if err := a.tree.SetModTime(a.ctx, x.path, x.mtime); err == nil {
 			e := x.old
 			e.Path, e.ModTime, e.Size = x.path, x.mtime, x.size
@@ -305,25 +325,75 @@ func (a *applier) move(x *action) error {
 			a.result(e, true)
 			return nil
 		}
+	} else if x.waiting == "" && a.blocked(x.path) {
+		// A folder became a file of this name, or the other way round, and
+		// what is there goes in the second pass. Until then the file waits
+		// where it is not in the way itself.
+		a.asides++
+		aside := fmt.Sprintf("%s/move-%s-%d", ScratchDir, a.runID, a.asides)
+		if err := a.tree.Rename(a.ctx, x.from, aside); err == nil {
+			x.waiting = aside
+			return nil
+		}
 	}
-	// The move did not work: copy the new file and take the old one away.
+	// The move did not work: copy the new file, then take the old one away.
 	e, err := a.copyFile(x.src, x.path, x.size, x.mtime)
 	if err != nil {
-		if ferr := a.fail(x.src, "could not copy the file", err); ferr != nil {
-			return ferr
+		if at == x.waiting {
+			at = a.putBack(x)
 		}
-	} else {
-		a.counts.Copied++
-		a.result(e, true)
+		if at != "" {
+			x.from = at
+			a.keep(x)
+		}
+		return a.fail(x.src, "could not copy the file", err)
 	}
-	if _, err := a.tree.Stat(a.ctx, x.from); err == nil {
+	a.counts.Copied++
+	a.result(e, true)
+	switch at {
+	case x.path:
+	case x.waiting:
+		if err := a.tree.Delete(a.ctx, x.waiting); err != nil {
+			a.rep.Warning(x.waiting, "could not remove a temporary copy: "+err.Error())
+		}
+	default:
 		if err := a.discard(x.from); err != nil {
-			a.keep(&action{hasOld: true, old: x.old, from: x.from})
+			a.keep(x)
 			return a.targetFailed(x.from, "could not remove the file from the target", err)
 		}
 		a.counts.Removed++
 	}
 	return nil
+}
+
+// putBack returns a waiting file to its place, or puts it in the recycle
+// area when something else is there now. It returns the place when the file
+// is back.
+func (a *applier) putBack(x *action) string {
+	ctx := context.WithoutCancel(a.ctx)
+	if a.tree.Rename(ctx, x.waiting, x.from) == nil {
+		return x.from
+	}
+	aside := a.recyclePath(x.from)
+	if err := a.tree.Rename(ctx, x.waiting, aside); err != nil {
+		aside = x.waiting
+	}
+	a.rep.Warning(x.from, "the old copy could not be put back; it is in "+aside)
+	return ""
+}
+
+// blocked reports whether a folder is at p, or a file where a folder above p
+// belongs.
+func (a *applier) blocked(p string) bool {
+	if info, err := a.tree.Stat(a.ctx, p); err == nil {
+		return info.IsDir
+	}
+	for d := parentDir(p); d != ""; d = parentDir(d) {
+		if info, err := a.tree.Stat(a.ctx, d); err == nil {
+			return !info.IsDir
+		}
+	}
+	return false
 }
 
 // caseFix renames a file to the source's spelling on a target that ignores

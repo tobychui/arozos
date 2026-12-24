@@ -493,6 +493,7 @@ func (t *Target) commit(ctx context.Context, a *applier, spoolFile *os.File, res
 			a.rep.Warning(name, "could not remove a journal part: "+err.Error())
 		}
 	}
+	t.cleanScratch(ctx, res.Run)
 	if err := t.purgeRecycle(ctx, now, res.Run); err != nil {
 		a.rep.Warning(RecycleDir, "could not empty expired recycle folders: "+err.Error())
 	}
@@ -554,6 +555,20 @@ func writeMerged(w io.Writer, spool *listReader, results []Entry, order scan.Ord
 		}
 	}
 	return lw.Close()
+}
+
+// cleanScratch removes what interrupted runs left in the scratch folder.
+// Their files have been copied again by now.
+func (t *Target) cleanScratch(ctx context.Context, current string) {
+	entries, err := t.tree.ReadDir(ctx, ScratchDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir && !strings.Contains(e.Name, current) {
+			_ = t.tree.Delete(ctx, e.Name)
+		}
+	}
 }
 
 // purgeRecycle removes recycle folders older than the settings allow.

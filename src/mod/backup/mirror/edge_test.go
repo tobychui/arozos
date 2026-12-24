@@ -2,6 +2,7 @@ package mirror
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup"
+	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/backend/faulty"
 	"imuslab.com/arozos/mod/backup/backend/local"
 	"imuslab.com/arozos/mod/backup/backend/memory"
 	"imuslab.com/arozos/mod/backup/source"
@@ -67,6 +70,14 @@ func (s mapSource) Stat(_ context.Context, p string) (source.Entry, error) {
 
 func (s mapSource) Close() error { return nil }
 
+func (s mapSource) clone() mapSource {
+	out := mapSource{}
+	for k, v := range s {
+		out[k] = v
+	}
+	return out
+}
+
 // runMap runs the target of the environment against a map source.
 func (e *env) runMap(s mapSource) *Result {
 	e.t.Helper()
@@ -76,6 +87,43 @@ func (e *env) runMap(s mapSource) *Result {
 		e.t.Fatalf("Run: %v", err)
 	}
 	return r
+}
+
+// onTree makes the environment's target run over another tree.
+func (e *env) onTree(tree backend.Tree) {
+	e.t.Helper()
+	tg, err := Open(e.ctx, tree)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.tree, e.target = tree, tg
+}
+
+// scratch lists what is left in the scratch folder.
+func (e *env) scratch() []string {
+	var out []string
+	_ = e.mem.List(e.ctx, ScratchDir+"/", func(i backend.Info) error { out = append(out, i.Name); return nil })
+	return out
+}
+
+// Files the target refuses are reported; the rest is backed up.
+func TestManyRefusedFiles(t *testing.T) {
+	e := newEnv(t, DefaultSettings(ModeMirror), memory.Options{})
+	f := faulty.NewTree(e.mem)
+	f.Add(faulty.Rule{Op: faulty.OpPut, Match: func(n string) bool { return strings.HasPrefix(n, "bad/") }, Err: errors.New("the parameter is incorrect")})
+	e.onTree(f)
+	s := mapSource{"z/last.txt": "last"}
+	for i := range 3*maxTargetFailures + 1 {
+		s[fmt.Sprintf("bad/%02d", i)] = "x"
+	}
+	r := e.runMap(s)
+	if r.Status != StatusErrors || r.Counts.Copied != 1 || int(r.Counts.Failed) != len(s)-1 {
+		t.Errorf("%s, %+v", r.Status, r.Counts)
+	}
+	wantFiles(t, "target", e.files(), map[string]string{"z/last.txt": "last"})
+	if l := e.scratch(); len(l) != 0 {
+		t.Errorf("left in the scratch folder: %v", l)
+	}
 }
 
 // Names no backup can store cost only themselves.
@@ -88,6 +136,116 @@ func TestInvalidSourceNames(t *testing.T) {
 	r := e.runMap(s)
 	if r.Status != StatusErrors || r.Counts.Copied != 1 || int(r.Counts.Failed) != len(s)-1 {
 		t.Errorf("%s, %+v", r.Status, r.Counts)
+	}
+}
+
+// A folder that became a file, or the other way round, whose content moved
+// into the new one.
+func TestMoveBetweenFileAndFolder(t *testing.T) {
+	one, two, three := randomText(3000), randomText(3001), randomText(3002)
+	rest := mapSource{"keep.txt": "k", "k2": "2", "k3": "3", "k4": "4", "k5": "5"}
+	cases := map[string][2]mapSource{
+		"folder to file":  {{"a/report.txt": one}, {"a": one}},
+		"file to folder":  {{"a": one}, {"a/a": one}},
+		"deeper":          {{"a": one}, {"a/b/c/d": one}},
+		"several at once": {{"a/1": one, "b/2": two, "c": three}, {"a": one, "b": two, "c/3": three}},
+		"places swapped":  {{"a/x": one, "b": two}, {"a": two, "b/x": one}},
+	}
+	for name, c := range cases {
+		for _, days := range []int{0, 30} {
+			t.Run(fmt.Sprintf("%s, recycle %d", name, days), func(t *testing.T) {
+				st := DefaultSettings(ModeMirror)
+				st.RecycleDays = days
+				e := newEnv(t, st, memory.Options{})
+				for i := range c {
+					s := rest.clone()
+					for k, v := range c[i] {
+						s[k] = v
+					}
+					r := e.runMap(s)
+					if r.Status != StatusOK {
+						t.Errorf("run %d: %s %+v", i+1, r.Status, r.Errors)
+					}
+					if i == 1 && (int(r.Counts.Moved) != len(c[1]) || r.Counts.Copied != 0) {
+						t.Errorf("counts: %+v", r.Counts)
+					}
+					wantFiles(t, "target", e.files(), s)
+					if r := e.runMap(s); int(r.Counts.Unchanged) != len(s) || r.Counts.Copied != 0 {
+						t.Errorf("after run %d: %+v", i+1, r.Counts)
+					}
+				}
+				if l := e.scratch(); len(l) != 0 {
+					t.Errorf("left in the scratch folder: %v", l)
+				}
+			})
+		}
+	}
+}
+
+// A move that fails must not cost the copy the target has.
+func TestFailedMoveKeepsTheOldCopy(t *testing.T) {
+	c := randomText(3000)
+	rest := mapSource{"keep.txt": "k", "k2": "2", "k3": "3", "k4": "4"}
+	deny := func(op faulty.Op, prefix string) faulty.Rule {
+		return faulty.Rule{Op: op, Match: func(n string) bool { return strings.HasPrefix(n, prefix) }}
+	}
+	for name, x := range map[string]struct {
+		from, to, at string
+		rules        []faulty.Rule
+	}{
+		"rename and copy fail": {"old.txt", "new.txt", "old.txt", []faulty.Rule{deny(faulty.OpRename, "old.txt"), deny(faulty.OpPut, "new.txt")}},
+		"dates cannot be set":  {"old.txt", "new.txt", "new.txt", []faulty.Rule{deny(faulty.OpSetModTime, "new.txt")}},
+		"folder stays":         {"a/f", "a", "a/f", []faulty.Rule{deny(faulty.OpRemoveDir, "a"), deny(faulty.OpPut, "a")}},
+	} {
+		for _, days := range []int{0, 30} {
+			t.Run(fmt.Sprintf("%s, recycle %d", name, days), func(t *testing.T) {
+				st := DefaultSettings(ModeMirror)
+				st.RecycleDays = days
+				e := newEnv(t, st, memory.Options{})
+				s := rest.clone()
+				s[x.from] = c
+				e.runMap(s)
+				f := faulty.NewTree(e.mem)
+				for _, r := range x.rules {
+					f.Add(r)
+				}
+				e.onTree(f)
+				delete(s, x.from)
+				s[x.to] = c
+				r := e.runMap(s)
+				if r.Status != StatusErrors {
+					t.Errorf("the failed run: %s %+v", r.Status, r.Counts)
+				}
+				if e.files()[x.at] != c {
+					t.Errorf("the copy is not at %s", x.at)
+				}
+				if _, ok := e.hashList()[x.at]; !ok {
+					t.Errorf("%s left the hash list", x.at)
+				}
+				f.Reset()
+				if r := e.runMap(s); r.Status != StatusOK {
+					t.Errorf("the next run: %s %+v", r.Status, r.Errors)
+				}
+				wantFiles(t, "target", e.files(), s)
+				if l := e.scratch(); len(l) != 0 {
+					t.Errorf("left in the scratch folder: %v", l)
+				}
+			})
+		}
+	}
+}
+
+// What an interrupted run left in the scratch folder goes with the next.
+func TestScratchIsCleaned(t *testing.T) {
+	e := newEnv(t, DefaultSettings(ModeMirror), memory.Options{})
+	for _, n := range []string{"probe-1", "move-x-1", "case-y"} {
+		if err := e.mem.Put(e.ctx, ScratchDir+"/"+n, strings.NewReader("x"), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.runMap(mapSource{"a": "a"})
+	if l := e.scratch(); len(l) != 0 {
+		t.Errorf("left in the scratch folder: %v", l)
 	}
 }
 

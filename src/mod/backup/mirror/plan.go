@@ -65,6 +65,9 @@ type action struct {
 	hasOld bool
 	rules  ruleSet // guard rules that flag this action
 	hash   string  // source hash computed while planning
+	// waiting is where the file of a move is while something else is still at
+	// the place it moves to.
+	waiting string
 }
 
 // planner walks the source and the target side by side and lists what the

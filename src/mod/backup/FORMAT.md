@@ -332,9 +332,12 @@ writes a new hash list deletes them.
 
 `mirror/scratch/` holds objects a run needs for a moment: `probe-<hex>`, which
 the first run writes and reads under another case and with other times to
-learn the `order` and `precision` of the target, and `case-<run id>`, the
-step between two names that differ only in case. Writers delete them;
-readers ignore the folder.
+learn the `order` and `precision` of the target, `case-<run id>`, the step
+between two names that differ only in case, `move-<run id>-<n>`, a moved file
+whose new place is still taken by a folder or file that has to go first, and
+`write-test`, written to learn whether the target takes any file at all.
+Writers delete them, and a run that finishes deletes what interrupted ones
+left; readers ignore the folder.
 
 #### 6.1.5 Recycle area
 

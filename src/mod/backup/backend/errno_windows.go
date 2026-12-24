@@ -1,0 +1,11 @@
+package backend
+
+import "syscall"
+
+var (
+	// ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL, ERROR_DISK_QUOTA_EXCEEDED
+	noSpace = []syscall.Errno{39, 112, 1295}
+	// ERROR_CRC, ERROR_SEEK, ERROR_SECTOR_NOT_FOUND, ERROR_READ_FAULT,
+	// ERROR_IO_DEVICE, ERROR_DISK_OPERATION_FAILED
+	badDisk = []syscall.Errno{23, 25, 27, 30, 1117, 1127}
+)

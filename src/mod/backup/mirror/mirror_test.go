@@ -703,7 +703,7 @@ func TestInterruptedRunResumes(t *testing.T) {
 			puts++
 			return puts > 5
 		}
-		return false
+		return puts > 5 && strings.HasPrefix(name, ScratchDir+"/")
 	}, Err: errors.New("cable pulled")})
 
 	r, err := e.run()
