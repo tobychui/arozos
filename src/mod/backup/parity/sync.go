@@ -53,6 +53,9 @@ type SyncResult struct {
 	// Unstable lists files that changed while the sync read them; they are
 	// protected by the next sync.
 	Unstable []FileRef
+	// Unreadable lists folders that could not be listed. The files in them
+	// keep the protection they had; new ones are not protected.
+	Unreadable []FileRef
 	// NothingToDo: nothing changed since the last sync.
 	NothingToDo bool
 }
@@ -139,6 +142,14 @@ func (s *Set) SyncWith(ctx context.Context, so SyncOptions) (*SyncResult, error)
 		}
 		scans[d.Index] = ds
 		rep.Add(int64(len(ds.files)), 0, "")
+		for dir, why := range ds.unread {
+			res.Unreadable = append(res.Unreadable, FileRef{d.Index, dir})
+			s.opts.Log().Warn("a folder could not be read", "run", res.RunID, "drive", d.Name(), "path", dir, "err", why)
+		}
+	}
+	sortRefs(res.Unreadable)
+	for _, r := range res.Unreadable {
+		rep.Warning(r.Path, "this folder could not be read, so new and changed files in it are not protected: "+scans[r.Drive].unread[r.Path].Error())
 	}
 	rep.End()
 
@@ -161,7 +172,9 @@ func (s *Set) SyncWith(ctx context.Context, so SyncOptions) (*SyncResult, error)
 		var todo []*File
 		for p, f := range old.byPath[d.Index] {
 			info, there := ds.files[p]
-			if f.Hash != "" && ds.same(f) {
+			_, hidden := ds.unreadable(p)
+			hidden = hidden && !s.filter.Covers(p)
+			if hidden || f.Hash != "" && ds.same(f) {
 				kept := *f
 				if err := nc.add(&kept); err != nil {
 					return nil, err
@@ -207,7 +220,13 @@ func (s *Set) SyncWith(ctx context.Context, so SyncOptions) (*SyncResult, error)
 	if err := nc.index(); err != nil {
 		return nil, err
 	}
+	// Parity a scrub found damaged is written again, too.
+	sc := s.loadScrub(ctx)
+	_, badParity := sc.badSets()
 	todo := normalize(recompute).union(old.dirty)
+	for _, r := range badParity {
+		todo = todo.union(r)
+	}
 	have, err := s.listSegments(ctx)
 	if err != nil {
 		return nil, err
@@ -330,6 +349,9 @@ func (s *Set) SyncWith(ctx context.Context, so SyncOptions) (*SyncResult, error)
 		return nil, err
 	}
 	s.content = nc
+	if err := s.carryScrub(ctx, sc, fresh, normalize(written)); err != nil {
+		rep.Warning(scrubName, "the scrub state could not be saved: "+err.Error())
+	}
 	for _, d := range s.Drives() {
 		if err := d.Tree.Delete(ctx, journalName); err != nil {
 			rep.Warning(journalName, d.Name()+": the sync journal could not be removed: "+err.Error())
@@ -390,7 +412,8 @@ func (s *Set) dataDrives() []*Drive {
 	return out
 }
 
-// listSegments returns the segments every parity drive has.
+// listSegments returns the segments every parity drive has, as far as their
+// sizes tell. One that is cut short counts as missing.
 func (s *Set) listSegments(ctx context.Context) (map[int64]bool, error) {
 	var all map[int64]bool
 	for _, d := range s.parity {
@@ -399,7 +422,7 @@ func (s *Set) listSegments(ctx context.Context) (map[int64]bool, error) {
 			var k int64
 			var hi int64
 			if _, err := fmt.Sscanf(i.Name, segmentDir+"/%04x/%08x.seg", &hi, &k); err == nil && segmentName(k) == i.Name {
-				got[k] = true
+				got[k] = k >= s.content.segments() || s.wholeSegment(k, i.Size)
 			}
 			return nil
 		})
@@ -412,11 +435,27 @@ func (s *Set) listSegments(ctx context.Context) (map[int64]bool, error) {
 		}
 		for k := range all {
 			if !got[k] {
-				delete(all, k)
+				all[k] = false
 			}
 		}
 	}
 	return all, nil
+}
+
+// wholeSegment reports whether segment k can have this size: tables for as
+// many drives as the set had when it was written, and at least the blocks
+// the content file expects.
+func (s *Set) wholeSegment(k, size int64) bool {
+	c := s.content
+	need := min(int64(c.SegmentBlocks), c.Positions-k*int64(c.SegmentBlocks))
+	for lanes := 1; lanes <= c.lanes(); lanes++ {
+		one := int64(c.BlockSize) + sumSize*int64(1+lanes)
+		n := (size - trailerSize) / one
+		if (size-trailerSize)%one == 0 && n >= need && n <= int64(c.SegmentBlocks) {
+			return true
+		}
+	}
+	return false
 }
 
 // syncWork is the state of a sync while it writes segments.
@@ -439,16 +478,10 @@ func (w *syncWork) intact(ctx context.Context, f *File) (bool, error) {
 	if ok, seen := w.checked[f]; seen {
 		return ok, nil
 	}
-	rc, err := w.s.data[f.Drive].Tree.Get(ctx, f.Path, 0, f.Size)
-	if err != nil {
+	ok, err := matchesHash(ctx, w.s.data[f.Drive].Tree, f)
+	if err != nil && (ctx.Err() != nil || !backend.IsDiskError(err)) {
 		return false, err
 	}
-	defer rc.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, rc); err != nil {
-		return false, err
-	}
-	ok := hex.EncodeToString(h.Sum(nil)) == f.Hash
 	w.checked[f] = ok
 	return ok, nil
 }
@@ -482,7 +515,8 @@ func (w *syncWork) segment(ctx context.Context, k int64) (int64, error) {
 		}
 		for _, m := range olds {
 			if m != nil && i < m.blocks {
-				return m.hash(i, c), true
+				h := m.hash(i, c)
+				return h, !h.zero()
 			}
 		}
 		return sum{}, false
@@ -553,6 +587,11 @@ func (w *syncWork) segment(ctx context.Context, k int64) (int64, error) {
 			if err != nil {
 				if ctx.Err() != nil {
 					return fail(ctx.Err())
+				}
+				if backend.IsDiskError(err) && !w.fresh[f] && f.Hash != "" && !w.accept {
+					// A bad sector in a file nobody changed: the parity as it
+					// is now can still repair it.
+					return fail(&DamageError{File: FileRef{c, f.Path}, Position: p})
 				}
 				w.unstable[f] = true
 				w.rep.FileError(f.Path, "could not be read; it is protected by the next sync", err)

@@ -2,9 +2,14 @@ package parity
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 
 	"github.com/klauspost/reedsolomon"
+
+	"imuslab.com/arozos/mod/backup/backend"
 )
 
 // stripeSource reads stripes for repairs and scrubs, with the segment
@@ -24,6 +29,8 @@ type stripeSource struct {
 	parityLeft map[int]ranges
 	// track checks the files of a parity rebuild against their hashes.
 	track *tracker
+	// whole remembers which files were compared with their hashes.
+	whole map[*File]bool
 }
 
 func (s *Set) newStripeSource(scans map[int]*driveScan) (*stripeSource, error) {
@@ -32,7 +39,7 @@ func (s *Set) newStripeSource(scans map[int]*driveScan) (*stripeSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &stripeSource{s: s, c: s.content, scans: scans, rebuild: -1, enc: enc, lanes: lanes, np: np, cache: map[int64][]*segMeta{}}, nil
+	return &stripeSource{s: s, c: s.content, scans: scans, rebuild: -1, enc: enc, lanes: lanes, np: np, cache: map[int64][]*segMeta{}, whole: map[*File]bool{}}, nil
 }
 
 // metas returns the tables of segment k on each parity drive, nil where a
@@ -96,6 +103,9 @@ func (src *stripeSource) read(ctx context.Context, p int64) (*stripe, error) {
 		files: make([]*File, src.lanes), blocks: make([]int64, src.lanes),
 	}
 	ms := src.metas(ctx, st.k)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	dirty := c.dirty.has(p)
 	if !dirty {
 		for _, m := range ms {
@@ -135,16 +145,32 @@ func (src *stripeSource) read(ctx context.Context, p int64) (*stripe, error) {
 			st.lost++
 			continue
 		}
-		if st.known && blockSum(buf) != st.hashes[l] {
-			st.bad = append(st.bad, l)
-			st.lost++
-			continue
+		if st.known {
+			ok := blockSum(buf) == st.hashes[l]
+			if st.hashes[l].zero() {
+				// Tables written while the block could not be judged.
+				var err error
+				if ok, err = src.intact(ctx, f); err != nil {
+					return nil, err
+				}
+			}
+			if !ok {
+				st.bad = append(st.bad, l)
+				st.lost++
+				continue
+			}
 		}
 		st.shards[l] = buf
 	}
 	for j, d := range src.s.parity {
 		m := ms[j]
-		if dirty || d.Tree == nil || m == nil || st.i >= m.blocks {
+		if dirty || d.Tree == nil {
+			st.lost++
+			continue
+		}
+		if m == nil || st.i >= m.blocks {
+			// The segment is missing, cut short or its tables are damaged.
+			st.badParity = append(st.badParity, j)
 			st.lost++
 			continue
 		}
@@ -160,6 +186,34 @@ func (src *stripeSource) read(ctx context.Context, p int64) (*stripe, error) {
 		st.shards[src.lanes+j] = buf
 	}
 	return st, nil
+}
+
+// intact compares a whole file with its SHA-256. A file that cannot be
+// read is not intact; the error is that of ctx.
+func (src *stripeSource) intact(ctx context.Context, f *File) (bool, error) {
+	if ok, seen := src.whole[f]; seen {
+		return ok, nil
+	}
+	ok, err := matchesHash(ctx, src.s.data[f.Drive].Tree, f)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	src.whole[f] = ok && err == nil
+	return src.whole[f], nil
+}
+
+// matchesHash reads a whole file and compares it with its SHA-256.
+func matchesHash(ctx context.Context, t backend.Tree, f *File) (bool, error) {
+	rc, err := t.Get(ctx, f.Path, 0, f.Size)
+	if err != nil {
+		return false, err
+	}
+	defer rc.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, backend.ContextReader(ctx, rc)); err != nil {
+		return false, err
+	}
+	return hex.EncodeToString(h.Sum(nil)) == f.Hash, nil
 }
 
 var errUnsolvable = errors.New("too many blocks of the stripe are lost")

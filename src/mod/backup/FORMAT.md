@@ -892,14 +892,20 @@ file.
 A segment is written whole, as in 3.4, so it is either the old one or the
 new one, never a mix. A parity block that could not be computed when the
 segment was written is stored as zeros with a zero sum, so that every
-reader takes it as damaged.
+reader takes it as damaged. A zero hash for a position that is in use means
+that the hash is not known: the block is only trusted once the whole file
+matches its SHA-256. A segment that is missing, has the wrong size or whose
+trailer does not match counts as damaged parity, and a sync, scrub or repair
+writes it again.
 
 #### 6.3.5 Syncs
 
 A sync compares the data drives with the content file, keeps the positions
 of unchanged files, frees those of removed and changed files and gives new
 and changed files the lowest free positions. It then writes every segment
-that contains a stripe whose blocks changed, and last the new content file.
+that contains a stripe whose blocks changed or whose parity is known to be
+damaged, and last the new content file. The files of a folder it cannot read
+are neither changed nor removed ones: they keep their positions.
 
 Before it writes the first segment, it writes `sync.json` to every drive:
 
@@ -917,7 +923,8 @@ Before it computes a stripe again, a sync checks the blocks of unchanged
 files against their hashes and stops if one does not match: parity
 computed over a damaged block would make the damage permanent. A dirty
 stripe has no hashes to trust, so there it checks the whole file against
-its SHA-256. A sync that stops shortens the `dirty` ranges of `sync.json`
+its SHA-256. A block of an unchanged file that the disk cannot read counts
+as one that does not match. A sync that stops shortens the `dirty` ranges of `sync.json`
 to the segments it wrote (and those dirty before), because the others
 still match the old content file and can repair files; it deletes
 `sync.json` when there are none.
@@ -935,7 +942,9 @@ every data block of a file unchanged since the sync, checking each against
 its sum or hash and the parity against the data. `next` is the segment the
 next scrub starts with, and `bad` the blocks found damaged and not yet
 repaired, as ranges of positions per drive. The state belongs to the
-content file of its `generation`; with any other it is ignored.
+content file of its `generation`; with any other it is ignored. A sync writes
+it again for the new generation, without the blocks it freed or computed, so
+that scrubs of a share go on where they were.
 
 #### 6.3.7 Repairing
 
@@ -945,7 +954,11 @@ a stripe that is not dirty. If at most as many blocks are missing as the
 set has parity drives, solve the stripe. Accept a computed data block only
 if its hash matches, and a repaired file only if its SHA-256 does. A file
 that is present with another size or modification time than the content
-file says was changed by someone and is not protected.
+file says was changed by someone and is not protected: a repair leaves it as
+it is, and looks once more right before it replaces a file. When a file
+cannot be written, a repair writes and deletes `.arozbackup/parity/write-test`
+to learn whether the drive takes any file, and goes on with the others if it
+does.
 
 A failed drive is made again on a replacement with a manifest of the same
 `set`, `role` and `index`; the replacement then gets the content file.

@@ -28,7 +28,9 @@ const (
 	journalName = parityDir + "/sync.json"
 	scrubName   = parityDir + "/scrub.json"
 	rebuildName = parityDir + "/rebuild.json"
-	segmentDir  = parityDir + "/segments"
+	// writeTestName is written and deleted after a file could not be written.
+	writeTestName = parityDir + "/write-test"
+	segmentDir    = parityDir + "/segments"
 )
 
 // Limits of what a reader accepts.

@@ -514,6 +514,32 @@ func (s *Set) loadScrub(ctx context.Context) scrubState {
 	return best
 }
 
+// carryScrub takes the scrub state over to the content a sync just wrote, so
+// that the round goes on where it was. Damage of files the sync kept stays;
+// what it wrote again is good.
+func (s *Set) carryScrub(ctx context.Context, sc scrubState, fresh map[*File]bool, written ranges) error {
+	c := s.content
+	kept := map[int][]Extent{}
+	for _, f := range c.files {
+		if !fresh[f] && f.Hash != "" {
+			kept[f.Drive] = append(kept[f.Drive], f.Extents...)
+		}
+	}
+	data, parity := sc.badSets()
+	for l, r := range data {
+		data[l] = intersect(r, normalize(kept[l]))
+	}
+	for j, r := range parity {
+		parity[j] = subtract(r, written).clip(c.Positions)
+	}
+	sc.setBad(&scrubFound{data: data, parity: parity})
+	sc.Generation = c.Generation
+	if sc.Next >= c.segments() {
+		sc.Next = 0
+	}
+	return s.saveScrub(ctx, sc)
+}
+
 func validBad(bs []badRange) bool {
 	for _, b := range bs {
 		if (b.Data == nil) == (b.Parity == nil) {

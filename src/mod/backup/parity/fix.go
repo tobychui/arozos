@@ -38,8 +38,9 @@ type FixOptions struct {
 // FileLoss is a file a fix could not bring back.
 type FileLoss struct {
 	FileRef
-	// Blocks counts the blocks that could not be computed; the file was
-	// left as it was.
+	// Blocks counts the blocks that could not be computed; 0 when the file
+	// could not be written, for the Reason given. The file was left as it
+	// was.
 	Blocks int64  `json:"blocks"`
 	Reason string `json:"reason"`
 }
@@ -81,6 +82,36 @@ type fileWork struct {
 	// others too.
 	bad   map[int64]bool
 	check bool
+	named bool // asked for by name
+}
+
+// errTouched: somebody wrote, renamed or deleted the file since the scan.
+var errTouched = errors.New("it changed while the repair was running")
+
+// mayWrite looks at the place of a repaired file again. A fix can run for
+// hours, and what somebody saved there meanwhile is newer than what the last
+// sync knew; the same goes for a file whose name was only changed to other
+// letter case, which a drive that ignores case finds under the old name.
+func (w *fileWork) mayWrite(ctx context.Context, src *stripeSource) error {
+	info, err := w.tree.Stat(ctx, w.f.Path)
+	if !w.lost {
+		if errors.Is(err, backend.ErrNotExist) ||
+			err == nil && (info.IsDir || info.Size != w.f.Size || !sameTime(info.ModTime, w.f.ModTime, w.tree.Capabilities().ModTimePrecision)) {
+			return errTouched
+		}
+		return nil // an entry that cannot be read is damage, too
+	}
+	switch {
+	case errors.Is(err, backend.ErrNotExist), errors.Is(err, backend.ErrNotDir):
+		return nil
+	case err != nil:
+		return err
+	case info.IsDir:
+		return errors.New("a folder has its name now")
+	case src.rebuild == w.f.Drive:
+		return errors.New("another file on the drive has its name")
+	}
+	return errTouched
 }
 
 // Fix brings back files that are missing or damaged, on the data drives at
@@ -149,7 +180,15 @@ func (s *Set) fix(ctx context.Context, fo FixOptions, locks []*lock.Lock, rep *r
 		if d == nil || d.Tree == nil || scan == nil || f.Hash == "" {
 			continue
 		}
-		w := &fileWork{f: f, tree: d.Tree}
+		w := &fileWork{f: f, tree: d.Tree, named: named}
+		if dir, hidden := scan.unreadable(f.Path); hidden {
+			// It is most likely still there.
+			if named {
+				res.Unrecoverable = append(res.Unrecoverable, FileLoss{FileRef: FileRef{f.Drive, f.Path}, Reason: fmt.Sprintf("the folder %s cannot be read: %v", dir, scan.unread[dir])})
+				rep.Warning(f.Path, "could not be checked, because its folder cannot be read: "+scan.unread[dir].Error())
+			}
+			continue
+		}
 		if _, there := scan.files[f.Path]; !there {
 			if fo.KeepDeleted && !named {
 				continue
@@ -291,22 +330,49 @@ func (s *Set) repairFiles(ctx context.Context, src *stripeSource, work []*fileWo
 			continue
 		}
 		rr := &repairReader{ctx: ctx, src: src, w: w, h: sha256.New()}
-		err := w.tree.Put(ctx, f.Path, lim.Reader(ctx, rr), f.Size)
+		err := w.mayWrite(ctx, src)
+		if err != nil {
+			rr.refused = err
+		} else {
+			err = w.tree.Put(ctx, f.Path, lim.Reader(ctx, rr), f.Size)
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if rr.failed == nil {
+			loss := FileLoss{FileRef: ref}
+			switch {
+			case errors.Is(rr.refused, errTouched):
+				if w.named || src.rebuild == f.Drive {
+					res.Changed = append(res.Changed, ref)
+				}
+				rep.Add(1, f.Size, f.Path)
+				continue
+			case rr.refused != nil:
+				err = rr.refused
+			case rr.failed != nil:
+				err = rr.failed
+				loss.Blocks = rr.countLost()
+			case backend.IsNoSpace(err) || backend.CheckWritable(ctx, w.tree, writeTestName) != nil:
 				return fmt.Errorf("%s: %w", f.Path, err)
 			}
-			lost := rr.countLost()
-			res.Unrecoverable = append(res.Unrecoverable, FileLoss{FileRef: ref, Blocks: lost, Reason: rr.failed.Error()})
-			rep.FileError(f.Path, "could not be repaired", rr.failed)
+			loss.Reason = err.Error()
+			res.Unrecoverable = append(res.Unrecoverable, loss)
+			rep.FileError(f.Path, "could not be repaired", err)
+			if loss.Blocks == 0 {
+				rep.Warning(f.Path, "could not be written: "+err.Error())
+			}
 			rep.Add(1, f.Size, f.Path)
 			continue
 		}
 		if err := w.tree.SetModTime(ctx, f.Path, f.ModTime); err != nil {
 			rep.Warning(f.Path, "repaired, but its date could not be set: "+err.Error())
+		}
+		if scan := src.scans[f.Drive]; scan != nil {
+			// Its blocks count again for what is repaired after it.
+			if info, err := w.tree.Stat(ctx, f.Path); err == nil {
+				scan.files[f.Path] = info
+			}
 		}
 		res.Repaired = append(res.Repaired, ref)
 		res.Bytes += f.Size
@@ -333,7 +399,8 @@ func (s *Set) checkFile(ctx context.Context, src *stripeSource, w *fileWork) (ma
 			known := false
 			for _, m := range src.metas(ctx, k) {
 				if m != nil && i < m.blocks && !s.content.dirty.has(p) {
-					want, known = m.hash(i, f.Drive), true
+					want = m.hash(i, f.Drive)
+					known = !want.zero()
 					break
 				}
 			}
@@ -375,7 +442,10 @@ type repairReader struct {
 	blk    int64 // the next block
 	out    []byte
 	failed error
-	buf    []byte
+	// refused is why the file must not be written although it could be
+	// computed.
+	refused error
+	buf     []byte
 }
 
 func (r *repairReader) Read(p []byte) (int, error) {
@@ -383,11 +453,16 @@ func (r *repairReader) Read(p []byte) (int, error) {
 		if r.failed != nil {
 			return 0, r.failed
 		}
+		if r.refused != nil {
+			return 0, r.refused
+		}
 		if r.blk == r.w.f.Blocks(r.src.c.BlockSize) {
 			return 0, io.EOF
 		}
 		if err := r.next(); err != nil {
-			r.failed = err
+			if r.refused == nil {
+				r.failed = err
+			}
 			return 0, err
 		}
 	}
@@ -443,6 +518,11 @@ func (r *repairReader) next() error {
 	r.pos++
 	if r.blk == f.Blocks(bs) && hex.EncodeToString(r.h.Sum(nil)) != f.Hash {
 		return errors.New("the computed file does not match its hash")
+	}
+	if r.blk == f.Blocks(bs) {
+		if r.refused = r.w.mayWrite(r.ctx, r.src); r.refused != nil {
+			return r.refused
+		}
 	}
 	r.out = data[:valid]
 	return nil
@@ -555,6 +635,14 @@ func (s *Set) writeParitySegment(ctx context.Context, src *stripeSource, k int64
 			}
 			continue
 		}
+		if src.track == nil && c.dirty.has(p) {
+			// Not damage: the next sync computes it.
+			clear(buf)
+			if err := wr.writeBad(buf, make([]sum, lanes)); err != nil {
+				return fail(err)
+			}
+			continue
+		}
 		st, err := src.read(ctx, p)
 		if err != nil {
 			return fail(err)
@@ -566,12 +654,23 @@ func (s *Set) writeParitySegment(ctx context.Context, src *stripeSource, k int64
 		}
 		if !st.known {
 			// No other segment has the hashes: take them from the data,
-			// when all of it is there.
+			// when all of it is there and matches the files' own hashes.
 			complete := true
 			for l := range lanes {
+				f := st.files[l]
 				if st.shards[l] == nil {
 					complete = false
-				} else if st.files[l] != nil {
+				} else if f != nil {
+					if src.track == nil {
+						ok, err := src.intact(ctx, f)
+						if err != nil {
+							return fail(err)
+						}
+						if !ok {
+							complete = false
+							continue
+						}
+					}
 					st.hashes[l] = blockSum(st.shards[l])
 				}
 			}

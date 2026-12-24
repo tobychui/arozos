@@ -171,7 +171,8 @@ func TestInterruptedRebuildIsNotTakenForDeletedFiles(t *testing.T) {
 	ts, _, files := filled(t, 2, 1)
 	ts.data[1] = memory.New(memory.Options{})
 	ft := faulty.NewTree(ts.data[1])
-	ft.Add(faulty.Rule{Op: faulty.OpPut, Match: func(n string) bool { return strings.HasSuffix(n, "c.bin") }})
+	// The drive fails for good at the third file.
+	ft.Add(faulty.Rule{Op: faulty.OpPut, Match: func(n string) bool { return strings.HasSuffix(n, "c.bin") || n == writeTestName }})
 	s := ts.open(ts.data[0], ts.parity[0])
 	if _, err := s.Rebuild(ts.ctx, RebuildOptions{Role: RoleData, Index: 1, To: ft}); err == nil {
 		t.Fatal("the rebuild did not fail")

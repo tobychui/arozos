@@ -3,6 +3,7 @@ package parity
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
@@ -12,29 +13,68 @@ import (
 type driveScan struct {
 	files map[string]backend.Info
 	prec  time.Duration
+	// unread are the folders that could not be listed, with the reason.
+	// What the set knows about the files in them still counts.
+	unread map[string]error
 }
 
 // scanDrive lists the files of a data drive the set protects: everything
-// but its .arozbackup folder and what the exclude patterns leave out.
+// but its .arozbackup folder and what the exclude patterns leave out. A
+// folder that cannot be listed is noted and passed over.
 func (s *Set) scanDrive(ctx context.Context, d *Drive) (*driveScan, error) {
-	ds := &driveScan{files: map[string]backend.Info{}, prec: d.Tree.Capabilities().ModTimePrecision}
-	err := backend.Walk(ctx, d.Tree, "", func(e backend.Info) error {
-		if e.IsDir {
-			if inMeta(e.Name) || s.filter.Excluded(e.Name, true) {
-				return backend.SkipDir
-			}
-			return nil
-		}
-		if inMeta(e.Name) || s.filter.Excluded(e.Name, false) {
-			return nil
-		}
-		ds.files[e.Name] = e
-		return nil
-	})
-	if err != nil {
+	ds := &driveScan{files: map[string]backend.Info{}, prec: d.Tree.Capabilities().ModTimePrecision, unread: map[string]error{}}
+	if err := s.scanDir(ctx, d.Tree, "", ds); err != nil {
 		return nil, err
 	}
+	if len(ds.unread) > 0 {
+		// Not when the drive itself is gone.
+		if _, err := d.Tree.ReadDir(ctx, ""); err != nil {
+			return nil, err
+		}
+	}
 	return ds, nil
+}
+
+func (s *Set) scanDir(ctx context.Context, t backend.Tree, dir string, ds *driveScan) error {
+	entries, err := t.ReadDir(ctx, dir)
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
+	}
+	if err != nil {
+		if dir == "" {
+			return err
+		}
+		ds.unread[dir] = err
+		return nil
+	}
+	for _, e := range entries {
+		// A name the content file cannot hold would make it unreadable.
+		if inMeta(e.Name) || s.filter.Excluded(e.Name, e.IsDir) || backend.ValidName(e.Name) != nil {
+			continue
+		}
+		if !e.IsDir {
+			ds.files[e.Name] = e
+			continue
+		}
+		if err := s.scanDir(ctx, t, e.Name, ds); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unreadable returns the folder above p that could not be listed, so that
+// nothing is known about p.
+func (ds *driveScan) unreadable(p string) (string, bool) {
+	if len(ds.unread) == 0 {
+		return "", false
+	}
+	for i := strings.LastIndexByte(p, '/'); i > 0; i = strings.LastIndexByte(p[:i], '/') {
+		if _, ok := ds.unread[p[:i]]; ok {
+			return p[:i], true
+		}
+	}
+	return "", false
 }
 
 // same reports whether a protected file is still there as the sync read
@@ -65,7 +105,9 @@ func (s *Set) changesOf(d *Drive, ds *driveScan) changes {
 	var ch changes
 	for p, f := range s.content.byPath[d.Index] {
 		info, ok := ds.files[p]
+		_, hidden := ds.unreadable(p)
 		switch {
+		case hidden:
 		case !ok:
 			ch.removed = append(ch.removed, p)
 		case f.Hash == "" || !ds.same(f):
@@ -203,6 +245,14 @@ func (c *Content) end(d int) int64 {
 // gaps first.
 func (s *Set) nextPositions(d *Drive, ds *driveScan) int64 {
 	var blocks, keptEnd int64
+	for p, f := range s.content.byPath[d.Index] {
+		if _, hidden := ds.unreadable(p); hidden {
+			for _, e := range f.Extents {
+				blocks += e.Count
+				keptEnd = max(keptEnd, e.End())
+			}
+		}
+	}
 	for p, info := range ds.files {
 		blocks += blocksOf(info.Size, s.block())
 		if f := s.content.file(d.Index, p); f != nil && f.Hash != "" && ds.same(f) {
