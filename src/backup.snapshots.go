@@ -1,10 +1,10 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/url"
@@ -411,7 +411,16 @@ func handleSnapshotDownload(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name+".zip"))
-		zipSnapshotFolder(ctx, w, rp, s, p)
+		missing, err := writeSnapshotZip(ctx, w, rp, s, p)
+		if missing > 0 {
+			systemWideLogger.PrintAndLog("Backup", fmt.Sprintf("%d damaged files were left out of a snapshot download", missing), nil)
+		}
+		if err != nil && ctx.Err() == nil {
+			systemWideLogger.PrintAndLog("Backup", "a snapshot download stopped", err)
+			// Cut the connection, so the browser does not take half a zip
+			// file for a whole one.
+			panic(http.ErrAbortHandler)
+		}
 		return
 	}
 	if n.Type != repo.TypeFile {
@@ -438,45 +447,6 @@ func handleSnapshotDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(n.Name))
 	}
 	http.ServeContent(w, r, n.Name, n.ModTime, f)
-}
-
-// zipSnapshotFolder streams a folder of a snapshot as a zip file. Errors
-// after the first byte can only cut the download short.
-func zipSnapshotFolder(ctx context.Context, w http.ResponseWriter, rp *repo.Repository, s *repo.Snapshot, dir string) {
-	zw := zip.NewWriter(w)
-	defer zw.Close()
-	err := rp.Walk(ctx, s, dir, func(p string, n *repo.Node) error {
-		rel := strings.TrimPrefix(strings.TrimPrefix(p, dir), "/")
-		switch n.Type {
-		case repo.TypeDir:
-			_, err := zw.CreateHeader(&zip.FileHeader{Name: rel + "/", Modified: n.ModTime})
-			return err
-		case repo.TypeFile:
-			method := zip.Deflate
-			if compressedExt[strings.ToLower(path.Ext(n.Name))] {
-				method = zip.Store
-			}
-			fw, err := zw.CreateHeader(&zip.FileHeader{Name: rel, Modified: n.ModTime, Method: method})
-			if err != nil {
-				return err
-			}
-			_, err = rp.WriteFile(ctx, n, fw)
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		systemWideLogger.PrintAndLog("Backup", "a snapshot download stopped", err)
-	}
-}
-
-// compressedExt are formats a zip need not compress again.
-var compressedExt = map[string]bool{
-	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".heic": true,
-	".mp3": true, ".m4a": true, ".aac": true, ".ogg": true, ".flac": true, ".opus": true,
-	".mp4": true, ".mkv": true, ".mov": true, ".webm": true, ".avi": true,
-	".zip": true, ".7z": true, ".rar": true, ".gz": true, ".xz": true, ".zst": true,
-	".docx": true, ".xlsx": true, ".pptx": true, ".pdf": true,
 }
 
 // handleSnapshotChange pins, unpins, removes or brings back one snapshot
