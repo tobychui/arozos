@@ -65,7 +65,7 @@ type Entry struct {
 	Kind       Kind        // what it is
 	Size       int64       // bytes, files only
 	ModTime    time.Time   // modification time
-	Mode       fs.FileMode // permission and type bits as the source reports them
+	Mode       fs.FileMode // type bits, and the permission bits where the source keeps them (0 elsewhere)
 	LinkTarget string      // symbolic links only, as stored (not resolved)
 }
 

@@ -22,6 +22,10 @@ func TestConformanceCaseInsensitive(t *testing.T) {
 	})
 }
 
+func TestConformancePermissions(t *testing.T) {
+	backendtest.RunTree(t, func(t *testing.T) backend.Tree { return New(Options{Permissions: true}) })
+}
+
 func put(t *testing.T, tr *Tree, name, data string) {
 	t.Helper()
 	if err := tr.Put(context.Background(), name, strings.NewReader(data), int64(len(data))); err != nil {

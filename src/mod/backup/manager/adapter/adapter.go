@@ -58,6 +58,10 @@ type Folder struct {
 	Local string
 	// ReadOnly drives refuse every write.
 	ReadOnly bool
+	// Permissions says that a network drive reports the real Unix permission
+	// bits of its files, as SFTP does. Other protocols have none, and their
+	// drives make some up, which a backup must not take over.
+	Permissions bool
 }
 
 func (f Folder) vpath(name string) string {

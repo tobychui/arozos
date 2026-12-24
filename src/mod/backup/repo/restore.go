@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/internal/names"
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 	"imuslab.com/arozos/mod/backup/scan"
@@ -61,6 +63,8 @@ type restorer struct {
 	rep  *runner.Reporter
 	lim  *runner.Limiter
 	prec time.Duration
+	perm *runner.Modes
+	to   string // the folder restored into
 	res  RestoreResult
 }
 
@@ -79,6 +83,10 @@ func (rs *restorer) fileError(p, message string, err error) {
 // the same size, time and content are left as they are; other files of the
 // same name are handled by ro.Conflict. Errors on single files and folders
 // are collected and the restore goes on.
+//
+// What it writes gets the permission bits of the snapshot where dst keeps
+// them (perms.ForCopy has the exceptions). With Overwrite, so do files and
+// folders that were already there.
 func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree, opts *backup.Options, ro RestoreOptions) (*RestoreResult, error) {
 	if _, err := r.getCodec(); err != nil {
 		return nil, err
@@ -110,7 +118,9 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 		rep:  runner.New(opts, backup.NewRunID(opts.Now())),
 		lim:  runner.NewLimiter(opts.Limit),
 		prec: dst.Capabilities().ModTimePrecision,
+		to:   to,
 	}
+	rs.perm = runner.NewModes(dst, rs.rep)
 	var items []item
 	var files, size int64
 	for _, p := range paths {
@@ -136,7 +146,7 @@ func (r *Repository) Restore(ctx context.Context, s *Snapshot, dst backend.Tree,
 		if rel == "" && n.Type != TypeDir {
 			rel = baseName(cp)
 		}
-		items = append(items, item{src: cp, dst: joinPath(to, rel), node: n})
+		items = append(items, item{src: cp, dst: strings.TrimSuffix(joinPath(to, rel), "/"), node: n})
 		if n.Type == TypeDir {
 			if err := r.countTree(ctx, *n.Subtree, &files, &size); err != nil {
 				return nil, err
@@ -229,9 +239,13 @@ func (rs *restorer) node(ctx context.Context, src, dst string, n *Node, twin boo
 			return ctx.Err()
 		}
 		dst = target
+		setMode := rs.perm.Active() && rs.setsDirMode(ctx, dst)
 		if err := rs.dst.MkdirAll(ctx, dst); err != nil {
 			rs.fileError(src, "the folder cannot be created", err)
 			return ctx.Err()
+		}
+		if setMode {
+			rs.setMode(ctx, dst, n)
 		}
 		rs.res.Dirs++
 	}
@@ -253,6 +267,23 @@ func (rs *restorer) node(ctx context.Context, src, dst string, n *Node, twin boo
 		}
 	}
 	return nil
+}
+
+// setMode gives a restored file or folder the permission bits of the backup.
+func (rs *restorer) setMode(ctx context.Context, dst string, n *Node) {
+	rs.perm.Set(ctx, dst, perms.ForCopy(fs.FileMode(n.Mode), n.Type == TypeDir))
+}
+
+// setsDirMode tells whether the folder about to be made at dst gets the
+// permissions of the backup: a new one does. One that is there has the
+// permissions its owner wants, unless the restore is to overwrite things; the
+// folder the user picked to restore into is never changed.
+func (rs *restorer) setsDirMode(ctx context.Context, dst string) bool {
+	if rs.ro.Conflict == Overwrite && dst != rs.to {
+		return true
+	}
+	_, err := rs.dst.Stat(ctx, dst)
+	return errors.Is(err, backend.ErrNotExist)
 }
 
 // dirTarget decides where a folder goes when a file is in its way.
@@ -337,6 +368,9 @@ func (rs *restorer) file(ctx context.Context, src, dst string, n *Node, twin boo
 		rs.rep.Add(1, n.Size, src)
 		return
 	case same:
+		if rs.ro.Conflict == Overwrite {
+			rs.setMode(ctx, dst, n)
+		}
 		rs.res.Unchanged++
 		rs.rep.Add(1, n.Size, src)
 		return
@@ -367,6 +401,7 @@ func (rs *restorer) file(ctx context.Context, src, dst string, n *Node, twin boo
 		rs.rep.Add(1, 0, src)
 		return
 	}
+	rs.setMode(ctx, dst, n)
 	if rs.prec > 0 {
 		if err := rs.dst.SetModTime(ctx, dst, n.ModTime); err != nil {
 			rs.rep.Warning(src, "the file's time could not be set")

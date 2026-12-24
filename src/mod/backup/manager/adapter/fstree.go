@@ -514,8 +514,9 @@ func (t *fsTree) CleanTemp(ctx context.Context, olderThan time.Duration) (int, e
 // network drives. Network drives have no symbolic links the backup could
 // record, so everything is a file or a folder.
 type fsSource struct {
-	fs   filesystem.FileSystemAbstraction
-	root string
+	fs    filesystem.FileSystemAbstraction
+	root  string
+	modes bool // the permission bits are real
 }
 
 func newFSSource(f Folder) (*fsSource, error) {
@@ -529,7 +530,7 @@ func newFSSource(f Folder) (*fsSource, error) {
 	if !f.FS.IsDir(root) {
 		return nil, fmt.Errorf("the folder %s does not exist", f.VPath)
 	}
-	return &fsSource{fs: f.FS, root: root}, nil
+	return &fsSource{fs: f.FS, root: root, modes: f.Permissions}, nil
 }
 
 // full is the real path of p in the drive.
@@ -551,10 +552,13 @@ func (s *fsSource) full(p string) (string, error) {
 	return path.Join(s.root, name), nil
 }
 
-func sourceEntry(p string, fi fs.FileInfo) source.Entry {
+func (s *fsSource) entry(p string, fi fs.FileInfo) source.Entry {
 	e := source.Entry{Path: p, Kind: source.KindOf(fi.Mode()), ModTime: times.Clamp(fi.ModTime()), Mode: fi.Mode()}
 	if e.Kind == source.KindFile {
 		e.Size = fi.Size()
+	}
+	if !s.modes {
+		e.Mode = e.Mode.Type()
 	}
 	return e
 }
@@ -577,7 +581,7 @@ func (s *fsSource) Stat(ctx context.Context, p string) (source.Entry, error) {
 		}
 		return source.Entry{}, err
 	}
-	return sourceEntry(p, fi), nil
+	return s.entry(p, fi), nil
 }
 
 func (s *fsSource) Open(ctx context.Context, p string) (io.ReadCloser, error) {
@@ -622,7 +626,7 @@ func (s *fsSource) ReadDir(ctx context.Context, dir string) ([]source.Entry, err
 		if err != nil {
 			continue // removed while listing
 		}
-		out = append(out, sourceEntry(path.Join(dir, names.Escape(d.Name())), fi))
+		out = append(out, s.entry(path.Join(dir, names.Escape(d.Name())), fi))
 	}
 	return out, nil
 }

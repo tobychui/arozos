@@ -11,6 +11,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 )
 
@@ -318,6 +319,7 @@ func (t *Target) RecycleRestore(ctx context.Context, run string, dst backend.Tre
 	}
 	rep.Start(backup.PhaseApply, int64(len(files)), bytes)
 	defer rep.End()
+	modes := runner.NewModes(dst, rep)
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -336,6 +338,7 @@ func (t *Target) RecycleRestore(ctx context.Context, run string, dst backend.Tre
 			rep.FileError(f.Name, "could not be restored", err)
 			continue
 		}
+		modes.Set(ctx, f.Name, perms.ForCopy(f.Mode, false))
 		res.Restored++
 		res.Bytes += f.Size
 		rep.Add(1, f.Size, f.Name)

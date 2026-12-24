@@ -33,12 +33,19 @@ type treeSource struct {
 	failDirs map[string]error
 	failOpen map[string]error
 	links    map[string]string
+	noModes  bool // keeps no permission bits
 }
 
 func (s *treeSource) entry(info backend.Info) source.Entry {
 	e := source.Entry{Path: info.Name, Kind: source.KindFile, Size: info.Size, ModTime: info.ModTime, Mode: 0o644}
 	if info.IsDir {
 		e.Kind, e.Size, e.Mode = source.KindDir, 0, fs.ModeDir|0o755
+	}
+	if info.Mode != 0 {
+		e.Mode = e.Mode.Type() | info.Mode
+	}
+	if s.noModes {
+		e.Mode = e.Mode.Type()
 	}
 	return e
 }

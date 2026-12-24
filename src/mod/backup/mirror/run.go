@@ -51,6 +51,7 @@ type Counts struct {
 	Links        int64 `json:"links"`        // symbolic links and special files, not copied
 	DirsCreated  int64 `json:"dirsCreated"`
 	DirsRemoved  int64 `json:"dirsRemoved"`
+	Permissions  int64 `json:"permissions"` // files and folders that only got the source's permission bits
 	BytesCopied  int64 `json:"bytesCopied"`
 }
 
@@ -349,6 +350,7 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 		ctx: ctx, tree: t.tree, src: src, st: t.settings, filter: filter,
 		order: order, prec: prec, now: now, ix: ix, spool: spool,
 		rep: rep, log: elog, counts: &res.Counts,
+		modes: runner.NewModes(t.tree, rep),
 	}
 	if len(ro.Only) > 0 && ix.cur != nil && len(ix.journal) == 0 {
 		p.only = newOnlySet(ro.Only)
@@ -405,7 +407,7 @@ func (t *Target) Run(ctx context.Context, src source.Source, opts *backup.Option
 	a := &applier{
 		ctx: ctx, tree: t.tree, src: src, st: t.settings, runID: res.Run, now: now,
 		order: order, prec: prec, limiter: runner.NewLimiter(opts.Limit), rep: rep,
-		log: elog, counts: &res.Counts, lk: lk,
+		log: elog, counts: &res.Counts, lk: lk, modes: p.modes,
 		journal: &journal{ctx: ctx, tree: t.tree, runID: res.Run, order: order},
 	}
 	if err := a.run(p.acts); err != nil {

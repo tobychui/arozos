@@ -166,6 +166,7 @@ it into `.arozbackup/tools/` of a backup when the user asks (Locations,
 | `repo/pack`, `repo/index` | the binary pack and index structures, and the merged index in memory |
 | `internal/runner` | events, log records and the write rate limit shared by the engines |
 | `internal/names` | the path rules shared by backends and sources |
+| `internal/perms` | which permission bits a copy gets, and which file systems have real ones |
 | `cmd/arozbackup` | the command |
 | `manager` | the ArozOS side: jobs and run history in `system/backup/backup.db`, schedules, the run queue, guard decisions, notifications, backup servers and their sealed passwords |
 | `manager/adapter` | ArozOS drives as a `source.Source` and a `backend.Tree`, with owner checks and quotas |
@@ -465,6 +466,30 @@ What recovery records can and cannot do:
 - In a mirror, a file that takes up more than a tenth of its record (at
   10 %) can be repaired where it is damaged but not made again when it is
   gone completely.
+
+## What a backup keeps of a file
+
+Its content, name, modification time and, between disks that have them, its
+Unix permission bits, so a script or a program inside a macOS `.app` still
+runs when it comes back. The rules are in `internal/perms`:
+
+- setuid, setgid and sticky bits are never set, others never get write
+  access, and the owner can always read what was restored.
+- Windows, FAT, exFAT, NTFS and most network drives have no such bits, or
+  report made up ones, so nothing is taken from them; SFTP drives report real
+  ones. They are set only on local disks that keep them, and left out
+  everywhere else without a warning.
+- A mirror sets changed bits without copying the file again, so one made
+  before bits were kept catches up on its next run. A restore changes the
+  bits of files and folders that were already there only with "overwrite".
+- When a disk refuses, the files are still backed up or restored, with one
+  warning for the run.
+
+Not kept: the owner and group, access control lists, extended attributes
+(Finder tags, resource forks, the quarantine mark), hidden and other flags,
+and creation dates. Symbolic links are listed in a snapshot but not restored,
+and a mirror leaves them out. A folder downloaded as ZIP has no permission
+bits.
 
 ## When something goes wrong
 

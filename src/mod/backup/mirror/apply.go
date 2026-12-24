@@ -44,6 +44,7 @@ type applier struct {
 	counts  *Counts
 	lk      *lock.Lock
 	journal *journal
+	modes   *runner.Modes
 
 	results  []Entry
 	written  []int // indexes into results of files this run wrote
@@ -158,7 +159,7 @@ func (a *applier) run(acts []action) error {
 func (a *applier) do(x *action) error {
 	switch x.kind {
 	case actCopy:
-		e, err := a.copyFile(x.src, x.path, x.size, x.mtime)
+		e, err := a.copyFile(x)
 		if err != nil {
 			return a.fail(x.src, "could not copy the file", err)
 		}
@@ -167,7 +168,7 @@ func (a *applier) do(x *action) error {
 	case actReplace:
 		return a.replace(x)
 	case actRepair:
-		e, err := a.copyFile(x.src, x.path, x.size, x.mtime)
+		e, err := a.copyFile(x)
 		if err != nil {
 			a.keep(x)
 			return a.fail(x.src, "could not repair the damaged copy", err)
@@ -194,6 +195,7 @@ func (a *applier) do(x *action) error {
 		if err := a.tree.MkdirAll(a.ctx, x.path); err != nil {
 			return a.targetFailed(x.path, "could not create the folder", err)
 		}
+		a.modes.Set(a.ctx, x.path, x.mode)
 		a.counts.DirsCreated++
 	case actAdopt:
 		h, ent, err := a.hashFile(x.src, x.size)
@@ -210,6 +212,10 @@ func (a *applier) do(x *action) error {
 		a.result(e, false)
 	case actKeep:
 		a.keep(x)
+	case actMode:
+		if a.modes.Set(a.ctx, x.path, x.mode) {
+			a.counts.Permissions++
+		}
 	case actMove:
 		return a.move(x)
 	case actCaseFix:
@@ -258,7 +264,7 @@ func (a *applier) replace(x *action) error {
 			return a.targetFailed(x.from, "could not set the old copy aside", err)
 		}
 	}
-	e, err := a.copyFile(x.src, x.path, x.size, x.mtime)
+	e, err := a.copyFile(x)
 	if err != nil {
 		if aside != "" {
 			if rerr := a.tree.Rename(context.WithoutCancel(a.ctx), aside, x.from); rerr != nil {
@@ -319,6 +325,7 @@ func (a *applier) move(x *action) error {
 	if err := a.tree.Rename(a.ctx, at, x.path); err == nil {
 		at = x.path
 		if err := a.tree.SetModTime(a.ctx, x.path, x.mtime); err == nil {
+			a.modes.Set(a.ctx, x.path, x.mode)
 			e := x.old
 			e.Path, e.ModTime, e.Size = x.path, x.mtime, x.size
 			a.counts.Moved++
@@ -337,7 +344,7 @@ func (a *applier) move(x *action) error {
 		}
 	}
 	// The move did not work: copy the new file, then take the old one away.
-	e, err := a.copyFile(x.src, x.path, x.size, x.mtime)
+	e, err := a.copyFile(x)
 	if err != nil {
 		if at == x.waiting {
 			at = a.putBack(x)
@@ -447,8 +454,10 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// copyFile copies one source file to the target and returns its entry.
-func (a *applier) copyFile(src, dst string, size int64, mtime time.Time) (Entry, error) {
+// copyFile copies the source file of an action to the target and returns its
+// entry.
+func (a *applier) copyFile(x *action) (Entry, error) {
+	src, dst, size, mtime := x.src, x.path, x.size, x.mtime
 	rc, err := a.src.Open(a.ctx, src)
 	if err != nil {
 		return Entry{}, &sourceError{err}
@@ -466,6 +475,7 @@ func (a *applier) copyFile(src, dst string, size int64, mtime time.Time) (Entry,
 		}
 		return Entry{}, err
 	}
+	a.modes.Set(a.ctx, dst, x.mode)
 	// The time the scan saw: if the file changed during the copy, the next
 	// run sees a newer time on the source and copies it again.
 	if err := a.tree.SetModTime(a.ctx, dst, mtime); err != nil {

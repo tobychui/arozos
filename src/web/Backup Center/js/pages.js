@@ -349,6 +349,9 @@ BC.runChanges = function (r) {
     if (c.removed) {
         parts.push(BC.T("run/removed", "{n} removed", { n: BC.count(c.removed) }));
     }
+    if (c.permissions) {
+        parts.push(BC.T("run/permissions", "{n} permissions updated", { n: BC.count(c.permissions) }));
+    }
     if (c.failed) {
         parts.push(BC.T("run/failed", "{n} failed", { n: BC.count(c.failed) }));
     }
@@ -940,7 +943,7 @@ BC.showRun = function (jobId, key) {
                 [c.unchanged, BC.T("count/unchanged", "Unchanged")]];
             [["moved", "count/moved", "Moved"], ["repaired", "count/repaired", "Repaired"], ["keptDeleted", "count/keptDeleted", "Kept after deletion"],
                 ["keptVersions", "count/keptVersions", "Old versions kept"], ["skipped", "count/skipped", "Left out"], ["failed", "count/failed", "Failed"],
-                ["adopted", "count/adopted", "Already there"]].forEach(function (k) {
+                ["adopted", "count/adopted", "Already there"], ["permissions", "count/permissions", "Permissions updated"]].forEach(function (k) {
                     if (c[k[0]]) {
                         counts.push([c[k[0]], BC.T(k[1], k[2])]);
                     }

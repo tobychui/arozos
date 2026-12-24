@@ -76,6 +76,9 @@ type Info struct {
 	Size    int64     // bytes; 0 for a directory
 	ModTime time.Time // as stored by the backend, see Capabilities.ModTimePrecision
 	IsDir   bool
+	// Mode holds the Unix permission bits, and nothing else, on backends with
+	// Capabilities.Permissions; elsewhere it is 0.
+	Mode fs.FileMode
 }
 
 // Capabilities tell callers what a backend can do cheaply or exactly.
@@ -93,6 +96,9 @@ type Capabilities struct {
 	// stored with; compare times with this tolerance. 0 means times are not
 	// kept at all.
 	ModTimePrecision time.Duration
+	// Permissions: the backend keeps the Unix permission bits of files and
+	// directories. Such a Tree is a ModeSetter.
+	Permissions bool
 }
 
 // Store holds immutable objects. All methods are safe for concurrent use.
@@ -108,6 +114,7 @@ type Store interface {
 	// Put writes an object from r, creating missing parent directories and
 	// replacing an existing object. The object becomes visible only once it
 	// is complete: if Put fails, readers see the previous object or none.
+	// With Capabilities.Permissions, a replaced object keeps its bits.
 	// size is the number of bytes r yields, or -1 when unknown; a different
 	// count gives ErrSizeMismatch.
 	Put(ctx context.Context, name string, r io.Reader, size int64) error
@@ -154,6 +161,22 @@ type Tree interface {
 	// entries gives ErrNotEmpty, a file ErrNotDir; a missing one is not an
 	// error. The root ("") cannot be removed.
 	RemoveDir(ctx context.Context, dir string) error
+}
+
+// ModeSetter is implemented by trees that can keep Unix permission bits. Use
+// Modes to find out whether one does.
+type ModeSetter interface {
+	// SetMode sets the permission bits of a file or directory; other bits of
+	// mode are ignored. A missing name gives ErrNotExist.
+	SetMode(ctx context.Context, name string, mode fs.FileMode) error
+}
+
+// Modes returns t as a ModeSetter, or nil when it keeps no permission bits.
+func Modes(t Tree) ModeSetter {
+	if m, ok := t.(ModeSetter); ok && t.Capabilities().Permissions {
+		return m
+	}
+	return nil
 }
 
 // TempCleaner is implemented by backends that can find the objects an

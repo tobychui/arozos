@@ -14,14 +14,16 @@ import (
 	"path"
 	"path/filepath"
 
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/times"
 	"imuslab.com/arozos/mod/backup/source"
 )
 
 // Dir is a local folder as a backup source.
 type Dir struct {
-	root *os.Root
-	dir  string
+	root  *os.Root
+	dir   string
+	modes bool // the disk keeps permission bits
 }
 
 var _ source.Source = (*Dir)(nil)
@@ -32,7 +34,7 @@ func Open(dir string) (*Dir, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Dir{root: root, dir: dir}, nil
+	return &Dir{root: root, dir: dir, modes: perms.Kept(dir)}, nil
 }
 
 // Path returns the folder this source was opened on.
@@ -65,6 +67,9 @@ func (d *Dir) entry(p, osName string, fi fs.FileInfo) source.Entry {
 		Kind:    source.KindOf(fi.Mode()),
 		ModTime: times.Clamp(fi.ModTime()),
 		Mode:    fi.Mode(),
+	}
+	if !d.modes {
+		e.Mode = e.Mode.Type()
 	}
 	switch e.Kind {
 	case source.KindFile:

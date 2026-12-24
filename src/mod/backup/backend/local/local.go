@@ -23,6 +23,7 @@ import (
 
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/internal/names"
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/times"
 )
 
@@ -37,14 +38,16 @@ type Options struct {
 
 // Tree is a backend.Tree over a local folder.
 type Tree struct {
-	root *os.Root
-	dir  string
-	opts Options
+	root  *os.Root
+	dir   string
+	opts  Options
+	modes bool // the disk keeps permission bits
 }
 
 var (
 	_ backend.Tree        = (*Tree)(nil)
 	_ backend.TempCleaner = (*Tree)(nil)
+	_ backend.ModeSetter  = (*Tree)(nil)
 )
 
 // Open opens an existing folder as a backend. It does not create the folder,
@@ -65,7 +68,7 @@ func OpenWith(dir string, opts Options) (*Tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tree{root: root, dir: dir, opts: opts}, nil
+	return &Tree{root: root, dir: dir, opts: opts, modes: perms.Kept(dir)}, nil
 }
 
 // Path returns the folder this backend was opened on.
@@ -86,6 +89,7 @@ func (t *Tree) Capabilities() backend.Capabilities {
 		Directories:      true,
 		CaseInsensitive:  runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		ModTimePrecision: 2 * time.Second,
+		Permissions:      t.modes,
 	}
 }
 
@@ -139,10 +143,13 @@ func notExist(name string) error {
 	return &fs.PathError{Op: "stat", Path: name, Err: backend.ErrNotExist}
 }
 
-func infoOf(name string, fi fs.FileInfo) backend.Info {
+func (t *Tree) infoOf(name string, fi fs.FileInfo) backend.Info {
 	info := backend.Info{Name: name, ModTime: times.Clamp(fi.ModTime()), IsDir: fi.IsDir()}
 	if !fi.IsDir() {
 		info.Size = fi.Size()
+	}
+	if t.modes {
+		info.Mode = fi.Mode().Perm()
 	}
 	return info
 }
@@ -183,7 +190,7 @@ func (t *Tree) Stat(ctx context.Context, name string) (backend.Info, error) {
 	if !fi.Mode().IsRegular() && !fi.IsDir() {
 		return backend.Info{}, notExist(name)
 	}
-	return infoOf(name, fi), nil
+	return t.infoOf(name, fi), nil
 }
 
 // Get opens a range of a file.
@@ -246,8 +253,14 @@ func (t *Tree) Put(ctx context.Context, name string, r io.Reader, size int64) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if fi, err := t.root.Lstat(osName); err == nil && fi.IsDir() {
-		return fmt.Errorf("put %s: %w", name, backend.ErrIsDir)
+	var keep fs.FileMode // the bits of the file this one replaces
+	if fi, err := t.root.Lstat(osName); err == nil {
+		if fi.IsDir() {
+			return fmt.Errorf("put %s: %w", name, backend.ErrIsDir)
+		}
+		if t.modes && fi.Mode().IsRegular() {
+			keep = fi.Mode().Perm()
+		}
 	}
 	osDir := filepath.Dir(osName)
 	if osDir != "." {
@@ -262,6 +275,9 @@ func (t *Tree) Put(ctx context.Context, name string, r io.Reader, size int64) er
 	}
 	_, err = backend.CopyExact(f, backend.ContextReader(ctx, r), size)
 	if err == nil {
+		if keep != 0 {
+			_ = f.Chmod(keep)
+		}
 		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
@@ -363,7 +379,7 @@ func (t *Tree) list(ctx context.Context, osDir, dir, prefix string, fn func(back
 			}
 			return err
 		}
-		if err := fn(infoOf(p, fi)); err != nil {
+		if err := fn(t.infoOf(p, fi)); err != nil {
 			return err
 		}
 	}
@@ -444,6 +460,28 @@ func (t *Tree) SetModTime(ctx context.Context, name string, when time.Time) erro
 	return nil
 }
 
+// SetMode sets the permission bits. Like Stat it does not follow a link.
+func (t *Tree) SetMode(ctx context.Context, name string, mode fs.FileMode) error {
+	osName, err := check(name)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !t.modes {
+		return fmt.Errorf("set the permissions of %s: %w", name, errors.ErrUnsupported)
+	}
+	fi, err := t.root.Lstat(osName)
+	if err != nil && !missing(err) {
+		return err
+	}
+	if err != nil || !fi.Mode().IsRegular() && !fi.IsDir() {
+		return notExist(name)
+	}
+	return t.root.Chmod(osName, mode.Perm())
+}
+
 // ReadDir lists the files and directories directly in dir.
 func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) {
 	if err := backend.ValidDir(dir); err != nil {
@@ -482,7 +520,7 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 			}
 			return nil, err
 		}
-		out = append(out, infoOf(path.Join(dir, names.FromOS(d.Name())), fi))
+		out = append(out, t.infoOf(path.Join(dir, names.FromOS(d.Name())), fi))
 	}
 	return out, nil
 }

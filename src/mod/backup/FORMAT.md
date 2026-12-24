@@ -229,7 +229,10 @@ upgrade rewrites it, atomically as in 3.4.
 
 The backed up files are plain files next to `.arozbackup/`, under their
 source paths, with the source modification times. Any program can read them;
-nothing else is needed to restore. The folder holds:
+nothing else is needed to restore. Where both disks keep Unix permission bits,
+the files and folders also have those of the source, with the exceptions of
+6.2.7. A run compares them with the target itself, so the hash list does not
+hold them. The folder holds:
 
 ```
 .arozbackup/
@@ -372,7 +375,9 @@ instead.
 guard asked and the answer was to cancel), `failed` or `canceled`. `guard`
 lists what the safety guards found (`findings` with `rule`, `count`,
 `message` and up to 20 `samples`) and `decision` what was done about it:
-`apply`, `skip` or `cancel`. `errors` holds the first 200 file errors.
+`apply`, `skip` or `cancel`. `errors` holds the first 200 file errors. In
+`counts`, `permissions` is the number of files and folders that only got the
+source's permission bits; such files also count as `unchanged`.
 
 `partial` is `true` when the run looked only at some paths of the source
 (the paths a host saw change, with everything inside them) and carried the
@@ -604,12 +609,19 @@ A tree blob is JSON:
 | `type` | `file`, `dir` or `symlink`. |
 | `size` | Files: the size in bytes, equal to the sum of the lengths of `content`. |
 | `mtime` | The modification time. |
-| `mode` | Unix permission bits (0 to 0o7777), where the source had them. |
+| `mode` | Unix permission bits (0 to 0o7777), where the source had them. Missing for a source that has none or makes them up: Windows, FAT, exFAT, NTFS, and SMB, WebDAV, FTP and S3 drives. |
 | `content` | Files: the data blobs, in order. Empty for an empty file. |
 | `subtree` | Folders: the tree blob of the folder. |
 | `target` | Symbolic links: the link as stored, not resolved. |
 | `entropy` | Files, optional: bits per byte of the first 64 KiB, which the ransomware guard compares between runs. |
 | `checked` | Files, optional: when the content was last read in full (RFC 3339, UTC). A run reads a file again when this is older than the job's rehash days, even if size and time are unchanged, to find bit rot. Content that changed under the same size and time goes into the new snapshot, which is marked suspect; the last good snapshot is pinned. |
+
+A restore gives files and folders their `mode` where the destination keeps
+permission bits, except that it never sets setuid, setgid or sticky, never
+gives others write access (0o002), and always lets the owner read a file
+(0o400) and use a folder (0o700). Without a `mode` it uses its own default.
+Snapshots of older versions may hold bits a drive made up, such as 0o666 for
+every file of an SMB share.
 
 Nodes are sorted by name, byte by byte, and names are unique. A reader
 refuses a tree that breaks a rule of the `name` row: restoring such a name

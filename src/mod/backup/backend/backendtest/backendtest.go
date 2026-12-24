@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand/v2"
 	"sort"
 	"strings"
@@ -100,6 +101,7 @@ var treeTests = []treeTest{
 	{"ReadDir", testReadDir},
 	{"Rename", testRename},
 	{"SetModTime", testSetModTime},
+	{"SetMode", testSetMode},
 	{"RemoveDir", testRemoveDir},
 	{"DeleteDirectory", testDeleteDirectory},
 	{"TreeInvalidNames", testTreeInvalidNames},
@@ -656,6 +658,53 @@ func testRename(t *testing.T, tr backend.Tree) {
 	}
 	if err := tr.Rename(ctx(), "dst", "dst2"); !errors.Is(err, backend.ErrIsDir) {
 		t.Fatalf("Rename(directory) = %v, want ErrIsDir", err)
+	}
+}
+
+func testSetMode(t *testing.T, tr backend.Tree) {
+	put(t, tr, "dir/run.sh", []byte("one"))
+	mode := func(name string) fs.FileMode {
+		t.Helper()
+		info, err := tr.Stat(ctx(), name)
+		if err != nil {
+			t.Fatalf("Stat(%s): %v", name, err)
+		}
+		return info.Mode
+	}
+	m := backend.Modes(tr)
+	if m == nil {
+		if got := mode("dir/run.sh"); got != 0 {
+			t.Fatalf("Mode = %o on a backend that keeps no permission bits", got)
+		}
+		t.Skip("backend does not keep permission bits")
+	}
+	for name, want := range map[string]fs.FileMode{"dir/run.sh": 0o750, "dir": 0o710} {
+		if err := m.SetMode(ctx(), name, want|fs.ModeSetuid); err != nil {
+			t.Fatalf("SetMode(%s): %v", name, err)
+		}
+		if got := mode(name); got != want {
+			t.Errorf("Mode of %s = %o, want %o", name, got, want)
+		}
+	}
+	entries, err := tr.ReadDir(ctx(), "dir")
+	if err != nil || len(entries) != 1 || entries[0].Mode != 0o750 {
+		t.Errorf("ReadDir = %+v, %v; want mode 750", entries, err)
+	}
+	put(t, tr, "dir/run.sh", []byte("two"))
+	if got := mode("dir/run.sh"); got != 0o750 {
+		t.Errorf("Mode = %o after Put replaced the file, want 750", got)
+	}
+	if err := tr.Rename(ctx(), "dir/run.sh", "moved.sh"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mode("moved.sh"); got != 0o750 {
+		t.Errorf("Mode = %o after Rename, want 750", got)
+	}
+	if err := m.SetMode(ctx(), "nothing", 0o600); !errors.Is(err, backend.ErrNotExist) {
+		t.Errorf("SetMode(missing) = %v, want ErrNotExist", err)
+	}
+	if err := m.SetMode(ctx(), "../x", 0o600); !errors.Is(err, backend.ErrInvalidName) {
+		t.Errorf("SetMode(../x) = %v, want ErrInvalidName", err)
 	}
 }
 

@@ -378,6 +378,7 @@ func addCounts(a *mirror.Counts, b mirror.Counts) {
 	a.Links = b.Links
 	a.DirsCreated += b.DirsCreated
 	a.DirsRemoved += b.DirsRemoved
+	a.Permissions += b.Permissions
 	a.BytesCopied += b.BytesCopied
 	a.Unchanged = b.Unchanged
 }

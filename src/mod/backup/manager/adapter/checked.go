@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
@@ -144,6 +145,18 @@ func (t *checkedTree) SetModTime(ctx context.Context, name string, mt time.Time)
 	return t.inner.SetModTime(ctx, name, mt)
 }
 
+// SetMode passes through when the inner tree keeps permission bits.
+func (t *checkedTree) SetMode(ctx context.Context, name string, mode fs.FileMode) error {
+	if err := t.write(name); err != nil {
+		return err
+	}
+	m := backend.Modes(t.inner)
+	if m == nil {
+		return errors.ErrUnsupported
+	}
+	return m.SetMode(ctx, name, mode)
+}
+
 func (t *checkedTree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) {
 	if err := t.read(dir); err != nil {
 		return nil, err
@@ -170,7 +183,10 @@ func (t *checkedTree) CleanTemp(ctx context.Context, olderThan time.Duration) (i
 	return c.CleanTemp(ctx, olderThan)
 }
 
-var _ backend.TempCleaner = (*checkedTree)(nil)
+var (
+	_ backend.TempCleaner = (*checkedTree)(nil)
+	_ backend.ModeSetter  = (*checkedTree)(nil)
+)
 
 // checkedSource asks the owner's read access before every call.
 type checkedSource struct {

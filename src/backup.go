@@ -191,6 +191,7 @@ func (backupHost) Resolve(owner, vpath string) (backupmgr.Location, error) {
 		}
 		folder.Local = abs
 	}
+	folder.Permissions = fsh.Filesystem == "sftp"
 	loc := backupmgr.Location{Folder: folder, Access: userinfo, Drive: fsh.Name}
 	if fsh.Hierarchy == "user" && userinfo.StorageQuota != nil {
 		loc.Quota = backupQuota{u: userinfo}

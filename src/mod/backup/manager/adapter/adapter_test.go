@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -501,5 +503,80 @@ func TestReadOnlyTargetIsNotCreated(t *testing.T) {
 		if f.FS != nil && f.FS.FileExists(f.Root) {
 			t.Errorf("%s: opening for reading made the folder", f.VPath)
 		}
+	}
+}
+
+// Only drives that really have permission bits may pass them on: SMB, WebDAV
+// and FTP drives make some up.
+func TestPermissionsOfNetworkSource(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits")
+	}
+	f := networkFolder(t)
+	if err := os.MkdirAll(f.Root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.Root, "run.sh"), []byte("#!/bin/sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, real := range []bool{true, false} {
+		f.Permissions = real
+		s, err := OpenSource(f, &fakeAccess{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		var want fs.FileMode
+		if real {
+			want = 0o755
+		}
+		if e, err := s.Stat(context.Background(), "run.sh"); err != nil || e.Mode != want || e.Kind != source.KindFile {
+			t.Errorf("real %v: Stat = %+v, %v; want mode %o", real, e, err, want)
+		}
+		if list, err := s.ReadDir(context.Background(), ""); err != nil || len(list) != 1 || list[0].Mode != want {
+			t.Errorf("real %v: ReadDir = %+v, %v; want mode %o", real, list, err, want)
+		}
+	}
+}
+
+func TestSetModeNeedsWriteAccess(t *testing.T) {
+	ctx := context.Background()
+	a := &fakeAccess{}
+	local, err := OpenTarget(localFolder(t), a, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	if err := local.Put(ctx, "docs/run.sh", strings.NewReader("x"), 1); err != nil {
+		t.Fatal(err)
+	}
+	m := backend.Modes(local)
+	if runtime.GOOS == "windows" {
+		if m != nil {
+			t.Error("a Windows disk said it keeps permission bits")
+		}
+		return
+	}
+	if m == nil {
+		t.Fatal("a local disk said it keeps no permission bits")
+	}
+	if err := m.SetMode(ctx, "docs/run.sh", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	a.deny("", "disk:/Backups")
+	if err := m.SetMode(ctx, "docs/run.sh", 0o777); !errors.Is(err, ErrAccess) {
+		t.Errorf("SetMode without write access = %v, want ErrAccess", err)
+	}
+	if info, err := local.Stat(ctx, "docs/run.sh"); err != nil || info.Mode != 0o750 {
+		t.Errorf("Stat = %+v, %v; want mode 750", info, err)
+	}
+
+	network, err := OpenTarget(networkFolder(t), &fakeAccess{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer network.Close()
+	if backend.Modes(network) != nil {
+		t.Error("a network drive said it keeps permission bits")
 	}
 }

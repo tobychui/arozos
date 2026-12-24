@@ -8,8 +8,10 @@ package memory
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"sort"
 	"strings"
@@ -29,6 +31,8 @@ type Options struct {
 	CaseInsensitive bool
 	// ModTimePrecision truncates stored times, such as 2 s for FAT.
 	ModTimePrecision time.Duration
+	// Permissions keeps permission bits, as a Unix disk does.
+	Permissions bool
 }
 
 // Tree is an in-memory backend.Tree. It is safe for concurrent use.
@@ -44,9 +48,19 @@ type node struct {
 	dir   bool
 	data  []byte
 	mtime time.Time
+	mode  fs.FileMode // with Options.Permissions
 }
 
-var _ backend.Tree = (*Tree)(nil)
+var (
+	_ backend.Tree       = (*Tree)(nil)
+	_ backend.ModeSetter = (*Tree)(nil)
+)
+
+// The permission bits of new files and folders.
+const (
+	newFile fs.FileMode = 0o600
+	newDir  fs.FileMode = 0o700
+)
 
 // New returns an empty tree.
 func New(opts Options) *Tree {
@@ -105,7 +119,7 @@ func (t *Tree) mkdirAll(dir string) error {
 		}
 		return nil
 	}
-	t.nodes[t.key(dir)] = &node{name: t.storedName(dir), dir: true, mtime: t.stamp(time.Now())}
+	t.nodes[t.key(dir)] = &node{name: t.storedName(dir), dir: true, mtime: t.stamp(time.Now()), mode: newDir}
 	return nil
 }
 
@@ -116,6 +130,7 @@ func (t *Tree) Capabilities() backend.Capabilities {
 		Directories:      true,
 		CaseInsensitive:  t.opts.CaseInsensitive,
 		ModTimePrecision: t.opts.ModTimePrecision,
+		Permissions:      t.opts.Permissions,
 	}
 }
 
@@ -138,13 +153,16 @@ func (t *Tree) Stat(ctx context.Context, name string) (backend.Info, error) {
 	if n == nil {
 		return backend.Info{}, notExist(name)
 	}
-	return infoOf(name, n), nil
+	return t.infoOf(name, n), nil
 }
 
-func infoOf(name string, n *node) backend.Info {
+func (t *Tree) infoOf(name string, n *node) backend.Info {
 	info := backend.Info{Name: name, ModTime: n.mtime, IsDir: n.dir}
 	if !n.dir {
 		info.Size = int64(len(n.data))
+	}
+	if t.opts.Permissions {
+		info.Mode = n.mode
 	}
 	return info
 }
@@ -188,13 +206,17 @@ func (t *Tree) Put(ctx context.Context, name string, r io.Reader, size int64) er
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if n := t.nodes[t.key(name)]; n != nil && n.dir {
-		return fmt.Errorf("put %s: %w", name, backend.ErrIsDir)
+	mode := newFile
+	if n := t.nodes[t.key(name)]; n != nil {
+		if n.dir {
+			return fmt.Errorf("put %s: %w", name, backend.ErrIsDir)
+		}
+		mode = n.mode
 	}
 	if err := t.mkdirAll(parent(name)); err != nil {
 		return fmt.Errorf("put %s: %w", name, err)
 	}
-	t.nodes[t.key(name)] = &node{name: t.storedName(name), data: buf.Bytes(), mtime: t.stamp(time.Now())}
+	t.nodes[t.key(name)] = &node{name: t.storedName(name), data: buf.Bytes(), mtime: t.stamp(time.Now()), mode: mode}
 	return nil
 }
 
@@ -229,7 +251,7 @@ func (t *Tree) List(ctx context.Context, prefix string, fn func(backend.Info) er
 	var found []backend.Info
 	for k, n := range t.nodes {
 		if !n.dir && strings.HasPrefix(k, match) {
-			found = append(found, infoOf(n.name, n))
+			found = append(found, t.infoOf(n.name, n))
 		}
 	}
 	t.mu.RUnlock()
@@ -308,6 +330,27 @@ func (t *Tree) SetModTime(ctx context.Context, name string, when time.Time) erro
 	return nil
 }
 
+// SetMode sets the permission bits of a file or directory.
+func (t *Tree) SetMode(ctx context.Context, name string, mode fs.FileMode) error {
+	if err := backend.ValidName(name); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !t.opts.Permissions {
+		return fmt.Errorf("set the permissions of %s: %w", name, errors.ErrUnsupported)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := t.nodes[t.key(name)]
+	if n == nil {
+		return notExist(name)
+	}
+	n.mode = mode.Perm()
+	return nil
+}
+
 // ReadDir lists the entries directly in dir.
 func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) {
 	if err := backend.ValidDir(dir); err != nil {
@@ -337,7 +380,7 @@ func (t *Tree) ReadDir(ctx context.Context, dir string) ([]backend.Info, error) 
 		if dir != "" {
 			name = dir + "/" + name
 		}
-		out = append(out, infoOf(name, n))
+		out = append(out, t.infoOf(name, n))
 	}
 	return out, nil
 }

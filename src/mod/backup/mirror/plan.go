@@ -6,12 +6,14 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"sort"
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/guard"
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/scan"
 	"imuslab.com/arozos/mod/backup/source"
@@ -34,6 +36,7 @@ const (
 	actMove              // a file renamed on the source is moved on the target
 	actCaseFix           // the target spells the name in another case: rename it
 	actKeep              // nothing changes; keep the old hash list entry
+	actMode              // the target's copy gets the source's permission bits
 )
 
 // ruleSet is a set of guard rules.
@@ -63,8 +66,9 @@ type action struct {
 	omtime time.Time // its modification time
 	old    Entry     // its hash list entry, when hasOld
 	hasOld bool
-	rules  ruleSet // guard rules that flag this action
-	hash   string  // source hash computed while planning
+	rules  ruleSet     // guard rules that flag this action
+	hash   string      // source hash computed while planning
+	mode   fs.FileMode // permission bits for the target's copy; 0 leaves them
 	// waiting is where the file of a move is while something else is still at
 	// the place it moves to.
 	waiting string
@@ -87,6 +91,7 @@ type planner struct {
 	rep    *runner.Reporter
 	log    *errorLog
 	counts *Counts
+	modes  *runner.Modes
 
 	acts  []action
 	files int64 // target files the run looks after, for the guard percentages
@@ -97,6 +102,25 @@ type planner struct {
 
 func (p *planner) carry(e Entry) error {
 	return p.spool.Add(e)
+}
+
+// mode returns the permission bits the target's copy of e should have; 0
+// when the source or the target keeps none.
+func (p *planner) mode(e source.Entry) fs.FileMode {
+	if !p.modes.Active() {
+		return 0
+	}
+	return perms.ForCopy(e.Mode, e.Kind == source.KindDir)
+}
+
+// matchMode plans a change of the permission bits alone, for a file or
+// folder that otherwise stays as it is. The bits are compared with those on
+// the target, not with a record, so this also puts right what earlier
+// versions left out.
+func (p *planner) matchMode(name string, s source.Entry, d backend.Info) {
+	if m := p.mode(s); m != 0 && m != d.Mode {
+		p.add(action{kind: actMode, path: name, mode: m})
+	}
 }
 
 func (p *planner) add(a action) {
@@ -317,7 +341,7 @@ func (p *planner) item(sdir, tdir string, it item, unknown bool) error {
 	if s.Kind == source.KindFile {
 		switch {
 		case d == nil:
-			p.add(action{kind: actCopy, path: tpath, src: s.Path, size: s.Size, mtime: s.ModTime})
+			p.add(action{kind: actCopy, path: tpath, src: s.Path, size: s.Size, mtime: s.ModTime, mode: p.mode(*s)})
 		case d.IsDir:
 			if !p.deletes() {
 				p.log.add(s.Path, "not copied: the target has a folder of this name, which the deletion policy keeps", nil)
@@ -326,7 +350,7 @@ func (p *planner) item(sdir, tdir string, it item, unknown bool) error {
 			if err := p.targetOnly(*d); err != nil {
 				return err
 			}
-			p.add(action{kind: actCopy, path: join(tdir, name), src: s.Path, size: s.Size, mtime: s.ModTime})
+			p.add(action{kind: actCopy, path: join(tdir, name), src: s.Path, size: s.Size, mtime: s.ModTime, mode: p.mode(*s)})
 		default:
 			p.compare(*s, *d)
 		}
@@ -336,9 +360,10 @@ func (p *planner) item(sdir, tdir string, it item, unknown bool) error {
 	// A folder on the source.
 	switch {
 	case d == nil:
-		p.add(action{kind: actMkdir, path: tpath})
+		p.add(action{kind: actMkdir, path: tpath, mode: p.mode(*s)})
 		return p.walkDir(s.Path, tpath, true, false, false)
 	case d.IsDir:
+		p.matchMode(d.Name, *s, *d)
 		if !p.only.walk(s.Path) {
 			return p.carryDir(d.Name)
 		}
@@ -349,7 +374,7 @@ func (p *planner) item(sdir, tdir string, it item, unknown bool) error {
 	if p.st.Mode == ModeMirror || (hasE && !e.Kept && p.st.Deletion == DeleteFollow) {
 		p.add(action{kind: actRemove, path: d.Name, osize: d.Size, omtime: d.ModTime, old: e, hasOld: hasE, rules: ruleBit(guard.RuleMassDelete)})
 		newDir := join(tdir, name)
-		p.add(action{kind: actMkdir, path: newDir})
+		p.add(action{kind: actMkdir, path: newDir, mode: p.mode(*s)})
 		return p.walkDir(s.Path, newDir, true, false, false)
 	}
 	p.log.add(s.Path, "not copied: the target has a file of this name, which the deletion policy keeps", nil)
@@ -414,7 +439,7 @@ func (p *planner) compare(s source.Entry, d backend.Info) {
 	newPath := join(parentDir(d.Name), path.Base(s.Path)) // the source's spelling
 	same := s.Size == d.Size && sameTime(s.ModTime, d.ModTime, p.prec)
 	base := action{path: newPath, from: d.Name, src: s.Path, size: s.Size, mtime: s.ModTime,
-		osize: d.Size, omtime: d.ModTime, old: e, hasOld: hasE}
+		osize: d.Size, omtime: d.ModTime, old: e, hasOld: hasE, mode: p.mode(s)}
 	switch {
 	case hasE && e.Damaged:
 		base.kind = actRepair
@@ -442,6 +467,7 @@ func (p *planner) compare(s source.Entry, d backend.Info) {
 				p.log.add(newPath, "could not record the file", err)
 			}
 		}
+		p.matchMode(newPath, s, d)
 	}
 }
 
@@ -645,6 +671,8 @@ func (p *planner) planned() Counts {
 			c.Unchanged++
 		case actMkdir:
 			c.DirsCreated++
+		case actMode:
+			c.Permissions++
 		}
 	}
 	return c

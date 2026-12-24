@@ -31,9 +31,9 @@ func hidden(p string) bool {
 }
 
 func entryOf(i backend.Info) source.Entry {
-	e := source.Entry{Path: i.Name, Kind: source.KindFile, Size: i.Size, ModTime: i.ModTime, Mode: 0o644}
+	e := source.Entry{Path: i.Name, Kind: source.KindFile, Size: i.Size, ModTime: i.ModTime, Mode: i.Mode}
 	if i.IsDir {
-		e.Kind, e.Size, e.Mode = source.KindDir, 0, fs.ModeDir|0o755
+		e.Kind, e.Size, e.Mode = source.KindDir, 0, fs.ModeDir|i.Mode
 	}
 	return e
 }

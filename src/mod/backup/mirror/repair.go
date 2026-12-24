@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/perms"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/lock"
 	"imuslab.com/arozos/mod/backup/recovery"
@@ -93,6 +95,7 @@ type repairRun struct {
 	lk   *lock.Lock
 	rep  *runner.Reporter
 	lim  *runner.Limiter
+	mode *runner.Modes
 	list *localList
 	cat  *recovery.Catalog
 	res  *RepairResult
@@ -119,6 +122,7 @@ func (t *Target) Repair(ctx context.Context, opts *backup.Options, ro RepairOpti
 		t: t, ro: ro, opts: opts, lk: lk, res: &RepairResult{}, gone: map[string]bool{}, flags: map[string]bool{},
 		rep: runner.New(opts, backup.NewRunID(opts.Now())), lim: runner.NewLimiter(opts.Limit),
 	}
+	p.mode = runner.NewModes(t.tree, p.rep)
 	if p.cat, err = recovery.Load(ctx, t.tree); err != nil {
 		return nil, err
 	}
@@ -385,7 +389,17 @@ func (p *repairRun) fetch(ctx context.Context, e Entry) error {
 		return err
 	}
 	defer rc.Close()
-	return recovery.CopyFrom(ctx, p.t.tree, e.Path, e.Size, h, rc, p.lim)
+	return p.store(ctx, e, h, rc, st.Mode)
+}
+
+// store puts a good copy in place. One that was missing has no permission
+// bits to keep, so it gets those of the copy.
+func (p *repairRun) store(ctx context.Context, e Entry, h [32]byte, r io.Reader, mode fs.FileMode) error {
+	if err := recovery.CopyFrom(ctx, p.t.tree, e.Path, e.Size, h, r, p.lim); err != nil {
+		return err
+	}
+	p.mode.Set(ctx, e.Path, perms.ForCopy(mode, false))
+	return nil
 }
 
 // copy takes a file from the source.
@@ -406,7 +420,7 @@ func (p *repairRun) copy(ctx context.Context, e Entry) error {
 		return err
 	}
 	defer rc.Close()
-	return recovery.CopyFrom(ctx, p.t.tree, e.Path, e.Size, h, rc, p.lim)
+	return p.store(ctx, e, h, rc, st.Mode)
 }
 
 // mark notes in the hash list which files are still damaged. A missing one

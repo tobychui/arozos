@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"sync"
 	"time"
 
@@ -36,6 +37,7 @@ const (
 	OpMkdirAll   Op = "MkdirAll"
 	OpRename     Op = "Rename"
 	OpSetModTime Op = "SetModTime"
+	OpSetMode    Op = "SetMode"
 	OpReadDir    Op = "ReadDir"
 	OpRemoveDir  Op = "RemoveDir"
 )
@@ -284,6 +286,18 @@ func (t *Tree) SetModTime(ctx context.Context, name string, when time.Time) erro
 		return err
 	}
 	return t.tree.SetModTime(ctx, name, when)
+}
+
+// SetMode implements backend.ModeSetter when the inner tree does.
+func (t *Tree) SetMode(ctx context.Context, name string, mode fs.FileMode) error {
+	if err := before(ctx, t.fire(OpSetMode, name)); err != nil {
+		return err
+	}
+	m := backend.Modes(t.tree)
+	if m == nil {
+		return errors.ErrUnsupported
+	}
+	return m.SetMode(ctx, name, mode)
 }
 
 // ReadDir implements backend.Tree.
