@@ -59,6 +59,7 @@ type Server struct {
 	used    map[string]int64 // bytes per peer, counted at its first request
 	uploads map[string]*upload
 	seen    map[string]time.Time
+	swept   map[string]bool // vault folders cleaned of old uploads
 }
 
 type upload struct {
@@ -76,7 +77,7 @@ func NewServer(reg Registry, now func() time.Time) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	s := &Server{reg: reg, now: now, used: map[string]int64{}, uploads: map[string]*upload{}, seen: map[string]time.Time{}}
+	s := &Server{reg: reg, now: now, used: map[string]int64{}, uploads: map[string]*upload{}, seen: map[string]time.Time{}, swept: map[string]bool{}}
 	s.verifier = acn.NewVerifier(reg.VaultID, resolver{reg})
 	return s
 }
@@ -467,7 +468,7 @@ func (s *Server) put(ctx context.Context, w http.ResponseWriter, root, peerID st
 		if u != nil {
 			os.Remove(u.file)
 		}
-		s.cleanUploadsLocked()
+		s.cleanUploadsLocked(root)
 		u = &upload{peer: peerID, name: name, size: size, started: s.now(),
 			file: filepath.Join(root, UploadsFolder, peerID+"-"+id)}
 		s.uploads[key] = u
@@ -551,8 +552,20 @@ func appendFile(name string, first bool, b []byte) error {
 	return err
 }
 
-// cleanUploadsLocked forgets uploads that stopped a day ago.
-func (s *Server) cleanUploadsLocked() {
+// cleanUploadsLocked forgets uploads that stopped a day ago, and before the
+// first one after a start removes what the last start left: no upload goes
+// on over a restart.
+func (s *Server) cleanUploadsLocked(root string) {
+	if !s.swept[root] {
+		s.swept[root] = true
+		dir := filepath.Join(root, UploadsFolder)
+		left, _ := os.ReadDir(dir)
+		for _, f := range left {
+			if f.Type().IsRegular() {
+				os.Remove(filepath.Join(dir, f.Name()))
+			}
+		}
+	}
 	now := s.now()
 	for k, u := range s.uploads {
 		if now.Sub(u.started) > 24*time.Hour {
