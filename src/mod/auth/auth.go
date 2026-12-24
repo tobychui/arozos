@@ -72,8 +72,19 @@ type AuthAgent struct {
 	//Optional external login decision (cluster identity), consulted before the local table
 	ForwardAuth ForwardAuthHandler
 
+	//Optional, for a server joined to the directory of another one (ArozAD).
+	//DirectoryAuth decides every sign-in with a password before the local
+	//table, DirectoryPassword changes the password of an account where it
+	//belongs, ManagedByDirectory tells which accounts those are
+	DirectoryAuth      func(username string, password string) ForwardAuthResult
+	DirectoryPassword  func(username string, oldPassword string, newPassword string) (handled bool, err error)
+	ManagedByDirectory func(username string) bool
+
 	//Optional, told about every password ChangePassword stores (cluster identity)
 	OnPasswordChanged func(username string, passwordHash string)
+
+	//Optional, told about every account UnregisterUser removed
+	OnUserRemoved func(username string)
 
 	//Logger
 	Logger *authlogger.Logger
@@ -283,6 +294,11 @@ func (a *AuthAgent) ValidateUsernameAndPassword(username string, password string
 
 // validate the username and password, return reasons if the auth failed
 func (a *AuthAgent) ValidateUsernameAndPasswordWithReason(username string, password string) (bool, string) {
+	if a.DirectoryAuth != nil {
+		if res := a.DirectoryAuth(username, password); res.Decided {
+			return res.Accepted, res.Reason
+		}
+	}
 	hashedPassword := Hash(password)
 	var passwordInDB string
 	err := a.Database.Read("auth", "passhash/"+username, &passwordInDB)
@@ -572,6 +588,9 @@ func (a *AuthAgent) UnregisterUser(username string) error {
 
 	//Remove user from switchable accounts
 	a.SwitchableAccountManager.RemoveUserFromAllSwitchableAccountPool(username)
+	if a.OnUserRemoved != nil {
+		a.OnUserRemoved(username)
+	}
 	return nil
 }
 

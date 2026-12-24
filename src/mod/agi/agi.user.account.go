@@ -18,14 +18,16 @@ import (
 	A user changes their own password with the current one (wrong guesses
 	are throttled like logins); an administrator sets anyone else's without
 	it. Throws AGIError, or PermissionDenied for someone else's account
-	without admin rights; returns true.
+	without admin rights; returns true. The password of an account that
+	belongs to an ArozAD directory is changed there, which takes the current
+	one: an administrator has to do it on the directory server.
 */
 
 // accountStore is the part of the auth agent the account functions use
 type accountStore interface {
 	UserExists(username string) bool
-	CheckPassword(username string, password string, r *http.Request) error
 	ChangePassword(username string, newPassword string) error
+	ChangeOwnPassword(username string, oldPassword string, newPassword string, r *http.Request) error
 }
 
 // argString returns a string argument, or "" when it is missing
@@ -64,7 +66,7 @@ func (g *Gateway) injectAccountFunctions(vm *otto.Otto, u *user.User, store acco
 			return g.RaiseError(vm, errNameAGI, errors.New("accounts are not available here"))
 		}
 		if target == u.Username {
-			if err := store.CheckPassword(target, argString(call, 2), r); err != nil {
+			if err := store.ChangeOwnPassword(target, argString(call, 2), newPassword, r); err != nil {
 				if errors.Is(err, auth.ErrIncorrectPassword) {
 					return g.RaiseError(vm, errNameAGI, errors.New("the current password is incorrect"))
 				}
@@ -77,9 +79,9 @@ func (g *Gateway) injectAccountFunctions(vm *otto.Otto, u *user.User, store acco
 			if !store.UserExists(target) {
 				return g.RaiseError(vm, errNameAGI, errors.New("user "+target+" does not exist"))
 			}
-		}
-		if err := store.ChangePassword(target, newPassword); err != nil {
-			return g.RaiseError(vm, errNameAGI, err)
+			if err := store.ChangePassword(target, newPassword); err != nil {
+				return g.RaiseError(vm, errNameAGI, err)
+			}
 		}
 		logger.PrintAndLog("AGI", u.Username+" changed the password of "+target, nil)
 		return otto.TrueValue()
