@@ -10,8 +10,6 @@ package local
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +22,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/times"
 )
 
 // Options tune a local backend. The zero value is ready to use.
@@ -134,17 +133,11 @@ func notExist(name string) error {
 }
 
 func infoOf(name string, fi fs.FileInfo) backend.Info {
-	info := backend.Info{Name: name, ModTime: fi.ModTime(), IsDir: fi.IsDir()}
+	info := backend.Info{Name: name, ModTime: times.Clamp(fi.ModTime()), IsDir: fi.IsDir()}
 	if !fi.IsDir() {
 		info.Size = fi.Size()
 	}
 	return info
-}
-
-func tempSuffix() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return backend.TempMarker + hex.EncodeToString(b[:])
 }
 
 // syncDir makes a rename durable on systems where that needs the directory
@@ -255,7 +248,7 @@ func (t *Tree) Put(ctx context.Context, name string, r io.Reader, size int64) er
 			return err
 		}
 	}
-	tmp := osName + tempSuffix()
+	tmp := filepath.Join(osDir, backend.TempName())
 	f, err := t.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, t.opts.FileMode)
 	if err != nil {
 		return err

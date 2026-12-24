@@ -2,8 +2,6 @@ package adapter
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/times"
 	"imuslab.com/arozos/mod/backup/source"
 	"imuslab.com/arozos/mod/filesystem"
 )
@@ -107,7 +106,7 @@ func (t *fsTree) stat(name string) (fs.FileInfo, bool, error) {
 }
 
 func infoOf(name string, fi fs.FileInfo) backend.Info {
-	info := backend.Info{Name: name, ModTime: fi.ModTime(), IsDir: fi.IsDir()}
+	info := backend.Info{Name: name, ModTime: times.Clamp(fi.ModTime()), IsDir: fi.IsDir()}
 	if !fi.IsDir() {
 		info.Size = fi.Size()
 	}
@@ -213,12 +212,6 @@ func (e *exact) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func tempSuffix() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return backend.TempMarker + hex.EncodeToString(b[:])
-}
-
 func (t *fsTree) Put(ctx context.Context, name string, r io.Reader, size int64) error {
 	if err := backend.ValidName(name); err != nil {
 		return err
@@ -236,7 +229,7 @@ func (t *fsTree) Put(ctx context.Context, name string, r io.Reader, size int64) 
 			return err
 		}
 	}
-	tmp := t.full(name) + tempSuffix()
+	tmp := path.Join(path.Dir(t.full(name)), backend.TempName())
 	in := &exact{r: backend.ContextReader(ctx, r), size: size}
 	err := t.fs.WriteStream(tmp, in, 0o664)
 	if err == nil && in.mismatch {
@@ -543,7 +536,7 @@ func (s *fsSource) full(p string) string {
 }
 
 func sourceEntry(p string, fi fs.FileInfo) source.Entry {
-	e := source.Entry{Path: p, Kind: source.KindOf(fi.Mode()), ModTime: fi.ModTime(), Mode: fi.Mode()}
+	e := source.Entry{Path: p, Kind: source.KindOf(fi.Mode()), ModTime: times.Clamp(fi.ModTime()), Mode: fi.Mode()}
 	if e.Kind == source.KindFile {
 		e.Size = fi.Size()
 	}

@@ -13,6 +13,7 @@ import (
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/guard"
 	"imuslab.com/arozos/mod/backup/internal/runner"
+	"imuslab.com/arozos/mod/backup/internal/times"
 	"imuslab.com/arozos/mod/backup/repo/chunker"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 	"imuslab.com/arozos/mod/backup/scan"
@@ -334,6 +335,7 @@ func (b *backupRun) dir(ctx context.Context, dir string, ptree *Tree) (pack.ID, 
 	source.SortEntries(entries)
 	var t Tree
 	for _, e := range entries {
+		e.ModTime = times.Clamp(e.ModTime)
 		if err := ctx.Err(); err != nil {
 			return pack.ID{}, err
 		}

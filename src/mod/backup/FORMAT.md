@@ -25,7 +25,7 @@ everything a backup holds is described here, in plain files.
 |---|---|
 | Names | Relative, `/`-separated paths. No empty, `.` or `..` elements, no NUL, no `\`. Compared byte for byte (backends on case-insensitive systems are flagged as such, see `backend.Capabilities`). |
 | Text | UTF-8. JSON files have no byte order mark. |
-| Times | RFC 3339 in UTC, with fractional seconds where known, such as `2026-12-14T10:00:00.123456789Z`. |
+| Times | RFC 3339 in UTC, with fractional seconds where known, such as `2026-12-14T10:00:00.123456789Z`. Modification times before 1678 or after 2261 are written as the nearest time in that range. |
 | Hashes | SHA-256, written as 64 lowercase hex characters, unless a section says otherwise. |
 | Sizes | Bytes, as JSON numbers. |
 | Identifiers | Random, written as lowercase hex. |
@@ -134,9 +134,10 @@ reads takes no lock. The holder deletes its lock when it ends.
 
 ### 3.4 Temporary objects
 
-An object being written is stored as `<name>.arozbackup-tmp-<16 hex>` in the
-same folder as its final name and renamed (or, on object stores, uploaded in
-one request) when complete. Readers ignore every name containing
+An object being written is stored as `.arozbackup-tmp-<16 hex>` in the same
+folder as its final name and renamed (or, on object stores, uploaded in one
+request) when complete. The final name is not part of it, since it may be as
+long as the disk allows. Readers ignore every name containing
 `.arozbackup-tmp-`. Writers may delete such leftovers when they are more than
 a day old.
 
@@ -371,7 +372,8 @@ With `overwrite` `keepBoth`, the old copy of a changed file is renamed to
 date in UTC as `YYYY-MM-DD`, and its entry gets `k`. When that name is taken
 on the target or on the source, ` 2`, ` 3` and so on are added to the date:
 `report (2026-12-14 2).docx`. A name with no stem, such as `.bashrc`, keeps
-the whole name as its stem: `.bashrc (2026-12-14)`.
+the whole name as its stem: `.bashrc (2026-12-14)`. A stem is cut where the
+name would be longer than 255 bytes.
 
 ### 6.2 `repository` (A3)
 

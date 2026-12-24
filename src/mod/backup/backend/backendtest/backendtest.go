@@ -76,6 +76,7 @@ var storeTests = []storeTest{
 	{"PutGet", testPutGet},
 	{"PutCreatesParents", testPutCreatesParents},
 	{"PutReplaces", testPutReplaces},
+	{"LongNames", testLongNames},
 	{"PutUnknownSize", testPutUnknownSize},
 	{"PutEmpty", testPutEmpty},
 	{"PutLarge", testPutLarge},
@@ -246,6 +247,28 @@ func testPutCreatesParents(t *testing.T, s backend.Store) {
 	data := []byte("deep")
 	put(t, s, "x/y/z/deep.txt", data)
 	wantContent(t, s, "x/y/z/deep.txt", data)
+}
+
+// Files may use the longest name file systems allow, 255 characters, and be
+// replaced under it: temporary names must not add to the length.
+func testLongNames(t *testing.T, s backend.Store) {
+	for _, base := range []string{strings.Repeat("n", 251) + ".txt", strings.Repeat("字", 80) + ".txt"} {
+		name := "long/" + base
+		for _, body := range []string{"first version", "second"} {
+			put(t, s, name, []byte(body))
+			wantContent(t, s, name, []byte(body))
+		}
+		found := false
+		if err := s.List(ctx(), "long/", func(i backend.Info) error {
+			found = found || i.Name == name
+			return nil
+		}); err != nil || !found {
+			t.Errorf("List does not report the name of %d bytes (%v)", len(base), err)
+		}
+		if err := s.Delete(ctx(), name); err != nil {
+			t.Errorf("Delete: %v", err)
+		}
+	}
 }
 
 func testPutReplaces(t *testing.T, s backend.Store) {

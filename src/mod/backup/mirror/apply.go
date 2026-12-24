@@ -15,6 +15,7 @@ import (
 	"imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
 	"imuslab.com/arozos/mod/backup/guard"
+	"imuslab.com/arozos/mod/backup/internal/names"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/lock"
 	"imuslab.com/arozos/mod/backup/scan"
@@ -276,18 +277,14 @@ func (a *applier) replace(x *action) error {
 // source, so a later copy cannot overwrite it.
 func (a *applier) keptName(x *action) string {
 	dir, base := parentDir(x.from), path.Base(x.from)
-	ext := path.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
-	if stem == "" {
-		stem, ext = base, ""
-	}
 	date := x.omtime.UTC().Format("2006-01-02")
 	srcDir := parentDir(x.src)
 	for i := 1; i < 100; i++ {
-		name := stem + " (" + date + ")" + ext
+		tag := " (" + date + ")"
 		if i > 1 {
-			name = fmt.Sprintf("%s (%s %d)%s", stem, date, i, ext)
+			tag = fmt.Sprintf(" (%s %d)", date, i)
 		}
+		name := names.Tagged(base, tag)
 		if _, err := a.tree.Stat(a.ctx, join(dir, name)); !errors.Is(err, backend.ErrNotExist) {
 			continue
 		}

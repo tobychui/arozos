@@ -11,6 +11,7 @@ import (
 
 	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/names"
 	"imuslab.com/arozos/mod/backup/internal/runner"
 	"imuslab.com/arozos/mod/backup/repo/pack"
 )
@@ -285,17 +286,13 @@ func (rs *restorer) file(ctx context.Context, src, dst string, n *Node) {
 // and so on, that is free at the destination.
 func (rs *restorer) freeName(ctx context.Context, dst string, t time.Time) (string, error) {
 	dir, base := path.Split(dst)
-	stem, ext := base, ""
-	if i := strings.LastIndexByte(base, '.'); i > 0 {
-		stem, ext = base[:i], base[i:]
-	}
 	date := t.UTC().Format("2006-01-02")
 	for k := 1; k < 1000; k++ {
 		tag := date
 		if k > 1 {
 			tag = fmt.Sprintf("%s %d", date, k)
 		}
-		name := dir + stem + " (" + tag + ")" + ext
+		name := dir + names.Tagged(base, " ("+tag+")")
 		if _, err := rs.dst.Stat(ctx, name); errors.Is(err, backend.ErrNotExist) {
 			return name, nil
 		} else if err != nil {

@@ -2,7 +2,7 @@ package remote
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/internal/times"
 )
 
 // FS is what a protocol offers to Tree. Paths are the server's own,
@@ -79,6 +80,22 @@ var ErrNoModTime = errors.New("this server cannot set modification times, so it 
 // location is locked), so the name is fixed: after a crash in the middle,
 // Tree finds the old copy again and puts it back.
 const asideSuffix = backend.TempMarker + "old"
+
+// maxAsideName is the longest file name asideSuffix is added to: together
+// they must stay below the 255 bytes file systems allow.
+const maxAsideName = 200
+
+// asideName is where the old copy of p goes. The old copy of a long name
+// gets a hash instead, so it is put back when the file is asked for by name,
+// but a listing cannot tell what it was.
+func asideName(p string) string {
+	dir, base := path.Split(p)
+	if len(base) <= maxAsideName {
+		return p + asideSuffix
+	}
+	sum := sha256.Sum256([]byte(base))
+	return dir + hex.EncodeToString(sum[:16]) + asideSuffix
+}
 
 // Tree is a backend.Tree over an FS.
 type Tree struct {
@@ -159,14 +176,8 @@ func notExist(name string) error {
 
 func missing(err error) bool { return errors.Is(err, fs.ErrNotExist) }
 
-func tempSuffix() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return backend.TempMarker + hex.EncodeToString(b[:])
-}
-
 func infoOf(name string, fi FileInfo) backend.Info {
-	info := backend.Info{Name: name, ModTime: fi.ModTime, IsDir: fi.IsDir}
+	info := backend.Info{Name: name, ModTime: times.Clamp(fi.ModTime), IsDir: fi.IsDir}
 	if !fi.IsDir {
 		info.Size = fi.Size
 	}
@@ -188,7 +199,7 @@ func (t *Tree) stat(ctx context.Context, p string) (FileInfo, error) {
 // restoreAside puts the old copy of p back when a crash left it aside with
 // p missing. It reports whether it did.
 func (t *Tree) restoreAside(ctx context.Context, p string) bool {
-	aside := p + asideSuffix
+	aside := asideName(p)
 	if fi, err := t.fs.Stat(ctx, aside); err != nil || fi.IsDir || fi.Other {
 		return false
 	}
@@ -305,7 +316,7 @@ func (t *Tree) Put(ctx context.Context, name string, r io.Reader, size int64) er
 	if err := t.ensureParent(ctx, p); err != nil {
 		return fmt.Errorf("put %s: %w", name, err)
 	}
-	tmp := p + tempSuffix()
+	tmp := Join(path.Dir(p), backend.TempName())
 	body := NewExactReader(backend.ContextReader(ctx, r), size)
 	err = t.fs.Create(ctx, tmp, body, size)
 	if err != nil && missing(err) && body.Count() == 0 {
@@ -337,7 +348,7 @@ func (t *Tree) commit(ctx context.Context, from, to string, exists bool) error {
 	if err == nil || !exists || !errors.Is(err, ErrCannotReplace) {
 		return err
 	}
-	aside := to + asideSuffix
+	aside := asideName(to)
 	if err := t.fs.Remove(ctx, aside); err != nil && !missing(err) {
 		return err
 	}

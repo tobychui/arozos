@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 
+	"imuslab.com/arozos/mod/backup/internal/times"
 	"imuslab.com/arozos/mod/backup/source"
 )
 
@@ -49,7 +50,7 @@ func (d *Dir) entry(p string, fi fs.FileInfo) source.Entry {
 	e := source.Entry{
 		Path:    p,
 		Kind:    source.KindOf(fi.Mode()),
-		ModTime: fi.ModTime(),
+		ModTime: times.Clamp(fi.ModTime()),
 		Mode:    fi.Mode(),
 	}
 	switch e.Kind {

@@ -102,7 +102,12 @@ func (m *memFS) parentOK(p string) error {
 	return nil
 }
 
+var errNameTooLong = errors.New("file name too long")
+
 func (m *memFS) Create(_ context.Context, p string, r io.Reader, _ int64) error {
+	if len(path.Base(p)) > 255 {
+		return pathErr("create", p, errNameTooLong)
+	}
 	m.mu.Lock()
 	if err := m.parentOK(p); err != nil {
 		m.mu.Unlock()
@@ -161,6 +166,9 @@ func (m *memFS) RemoveDir(_ context.Context, p string) error {
 }
 
 func (m *memFS) Rename(_ context.Context, from, to string, replace bool) error {
+	if len(path.Base(to)) > 255 {
+		return pathErr("rename", to, errNameTooLong)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.renames++
@@ -565,5 +573,37 @@ func TestHostKeyErrorText(t *testing.T) {
 	changed := (&HostKeyError{Algorithm: "ssh-ed25519", Fingerprint: "SHA256:a", Expected: "SHA256:b"}).Error()
 	if !strings.Contains(unknown, "not trusted yet") || !strings.Contains(changed, "changed") {
 		t.Fatalf("messages: %q / %q", unknown, changed)
+	}
+}
+
+// The old copy of a file with a long name is found again after a crash, too.
+func TestMoveAsideLongName(t *testing.T) {
+	ctx := context.Background()
+	m := newMemFS(false)
+	tree := NewTree(m, "/srv", memFeatures)
+	name := "dir/" + strings.Repeat("n", 255)
+	if err := tree.Put(ctx, name, strings.NewReader("old"), 3); err != nil {
+		t.Fatal(err)
+	}
+	m.renames, m.failRename = 0, 3
+	if err := tree.Put(ctx, name, strings.NewReader("new"), 3); err == nil {
+		t.Fatal("Put succeeded through a failed rename")
+	}
+	m.failRename = 0
+	if i, err := tree.Stat(ctx, name); err != nil || i.Size != 3 {
+		t.Fatalf("the old copy was not put back: %v", err)
+	}
+	m.mu.Lock()
+	m.files[asideName("/srv/"+name)] = m.files["/srv/"+name]
+	delete(m.files, "/srv/"+name)
+	m.mu.Unlock()
+	rc, err := tree.Get(ctx, name, 0, -1)
+	if err != nil {
+		t.Fatalf("after a crash: %v", err)
+	}
+	data, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(data) != "old" {
+		t.Errorf("after a crash the file holds %q", data)
 	}
 }

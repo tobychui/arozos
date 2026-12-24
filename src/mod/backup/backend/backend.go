@@ -17,6 +17,8 @@ package backend
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -56,6 +58,15 @@ var SkipDir = fs.SkipDir
 // so a half-written object is never visible. A writer may remove leftovers
 // older than a day, which an interrupted process can leave behind.
 const TempMarker = ".arozbackup-tmp-"
+
+// TempName returns a new name to write an object under before it is renamed
+// into place, in the same folder. It does not hold the object's own name: a
+// file whose name is as long as the system allows needs one, too.
+func TempName() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return TempMarker + hex.EncodeToString(b[:])
+}
 
 // Info describes an object or, on a Tree, a directory.
 type Info struct {
