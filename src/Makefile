@@ -87,6 +87,7 @@ web.tar.gz:
 	-rm -rf ./dist/system/git/
 	-rm -rf ./dist/system/mail/
 	-rm -rf ./dist/system/actdir/
+	-rm -rf ./dist/system/smb/
 	-rm -rf ./dist/system/cluster/
 	-rm ./dist/system/cluster.db
 	-rm ./dist/system/telegram_conf.json
