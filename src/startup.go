@@ -177,6 +177,7 @@ func RunStartup() {
 	OAuthInit()  //Oauth system init
 	ldapInit()   //LDAP system init
 	ActDirInit() //Accounts shared between servers over LDAP, before the file servers
+	IMEInit()    //Input methods of the desktop and Drive, after ArozAD as both hear of removed accounts
 
 	//Start High Level Services that requires full arozos architectures
 	FileServerInit()

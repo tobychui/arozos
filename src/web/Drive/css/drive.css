@@ -305,6 +305,17 @@ a {
     height: 20px;
 }
 
+/* The label of the input method in use (js/ime.js) */
+.ime-btn {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.ime-btn.word {
+    font-size: 12.5px;
+}
+
 .icon-btn.small {
     width: 30px;
     height: 30px;

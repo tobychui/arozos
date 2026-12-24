@@ -16,7 +16,7 @@
     <base href="../">
     <title>Drive</title>
     <link rel="icon" type="image/svg+xml" href="Drive/img/module_icon.svg">
-    <link rel="stylesheet" href="Drive/css/drive.css?v=1.1">
+    <link rel="stylesheet" href="Drive/css/drive.css?v=1.2">
     <link rel="stylesheet" href="Drive/css/viewer.css?v=1.1">
     <script>
         /*
@@ -42,6 +42,8 @@
     <script src="script/jquery.min.js"></script>
     <script src="script/ao_module.js"></script>
     <script src="script/chunkupload.js"></script>
+    <script src="script/ime/core.js"></script>
+    <script src="script/ime/host.js"></script>
 </head>
 
 <body>
@@ -64,6 +66,7 @@
             <div class="top-actions">
                 <button class="icon-btn only-sm" id="searchToggle" data-i18n-title="top/searchBtn" title="Search"></button>
                 <button class="apps-pill" id="appsPill" hidden></button>
+                <button class="icon-btn ime-btn" id="imeBtn" data-i18n-title="ime/title" title="Input method" hidden></button>
                 <button class="icon-btn" id="bellBtn" data-i18n-title="top/notifications" title="Notifications"></button>
                 <button class="icon-btn hide-sm" id="helpBtn" data-i18n-title="top/help" title="Help"></button>
                 <button class="user-chip" id="userBtn" aria-haspopup="true">
@@ -112,7 +115,7 @@
     <div id="dragGhost" class="drag-ghost"></div>
 
     <script src="Drive/js/icons.js?v=1.1"></script>
-    <script src="Drive/js/i18n.js?v=1.1"></script>
+    <script src="Drive/js/i18n.js?v=1.2"></script>
     <script src="Drive/js/api.js?v=1.1"></script>
     <script src="Drive/js/ui.js?v=1.1"></script>
     <script src="Drive/js/listing.js?v=1.1"></script>
@@ -124,12 +127,13 @@
     <script src="Drive/js/viewer.image.js?v=1.1"></script>
     <script src="Drive/js/viewer.video.js?v=1.1"></script>
     <script src="Drive/js/viewer.audio.js?v=1.1"></script>
-    <script src="Drive/js/viewer.pdf.js?v=1.1"></script>
+    <script src="Drive/js/viewer.pdf.js?v=1.2"></script>
     <script src="Drive/js/viewer.doc.js?v=1.1"></script>
     <script src="Drive/js/apphost.js?v=1.1"></script>
-    <script src="Drive/js/settings.js?v=1.1"></script>
+    <script src="Drive/js/settings.js?v=1.2"></script>
+    <script src="Drive/js/ime.js?v=1.2"></script>
     <script src="Drive/js/storage.js?v=1.1"></script>
-    <script src="Drive/js/app.js?v=1.1"></script>
+    <script src="Drive/js/app.js?v=1.2"></script>
 </body>
 
 </html>

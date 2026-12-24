@@ -189,6 +189,31 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   (`serveDisabledModuleFolder`, `ScriptFolderDisabled`). System Setting, System
   Tools, the Desktop and any module a group boots into cannot be disabled.
 
+## What the input methods are
+
+Users can type Zhuyin (Taiwan), Jyutping (Hong Kong) and Japanese in every
+text field of the desktop and Drive, with nothing installed on their computer.
+Each picks theirs in System Settings > Desktop & Themes > Input Methods, with
+the hotkey that switches between them (Ctrl+Space at first); the button in the
+desktop tray and Drive's top bar shows only when one besides English is on.
+
+- **Where it lives:** the shared part in
+  [`src/web/script/ime/`](src/web/script/ime/) (read its `README.md` first: the
+  host, what an input method has to provide, how to add one), the switchers in
+  [`script/desktop/ime.js`](src/web/script/desktop/ime.js) and
+  [`Drive/js/ime.js`](src/web/Drive/js/ime.js), the choices and learned words
+  per user in [`src/mod/ime/`](src/mod/ime/) and [`src/ime.go`](src/ime.go)
+  (`/system/ime/*`, table `ime`).
+- **An input method is a WebApp** of the group `IME` with an `ime.json`
+  (`ZhuyinIME`, `JyutpingIME`, `JapaneseIME`), open to all users. It runs in
+  the browser only: no key is sent to the server, except the words a user
+  picked, which are kept to rank them higher.
+- **Dictionaries** are compiled by [`scripts/imedict/`](scripts/imedict/) from
+  McBopomofo and Mozc; the Jyutping one and its engine are Alan Yeung's. The
+  `dict/NOTICE.txt` next to each must ship with it.
+- **Tests** run in node (`node "web/ZhuyinIME/tests/ime.test.js"` from `src/`).
+  A field that must see the raw keys, as in a game, gets `data-ime="off"`.
+
 ## What Setup is
 
 The first-run guide. On a new installation the `administrator` group boots into
@@ -1067,6 +1092,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/fileservers/servers/syncserv/`](src/mod/fileservers/servers/syncserv/) — the Sync Server file server: `/api/syncserver/upload` for phone automations (an iOS Shortcut every night). It is deliberately outside the session router and signs every request in itself (`Username` header plus `Authorization: Bearer`, or `X-User-Name` plus `X-User-Cred` behind proxies that strip `Authorization`, with a per user sync password or the login password). Each user picks a folder, type and date folders, and skip or replace; files are matched by name, and names received in the last 30 days are remembered. Wired in [`src/syncserver.go`](src/syncserver.go).
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
 - [`src/mod/backup/`](src/mod/backup/) — the Backup Center engine (mirror / sync, and the versioned repository in `repo/`), its ArozOS side `manager/`, and `cmd/arozbackup`, the restore command that ships with releases and runs without a server (see "What Backup Center is"). The engine must not import the rest of ArozOS (only `manager/` may; `imports_test.go` enforces it), and the command never makes backups. Read its `README.md`, `FORMAT.md` and `PROPOSAL.md` (decisions in section 11).
+- [`src/mod/ime/`](src/mod/ime/) — input method choices and learned words per user; the input methods run in the browser from [`src/web/script/ime/`](src/web/script/ime/) (see "What the input methods are").
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
 - [`src/mod/auth/actdir/`](src/mod/auth/actdir/) — ArozAD: the LDAP directory server and joining another ArozOS (see "What ArozAD is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).

@@ -1160,7 +1160,7 @@ function setTrayServerStatus(level){
     One is open at a time, and a press anywhere else, a click into a window
     (the page loses focus) or Escape closes it.
 */
-var TRAY_PANELS = ["#backgroundTaskPanel", "#quickAccessPanel", ".notificationbar"];
+var TRAY_PANELS = ["#backgroundTaskPanel", "#quickAccessPanel", "#imePanel", ".notificationbar"];
 var trayLastToggle = {panel: null, time: 0};
 
 //A tap fires touchstart (or touchend) and then click on the same button:

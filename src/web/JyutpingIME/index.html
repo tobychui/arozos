@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Jyutping IME</title>
+    <link rel="icon" href="img/module_icon.svg">
+    <link rel="stylesheet" href="../script/ime/guide.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="../script/ime/core.js"></script>
+    <script src="../script/ime/host.js"></script>
+</head>
+<body data-ime="own">
+    <header>
+        <img src="img/module_icon.svg" alt="">
+        <div>
+            <h1 lang="zh-HK">粵語拼音</h1>
+            <p locale="intro">Type how it sounds, without tones. Whole sentences work too.</p>
+        </div>
+    </header>
+    <section>
+        <h2 locale="try">Try it</h2>
+        <textarea id="try" rows="4" spellcheck="false" placeholder="neihou  /  ngohaihoenggongjan"></textarea>
+    </section>
+    <section>
+        <h2 locale="keys">Keys</h2>
+        <table>
+            <tr><td><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>1 - 9</kbd></td><td locale="key/pick">Choose a candidate</td></tr>
+            <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td locale="key/page">Previous and next page</td></tr>
+            <tr><td><kbd>Down</kbd></td><td locale="key/more">Show more candidates at once</td></tr>
+            <tr><td><kbd>Shift + Enter</kbd></td><td locale="key/raw">Keep the letters as typed</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td locale="key/esc">Drop what is being typed</td></tr>
+            <tr><td><kbd>Shift</kbd></td><td locale="key/shift">Switch to English and back</td></tr>
+        </table>
+    </section>
+    <footer>
+        <p locale="setup">To type with it everywhere on the desktop and in Drive, turn it on under Input Methods in System Settings.</p>
+        <button id="settings" locale="settings">Open settings</button>
+        <a href="dict/NOTICE.txt" target="_blank" locale="credits">Dictionary and licences</a>
+    </footer>
+    <script src="../script/ime/guide.js"></script>
+</body>
+</html>

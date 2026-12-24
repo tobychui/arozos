@@ -1,0 +1,127 @@
+/*
+    ArozOS Desktop - Input method switcher
+
+    The tray button that shows the input method in use, and the panel it
+    opens: one row per input method and a link to its settings page.
+
+    Every rule starts at an id so it outranks the dark theme rules of
+    script/ao.css, which colour every div and span.
+
+    Part of desktop.html, see README.md in this folder for the load order.
+*/
+
+#trayIME .imeLabel {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--dt-text);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+#trayIME .imeLabel.symbol {
+    font-size: 16px;
+}
+
+#imePanel {
+    position: fixed;
+    z-index: 1114;
+    right: var(--dt-dock-gap);
+    bottom: var(--dt-reserved-bottom);
+    width: 280px;
+    max-width: calc(100% - 2 * var(--dt-dock-gap));
+    max-height: calc(100vh - var(--dt-reserved-bottom) - 16px);
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: var(--dt-radius-m);
+    background-color: var(--dt-menu-surface);
+    border: 1px solid var(--dt-border);
+    box-shadow: var(--dt-shadow);
+    color: var(--dt-text);
+    letter-spacing: 0;
+    user-select: none;
+}
+
+#imePanel .imeRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--dt-radius-s);
+    background: transparent;
+    color: var(--dt-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+#imePanel .imeRow:hover,
+#imePanel .imeRow:focus-visible {
+    background-color: var(--dt-hover);
+    outline: none;
+}
+
+#imePanel .imeRow.active {
+    background-color: var(--dt-accent);
+}
+
+#imePanel .imeRowLabel {
+    flex: 0 0 38px;
+    font-size: 17px;
+    font-weight: 500;
+    text-align: center;
+    color: var(--dt-text);
+}
+
+#imePanel .imeRowLabel.word {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#imePanel .imeRowText {
+    min-width: 0;
+    line-height: 1.35;
+    color: var(--dt-text);
+}
+
+#imePanel .imeRowName {
+    font-size: 13px;
+    color: var(--dt-text);
+}
+
+#imePanel .imeRowDetail {
+    font-size: 12px;
+    color: var(--dt-text-muted);
+}
+
+#imePanel .imeRow.active .imeRowLabel,
+#imePanel .imeRow.active .imeRowName,
+#imePanel .imeRow.active .imeRowDetail {
+    color: #ffffff;
+}
+
+#imePanel .imeDivider {
+    height: 1px;
+    margin: 6px 8px;
+    background-color: var(--dt-divider);
+}
+
+#imePanel .imeFoot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#imePanel .imeFoot .imeRow {
+    font-size: 13px;
+}
+
+#imePanel .imeHotkey {
+    flex-shrink: 0;
+    padding-right: 10px;
+    font-size: 12px;
+    color: var(--dt-text-muted);
+}

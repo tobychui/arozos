@@ -1,0 +1,345 @@
+<!-- Input Methods settings: loaded into SystemAO/system_setting/index.html as a fragment -->
+<style>
+#imRoot {
+    font-family: var(--ss-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
+    color: var(--ss-text);
+}
+
+#imRoot .im-row { justify-content: flex-start; gap: 12px; }
+#imRoot .im-row .ss-row-text { flex: 1; min-width: 0; }
+
+/* What the switcher shows for the input method */
+#imRoot .im-label {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 30px;
+    border-radius: var(--ss-radius-sm);
+    border: 1px solid var(--ss-border);
+    background: var(--ss-surface-2);
+    color: var(--ss-text);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1;
+}
+#imRoot .im-label.word { font-size: 11.5px; }
+
+#imRoot .im-always { flex-shrink: 0; font-size: 12px; color: var(--ss-text-3); }
+#imRoot .im-hotkey { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+#imRoot #imRecord { min-width: 128px; font-weight: 600; }
+#imRoot #imRecord.recording { border-color: var(--ss-accent); box-shadow: 0 0 0 3px var(--ss-focus); color: var(--ss-text-2); font-weight: 400; }
+#imRoot #imRecord.unset { font-weight: 400; color: var(--ss-text-3); }
+#imRoot .im-problem { color: var(--ss-danger); }
+
+#imRoot .im-try { display: block; }
+#imRoot #imTry {
+    display: block;
+    width: 100%;
+    height: 74px;
+    padding: 8px 10px;
+    resize: vertical;
+    box-sizing: border-box;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+@media (max-width: 560px) {
+    #imRoot .ss-row.im-wrap { flex-wrap: wrap; }
+}
+</style>
+
+<div id="imRoot">
+    <div class="ss-page-desc" locale="im/desc">Type other languages on the desktop and in Drive without installing anything on this computer. Changes are saved as you make them.</div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="13" height="8.5" rx="1.8"/><path d="M4 6.8h.01M6.7 6.8h.01M9.3 6.8h.01M12 6.8h.01M5 9.8h6"/></svg>
+            <span locale="im/methods">Input methods</span>
+        </div>
+        <div class="ss-card" id="imMethods"></div>
+    </div>
+
+    <div class="ss-section">
+        <div class="ss-section-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13"/></svg>
+            <span locale="im/switching">Switching</span>
+        </div>
+        <div class="ss-card">
+            <div class="ss-row im-wrap">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="im/hotkey">Hotkey</div>
+                    <div class="ss-row-desc" id="imHotkeyDesc"></div>
+                </div>
+                <div class="im-hotkey">
+                    <button type="button" class="ss-btn" id="imRecord" data-ime="record"></button>
+                    <button type="button" class="ss-btn plain" id="imDefault" locale="im/hotkey/default">Default</button>
+                    <button type="button" class="ss-btn plain" id="imNone" locale="im/hotkey/none">None</button>
+                </div>
+            </div>
+            <div class="ss-row im-try">
+                <textarea class="ss-input" id="imTry" spellcheck="false" placeholder=""></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="imOptions"></div>
+</div>
+
+<script>
+(function () {
+    /*
+        Input methods: which ones the desktop and Drive offer besides English,
+        the hotkey that goes through them, and the options of each, as its
+        ime.json declares them (web/script/ime/README.md).
+
+        GET / POST ../../system/ime/config keeps all of it per user. Pages that
+        are already open, also the desktop this one runs in, hear of a change
+        through ArozIME.settingsChanged() (script/ime/core.js).
+    */
+    var DEFAULT_HOTKEY = "Ctrl+Space";
+    var CONFIG_URL = "../../system/ime/config";
+    var MAC = /Mac|iP(hone|ad)/.test(navigator.platform);
+
+    var imLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
+        init: function (f, cb) { cb(); },
+        translate: function () {},
+        getString: function (k, fallback) { return fallback; }
+    };
+    var imMethods = [];
+    var imPref = { enabled: [], hotkey: DEFAULT_HOTKEY, options: {} };
+    var imSaving = 0;
+
+    function imStr(key, fallback) {
+        return imLocale.getString(key, fallback);
+    }
+
+    //A text of ime.json, by language
+    function imText(texts) {
+        texts = texts || {};
+        var lang = String(localStorage.getItem("global_language") || navigator.language || "en-us").toLowerCase();
+        if (lang === "default") lang = String(navigator.language || "en-us").toLowerCase();
+        var base = lang.split("-")[0];
+        var near = Object.keys(texts).filter(function (l) { return l.split("-")[0] === base; })[0];
+        return texts[lang] || texts[near] || texts["en-us"] || "";
+    }
+
+    function imTold(ok) {
+        if (typeof msgbox === "function") {
+            msgbox(ok ? imStr("im/saved", "Saved") : imStr("im/savefailed", "Could not save"), ok, ok ? 1500 : undefined);
+        }
+    }
+
+    function imPost(url, data, done) {
+        $.ajax({ url: url, method: "POST", data: JSON.stringify(data), contentType: "application/json",
+            success: function (d) { done(!(d != null && d.error !== undefined)); },
+            error: function () { done(false); } });
+    }
+
+    //Save the change made by edit(preference); a failure takes it back
+    function imChange(edit) {
+        var before = JSON.stringify(imPref);
+        edit(imPref);
+        imShow();
+        var turn = ++imSaving;
+        imPost(CONFIG_URL, imPref, function (ok) {
+            if (ok) {
+                ArozIME.settingsChanged();
+            } else if (turn === imSaving) {
+                imPref = JSON.parse(before);
+                imShow();
+            }
+            imTold(ok);
+        });
+    }
+
+    function imSwitch(on, label) {
+        var node = $('<label class="ss-switch"><input type="checkbox"><span class="ss-track"></span></label>');
+        node.find("input").prop("checked", on).attr("aria-label", label);
+        return node;
+    }
+
+    function imRow(label, title, desc) {
+        var row = $('<div class="ss-row im-row"><div class="im-label"></div><div class="ss-row-text"><div class="ss-row-label"></div><div class="ss-row-desc"></div></div></div>');
+        row.find(".im-label").text(label).toggleClass("word", label.length >= 3);
+        row.find(".ss-row-label").text(title);
+        row.find(".ss-row-desc").text(desc);
+        return row;
+    }
+
+    function imShowMethods() {
+        var card = $("#imMethods").empty();
+        card.append(imRow(imStr("im/english/label", "ENG"), imStr("im/english", "English"), imStr("im/english/desc", "The keyboard as it is"))
+            .append($('<span class="im-always"></span>').text(imStr("im/always", "Always on"))));
+        imMethods.forEach(function (method) {
+            var on = imPref.enabled.indexOf(method.id) >= 0;
+            var toggle = imSwitch(on, method.nativeName);
+            toggle.find("input").on("change", function () {
+                var checked = $(this).prop("checked");
+                imChange(function (pref) {
+                    pref.enabled = imMethods.map(function (m) { return m.id; }).filter(function (id) {
+                        return id === method.id ? checked : pref.enabled.indexOf(id) >= 0;
+                    });
+                });
+            });
+            card.append(imRow(method.label, method.nativeName, method.languageName + " \u00b7 " + method.name).append(toggle));
+        });
+    }
+
+    function imShowOptions() {
+        var root = $("#imOptions").empty();
+        imMethods.forEach(function (method) {
+            if (imPref.enabled.indexOf(method.id) < 0) return;
+            var section = $('<div class="ss-section"><div class="ss-section-title"><span></span></div><div class="ss-card"></div></div>');
+            section.find(".ss-section-title span").text(method.nativeName);
+            var card = section.find(".ss-card"), saved = imPref.options[method.id] || {};
+
+            (method.options || []).forEach(function (option) {
+                var label = imText(option.label), value = saved[option.id] === undefined ? option["default"] : saved[option.id];
+                var row = $('<div class="ss-row im-wrap"><div class="ss-row-text"><div class="ss-row-label"></div></div></div>');
+                row.find(".ss-row-label").text(label);
+                if (option.desc) {
+                    row.find(".ss-row-text").append($('<div class="ss-row-desc"></div>').text(imText(option.desc)));
+                }
+                var set = function (chosen) {
+                    imChange(function (pref) {
+                        pref.options[method.id] = pref.options[method.id] || {};
+                        pref.options[method.id][option.id] = chosen;
+                    });
+                };
+                if (option.type === "select") {
+                    var select = $('<select class="ss-select"></select>').attr("aria-label", label);
+                    (option.choices || []).forEach(function (choice) {
+                        select.append($("<option></option>").val(choice.value).text(imText(choice.label)));
+                    });
+                    row.append(select.val(value).on("change", function () { set($(this).val()); }));
+                } else {
+                    var toggle = imSwitch(value === true, label);
+                    toggle.find("input").on("change", function () { set($(this).prop("checked")); });
+                    row.append(toggle);
+                }
+                card.append(row);
+            });
+
+            var learned = $('<div class="ss-row im-wrap"><div class="ss-row-text"><div class="ss-row-label"></div><div class="ss-row-desc"></div></div></div>');
+            learned.find(".ss-row-label").text(imStr("im/learned", "Learned words"));
+            learned.find(".ss-row-desc").text(imStr("im/learned/desc", "Words you pick move up in the list."));
+            var clear = $('<button type="button" class="ss-btn"></button>').text(imStr("im/learned/clear", "Clear"));
+            clear.on("click", function () {
+                ssConfirm(imStr("im/learned/confirm", "Forget the words you picked in {name}?").replace("{name}", method.nativeName), function () {
+                    imPost("../../system/ime/learned?ime=" + encodeURIComponent(method.id), {}, function (ok) {
+                        if (ok) ArozIME.settingsChanged(method.id);
+                        imTold(ok);
+                    });
+                });
+            });
+            card.append(learned.append(clear));
+            root.append(section);
+        });
+    }
+
+    /*
+        Hotkey: click the button, then press the keys. Escape or a click
+        somewhere else keeps the old one.
+    */
+    var imRecording = false;
+    var imHeld = "";        //the most modifiers held together while recording
+
+    function imShowHotkey(problem) {
+        var label = ArozIME.hotkeyLabel(imPref.hotkey, MAC);
+        $("#imRecord").toggleClass("recording", imRecording).toggleClass("unset", !imRecording && label === "")
+            .text(imRecording ? imStr("im/hotkey/press", "Press the keys") : (label || imStr("im/hotkey/unset", "Not set")));
+        $("#imDefault").toggle(imPref.hotkey !== DEFAULT_HOTKEY);
+        $("#imNone").toggle(imPref.hotkey !== "");
+        $("#imHotkeyDesc").toggleClass("im-problem", !!problem).text(problem ||
+            imStr("im/hotkey/desc", "Goes to the next input method. Click the button to choose other keys if your computer already uses these."));
+    }
+
+    function imSetHotkey(hotkey) {
+        imRecording = false;
+        if (hotkey === imPref.hotkey) {
+            imShowHotkey();
+            return;
+        }
+        imChange(function (pref) { pref.hotkey = hotkey; });
+    }
+
+    function imModifiers(event) {
+        return [["Ctrl", event.ctrlKey], ["Alt", event.altKey], ["Shift", event.shiftKey], ["Meta", event.metaKey]]
+            .filter(function (m) { return m[1]; }).map(function (m) { return m[0]; });
+    }
+
+    $("#imRecord").on("click", function () {
+        //Space and Enter on the button while recording are keys, not clicks
+        if (imRecording) return;
+        imRecording = true;
+        imHeld = "";
+        this.focus();
+        imShowHotkey();
+    }).on("keydown", function (jq) {
+        if (!imRecording) return;
+        var event = jq.originalEvent;
+        jq.preventDefault();
+        jq.stopPropagation();
+        var held = imModifiers(event);
+        if (event.key === "Escape" && held.length === 0) {
+            imRecording = false;
+            imShowHotkey();
+            return;
+        }
+        if (/^(Control|Alt|Shift|Meta|OS|AltGraph)$/.test(event.key)) {
+            if (held.length > imHeld.split("+").length || imHeld === "") imHeld = held.join("+");
+            return;
+        }
+        imHeld = "";
+        var hotkey = held.concat(event.code || []).join("+");
+        if (!event.code || ArozIME.parseHotkey(hotkey) === null) {
+            imShowHotkey(imStr("im/hotkey/invalid", "These keys are needed for typing. Hold Ctrl, Alt or another modifier key as well."));
+            return;
+        }
+        imSetHotkey(hotkey);
+    }).on("keyup", function (jq) {
+        if (!imRecording) return;
+        jq.preventDefault();
+        //Only modifiers, let go again: "Ctrl+Shift"
+        if (imHeld !== "" && ArozIME.parseHotkey(imHeld) !== null) {
+            imSetHotkey(imHeld);
+        }
+        if (imModifiers(jq.originalEvent).length === 0) imHeld = "";
+    }).on("blur", function () {
+        if (imRecording) {
+            imRecording = false;
+            imShowHotkey();
+        }
+    });
+    $("#imDefault").on("click", function () { imSetHotkey(DEFAULT_HOTKEY); });
+    $("#imNone").on("click", function () { imSetHotkey(""); });
+
+    function imShow() {
+        imShowMethods();
+        imShowHotkey();
+        imShowOptions();
+        $("#imTry").closest(".ss-row").toggle(imPref.enabled.length > 0);
+    }
+
+    function imLoad() {
+        $.ajax({ url: CONFIG_URL, method: "GET", cache: false,
+            success: function (d) {
+                if (!d || d.error !== undefined) return imTold(false);
+                imMethods = d.methods || [];
+                imPref = d.preference;
+                imShow();
+            },
+            error: function () {
+                $("#imMethods").html($('<div class="ss-empty"></div>').text(imStr("im/loadfailed", "Could not load the input methods")));
+            } });
+    }
+
+    imLocale.init("../locale/system_settings/desktop.json", function () {
+        imLocale.translate();
+        $("#imTry").attr("placeholder", imStr("im/try", "Try it here"));
+        $.getScript("../../script/ime/core.js").always(imLoad);
+    });
+})();
+</script>

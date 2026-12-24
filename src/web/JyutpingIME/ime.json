@@ -1,0 +1,165 @@
+{
+    "id": "jyutping",
+    "name": "Jyutping IME",
+    "nativeName": "粵語拼音",
+    "language": "zh-HK",
+    "languageName": "粵語（香港）",
+    "label": "粵",
+    "altLabel": "英",
+    "scripts": [
+        "js/romanization.js",
+        "js/engine.js",
+        "js/ime.js"
+    ],
+    "options": [
+        {
+            "id": "scheme",
+            "type": "select",
+            "default": "auto",
+            "label": {
+                "en-us": "Romanization",
+                "zh-tw": "拼音方案",
+                "zh-hk": "拼音方案",
+                "zh-cn": "拼音方案",
+                "ja-jp": "ローマ字の方式",
+                "ko-kr": "로마자 표기법"
+            },
+            "desc": {
+                "en-us": "Automatic understands all of them, also mixed.",
+                "zh-tw": "「自動」可辨認所有方案，混合使用亦可。",
+                "zh-hk": "「自動」可辨認所有方案，混合使用亦可。",
+                "zh-cn": "“自动”可识别所有方案，也可混用。",
+                "ja-jp": "「自動」はすべての方式を混ぜて使えます。",
+                "ko-kr": "자동은 모든 표기법을 섞어 써도 인식합니다."
+            },
+            "choices": [
+                {
+                    "value": "auto",
+                    "label": {
+                        "en-us": "Automatic",
+                        "zh-tw": "自動",
+                        "zh-hk": "自動",
+                        "zh-cn": "自动",
+                        "ja-jp": "自動",
+                        "ko-kr": "자동"
+                    }
+                },
+                {
+                    "value": "jyutping",
+                    "label": {
+                        "en-us": "Jyutping",
+                        "zh-tw": "粵拼",
+                        "zh-hk": "粵拼",
+                        "zh-cn": "粤拼",
+                        "ja-jp": "粤拼 (Jyutping)",
+                        "ko-kr": "월병 (Jyutping)"
+                    }
+                },
+                {
+                    "value": "yale",
+                    "label": {
+                        "en-us": "Yale",
+                        "zh-tw": "耶魯拼音",
+                        "zh-hk": "耶魯拼音",
+                        "zh-cn": "耶鲁拼音",
+                        "ja-jp": "イェール式",
+                        "ko-kr": "예일식"
+                    }
+                },
+                {
+                    "value": "cpa",
+                    "label": {
+                        "en-us": "Cantonese Pinyin (Education Bureau)",
+                        "zh-tw": "教院式拼音",
+                        "zh-hk": "教院式拼音",
+                        "zh-cn": "教院式拼音",
+                        "ja-jp": "広東語拼音方案（教育局）",
+                        "ko-kr": "광둥어 병음(교육국)"
+                    }
+                },
+                {
+                    "value": "lau",
+                    "label": {
+                        "en-us": "Sidney Lau",
+                        "zh-tw": "劉錫祥拼音",
+                        "zh-hk": "劉錫祥拼音",
+                        "zh-cn": "刘锡祥拼音",
+                        "ja-jp": "シドニー・ラウ式",
+                        "ko-kr": "시드니 라우식"
+                    }
+                },
+                {
+                    "value": "hk",
+                    "label": {
+                        "en-us": "Hong Kong street names",
+                        "zh-tw": "香港街名拼音",
+                        "zh-hk": "香港街名拼音",
+                        "zh-cn": "香港街名拼音",
+                        "ja-jp": "香港の地名表記",
+                        "ko-kr": "홍콩 지명 표기"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "showReading",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Show the Jyutping of candidates",
+                "zh-tw": "顯示候選字的粵拼",
+                "zh-hk": "顯示候選字的粵拼",
+                "zh-cn": "显示候选字的粤拼",
+                "ja-jp": "候補に粤拼を表示",
+                "ko-kr": "후보에 월병 표시"
+            }
+        },
+        {
+            "id": "toneDigits",
+            "type": "bool",
+            "default": false,
+            "label": {
+                "en-us": "Digits 1 to 6 type tones",
+                "zh-tw": "以數字 1 至 6 輸入聲調",
+                "zh-hk": "以數字 1 至 6 輸入聲調",
+                "zh-cn": "用数字 1 至 6 输入声调",
+                "ja-jp": "数字 1～6 で声調を入力",
+                "ko-kr": "숫자 1~6으로 성조 입력"
+            },
+            "desc": {
+                "en-us": "Off: digits choose a candidate.",
+                "zh-tw": "關閉時，數字鍵用作選字。",
+                "zh-hk": "關閉時，數字鍵用作選字。",
+                "zh-cn": "关闭时，数字键用于选字。",
+                "ja-jp": "オフのときは数字で候補を選びます。",
+                "ko-kr": "끄면 숫자로 후보를 고릅니다."
+            }
+        },
+        {
+            "id": "fullWidth",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Full width punctuation",
+                "zh-tw": "全形標點",
+                "zh-hk": "全形標點",
+                "zh-cn": "全角标点",
+                "ja-jp": "句読点と記号を全角で入力",
+                "ko-kr": "전각 문장 부호"
+            }
+        },
+        {
+            "id": "shiftToggle",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Shift switches to English and back",
+                "zh-tw": "按 Shift 切換中英文",
+                "zh-hk": "按 Shift 切換中英文",
+                "zh-cn": "按 Shift 切换中英文",
+                "ja-jp": "Shift キーで英字入力と切り替える",
+                "ko-kr": "Shift 키로 영문 전환"
+            }
+        }
+    ]
+}

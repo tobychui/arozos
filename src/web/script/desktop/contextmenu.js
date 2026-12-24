@@ -673,4 +673,5 @@ function hideAllContextMenus() {
     contextMenuHideOnly();
     $("#quickAccessPanel").fadeOut("fast");
     $("#backgroundTaskPanel").slideUp("fast");
+    $("#imePanel").fadeOut("fast");
 }

@@ -24,6 +24,7 @@ calendar style; the desktop no longer loads the shared `script/contextmenu.css`)
 | `contextmenu.css` | the right click menu and its sub menu: rows, shortcuts, checks, dividers |
 | `notifications.css` | notification centre and calendar card (`#notificationCenter`), toasts |
 | `quickaccess.css` | quick access panel (tray server icon), a column of cards: status, controls, storage |
+| `ime.css` | input method switcher: its tray button (`#trayIME`) and panel (`#imePanel`) |
 | `backgroundtasks.css` | background task panel: rows with progress (a sliding bar when the size is unknown), pause / resume, cancel |
 | `widgets.css` | desktop widgets (`#desktopWidgets` covers the screen without taking clicks; each widget is placed by `widgetsLayout` on a grid of 164px squares: default widgets span two, `.small` ones one): the solid look while the desktop has the focus, `.glass` (or `.away`, hidden) while a window is open |
 
@@ -37,6 +38,7 @@ Scripts (at the end of `<body>`, after the markup):
 | `backgroundtasks.js` | background task panel (rows updated in place): file operations, then the Web Downloader's running, queued and paused downloads (`system/downloader/tasks`, a row opens the app), then the Backup Center's queued and running backups (`system/backup/tasks`; cancel only, a row opens the app); `startFileOperation` and `openFileOperationDialog` (the single file operation dialog, also brought back after a reload) |
 | `dock.js` | dock and tray: clock, window groups (`dockAddWindow` / `dockRemoveWindow` / `dockUpdateFocus`), pins, trash (empty / full, *Empty Trash Bin*), window list, dock menus, tray server status (`setTrayServerStatus`), tray panel rules (`trayClosePanels`: one open at a time, closed by a press elsewhere, a click into a window or Escape), start menu layout (`setStartMenuLayout`: dock alignment, dock and app icon sizes from the Start Menu settings page), `getReservedBottom` |
 | `quickaccess.js` | quick access panel opened by the tray's server icon: server health (SMART, RAID; feeds the tray dot), network interfaces, dark mode / full screen / settings tiles, volume and brightness sliders, disk usage, all rendered from JSON endpoints |
+| `ime.js` | input method switcher in the tray, only there when the user turned on more than English. Typing itself is the work of `script/ime/` (read its `README.md`), loaded right before this file; `desktopIME` is its host |
 | `notifications.js` | notification centre (`toggleNotification`, `sendNotification`, relative times), calendar card (opens the Calendar app on a day), server notification polling, toasts |
 | `launcher.js` | the app launcher opened by the dock: live search, categories, grid, keyboard selection, tile and power menus, the footer shortcuts next to the power button (preference `startmenu-shortcuts`: File Manager, System Setting and home folders such as Document or Music, picked in the Start Menu settings page), the account panel (switch / add / sign out accounts), drag to desktop / dock, the right click menu of the launcher button (`launcherBuildButtonMenu`: internal tools, File Manager, settings, power) and whether the launcher lists the internal tools itself (module group `Internals`, preference `startmenu-internals`, off by default) |
 | `launch.js` | `openModule`, `openFileWithModule`, opening icons, folders and shortcuts |
@@ -149,7 +151,8 @@ console while exercising the start menu, a float window (drag, resize, dock,
 minimize from the dock, close), the dock (several windows of one app, pin /
 unpin, a launcher entry dragged onto it, a desktop icon and a File Manager
 file dropped on the trash, a narrow window so it overflows), the background / icon / title bar / dock
-context menus, the quick access, notification and background task panels, and
+context menus, the quick access, notification and background task panels, the
+input method switcher (with one turned on in System Settings), and
 file operations on a desktop icon. For pure refactors, comparing the computed
 style of every element and the list of global functions against the previous
 version (both pages in same-origin iframes) catches regressions that clicking
