@@ -723,7 +723,8 @@ A copy is brought up to date object by object, in the order a reader needs
 them: `keys/`, `data/`, `recovery/`, `index/`, `snapshots/`, `pins/`.
 Objects the original no longer has are removed in the opposite order, so a
 copy is readable at every moment. An object of the original that does not
-match its name is not copied, and a good one in the copy stays. A copier
+match its name, or that cannot be read, is not copied, and a good one in the
+copy stays; the other objects are copied all the same. A copier
 should not remove a large share of the copy's snapshots in one run (Backup
 Center keeps them all when more than a fifth and more than three would go),
 since an original emptied by mistake leaves the copy as the last good one.

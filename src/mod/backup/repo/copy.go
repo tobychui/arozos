@@ -56,7 +56,8 @@ type CopyResult struct {
 	Checked int64 `json:"checked"` // objects of the copy read by Check
 	Fixed   int64 `json:"fixed"`   // of those, written again
 	Removed int64 `json:"removed"` // objects removed from the copy
-	// Damaged are objects of the original that do not match their name.
+	// Damaged are objects of the original that do not match their name or
+	// cannot be read.
 	// They are not copied; a good one already in the copy stays.
 	Damaged []string `json:"damaged,omitempty"`
 	// Held is the number of snapshots the original no longer has that
@@ -268,7 +269,27 @@ func (c *copier) bring(name string, size int64) error {
 	case errors.Is(err, backend.ErrNotExist):
 		return nil // removed from the original while the copy ran
 	}
+	var ue *unreadableError
+	if errors.As(err, &ue) && c.reachable(c.from) {
+		// A bad sector under one object must not keep everything after it
+		// out of the copy.
+		c.res.Damaged = append(c.res.Damaged, name)
+		c.rep.Warning(name, "cannot be read in the original backup, so it was not copied; repair the original ("+ue.Error()+")")
+		return nil
+	}
 	return fmt.Errorf("%s could not be copied: %w", name, err)
+}
+
+// unreadableError marks a failure to read the original.
+type unreadableError struct{ err error }
+
+func (e *unreadableError) Error() string { return e.err.Error() }
+func (e *unreadableError) Unwrap() error { return e.err }
+
+// reachable tells a location with an unreadable object from one that is gone.
+func (c *copier) reachable(s backend.Store) bool {
+	_, err := hashOf(c.ctx, s, backup.ManifestName)
+	return err == nil
 }
 
 // copyMatches reads the copy's object and reports whether it holds what
@@ -279,6 +300,9 @@ func (c *copier) copyMatches(name, sum string, named bool) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
+		if c.ctx.Err() == nil && c.reachable(c.to) {
+			return false, nil // written again
+		}
 		return false, fmt.Errorf("%s of the copy cannot be read: %w", name, err)
 	}
 	if named {
@@ -319,19 +343,26 @@ func hashOf(ctx context.Context, s backend.Store, name string) (string, error) {
 // so the copy never stores it.
 func (c *copier) copyObject(name string, size int64, named bool) error {
 	rc, err := c.from.Get(c.ctx, name, 0, -1)
-	if err != nil {
+	if errors.Is(err, backend.ErrNotExist) {
 		return err
 	}
+	if err != nil {
+		return &unreadableError{err}
+	}
 	defer rc.Close()
-	var r io.Reader = rc
+	src := &originalReader{r: rc}
+	var r io.Reader = src
 	if named {
 		sum, _ := addressed(name)
-		r = &checkedReader{r: rc, h: sha256.New(), want: sum}
+		r = &checkedReader{r: src, h: sha256.New(), want: sum}
 	}
 	n := &countingReader{r: c.lim.Reader(c.ctx, r)}
 	if err := c.to.Put(c.ctx, name, n, size); err != nil {
 		if cr, ok := r.(*checkedReader); ok && cr.bad {
 			return errDamagedObject
+		}
+		if src.err != nil && c.ctx.Err() == nil {
+			return &unreadableError{src.err}
 		}
 		return err
 	}
@@ -412,6 +443,20 @@ func (c *copier) remove(want map[string]bool) error {
 		c.res.Removed++
 	}
 	return nil
+}
+
+// originalReader remembers that reading the original failed.
+type originalReader struct {
+	r   io.Reader
+	err error
+}
+
+func (o *originalReader) Read(p []byte) (int, error) {
+	n, err := o.r.Read(p)
+	if err != nil && err != io.EOF {
+		o.err = err
+	}
+	return n, err
 }
 
 // checkedReader fails at the end of a stream whose SHA-256 is not want.

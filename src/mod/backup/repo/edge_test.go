@@ -3,6 +3,7 @@ package repo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,10 +14,13 @@ import (
 	"testing"
 	"time"
 
+	backup "imuslab.com/arozos/mod/backup"
 	"imuslab.com/arozos/mod/backup/backend"
+	"imuslab.com/arozos/mod/backup/backend/faulty"
 	"imuslab.com/arozos/mod/backup/backend/local"
 	"imuslab.com/arozos/mod/backup/backend/memory"
 	"imuslab.com/arozos/mod/backup/guard"
+	"imuslab.com/arozos/mod/backup/repo/pack"
 	"imuslab.com/arozos/mod/backup/source"
 )
 
@@ -263,6 +267,153 @@ func TestStandInNames(t *testing.T) {
 		if string(read(t, dst, n)) != b {
 			t.Errorf("%q was not restored", n)
 		}
+	}
+}
+
+// A backup made while an index file is damaged must not throw away the
+// recovery records of the packs it no longer knows.
+func TestRecordsOutliveADamagedIndex(t *testing.T) {
+	ctx := context.Background()
+	_, store, dir, c := protectedRepo(t, "", manyFiles(6))
+	// Only the old snapshot has the photos.
+	if err := os.RemoveAll(filepath.Join(dir, "photos")); err != nil {
+		t.Fatal(err)
+	}
+	writeTree(t, dir, map[string][]byte{"later.bin": random(900, 300000)})
+	c.add(24 * time.Hour)
+	runBackup(t, reopen(t, store), dir, c, BackupOptions{Recovery: 10})
+	var big string
+	size := int64(0)
+	if err := store.List(ctx, indexDir, func(i backend.Info) error {
+		if i.Size > size {
+			big, size = i.Name, i.Size
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	damage(t, store, big, 50)
+
+	writeTree(t, dir, map[string][]byte{"later2.bin": random(901, 300000)})
+	c.add(24 * time.Hour)
+	o := testOpts(c)
+	var warnings []string
+	o.Events = func(e backup.Event) {
+		if e.Kind == backup.EventWarning {
+			warnings = append(warnings, e.Message)
+		}
+	}
+	if _, err := reopen(t, store).Backup(ctx, openSource(t, dir), o, BackupOptions{Job: "job1", Recovery: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "index files") {
+		t.Errorf("warnings: %q", warnings)
+	}
+	for _, n := range packNames(t, store) {
+		if len(read(t, store, n)) > 900000 {
+			damage(t, store, n, 1000)
+			break
+		}
+	}
+	rr, err := reopen(t, store).Repair(ctx, testOpts(nil), RepairOptions{Share: 1})
+	if err != nil || rr.Rebuilt != 1 || rr.LostCount != 0 {
+		t.Errorf("Repair = %+v, %v", rr, err)
+	}
+}
+
+func TestPrunePastDamagedTrashList(t *testing.T) {
+	ctx := context.Background()
+	_, store, dir, c := protectedRepo(t, "", manyFiles(4))
+	if err := os.RemoveAll(filepath.Join(dir, "photos")); err != nil {
+		t.Fatal(err)
+	}
+	c.add(24 * time.Hour)
+	r := reopen(t, store)
+	runBackup(t, r, dir, c, BackupOptions{Recovery: 10})
+	snaps, err := r.Snapshots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Forget(ctx, testOpts(c), []pack.ID{snaps[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	c.add(30 * 24 * time.Hour)
+	if pr, err := r.Prune(ctx, testOpts(c), PruneOptions{}); err != nil || pr.PacksMarked == 0 {
+		t.Fatalf("Prune = %+v, %v", pr, err)
+	}
+	n := 0
+	if err := store.List(ctx, trashDir, func(i backend.Info) error {
+		if strings.HasSuffix(i.Name, "/packs") {
+			damage(t, store, i.Name, int(i.Size)/2)
+			n++
+		}
+		return nil
+	}); err != nil || n != 1 {
+		t.Fatalf("%d lists, %v", n, err)
+	}
+	before := len(packNames(t, store))
+	deleted := 0
+	for range 3 {
+		c.add(8 * 24 * time.Hour)
+		pr, err := reopen(t, store).Prune(ctx, testOpts(c), PruneOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		deleted += pr.PacksDeleted
+	}
+	if deleted == 0 || len(packNames(t, store)) != before-deleted {
+		t.Errorf("%d packs deleted, %d of %d left", deleted, len(packNames(t, store)), before)
+	}
+	if cr, err := reopen(t, store).Check(ctx, testOpts(nil), CheckOptions{ReadData: 1}); err != nil || !cr.Clean() {
+		t.Errorf("Check = %+v, %v", cr, err)
+	}
+}
+
+// An object the original cannot read does not keep the rest from the copy.
+func TestCopyPastUnreadableObjects(t *testing.T) {
+	ctx := context.Background()
+	_, store, dir, c := protectedRepo(t, "", manyFiles(2))
+	to := memory.New(memory.Options{})
+	copyRepo(t, store, to, CopyOptions{})
+	old := map[string]bool{}
+	for _, n := range packNames(t, store) {
+		old[n] = true
+	}
+	writeTree(t, dir, map[string][]byte{"x.bin": random(700, 2<<20)})
+	c.add(time.Hour)
+	runBackup(t, reopen(t, store), dir, c, BackupOptions{Recovery: 10})
+	hit := ""
+	for _, n := range packNames(t, store) {
+		if !old[n] {
+			hit = n
+			break
+		}
+	}
+	from := faulty.NewStore(store)
+	from.Add(faulty.Rule{Op: faulty.OpGet, Match: func(n string) bool { return n == hit }})
+	res, err := Copy(ctx, from, to, testOpts(nil), CopyOptions{})
+	if err != nil || len(res.Damaged) != 1 || res.Damaged[0] != hit || res.Snapshots != 2 {
+		t.Fatalf("Copy = %+v, %v", res, err)
+	}
+	// Readable again, it follows.
+	if res := copyRepo(t, store, to, CopyOptions{}); res.Copied != 1 || len(res.Damaged) != 0 {
+		t.Errorf("next Copy = %+v", res)
+	}
+	openCopy(t, to, "")
+
+	// An unreadable object of the copy is written again by a check.
+	bad := faulty.NewStore(to)
+	bad.Add(faulty.Rule{Op: faulty.OpGet, Match: func(n string) bool { return n == hit }, Nth: 1})
+	if res, err := Copy(ctx, store, bad, testOpts(nil), CopyOptions{Check: true}); err != nil || res.Fixed != 1 {
+		t.Errorf("Copy with a check = %+v, %v", res, err)
+	}
+
+	// An original that is gone is an error, not a pile of damage.
+	from.Reset()
+	seen := 0
+	from.Add(faulty.Rule{Op: faulty.OpGet, Match: func(string) bool { seen++; return seen > 3 }})
+	if _, err := Copy(ctx, from, memory.New(memory.Options{}), testOpts(nil), CopyOptions{}); !errors.Is(err, faulty.ErrInjected) {
+		t.Errorf("Copy from a lost location = %v", err)
 	}
 }
 

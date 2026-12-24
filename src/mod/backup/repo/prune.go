@@ -113,13 +113,19 @@ func (r *Repository) Prune(ctx context.Context, opts *backup.Options, po PruneOp
 			expired[name] = true
 		}
 		if tr.packsList != "" {
-			data, err := r.getNamedBox(ctx, tr.packsList)
-			if err != nil {
-				return nil, fmt.Errorf("trash list %s: %w", tr.packsList, err)
-			}
 			var pl packList
-			if err := json.Unmarshal(data, &pl); err != nil {
-				return nil, fmt.Errorf("%w: trash list %s", backup.ErrCorrupt, tr.packsList)
+			data, err := r.getNamedBox(ctx, tr.packsList)
+			if err == nil {
+				err = json.Unmarshal(data, &pl)
+			}
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				// The packs it named are found unused again below and wait
+				// for the delay once more.
+				rep.Warning("", "a list of unused data is damaged, so the space is freed later: "+err.Error())
+				pl.Packs = nil
 			}
 			for _, id := range pl.Packs {
 				if prev, ok := marked[id]; !ok || prev > name {

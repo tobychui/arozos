@@ -296,7 +296,14 @@ func (p *protector) rest(ctx context.Context, l *lock.Lock, rep *runner.Reporter
 	if err := p.flushAll(ctx); err != nil {
 		return nil, err
 	}
+	// With a damaged index file the packs it listed are not known, but they
+	// are there, and may be all that some snapshots have. A repair brings the
+	// index back; until then no record goes.
+	complete := len(p.r.IndexProblems()) == 0
 	for _, i := range p.cat.Records() {
+		if !complete {
+			break
+		}
 		all := true
 		for _, ref := range i.Refs {
 			all = all && live[ref.Key]

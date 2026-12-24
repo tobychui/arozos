@@ -140,6 +140,9 @@ func (r *Repository) Backup(ctx context.Context, src source.Source, opts *backup
 	if err := r.LoadIndex(ctx); err != nil {
 		return nil, fmt.Errorf("the backup's index cannot be read: %w", err)
 	}
+	if n := len(r.IndexProblems()); n > 0 {
+		rep.Warning("", fmt.Sprintf("%d index files of the backup are damaged, so some data is stored again; repair the backup", n))
+	}
 	r.mu.Lock()
 	idx, cutter := r.idx, r.cutter
 	r.mu.Unlock()
