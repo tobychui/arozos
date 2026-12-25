@@ -109,7 +109,7 @@
         .ca-section { background:var(--panel); border:1px solid var(--border-soft); border-radius:var(--radius); padding:14px 16px 4px; margin-bottom:14px; }
         .ca-section-title { font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--dim); margin-bottom:10px; display:flex; align-items:center; gap:8px; }
         .ca-section-title .grow { flex:1; }
-        .ca-modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+        .ca-modes { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:12px; }
         .ca-mode { border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; cursor:pointer; }
         .ca-mode.active { border-color:var(--accent); background:var(--accent-soft); }
         .ca-mode b { display:flex; align-items:center; gap:6px; }
@@ -158,6 +158,7 @@
                 <button class="ca-btn" id="stRefresh"><i class="sync icon"></i> <span locale="store/check">Check for updates</span></button>
                 <button class="ca-btn" id="stStores"><i class="setting icon"></i> <span locale="stores/title">Stores</span></button>
             </div>
+            <div id="stJobs"></div>
             <div id="stNotices"></div>
             <div class="st-chips" id="stCategories"></div>
             <div class="st-status">
@@ -242,6 +243,19 @@
                     <b><i class="globe icon"></i> <span locale="editor/subdomain">Subdomain</span></b>
                     <span locale="editor/subdomainDesc">On its own host name, e.g. <span class="ca-mono">app.example.com</span>. Isolated from ArozOS.</span>
                 </div>
+                <div class="ca-mode" data-mode="direct">
+                    <b><i class="plug icon"></i> <span locale="editor/direct">Own port</span></b>
+                    <span locale="editor/directDesc">At the port of the app, without going through ArozOS. Works with every app.</span>
+                </div>
+            </div>
+
+            <div id="directOptions">
+                <div class="ca-note" id="directURL"></div>
+                <div class="ca-note warn">
+                    <i class="exclamation triangle icon"></i>
+                    <span locale="editor/directWarn">The browser has to reach this port, so this does not work through Cloudflare or a single forwarded port. The settings below only
+                    decide who sees the app here: the ArozOS sign in does not protect the port itself. Browsers also send the ArozOS sign in cookie to other ports of the same address, so only use it for software you trust.</span>
+                </div>
             </div>
 
             <div id="pathOptions">
@@ -268,7 +282,7 @@
                 </div>
                 <div class="ca-note warn hidden" id="ipWarning"><i class="exclamation triangle icon"></i> <span locale="editor/ipWarning">You are using ArozOS through an IP address. Subdomain mode needs a domain name.</span></div>
             </div>
-            <label class="ca-check"><input type="checkbox" id="fAllowFraming"><div><b locale="editor/framing">Allow in desktop window</b><span locale="editor/framingHint">Remove the app's "do not frame me" headers so it can open in a desktop window.</span></div></label>
+            <label class="ca-check" id="framingRow"><input type="checkbox" id="fAllowFraming"><div><b locale="editor/framing">Allow in desktop window</b><span locale="editor/framingHint">Remove the app's "do not frame me" headers so it can open in a desktop window.</span></div></label>
         </div>
 
         <div class="ca-section">
@@ -283,6 +297,11 @@
 
         <div class="ca-section">
             <div class="ca-section-title"><i class="window restore outline icon"></i> <span locale="editor/opening">Opening from the desktop</span></div>
+            <div class="ca-field">
+                <label for="fStartPath" locale="editor/startPath">Start path</label>
+                <input class="ca-input ca-mono" id="fStartPath" placeholder="/" autocomplete="off" spellcheck="false">
+                <div class="ca-hint" locale="editor/startPathHint">The page of the app that opens first, if it is not its main page.</div>
+            </div>
             <div class="ca-row">
                 <div class="ca-field">
                     <label for="fOpenIn" locale="editor/openIn">Open in</label>
@@ -304,14 +323,33 @@
 
 <!-- Store: page of one app, and the list of stores -->
 <div class="ca-shade hidden" id="stShade"></div>
-<div class="ca-drawer hidden" id="stDetail">
+<div class="ca-drawer st-drawer hidden" id="stDetail">
     <div class="ca-drawer-head">
         <h2 id="stDetailTitle"></h2>
         <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
     </div>
     <div class="ca-drawer-body" id="stDetailBody"></div>
+    <div class="ca-drawer-foot" id="stDetailFoot"></div>
 </div>
-<div class="ca-drawer hidden" id="stManage">
+<!-- Store: installing an app, and following it, js/install.js -->
+<div class="ca-drawer st-drawer hidden" id="stInstall">
+    <div class="ca-drawer-head">
+        <h2 id="stInstallTitle"></h2>
+        <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
+    </div>
+    <div class="ca-drawer-body" id="stInstallBody"></div>
+    <div class="st-problems hidden" id="stInstallProblems" role="alert"></div>
+    <div class="ca-drawer-foot" id="stInstallFoot"></div>
+</div>
+<div class="ca-drawer st-drawer hidden" id="stJob">
+    <div class="ca-drawer-head">
+        <h2 id="stJobTitle"></h2>
+        <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
+    </div>
+    <div class="ca-drawer-body" id="stJobBody"></div>
+    <div class="ca-drawer-foot" id="stJobFoot"></div>
+</div>
+<div class="ca-drawer st-drawer hidden" id="stManage">
     <div class="ca-drawer-head">
         <h2 locale="stores/title">Stores</h2>
         <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
@@ -331,6 +369,11 @@
                 <div class="ca-hint" locale="stores/addHint">The address of a CasaOS-compatible store, a zip file. Whoever runs a store decides what its apps do on this server, so only add stores you trust.</div>
             </div>
         </div>
+        <div class="ca-section hidden" id="stFolder">
+            <div class="ca-section-title"><i class="folder open outline icon"></i> <span locale="datafolder/title">Folder for the data of apps</span></div>
+            <div class="ca-field" id="stFolderRow"></div>
+            <div class="ca-hint st-last" locale="datafolder/changehint">Apps installed from now on keep their files here. Those that are already installed keep theirs.</div>
+        </div>
         <div class="ca-section">
             <div class="ca-section-title"><i class="sync icon"></i> <span locale="stores/updates">Updates</span></div>
             <label class="ca-check"><input type="checkbox" id="stAuto"><div><b locale="stores/auto">Update the app lists automatically</b><span locale="stores/autoHint">Every night. When this is off, the lists only change when you check for updates. Containers you already have are not changed.</span></div></label>
@@ -340,6 +383,7 @@
 
 <div id="toast"></div>
 
+<script src="js/install.js"></script>
 <script src="js/store.js"></script>
 <script>
 /*
@@ -349,14 +393,15 @@
                     pinned as an "app" shortcut (/system/appproxy/apps)
     Administrators: publish / edit / remove apps (/system/appproxy/admin/*),
                     starting from a Docker container's published port, and
-                    browse the app stores (js/store.js) when there is Docker
+                    browse the app stores (js/store.js) and install their apps
+                    (js/install.js) when there is Docker
 
     Docker Manager opens this page as index.html#publish=<container name>.
 */
 (function(){
     var API = "../system/appproxy/";
     var DEFAULT_ICON = "ContainerApps/img/app.svg";
-    var state = {isAdmin: false, storeReady: false, apps: [], endpoints: [], containers: [], groups: [], editing: null, slugTouched: false, mode: "path"};
+    var state = {isAdmin: false, storeReady: false, apps: [], endpoints: [], containers: [], groups: [], editing: null, slugTouched: false, mode: "path", view: "apps"};
 
     //Localized string (English fallback) with {name} placeholders filled from vars
     function T(key, fallback, vars){
@@ -412,6 +457,7 @@
             state.apps = data.Apps || [];
             state.isAdmin = !!data.IsAdmin;
             $(".adminOnly").toggleClass("hidden", !state.isAdmin);
+            $("#newBtn").toggleClass("hidden", !state.isAdmin || state.view === "store");
             renderApps();
             if (state.isAdmin){
                 startStore();
@@ -427,7 +473,13 @@
         }
         state.storeReady = true;
         var lang = (typeof applocale !== "undefined" && applocale) ? applocale.lang : "";
-        ContainerAppStore.init({T: T, toast: toast, lang: lang}, function(){
+        var apps = {
+            open: function(slug){ openApp(appBySlug(slug)); },
+            pin: function(slug){ pinApp(appBySlug(slug)); },
+            edit: editBySlug,
+            changed: loadApps
+        };
+        ContainerAppStore.init({T: T, toast: toast, lang: lang, apps: apps}, function(){
             $("#storeTab").removeClass("hidden");
         });
     }
@@ -449,6 +501,10 @@
             tile.on("keydown", function(e){ if (e.key === "Enter"){ openApp(app); } });
             grid.append(tile);
         });
+    }
+
+    function appBySlug(slug){
+        return state.apps.filter(function(app){ return app.Slug === slug; })[0] || {Name: slug, Slug: slug, Icon: "", URL: "app/" + slug + "/"};
     }
 
     function openApp(app){
@@ -482,6 +538,7 @@
 
     /* ---------------- Administrators ---------------- */
     function showView(name){
+        state.view = name;
         $("#viewSwitch button").removeClass("active");
         $('#viewSwitch button[data-view="' + name + '"]').addClass("active");
         $("#view-apps").toggleClass("hidden", name !== "apps");
@@ -515,6 +572,8 @@
         var h = "";
         if (ep.Mode === "subdomain"){
             h += '<span class="pill blue"><i class="globe icon"></i>' + esc(ep.Hostname) + '</span>';
+        }else if (ep.Mode === "direct"){
+            h += '<span class="pill blue"><i class="plug icon"></i>' + esc(directOrigin(ep.Target, ep.TargetTLS)) + '</span>';
         }else{
             h += '<span class="pill blue"><i class="folder outline icon"></i>/app/' + esc(ep.Slug) + '/</span>';
             if (ep.RewriteRoot){
@@ -620,8 +679,45 @@
         }).fail(function(){ list.html('<span class="ca-hint">' + T("editor/groupsFailed", "Unable to load groups") + '</span>'); });
     }
 
+    function editBySlug(slug){
+        $.get(API + "admin/list", function(list){
+            var ep = (Array.isArray(list) ? list : []).filter(function(item){ return item.Slug === slug; })[0];
+            if (ep){ openEditor(ep); }
+        }).fail(function(){ toast(T("editor/unreachable", "Unable to reach the server"), false); });
+    }
+
+    //Where a direct mode app opens, for a browser that is on this address
+    function directOrigin(target, tls){
+        var port = /:(\d+)$/.exec(target), host = target.replace(/:\d+$/, "");
+        if (host === "localhost" || host === "[::1]" || /^127\./.test(host)){ host = location.hostname; }
+        return (tls ? "https://" : "http://") + host + (port ? ":" + port[1] : "");
+    }
+    function updateDirectURL(){
+        var target = $("#fTarget").val().trim();
+        $("#directURL").toggleClass("hidden", !target).text(T("editor/directAt", "Opens at {url}", {url: directOrigin(target, $("#fTargetTLS").prop("checked"))}));
+    }
+
+    //The user picks another mode. An app that comes from direct mode has none of
+    //the settings of the others yet
+    function chooseMode(mode){
+        var fresh = state.mode === "direct" && mode !== "direct" && state.editing && state.editing.Mode === "direct";
+        setMode(mode);
+        if (fresh){
+            $("#fRootRedirect, #fAllowFraming").prop("checked", true);
+            $("#fOpenIn").val("float");
+            runProbe();
+        }
+    }
+
     function setMode(mode){
         state.mode = mode;
+        $("#directOptions").toggleClass("hidden", mode !== "direct");
+        $("#framingRow").toggleClass("hidden", mode === "direct");
+        $("#fOpenIn").prop("disabled", mode === "direct");
+        if (mode === "direct"){
+            $("#fOpenIn").val("tab");
+            updateDirectURL();
+        }
         $(".ca-mode").removeClass("active");
         $('.ca-mode[data-mode="' + mode + '"]').addClass("active");
         $("#pathOptions").toggleClass("hidden", mode !== "path");
@@ -656,7 +752,7 @@
             Name: "", Slug: "", Icon: "", Container: "", Image: "", Target: "",
             TargetTLS: false, SkipTLSVerify: false, Mode: "path", Hostname: "", PortalOrigin: "",
             Trusted: false, RootRedirect: true, RewriteRoot: false, AllowFraming: true,
-            RequireLogin: true, AllowedGroups: [], OpenIn: "float", Width: 0, Height: 0
+            RequireLogin: true, AllowedGroups: [], OpenIn: "float", Width: 0, Height: 0, StartPath: ""
         }, prefill || {});
         state.prefill = d;
         state.slugTouched = !!ep;
@@ -669,6 +765,7 @@
         $("#fName").val(d.Name);
         $("#fSlug").val(d.Slug).prop("readonly", !!ep);
         $("#fIcon").val(d.Icon);
+        $("#fStartPath").val(d.StartPath);
         $("#fHostname").val(d.Hostname);
         $("#fPortal").val(d.PortalOrigin || location.origin);
         $("#fTrusted").prop("checked", d.Trusted);
@@ -683,7 +780,7 @@
         $("#probeResult").addClass("hidden").empty();
         $("#saveError").text("");
         $("#deleteBtn").toggleClass("hidden", !ep);
-        setMode(d.Mode === "subdomain" ? "subdomain" : "path");
+        setMode(d.Mode === "subdomain" || d.Mode === "direct" ? d.Mode : "path");
         updateSlugHint();
         loadGroups(d.AllowedGroups || []);
         $("#shade, #editor").removeClass("hidden");
@@ -708,6 +805,7 @@
             TargetTLS: $("#fTargetTLS").prop("checked"),
             SkipTLSVerify: $("#fSkipVerify").prop("checked"),
             Mode: state.mode,
+            StartPath: $("#fStartPath").val().trim(),
             Hostname: $("#fHostname").val().trim(),
             PortalOrigin: $("#fPortal").val().trim(),
             Trusted: $("#fTrusted").prop("checked"),
@@ -725,7 +823,7 @@
     function saveEditor(){
         var ep = collectForm();
         if (ep.Mode === "path" && !ep.Trusted){
-            $("#saveError").text(T("editor/needTrust", "Tick \"I trust this container\" or use subdomain mode."));
+            $("#saveError").text(T("editor/needTrust", "Tick \"I trust this container\" or choose another mode."));
             return;
         }
         var btn = $("#saveBtn").prop("disabled", true);
@@ -745,17 +843,23 @@
 
     function deleteEndpoint(){
         var ep = state.editing;
-        if (!ep || !confirm(T("editor/confirmRemove", "Remove {name}? Desktop shortcuts to it will stop working.", {name: ep.Name}))){
+        if (!ep){
             return;
         }
-        $.post(API + "admin/delete", {slug: ep.Slug}, function(res){
-            if (res.error !== undefined){
-                $("#saveError").text(res.error);
-                return;
-            }
-            toast(T("editor/removed", "{name} removed", {name: ep.Name}), true);
-            closeEditor();
-            loadManage();
+        ssConfirm({
+            text: T("editor/confirmRemove", "Remove {name}? Desktop shortcuts to it will stop working.", {name: ep.Name}),
+            confirmLabel: T("editor/remove", "Remove"),
+            danger: true
+        }, function(){
+            $.post(API + "admin/delete", {slug: ep.Slug}, function(res){
+                if (res.error !== undefined){
+                    $("#saveError").text(res.error);
+                    return;
+                }
+                toast(T("editor/removed", "{name} removed", {name: ep.Name}), true);
+                closeEditor();
+                loadManage();
+            });
         });
     }
 
@@ -794,7 +898,7 @@
                 head += '<div>' + esc(T("probe/recognised", "Recognised as {name}", {name: res.KnownApp})) + '</div>';
             }
             var reasons = (res.Reasons || []).map(function(r){ return "<li>" + esc(r) + "</li>"; }).join("");
-            var apply = res.Verdict && !state.editing ? '<div style="margin-top:8px;"><button class="ca-btn sm" id="applyVerdict">' + T("probe/apply", "Use this recommendation") + '</button></div>' : "";
+            var apply = res.Verdict && (!state.editing || state.editing.Mode === "direct") ? '<div style="margin-top:8px;"><button class="ca-btn sm" id="applyVerdict">' + T("probe/apply", "Use this recommendation") + '</button></div>' : "";
             box.html('<div class="ca-note ' + cls + '">' + head + (reasons ? "<ul>" + reasons + "</ul>" : "") + apply + '</div>');
             if (res.Title && $("#fName").val().trim() === ""){
                 $("#fName").val(res.Title).trigger("input");
@@ -852,8 +956,9 @@
     $("#deleteBtn").on("click", deleteEndpoint);
     $("#probeBtn").on("click", runProbe);
     $("#fTarget").on("keydown", function(e){ if (e.key === "Enter"){ runProbe(); } });
-    $(".ca-mode").on("click", function(){ setMode($(this).data("mode")); });
-    $("#fTargetTLS").on("change", function(){ $("#skipVerifyRow").toggleClass("hidden", !this.checked); });
+    $(".ca-mode").on("click", function(){ chooseMode($(this).data("mode")); });
+    $("#fTarget").on("input", updateDirectURL);
+    $("#fTargetTLS").on("change", function(){ $("#skipVerifyRow").toggleClass("hidden", !this.checked); updateDirectURL(); });
     $("#fRequireLogin").on("change", function(){ $("#groupField").toggleClass("hidden", !this.checked); });
     $("#fRewriteRoot").on("change", function(){ if (this.checked){ $("#fRootRedirect").prop("checked", true); } });
     $("#fName").on("input", function(){
@@ -863,7 +968,9 @@
         }
     });
     $("#fSlug").on("input", function(){ state.slugTouched = true; updateSlugHint(); });
-    $(document).on("keydown", function(e){ if (e.key === "Escape" && !$("#editor").hasClass("hidden")){ closeEditor(); } });
+    $(document).on("keydown", function(e){
+        if (e.key === "Escape" && !$("#editor").hasClass("hidden") && $(".ss-dialog-back").length === 0){ closeEditor(); }
+    });
     window.addEventListener("hashchange", function(){ if (state.isAdmin){ handleHash(); } });
 
     applyTheme();

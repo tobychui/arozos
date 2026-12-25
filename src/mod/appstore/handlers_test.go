@@ -33,7 +33,7 @@ func TestImageType(t *testing.T) {
 		{"empty", "", ""},
 	}
 	for _, c := range cases {
-		if got := imageType([]byte(c.content)); got != c.want {
+		if got := ImageType([]byte(c.content)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

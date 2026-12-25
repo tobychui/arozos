@@ -1,7 +1,8 @@
 # App Store for Container Apps: proposal
 
-Status: approved 2026-12-25. Phase 1 (catalogue and browsing) is built; phases 2 to
-5 are not. Written against `master` (`fbbb7fb8`).
+Status: approved 2026-12-25. Phases 1 (browsing), 2 (install) and 3 (open) are
+built; 4 (updates) and 5 (v2 stores) are not. Section 10 lists what was built
+differently from this plan. Written against `master` (`fbbb7fb8`).
 
 Goal: an administrator browses CasaOS-compatible app stores inside the Container
 Apps web app, switches between sources, adds their own, and installs an app
@@ -104,9 +105,12 @@ Docker CLI. The core passes both in, as `appproxy` does.
 | `render.go` | Turns a store compose file plus the admin's answers into a plain one |
 | `ports.go` | Finds free host ports |
 | `risk.go` | Lists what an app gets access to |
-| `install.go` | Background jobs: install, update, uninstall |
-| `icons.go` | Icon and screenshot cache |
-| `handlers.go` | Admin endpoints under `/system/appstore/` |
+| `project.go` | The compose file as a YAML tree: services, ports, mounts, settings |
+| `plan.go` | What the install dialog is filled in with, and the last check before a start |
+| `folders.go` | Creates and deletes the folders of apps |
+| `install.go`, `jobs.go` | Install and uninstall, as background jobs with a log |
+| `images.go` | Icon and screenshot cache |
+| `handlers.go`, `handlers_install.go` | Admin endpoints under `/system/appstore/` |
 
 Wiring goes into `src/appstore.go`, the page into `ContainerApps/js/store.js`
 (the page is one 800 line file today) and strings into its six-language locale.
@@ -217,10 +221,10 @@ Each ends in something usable and reviewable.
 1. **Catalogue (built):** sources, download, parsing, icons, browsing in the new tab
    and the opt-in switch for updating the lists. Installs nothing. *Done when* both working stores can be browsed,
    filtered and searched, and a dead source is reported properly.
-2. **Install:** rendering, ports, access summary, background jobs, install dialog,
+2. **Install (built):** rendering, ports, access summary, background jobs, install dialog,
    uninstall. *Done when* a single-container app, one with a database, and one with
    a port conflict install and restart with the server.
-3. **Open:** direct mode, start path, automatic Container Apps entry, desktop pin.
+3. **Open (built):** direct mode, start path, automatic Container Apps entry, desktop pin.
 4. **Updates:** update badge, changes shown, edited stacks, and the opt-in switch for
    updating installed apps automatically.
 5. **Optional: v2 stores.** ZimaOS stores now publish a static `store.json` with one
@@ -229,8 +233,11 @@ Each ends in something usable and reviewable.
    above needs it.
 
 **Testing:** the development PC has no Docker. Phases 2 to 4 are tested by the owner
-on a Linux machine with Docker. Rendering is a pure function
-and gets table tests for every row of the table in section 1.
+on a Linux machine with Docker. Rendering is a pure function and has table tests for
+the rows of the table in section 1. Before phase 2 was handed over, all 311 apps of
+both stores were rendered and accepted by the library Docker Compose itself uses, and
+the pages were driven against a stand-in `docker` program. Never tested here: a real
+pull, a real container, folder owners on Linux and the restart with the server.
 
 ## 9. Decisions
 
@@ -241,5 +248,32 @@ Made by the owner on 2026-12-25.
 | 1 | Default way to open an installed app | Direct port, section 4 |
 | 2 | Where `/DATA` points | Ask once at the first install, suggest `<root>/containers`, allow any local drive |
 | 3 | Preset sources | LinuxServer and Coolstore, both on. Big Bear left out |
-| 4 | Official CasaOS store | Preset, but off. Uses `casaos.app/store/main.zip` (1.5 MB) instead of the GitHub branch zip, which holds the whole repository. Read in the phase 1 test: 183 apps, none skipped |
+| 4 | Official CasaOS store | Not a preset. It was one in phase 1 (`casaos.app/store/main.zip`, off) and was removed on the owner's request; its address can still be added by hand |
 | 5 | Updates | Manual, unless an admin turns on automatic updates, section 6 |
+
+## 10. What was built differently
+
+- **Folders:** `/DATA/AppData/<name>` of an app that is already used by another one
+  becomes `<name>-2`. An app that would write into the own folder of another app asks
+  first (access kind `shared`): Sonarr reading the downloads of qBittorrent is fine,
+  two copies of a database on the same files are not.
+- **Answers are kept** in the `appstore` table when an app is uninstalled without its
+  data, or did not start, and fill in the dialog the next time: a database only opens
+  with the password it was made with. The answers of a copy that is still installed
+  are never used for a second one.
+- **Uninstall** deletes only folders exactly one level below `AppData` that no other
+  stack uses, and lists them in the dialog. Media folders are never deleted.
+- **A failed or canceled install** is undone: containers, stack and empty folders. An
+  app that starts but keeps restarting stays, with a warning and its last messages.
+- **A restart of the server** in the middle of an install does not undo it. The stack
+  starts like any other, which pulls what is missing, and `ResumeInstalls` then adds
+  the Container Apps entry.
+- **Ports inside the container** follow the ones outside for apps that need both to be
+  the same, such as qBittorrent (`samePorts` in `render.go`).
+- **The time zone** comes from `mod/time/timezone.Local()`, which works on Windows too.
+- **Direct mode** is opened through `/app/<slug>/`, which checks the login and the
+  groups and then redirects to the port. That decides who gets the link, not who can
+  reach the port.
+- **Not built:** binding the port to `127.0.0.1` when an app is switched to path or
+  subdomain mode (section 4). The port stays reachable directly; an administrator can
+  change the port line in Docker Manager.

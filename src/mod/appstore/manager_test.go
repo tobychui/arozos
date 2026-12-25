@@ -50,6 +50,13 @@ func (s *memStore) Write(table string, key string, value interface{}) error {
 	return err
 }
 
+func (s *memStore) Delete(table string, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.rows, table+"/"+key)
+	return nil
+}
+
 // newTestManager returns a manager with an empty source list that may connect
 // to the test servers on this machine
 func newTestManager(t *testing.T, store *memStore) *Manager {
@@ -62,6 +69,7 @@ func newTestManager(t *testing.T, store *memStore) *Manager {
 		DataDir:       t.TempDir(),
 		Available:     func() bool { return true },
 		Architecture:  func() string { return "amd64" },
+		Engine:        newTestEngine(t),
 		ValidateToken: func(w http.ResponseWriter, r *http.Request) bool { return r.FormValue("csrft") == "good" },
 	})
 	if err != nil {
@@ -100,7 +108,7 @@ func addSource(t *testing.T, m *Manager, handler http.HandlerFunc) string {
 }
 
 func TestNewInstallation(t *testing.T) {
-	m, err := NewManager(Options{Store: newMemStore(), DataDir: t.TempDir()})
+	m, err := NewManager(Options{Store: newMemStore(), DataDir: t.TempDir(), Engine: newTestEngine(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

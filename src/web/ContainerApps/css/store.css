@@ -45,6 +45,41 @@
 .st-compose summary { cursor:pointer; font-weight:600; margin-bottom:10px; }
 .st-compose pre { margin:0 0 12px; padding:10px 12px; max-height:420px; overflow:auto; background:var(--panel-2); border:1px solid var(--border-soft); border-radius:8px; white-space:pre; user-select:text; }
 
+/* ---------- Installed apps and their access ---------- */
+.st-installed { padding:0 0 12px; }
+.st-installed + .st-installed { border-top:1px solid var(--border-soft); padding-top:12px; }
+.st-installed b { margin-right:8px; overflow-wrap:anywhere; }
+.st-installed .ca-hint { overflow-wrap:anywhere; }
+.st-buttons { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
+.st-access { margin-bottom:10px; }
+.st-access-row { display:flex; align-items:baseline; gap:8px; padding:4px 0; line-height:1.45; }
+.st-access-row > span:not(.pill) { min-width:0; overflow-wrap:anywhere; }
+.st-access-row i.icon { margin:0; width:16px; height:auto; flex-shrink:0; color:var(--ok-text); }
+.st-access-row.danger i.icon { color:var(--danger); }
+
+/* ---------- Install form ---------- */
+.st-last { margin-bottom:12px; }
+.st-above { margin:0 0 5px; white-space:pre-line; overflow-wrap:anywhere; }
+.ca-section .ca-field > label { overflow-wrap:anywhere; }
+.st-off { opacity:.5; }
+.st-https { padding-top:23px; }
+.st-editor { min-height:340px; resize:vertical; white-space:pre; line-height:1.5; }
+.st-problems { padding:10px 18px; background:var(--warn-bg); color:var(--warn-text); font-size:12px; line-height:1.5; max-height:30%; overflow:auto; overflow-wrap:anywhere; white-space:pre-line; }
+
+/* ---------- Jobs ---------- */
+.st-job { display:flex; align-items:center; gap:8px; }
+.st-steps { padding-bottom:10px; }
+.st-step { display:flex; align-items:center; gap:9px; padding:5px 0; color:var(--dim); }
+.st-step i.icon { margin:0; height:auto; line-height:1; }
+.st-step.done i.icon { color:var(--ok-text); }
+.st-step.now { color:var(--text); font-weight:600; }
+.st-step.bad { color:var(--danger); }
+.st-bar-outer { height:5px; margin:6px 0 4px; border-radius:3px; background:var(--border); overflow:hidden; }
+.st-bar-inner { height:100%; background:var(--accent); transition:width .3s; }
+.st-log { height:260px; margin:0 0 12px; padding:10px 12px; overflow:auto; background:var(--panel-2); border:1px solid var(--border-soft); border-radius:8px;
+    white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+.st-error-text { margin-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+
 /* ---------- Store list ---------- */
 .st-store { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--border-soft); }
 .st-store:first-child { border-top:0; padding-top:0; }
@@ -57,4 +92,6 @@
 @media (max-width: 600px) {
     .st-bar select { flex:1 1 100%; max-width:none; }
     .st-status label { margin-left:0; }
+    .st-job { flex-wrap:wrap; }
+    .st-job .st-info { flex-basis:100%; }
 }

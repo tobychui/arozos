@@ -79,8 +79,8 @@ func imageFileName(address string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// imageType returns the content type of a picture a browser can show, or ""
-func imageType(content []byte) string {
+// ImageType returns the content type of a picture a browser can show, or ""
+func ImageType(content []byte) string {
 	switch detected := http.DetectContentType(content); detected {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/x-icon":
 		return detected
@@ -163,7 +163,7 @@ func (c *imageCache) fetch(address string) ([]byte, error) {
 	if len(content) > maxImageSize {
 		return nil, errTooBig
 	}
-	if imageType(content) == "" {
+	if ImageType(content) == "" {
 		return nil, errNoImage
 	}
 	return content, nil
@@ -283,7 +283,7 @@ func (m *Manager) Image(sourceID string, appID string, kind string, index int) (
 		content, err := readZipFile(m.zipPath(sourceID), name, maxImageSize)
 		m.files.RUnlock()
 		if err == nil {
-			if contentType := imageType(content); contentType != "" {
+			if contentType := ImageType(content); contentType != "" {
 				return content, contentType, nil
 			}
 		}
@@ -292,7 +292,7 @@ func (m *Manager) Image(sourceID string, appID string, kind string, index int) (
 	if err != nil {
 		return nil, "", err
 	}
-	contentType := imageType(content)
+	contentType := ImageType(content)
 	if contentType == "" {
 		return nil, "", errNoImage
 	}

@@ -200,7 +200,13 @@ func (d *DockerManager) DeleteStack(name string) error {
 	if d.composeAvailable && utils.FileExists(d.composeFilePath(name)) {
 		d.runCompose("-p", name, "-f", d.composeFilePath(name), "down")
 	}
-	return os.RemoveAll(d.stackDir(name))
+	if err := os.RemoveAll(d.stackDir(name)); err != nil {
+		return err
+	}
+	if d.Options.StackDeleted != nil {
+		d.Options.StackDeleted(name)
+	}
+	return nil
 }
 
 // SetStackDisabled writes or removes the .disabled auto-start marker. Disabling

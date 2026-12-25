@@ -148,6 +148,16 @@ func (m *Manager) servePath(w http.ResponseWriter, r *http.Request) {
 		m.handOff(w, r, ep, id, rest)
 		return
 	}
+	if ep.Mode == ModeDirect {
+		if rest == "/" && r.URL.RawQuery == "" && ep.StartPath != "" {
+			rest = ep.StartPath
+		} else if r.URL.RawQuery != "" {
+			rest += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, ep.DirectOrigin(r.Host)+safeReturnPath(rest), http.StatusFound)
+		return
+	}
 
 	if ep.RewriteRoot && rest == shimPath {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")

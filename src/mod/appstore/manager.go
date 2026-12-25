@@ -1,10 +1,14 @@
 // Package appstore lists the Docker apps of CasaOS compatible app stores, so an
-// administrator can browse them in Container Apps.
+// administrator can browse and install them in Container Apps.
 //
 // A store ("source") is a zip file at a web address. The package downloads it,
-// keeps the last good copy and answers what is in it. It knows nothing about
-// ArozOS users or the Docker CLI: the core passes in what it needs through
-// Options, like it does for mod/appproxy.
+// keeps the last good copy and answers what is in it. To install an app it
+// turns the store's compose file into one for this server (project.go,
+// render.go, ports.go), lists what the app may do here (risk.go, plan.go) and
+// runs it as a compose stack in a background job (install.go, jobs.go).
+//
+// It knows nothing about ArozOS users or the Docker CLI: the core passes in
+// what it needs through Options, like it does for mod/appproxy.
 //
 // Nothing is downloaded unasked. The lists are only updated when an
 // administrator says so, or every night once they turned that on.
@@ -44,6 +48,7 @@ type Store interface {
 	KeyExists(tableName string, key string) bool
 	Read(tableName string, key string, assignee interface{}) error
 	Write(tableName string, key string, value interface{}) error
+	Delete(tableName string, key string) error
 }
 
 // Options wires the manager into the host application
@@ -63,6 +68,34 @@ type Options struct {
 	//ValidateToken checks the CSRF token of a request that changes something
 	ValidateToken func(w http.ResponseWriter, r *http.Request) bool
 
+	//Engine runs the apps. Only used while Available
+	Engine Engine
+
+	//DefaultDataFolder is suggested for the data of apps, as an absolute path
+	DefaultDataFolder string
+
+	//Drives returns the folders of the local drives of ArozOS
+	Drives func() []string
+
+	//HostPath turns a virtual path into the folder on this server, for the
+	//user of the request
+	HostPath func(w http.ResponseWriter, r *http.Request, virtualPath string) (string, error)
+
+	//User returns the name of the user of a request
+	User func(w http.ResponseWriter, r *http.Request) string
+
+	//TimeZone is the name of the time zone of this server, "" when not known
+	TimeZone func() string
+
+	//ReservedPorts are the ports of ArozOS, with a name for each
+	ReservedPorts func() map[int]string
+
+	//Publish adds an app to Container Apps, Unpublish takes it away, and
+	//Published returns its slug there, or ""
+	Publish   func(listing Listing) error
+	Unpublish func(stack string)
+	Published func(stack string) string
+
 	//Log receives operational messages
 	Log func(message string, err error)
 }
@@ -71,6 +104,9 @@ type Options struct {
 type Settings struct {
 	//AutoRefresh downloads changed app lists every night. Off by default
 	AutoRefresh bool
+
+	//DataFolder holds the data of apps. Empty until the first install
+	DataFolder string
 }
 
 // Source is one app store
@@ -95,7 +131,6 @@ type Source struct {
 var Presets = []Source{
 	{URL: "https://casaos-appstore.paodayag.dev/linuxserver.zip", Enabled: true, Name: Text{"en_us": "LinuxServer"}},
 	{URL: "https://casaos-appstore.paodayag.dev/coolstore.zip", Enabled: true, Name: Text{"en_us": "Coolstore"}},
-	{URL: "https://casaos.app/store/main.zip", Enabled: false, Name: Text{"en_us": "CasaOS"}},
 }
 
 // refreshState is a download in progress
@@ -124,8 +159,17 @@ type Manager struct {
 
 	images *imageCache
 
-	//transportFor returns the transport for a host; replaced in tests
-	transportFor func(ctx context.Context, host string) http.RoundTripper
+	installMu sync.Mutex //Held while an install is checked and written down
+
+	jobMu    sync.Mutex
+	jobs     []*job
+	jobCount int
+
+	//transportFor returns the transport for a host; replaced in tests, like the
+	//two below
+	transportFor  func(ctx context.Context, host string) http.RoundTripper
+	portListening func(port int, protocol string) bool
+	settleTime    time.Duration //Wait before looking at a new app's containers
 }
 
 // NewManager loads the saved sources, or starts with the presets
@@ -135,6 +179,9 @@ func NewManager(opts Options) (*Manager, error) {
 	}
 	if opts.DataDir == "" {
 		return nil, errors.New("appstore: a data folder is required")
+	}
+	if opts.Engine == nil {
+		return nil, errors.New("appstore: an engine is required")
 	}
 	if opts.Available == nil {
 		opts.Available = func() bool { return false }
@@ -148,6 +195,32 @@ func NewManager(opts Options) (*Manager, error) {
 	if opts.Log == nil {
 		opts.Log = func(string, error) {}
 	}
+	if opts.Drives == nil {
+		opts.Drives = func() []string { return nil }
+	}
+	if opts.HostPath == nil {
+		opts.HostPath = func(http.ResponseWriter, *http.Request, string) (string, error) {
+			return "", errors.New("Folder not found")
+		}
+	}
+	if opts.User == nil {
+		opts.User = func(http.ResponseWriter, *http.Request) string { return "" }
+	}
+	if opts.TimeZone == nil {
+		opts.TimeZone = func() string { return "" }
+	}
+	if opts.ReservedPorts == nil {
+		opts.ReservedPorts = func() map[int]string { return nil }
+	}
+	if opts.Publish == nil {
+		opts.Publish = func(Listing) error { return nil }
+	}
+	if opts.Unpublish == nil {
+		opts.Unpublish = func(string) {}
+	}
+	if opts.Published == nil {
+		opts.Published = func(string) string { return "" }
+	}
 	if err := opts.Store.NewTable(tableName); err != nil {
 		return nil, err
 	}
@@ -158,6 +231,9 @@ func NewManager(opts Options) (*Manager, error) {
 		catalogues:   map[string]*Catalogue{},
 		images:       newImageCache(filepath.Join(opts.DataDir, "images"), newTransport(false)),
 		transportFor: transportFor,
+
+		portListening: portListening,
+		settleTime:    5 * time.Second,
 	}
 	if opts.Store.KeyExists(tableName, keySettings) {
 		if err := opts.Store.Read(tableName, keySettings, &m.settings); err != nil {

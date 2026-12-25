@@ -71,3 +71,7 @@ src/system/smb/secret.key
 /src/system/downloader
 /src/system/backup
 src/system/actdir/secret.key
+
+# Compose stacks (their files hold passwords) and icons of installed store apps
+/src/system/docker
+/src/system/appproxy

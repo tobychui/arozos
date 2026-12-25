@@ -7,7 +7,8 @@
     it, unless the nightly update was turned on.
 
     index.html calls init() with its helpers once it knows that the user is an
-    administrator, and show() when the tab is opened.
+    administrator, and show() when the tab is opened. Installing is in
+    install.js.
 */
 var ContainerAppStore = (function(){
     "use strict";
@@ -25,8 +26,17 @@ var ContainerAppStore = (function(){
         "The address must not contain a user name or password": "stores/errLogin",
         "Store not found": "stores/errGone",
         "App not found": "store/errNoApp",
-        "This store has not been downloaded yet": "stores/never"
+        "This store has not been downloaded yet": "stores/never",
+        "Enter the full path of a folder": "datafolder/errPath",
+        "This folder belongs to the operating system": "datafolder/errSystem",
+        "Containers can only use folders on a local drive": "datafolder/errDrive",
+        "This app was not installed from a store": "uninstall/errGone",
+        "This task is not known any more": "job/errGone",
+        "This task cannot be canceled": "job/errCancel",
+        "This app is already being installed or uninstalled": "job/errBusy",
+        "Permission Denied": "common/denied"
     };
+    var INSTALLED = "*installed"; //The chip next to the categories
 
     var T, toast, lang = "en-us";
     var info = {Sources: [], Settings: {}, Architecture: ""};
@@ -34,6 +44,7 @@ var ContainerAppStore = (function(){
     var filter = {source: "", category: "", text: "", unsupported: false};
     var opened = false, pollTimer = null, asked = false;
     var appsRequest = 0, detailRequest = 0;
+    var shownApp = null, dataFolder = null;
 
     /* ---------------- Helpers ---------------- */
     function el(tag, className, text){
@@ -48,8 +59,10 @@ var ContainerAppStore = (function(){
     function failed(){
         toast(T("store/requestFailed", "The request failed. Try again."), false);
     }
-    //Changes need a token, which is good for one request
-    function post(path, data, done){
+    //Changes need a token, which is good for one request. ended is called when it
+    //is over, whatever came out
+    function post(path, data, done, ended){
+        function over(){ if (ended){ ended(); } }
         $.get("../system/csrf/new", function(token){
             $.post(API + path, $.extend({csrft: token}, data), function(result){
                 if (result && result.error !== undefined){
@@ -57,8 +70,19 @@ var ContainerAppStore = (function(){
                     return;
                 }
                 if (done){ done(result); }
-            }).fail(failed);
-        }).fail(failed);
+            }).fail(failed).always(over);
+        }).fail(function(){ failed(); over(); });
+    }
+    //refused gets the message, and whether the server did not answer at all
+    function get(path, data, done, refused){
+        refused = refused || function(message){ toast(message, false); };
+        $.get(API + path, data, function(result){
+            if (!result || result.error !== undefined){
+                refused(serverMessage(result ? result.error : ""), false);
+                return;
+            }
+            done(result);
+        }).fail(function(){ refused(T("store/requestFailed", "The request failed. Try again."), true); });
     }
     function dateText(seconds){
         var date = new Date(seconds * 1000);
@@ -196,13 +220,17 @@ var ContainerAppStore = (function(){
             if (x >= 0 || y >= 0){ return x >= 0 ? -1 : 1; }
             return a < b ? -1 : 1;
         });
+        var installed = ContainerAppInstall.installed().length;
+        if (installed){ keys.unshift(INSTALLED); }
         if (filter.category && keys.indexOf(filter.category) < 0){
             filter.category = "";
         }
         var bar = $("#stCategories").empty();
         if (keys.length === 0){ return; }
         [""].concat(keys).forEach(function(key){
-            bar.append(el("button", "st-chip" + (key === filter.category ? " active" : ""), key ? categoryName(names[key]) : T("store/allCategories", "All"))
+            var label = key === INSTALLED ? T("store/installed", "Installed ({n})", {n: installed})
+                : (key ? categoryName(names[key]) : T("store/allCategories", "All"));
+            bar.append(el("button", "st-chip" + (key === filter.category ? " active" : ""), label)
                 .attr("aria-pressed", key === filter.category)
                 .on("click", function(){ filter.category = key; renderApps(); }));
         });
@@ -214,6 +242,10 @@ var ContainerAppStore = (function(){
         $("#stUnsupportedText").text(T("store/showUnsupported", "Show {n} apps that cannot run on this server", {n: hidden}));
         var usable = here.filter(function(app){ return filter.unsupported || !app.Unsupported; });
         renderCategories(usable);
+        if (filter.category === INSTALLED){
+            renderInstalled();
+            return;
+        }
 
         var words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
         var shown = usable.filter(function(app){
@@ -233,6 +265,7 @@ var ContainerAppStore = (function(){
             var pills = el("div").append(el("span", "pill", categoryName(app.Category)));
             if (severalStores && sourceOf(app.Source)){ pills.append(el("span", "pill", sourceName(sourceOf(app.Source)))); }
             if (app.Unsupported){ pills.append(el("span", "pill warn", unsupportedLabel(app))); }
+            if (ContainerAppInstall.copiesOf(app).length){ pills.append(el("span", "pill blue", T("installed/title", "Installed"))); }
             tile.append(iconImage(app), details.append(pills));
             tile.on("click", function(){ openApp(app); });
             tile.on("keydown", function(e){
@@ -241,6 +274,30 @@ var ContainerAppStore = (function(){
             grid.append(tile);
         });
         renderEmpty(shown.length, here.length);
+    }
+    //Also apps of a store that is gone or turned off
+    function renderInstalled(){
+        var words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
+        var shown = ContainerAppInstall.installed().filter(function(item){
+            var text = (item.Title + " " + item.Name).toLowerCase();
+            return words.every(function(word){ return text.indexOf(word) >= 0; });
+        });
+        $("#stUnsupportedRow").addClass("hidden");
+        $("#stCount").text(T("store/count", "{n} apps", {n: shown.length}));
+        var grid = $("#stGrid").empty();
+        shown.forEach(function(item){
+            var app = apps.filter(function(a){ return a.Source === item.Source && a.ID === item.App; })[0];
+            var icon = app ? iconImage(app) : $('<img class="st-icon" alt="">').on("error", function(){ $(this).off("error").attr("src", DEFAULT_ICON); })
+                .attr("src", item.Slug ? "../system/appproxy/icon?" + $.param({slug: item.Slug}) : DEFAULT_ICON);
+            var tile = $('<div class="st-tile" tabindex="0" role="button"></div>');
+            tile.append(icon, el("div", "st-info").append(el("div", "st-name", item.Title), el("div", "st-tag", item.Name), ContainerAppInstall.stateLabel(item)));
+            tile.on("click", function(){ if (app){ openApp(app); }else{ openInstalled(item); } });
+            tile.on("keydown", function(e){
+                if (e.key === "Enter" || e.key === " "){ e.preventDefault(); tile.trigger("click"); }
+            });
+            grid.append(tile);
+        });
+        renderEmpty(shown.length, 1);
     }
     function renderEmpty(shown, available){
         $("#stEmpty").toggleClass("hidden", shown > 0);
@@ -287,6 +344,7 @@ var ContainerAppStore = (function(){
     function openApp(app){
         var request = ++detailRequest;
         $("#stDetailTitle").text(app.Title);
+        $("#stDetailFoot").empty();
         $("#stDetailBody").empty().append(el("div", "ca-empty", T("common/loading", "Loading...")));
         openDrawer("#stDetail");
         $.get(API + "app", {source: app.Source, app: app.ID, lang: lang}, function(data){
@@ -301,7 +359,18 @@ var ContainerAppStore = (function(){
             failed();
         });
     }
+    function openInstalled(item){
+        detailRequest++;
+        $("#stDetailTitle").text(item.Title);
+        $("#stDetailFoot").empty();
+        $("#stDetailBody").empty().append(
+            el("div", "ca-note", T("installed/nostore", "Its store is no longer in the list, so there is nothing more to show.")),
+            section("check circle outline", T("installed/title", "Installed")).append(ContainerAppInstall.installedCard(item)));
+        openDrawer("#stDetail");
+    }
     function renderDetail(app){
+        shownApp = app;
+        ContainerAppInstall.footer(app);
         var body = $("#stDetailBody").empty().scrollTop(0);
         body.append(el("div", "st-head").append(iconImage(app), el("div").append(el("b", "", app.Title), el("span", "", app.Tagline))));
 
@@ -311,6 +380,8 @@ var ContainerAppStore = (function(){
             body.append(el("div", "ca-note warn", T("detail/archWarning", "This app is made for {list} processors. This server has {arch}.",
                 {list: (app.Architectures || []).join(", "), arch: info.Architecture})));
         }
+
+        ContainerAppInstall.sections(app).forEach(function(part){ body.append(part); });
 
         var facts = el("div", "st-facts");
         function fact(label, value){
@@ -400,6 +471,14 @@ var ContainerAppStore = (function(){
             list.append(row.append(toggle, details, el("div", "ca-actions").append(check, remove)));
         });
         $("#stAuto").prop("checked", !!(info.Settings && info.Settings.AutoRefresh));
+        renderDataFolder();
+    }
+    //Shown once a folder was chosen, which the first install asks for
+    function renderDataFolder(){
+        var folder = info.Settings && info.Settings.DataFolder;
+        $("#stFolder").toggleClass("hidden", !folder);
+        if (!folder || dataFolder.val() === folder || dataFolder.is(":focus")){ return; }
+        dataFolder.val(folder);
     }
     function setEnabled(source, enabled){
         post("sources/enable", {id: source.ID, enabled: enabled}, function(){
@@ -446,15 +525,40 @@ var ContainerAppStore = (function(){
         $("#stShade, " + id).removeClass("hidden");
     }
     function closeDrawers(){
-        $("#stShade, #stDetail, #stManage").addClass("hidden");
+        $("#stShade, .st-drawer").addClass("hidden");
+        ContainerAppInstall.closed();
+    }
+    //When the user closes one, who may have filled in a form
+    function leaveDrawer(){
+        if (ContainerAppInstall.busy()){
+            ContainerAppInstall.leave();
+        }else{
+            closeDrawers();
+        }
     }
 
     /* ---------------- Entry points ---------------- */
-    //helpers: {T, toast, lang}. available is called when there is a store to show
+    //helpers: {T, toast, lang, apps}. apps opens, pins and edits the apps of
+    //Container Apps by their slug. available is called when there is a store to show
     function init(helpers, available){
         T = helpers.T;
         toast = helpers.toast;
         lang = helpers.lang || lang;
+        ContainerAppInstall.init({
+            T: T, toast: toast, apps: helpers.apps, el: el, section: section, dateText: dateText, get: get, post: post,
+            openDrawer: openDrawer, closeDrawers: closeDrawers, reload: loadInfo,
+            lang: function(){ return lang; }, info: function(){ return info; },
+            installedChanged: function(){
+                renderApps();
+                if (shownApp && !$("#stDetail").hasClass("hidden")){ renderDetail(shownApp); }
+            }
+        });
+        var folder = ContainerAppInstall.folderInput("");
+        dataFolder = folder.field.attr("aria-label", T("datafolder/title", "Folder for the data of apps"));
+        $("#stFolderRow").append(folder.row.append($('<button class="ca-btn primary" style="flex:0 0 auto;"></button>').text(T("common/save", "Save")).on("click", function(){
+            var save = $(this).prop("disabled", true);
+            ContainerAppInstall.saveDataFolder(dataFolder.val(), function(){ toast(T("stores/saved", "Saved"), true); }, function(){ save.prop("disabled", false); });
+        })));
         $("#stSearch").attr("placeholder", T("store/search", "Search apps"));
 
         $("#stSource").on("change", function(){ filter.source = this.value; renderApps(); });
@@ -471,9 +575,9 @@ var ContainerAppStore = (function(){
                 toast(T("stores/saved", "Saved"), true);
             });
         });
-        $("#stShade, .stClose").on("click", closeDrawers);
+        $("#stShade, .stClose").on("click", leaveDrawer);
         $(document).on("keydown", function(e){
-            if (e.key === "Escape" && $(".ss-dialog-back").length === 0){ closeDrawers(); }
+            if (e.key === "Escape" && $(".ss-dialog-back").length === 0){ leaveDrawer(); }
         });
 
         loadInfo(function(ok){
@@ -482,6 +586,7 @@ var ContainerAppStore = (function(){
     }
     function show(){
         loadApps();
+        ContainerAppInstall.show();
         if (!opened){
             opened = true;
             downloadNew();

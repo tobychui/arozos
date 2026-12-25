@@ -518,11 +518,14 @@ single forwarded port) and can be pinned to the desktop by every user.
   `appProxyManager.HandleRequest` **before any other branch**
   ([`src/main.router.go`](src/main.router.go)); `app` is a reserved
   subservice path. Records live in the `appproxy` table of the system DB.
-- **Two modes:** *path* (`/app/<slug>/`, same origin as the desktop, so it
-  requires the admin's "I trust this container" flag) and *subdomain* (its own
+- **Three modes:** *path* (`/app/<slug>/`, same origin as the desktop, so it
+  requires the admin's "I trust this container" flag), *subdomain* (its own
   hostname; `/app/<slug>/` on the ArozOS host issues a one-time ticket and
   redirects to `https://<hostname>/__appproxy/claim`, which sets an HttpOnly
-  `ao_appsess` cookie). `/app/<slug>/` is always the canonical entry point.
+  `ao_appsess` cookie) and *direct* (not proxied: a redirect to the app's own
+  port after the login and group check, which does not protect the port
+  itself; what the app store uses). `/app/<slug>/` is always the canonical
+  entry point; `StartPath` is the page of the app that opens first.
 - **Root paths in path mode:** "catch root requests" 307-redirects requests
   whose Referer is an app page back under `/app/<slug>/` (so they never hit
   the ArozOS web root); "rewrite root paths" rewrites HTML/CSS and injects
@@ -539,9 +542,15 @@ single forwarded port) and can be pinned to the desktop by every user.
   compose files with an `x-casaos` block. Backend
   [`src/mod/appstore/`](src/mod/appstore/), wired in
   [`src/appstore.go`](src/appstore.go), endpoints `/system/appstore/*`; tab in
-  [`js/store.js`](src/web/ContainerApps/js/store.js). It can only browse so far:
-  the plan for installing is in
-  [`PROPOSAL.md`](src/mod/appstore/PROPOSAL.md). Store files are untrusted
+  [`js/store.js`](src/web/ContainerApps/js/store.js), install dialog, jobs and
+  uninstall in [`js/install.js`](src/web/ContainerApps/js/install.js). An
+  installed app is an ordinary compose stack of `mod/docker` with an
+  `appstore.json` beside it, published in direct mode (`Endpoint.Stack` links
+  the two; deleting the stack removes the entry). Updating apps is not built
+  yet: read [`PROPOSAL.md`](src/mod/appstore/PROPOSAL.md), section 10 for what
+  differs from the plan. Whatever an app gets outside its container must show
+  up in `risk.go`, where unknown compose settings count as dangerous, and an
+  uninstall may only delete folders `ownFolders` returns. Store files are untrusted
   input, so keep the size limits, and keep store and picture downloads on the
   guarded transports. App lists are only updated on request unless an
   administrator turned on the nightly update (one setting, shown in the Store

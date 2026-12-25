@@ -66,6 +66,7 @@ func AppProxyInit() {
 			return "/login.html?redirect=" + url.QueryEscape(returnTo)
 		},
 		StripCookies: []string{"ao_auth", "ao_acc"},
+		IconDir:      "./system/appproxy/icons",
 		Log: func(message string, err error) {
 			systemWideLogger.PrintAndLog("AppProxy", message, err)
 		},
@@ -89,6 +90,7 @@ func AppProxyInit() {
 	})
 	userRouter.HandleFunc("/system/appproxy/apps", manager.HandleUserApps)
 	userRouter.HandleFunc("/system/appproxy/launch", manager.HandleLaunch)
+	userRouter.HandleFunc("/system/appproxy/icon", manager.HandleIcon)
 
 	//Administrators: publish, edit, remove and analyse apps
 	adminRouter := prout.NewModuleRouter(prout.RouterOption{

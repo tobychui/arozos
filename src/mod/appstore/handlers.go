@@ -19,6 +19,11 @@ import (
 		/system/appstore/apps              lang, source (optional)
 		/system/appstore/app               source, app, lang
 		/system/appstore/image             source, app, kind, index
+		/system/appstore/plan              source, app, lang; fills the install dialog
+		/system/appstore/installed
+		/system/appstore/jobs
+		/system/appstore/job               id, from (line of the log)
+		/system/appstore/hostpath          path; the folder behind a virtual path
 
 	and, as POST with a CSRF token (csrft):
 
@@ -26,7 +31,12 @@ import (
 		/system/appstore/sources/remove    id
 		/system/appstore/sources/enable    id, enabled
 		/system/appstore/sources/refresh   id (optional, every enabled one without)
-		/system/appstore/settings          autorefresh
+		/system/appstore/settings          autorefresh, or datafolder
+		/system/appstore/preview           request=<Request JSON>
+		/system/appstore/install           request=<Request JSON>
+		/system/appstore/uninstall         name, deletedata
+		/system/appstore/jobs/cancel       id
+		/system/appstore/jobs/dismiss      id
 */
 
 // SourceInfo is a source as the page shows it
@@ -52,6 +62,8 @@ type Info struct {
 	Architecture string
 	Settings     Settings
 	Sources      []SourceInfo
+
+	DefaultDataFolder string //To suggest while Settings has none
 }
 
 // AppInfo is an app in the list, in one language
@@ -82,6 +94,7 @@ type AppDetail struct {
 	Images        []string
 	Screenshots   int
 	Compose       string
+	Access        []Access //What it may do on this server
 }
 
 func sendJSON(w http.ResponseWriter, v interface{}) {
@@ -124,7 +137,7 @@ func (m *Manager) Info(lang string) Info {
 		return Info{Sources: []SourceInfo{}}
 	}
 	m.mu.Lock()
-	info := Info{Available: true, Settings: m.settings, Sources: []SourceInfo{}}
+	info := Info{Available: true, Settings: m.settings, Sources: []SourceInfo{}, DefaultDataFolder: m.opts.DefaultDataFolder}
 	for _, source := range m.sources {
 		item := SourceInfo{
 			ID:          source.ID,
@@ -236,6 +249,7 @@ func (m *Manager) HandleApp(w http.ResponseWriter, r *http.Request) {
 		Images:        detail.Images,
 		Screenshots:   len(detail.Screenshots),
 		Compose:       detail.Compose,
+		Access:        m.appAccess(detail),
 	}
 	for _, tip := range detail.Tips {
 		result.Tips = append(result.Tips, tip.In(lang))
@@ -347,11 +361,15 @@ func (m *Manager) HandleSettings(w http.ResponseWriter, r *http.Request) {
 	if !m.ready(w, r, true) {
 		return
 	}
-	settings := m.Settings()
-	enabled, err := utils.PostBool(r, "autorefresh")
+	folder, err := utils.PostPara(r, "datafolder")
 	if err == nil {
-		settings.AutoRefresh = enabled
-		err = m.SetSettings(settings)
+		err = m.SetDataFolder(folder)
+	} else {
+		settings := m.Settings()
+		settings.AutoRefresh, err = utils.PostBool(r, "autorefresh")
+		if err == nil {
+			err = m.SetSettings(settings)
+		}
 	}
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
