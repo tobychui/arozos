@@ -1,8 +1,49 @@
 /*
-	Unit Testing Module for AGI 
+    list.agi
 
+    Lists the test scripts in UnitTest/backend/. What the page shows about a
+    script comes from the comment it starts with:
+
+    /-*
+        filelib.mkdir.js                        the file name
+        Creates folders, also nested ones       what is tested, one or more lines
+        @needs admin, ffmpeg                    what it needs, optional
+        @request json                           send the parameters as JSON, optional
+    *-/
 */
 
 requirelib("appdata");
-var tests = appdata.listDir("UnitTest/backend/");
-sendJSONResp(tests);
+
+function describe(script) {
+    var file = script.split("/").pop();
+    var test = { script: script, file: file, desc: "", needs: [], request: "form" };
+    var comment = /^\s*\/\*([\s\S]*?)\*\//.exec(appdata.readFile(script));
+    if (!comment) {
+        return test;
+    }
+    var desc = [];
+    comment[1].split("\n").forEach(function (line) {
+        line = line.replace(/^\s+|\s+$/g, "");
+        var tag = /^@(\w+)\s+(.*)$/.exec(line);
+        if (tag && tag[1] === "needs") {
+            test.needs = tag[2].split(/\s*,\s*/);
+        } else if (tag && tag[1] === "request") {
+            test.request = tag[2];
+        } else if (!tag && line !== "" && line !== file) {
+            desc.push(line);
+        }
+    });
+    test.desc = desc.join(" ");
+    return test;
+}
+
+var tests = JSON.parse(appdata.listDir("UnitTest/backend/")).filter(function (script) {
+    return /\.(js|agi)$/.test(script);
+}).map(describe);
+
+sendJSONResp(JSON.stringify({
+    tests: tests,
+    username: USERNAME,
+    isAdmin: userIsAdmin(),
+    version: BUILD_VERSION + " " + INTERNAL_VERSION
+}));

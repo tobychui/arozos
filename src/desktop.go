@@ -63,6 +63,7 @@ func DesktopInit() {
 		{Name: "Sounds", Desc: "System Sound Settings", StartDir: "SystemAO/desktop/settings/sounds.html"},
 		{Name: "Theme", Desc: "System Theme Color", StartDir: "SystemAO/desktop/settings/theme.html"},
 		{Name: "Start Menu", Desc: "Dock and app menu layout", StartDir: "SystemAO/desktop/settings/startmenu.html"},
+		{Name: "Input Methods", Desc: "Languages you type in and the key to switch them", StartDir: "SystemAO/desktop/settings/ime.html"},
 		{Name: "Widgets", Desc: "Desktop widgets and their arrangement", StartDir: "SystemAO/desktop/settings/widgets.html"},
 		{Name: "Mobile UX", Desc: "Mobile home screen apps and widgets", StartDir: "SystemAO/desktop/settings/mobile_ux.html"},
 		{Name: "Startup Interface", Desc: "Workspace opened after sign in", StartDir: "SystemAO/desktop/settings/interface.html"},

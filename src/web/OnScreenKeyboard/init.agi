@@ -8,12 +8,12 @@ var moduleLaunchInfo = {
 	Desc: "On Screen Keyboard for touch displays that don't have on screen keyboard",
 	Group: "IME",
 	IconPath: "OnScreenKeyboard/img/module_icon.svg",
-	Version: "0.1.0",
+	Version: "0.2.0",
 	StartDir: "OnScreenKeyboard/index.html",
 	SupportFW: true,
 	LaunchFWDir: "OnScreenKeyboard/index.html",
 	SupportEmb: false,
-	InitFWSize: [776, 290],
+	InitFWSize: [780, 330],
 	SupportedExt: []
 }
 

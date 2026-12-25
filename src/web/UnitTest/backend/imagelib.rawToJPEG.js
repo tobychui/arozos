@@ -1,24 +1,21 @@
-console.log("RAW to JPEG Conversion Test");
-//To test this, put a RAW photo (e.g. test.ARW / test.CR2 / test.DNG) on your desktop
-var srcPath = "user:/Desktop/test.ARW";
-var destPath = "user:/Desktop/test.jpg";
+/*
+    imagelib.rawToJPEG.js
+    Getting the picture out of a RAW photo
+*/
+includes("../lib/unittest.js");
 
-//Check if the file exists
-requirelib("filelib");
-if (!filelib.fileExists(srcPath)){
-	sendResp("File not exists!")
-}else{
-	//Require the image library
-	var loaded = requirelib("imagelib");
-	if (loaded) {
-		//Library loaded. Call to the functions
-		var success = imagelib.rawToJPEG(srcPath, destPath);
-		if (success){
-			sendResp("OK")
-		}else{
-			sendResp("Failed to convert RAW to JPEG");
-		}
-	} else {
-		console.log("Failed to load lib: imagelib");
-	}
-}
+unittest(function (t) {
+    t.needLib("imagelib");
+    //The smallest thing that passes for a RAW photo: a TIFF header in front of
+    //the preview every camera puts into the file
+    var jpeg = filelib.readBinaryFile(t.fixture("photo.jpg"), "hex");
+    var raw = t.path("photo.arw");
+    filelib.writeBinaryFile(raw, "49492a00080000000000" + jpeg, "hex");
+
+    var out = t.path("photo.out.jpg");
+    t.ok("rawToJPEG()", imagelib.rawToJPEG(raw, out));
+    t.same("The size of the picture", imagelib.getImageDimension(out), [320, 240]);
+    t.throws("A file that is no RAW photo is refused", function () {
+        imagelib.rawToJPEG(t.write("text.txt", "x"), out);
+    });
+});

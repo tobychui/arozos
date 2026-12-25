@@ -1,6 +1,7 @@
 package sftpfs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -134,6 +135,7 @@ func (s SFTPFileSystemAbstraction) Open(filename string) (arozfs.File, error) {
 
 	stats, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 
@@ -160,6 +162,7 @@ func (s SFTPFileSystemAbstraction) OpenFile(filename string, flag int, perm os.F
 
 	stats, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 
@@ -274,12 +277,21 @@ func (s SFTPFileSystemAbstraction) GetModTime(realpath string) (int64, error) {
 
 func (s SFTPFileSystemAbstraction) WriteFile(filename string, content []byte, mode os.FileMode) error {
 	filename = arozfs.GenericPathFilter(filename)
-	f, err := s.client.OpenFile(filename, os.O_CREATE|os.O_WRONLY)
+	return s.replaceFile(filename, bytes.NewReader(content))
+}
+
+// replaceFile writes a stream as the new content of a file. The handle has
+// to be closed: servers limit how many one connection may hold open, and
+// some only report a full disk on closing.
+func (s SFTPFileSystemAbstraction) replaceFile(filename string, stream io.Reader) error {
+	f, err := s.client.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_TRUNC)
 	if err != nil {
 		return err
 	}
-
-	_, err = f.Write(content)
+	_, err = io.Copy(f, stream)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	return err
 }
 func (s SFTPFileSystemAbstraction) ReadFile(filename string) ([]byte, error) {
@@ -288,6 +300,7 @@ func (s SFTPFileSystemAbstraction) ReadFile(filename string) ([]byte, error) {
 	if err != nil {
 		return []byte(""), err
 	}
+	defer f.Close()
 
 	return io.ReadAll(f)
 }
@@ -308,12 +321,7 @@ func (s SFTPFileSystemAbstraction) ReadDir(filename string) ([]fs.DirEntry, erro
 }
 func (s SFTPFileSystemAbstraction) WriteStream(filename string, stream io.Reader, mode os.FileMode) error {
 	filename = arozfs.GenericPathFilter(filename)
-	f, err := s.client.OpenFile(filename, os.O_CREATE|os.O_WRONLY)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(f, stream)
-	return err
+	return s.replaceFile(filename, stream)
 }
 func (s SFTPFileSystemAbstraction) ReadStream(filename string) (io.ReadCloser, error) {
 	filename = arozfs.GenericPathFilter(filename)

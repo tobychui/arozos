@@ -147,7 +147,7 @@ func (e WebDAVFileSystem) VirtualPathToRealPath(subpath string, username string)
 }
 func (e WebDAVFileSystem) RealPathToVirtualPath(rpath string, username string) (string, error) {
 	rpath = filterFilepath(filepath.ToSlash(filepath.Clean(rpath)))
-	if e.Hierarchy == "user" && strings.HasPrefix(rpath, "/users/"+username) {
+	if arozfs.HasUserFolders(e.Hierarchy) && strings.HasPrefix(rpath, "/users/"+username) {
 		rpath = strings.TrimPrefix(rpath, "/users/"+username)
 	}
 	rpath = filepath.ToSlash(rpath)

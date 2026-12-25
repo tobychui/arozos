@@ -21,3 +21,7 @@ func NetAdapters() ([]NetAdapter, error) { return nil, ErrUnsupported }
 func USBDevices() ([]string, error) { return nil, ErrUnsupported }
 
 func PhysicalDisks() ([]PhysicalDisk, error) { return nil, ErrUnsupported }
+
+func VolumeDisks(path string) ([]uint32, error) { return nil, ErrUnsupported }
+
+func Disks() ([]Disk, error) { return nil, ErrUnsupported }

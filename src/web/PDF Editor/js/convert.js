@@ -79,7 +79,9 @@ window.PE = window.PE || {};
             var c = document.createElement('canvas');
             c.width = Math.max(1, Math.ceil(vp.width));
             c.height = Math.max(1, Math.ceil(vp.height));
-            return r.page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise.then(function () {
+            return D.draw('output', r.page, function () {
+                return { canvasContext: c.getContext('2d'), viewport: vp };
+            }).then(function () {
                 if (!simple && p.crop) {
                     //the built page is cropped; put it where the full page would be
                     var d = D.dims(k);
@@ -517,7 +519,9 @@ window.PE = window.PE || {};
                                                 var cx = c.getContext('2d');
                                                 cx.fillStyle = '#fff';
                                                 cx.fillRect(0, 0, c.width, c.height);
-                                                return page.render({ canvasContext: cx, viewport: vp, intent: 'print' }).promise.then(function () {
+                                                return D.draw('output', page, function () {
+                                                    return { canvasContext: cx, viewport: vp };
+                                                }).then(function () {
                                                     return PE.canvasToBlob(c, 'image/jpeg', 0.9);
                                                 }).then(function (blob) {
                                                     var name = 'p' + (i + 1) + '.jpg';
@@ -617,7 +621,9 @@ window.PE = window.PE || {};
                                                 var cx = c.getContext('2d');
                                                 cx.fillStyle = '#fff';
                                                 cx.fillRect(0, 0, c.width, c.height);
-                                                return page.render({ canvasContext: cx, viewport: vp, intent: 'print' }).promise.then(function () {
+                                                return D.draw('output', page, function () {
+                                                    return { canvasContext: cx, viewport: vp };
+                                                }).then(function () {
                                                     return PE.canvasToBlob(c, fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.92);
                                                 }).then(function (blob) {
                                                     var name = base + '_' + (k + 1) + '.' + fmt;

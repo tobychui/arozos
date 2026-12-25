@@ -43,13 +43,15 @@ var SCRIPT_CLEAR_INDEX        = BACKEND_PATH + "clearIndex.js";
 //        is a finite, seekable file, so WebKit plays it and seeking inside the
 //        transcoded window no longer restarts the stream.
 //
-// "auto" picks hls on WebKit and mp4 everywhere else (Firefox, Chrome, Edge on
-// Windows and Linux). HLS exists for WebKit's sake and is not the better choice
-// where MP4 works: the MP4 transcode writes into the response, so the client's
-// reading pace holds ffmpeg back and closing the player ends it, while an HLS
-// session writes the whole film to temp disk as fast as the CPU allows and
-// outlives the player until it is reaped. Other browsers can still choose HLS
-// in settings; they play it through Media Source (see nativeHLSSupported).
+// "auto" picks hls on WebKit and Firefox and mp4 everywhere else (Chrome, Edge).
+// HLS is needed for WebKit's sake. Firefox is on the list by the owner's choice
+// (2026-12-15): its fragmented MP4 response cannot be seeked or recovered as
+// well as HLS segments. HLS costs more where MP4 works: the MP4 transcode
+// writes into the response, so the client's reading pace holds ffmpeg back and
+// closing the player ends it, while an HLS session writes the whole film to
+// temp disk as fast as the CPU allows and outlives the player until it is
+// reaped. Other browsers can still choose HLS in settings; everything but
+// WebKit plays it through Media Source (see nativeHLSSupported).
 var STREAM_MODE_KEY = "movie_stream_mode";
 
 // Fired on the <video> element when a Media Source HLS player loses a stream
@@ -79,6 +81,13 @@ function isWebKitClient() {
     return /Safari/.test(ua);
 }
 
+// Desktop and Android Firefox. Firefox on iOS ("FxiOS") is WebKit and is
+// already covered by isWebKitClient.
+function isFirefoxClient() {
+    var ua = navigator.userAgent;
+    return /Firefox\//.test(ua) && !/FxiOS/.test(ua);
+}
+
 function getStreamMode() {
     var mode = localStorage.getItem(STREAM_MODE_KEY);
     return (mode === "mp4" || mode === "hls") ? mode : "auto";
@@ -94,7 +103,7 @@ function usingHLS() {
     var mode = getStreamMode();
     if (mode === "hls") { return true; }
     if (mode === "mp4") { return false; }
-    return isWebKitClient();
+    return isWebKitClient() || isFirefoxClient();
 }
 
 // ── Streaming quality ────────────────────────────────────────────────────────

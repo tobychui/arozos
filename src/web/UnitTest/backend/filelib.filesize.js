@@ -1,24 +1,11 @@
-console.log('Testing get filesize');
-requirelib("filelib");
-//Help function for converting byte to human readable format
-function bytesToSize(bytes) {
-   var sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-   if (bytes == 0) return '0 Byte';
-   var i = parseInt(Math.floor(Math.log(bytes) / Math.log(1024)));
-   return Math.round(bytes / Math.pow(1024, i), 2) + ' ' + sizes[i];
-}
+/*
+    filelib.filesize.js
+    The size of a file in bytes
+*/
+includes("../lib/unittest.js");
 
-
-//Get all the files filesize on desktop
-var fileList = filelib.glob("user:/Desktop/*.*");
-var results = [];
-for (var i =0; i < fileList.length; i++){
-	var filename = fileList[i].split("/").pop();
-	var fileSize = filelib.filesize(fileList[i]);
-	results.push({
-		filename: filename,
-		filesize: bytesToSize(fileSize)
-	});
-	
-}
-sendJSONResp(JSON.stringify(results));
+unittest(function (t) {
+    t.equal("An empty file", filelib.filesize(t.write("empty.txt", "")), 0);
+    t.equal("Plain text", filelib.filesize(t.write("text.txt", "12345")), 5);
+    t.equal("Bytes are counted, not characters", filelib.filesize(t.write("unicode.txt", "\u4f60\u597d")), 6);
+});

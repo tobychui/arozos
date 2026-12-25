@@ -1546,7 +1546,7 @@ func system_fs_scanTrashOf(fsh *filesystem.FileSystemHandler, username string, f
 func system_fs_trashRootsOf(userinfo *user.User) []*filesystem.FileSystemHandler {
 	roots := []*filesystem.FileSystemHandler{}
 	for _, storage := range userinfo.GetAllFileSystemHandler() {
-		if storage.Hierarchy == "backup" || share.IsSharedDrive(storage) {
+		if storage.Hierarchy == "backup" || share.IsSharedDrive(storage) || isSnapshotDrive(storage) {
 			//Skip this fsh. Shared files are in their owner's trash, not ours
 			continue
 		}
@@ -3213,6 +3213,10 @@ func system_fs_listRoot(w http.ResponseWriter, r *http.Request) {
 		for _, store := range userinfo.GetAllFileSystemHandler() {
 			if share.IsSharedDrive(store) {
 				//Not a storage device; the File Manager lists it as Shared with me
+				continue
+			}
+			if isSnapshotDrive(store) && !snapshotDriveShown(userinfo) {
+				//Only listed for users who keep versioned backups
 				continue
 			}
 			var thisDevice = new(rootObject)

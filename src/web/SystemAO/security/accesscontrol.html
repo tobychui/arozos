@@ -1,315 +1,243 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Access Control</title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0 user-scalable=no">
-    <link rel="stylesheet" href="../../script/semantic/semantic.min.css">
-    <script type="text/javascript" src="../../script/jquery.min.js"></script>
-    <script type="text/javascript" src="../../script/ssdialog.js"></script>
-    <script type="text/javascript" src="../../script/semantic/semantic.min.js"></script>
-    <style>
-        #sys-setting-page { padding: 20px; }
-        a.pageFocus {
-            background: var(--ss-accent);
-            color: white !important;
-            border-radius: 50%;
-            -moz-border-radius: 50%;
-            -webkit-border-radius: 50%;
-            display: inline-block;
-            font-weight: bold;
-            line-height: 30px;
-            margin-right: 2px;
-            text-align: center;
-            width: 30px;
-        }
+<!--
+    Access Control (IP whitelist / blacklist)
 
-        .noselect {
-            -webkit-touch-callout: none; /* iOS Safari */
-            -webkit-user-select: none; /* Safari */
-            -khtml-user-select: none; /* Konqueror HTML */
-            -moz-user-select: none; /* Old versions of Firefox */
-            -ms-user-select: none; /* Internet Explorer/Edge */
-            user-select: none; /* Non-prefixed version, currently
-                                        supported by Chrome, Edge, Opera and Firefox */
-        }
-    </style>
-</head>
-<body>
-    <br>
-    <div class="ui container" id="sys-setting-page" style="height: 100% !important;">
-        <div>
-            <div class="ss-page-desc">Manage IPs from logging into this host</div>
-            <h3><i class="ui green checkmark icon"></i> Whitelist</h3>
-            <div class="ui toggle checkbox">
-                <input type="checkbox" id="enableWhiteList" onchange="">
-                <label>Enable Whitelist Filtering</label>
-            </div>
-            <div class="ui inverted green segment" id="whitelistUpdateFeedback" style="display:none;">
-                <i class="ui checkmark icon"></i> Whitelist Status Updated
-            </div>
+    Loaded into System Settings, which supplies jQuery, applocale and the
+    ss-* components. Changes apply at once.
+-->
+<style>
+    #ac-root .ac-add { gap: 8px; }
+    #ac-root .ac-add .ss-input { flex: 1; min-width: 0; }
+    #ac-root .ac-add .ss-btn { flex-shrink: 0; }
+    #ac-root .ac-ip {
+        font-family: var(--ss-mono);
+        font-size: 12px;
+        color: var(--ss-text);
+        min-width: 0;
+        word-break: break-all;
+    }
+    #ac-root .ac-examples { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+</style>
 
-            <div class="ui basic segment">
-                <p>Add or Remove new whitelisted IP range</p>
-                <div class="ui action fluid input">
-                    <input type="text" id="whitelistIpRange" placeholder="192.168.1.100 - 192.168.1.250">
-                    <button class="ui green button" onclick="whitelistIpRange();"><i class="ui checkmark icon"></i> Add</button>
+<div id="ac-root">
+    <div class="ss-page-desc" locale="accesscontrol/desc">Choose which IP addresses may log in to this host.</div>
+
+    <div class="ss-section">
+        <div class="ss-section-title" locale="accesscontrol/whitelist">Whitelist</div>
+        <div class="ss-card">
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="accesscontrol/whitelist/enable">Enable whitelist filtering</div>
+                    <div class="ss-row-desc" locale="accesscontrol/whitelist/enable_note">Only the addresses below can log in. Add your own address before turning this on.</div>
                 </div>
-
-                <table class="ui celled table">
-                    <thead>
-                        <tr><th>IP Range</th>
-                        <th>Remove</th>
-                    </tr></thead>
-                    <tbody id="whitelistTable">
-
-                    </tbody>
-                </table>
+                <label class="ss-switch">
+                    <input type="checkbox" id="ac-white-enable" disabled>
+                    <span class="ss-track"></span>
+                </label>
             </div>
-
-
-            <div class="ui divider"></div>
-            <h3><i class="ui red remove icon"></i> Blacklist</h3>
-            <div class="ui toggle checkbox">
-                <input type="checkbox" id="enableBlacklist" onchange="updateBlacklistEnableState(this.checked);">
-                <label>Enable Blacklist Filtering</label>
-            </div>
-            <div class="ui inverted green segment" id="blacklistUpdateFeedback" style="display:none;">
-                <i class="ui checkmark icon"></i> Blacklist Status Updated
-            </div>
-            <div class="ui basic segment">
-                <p>Add or Remove new banned IP range</p>
-                <div class="ui action fluid input">
-                    <input type="text" id="blacklistIpRange" placeholder="192.168.1.100 - 192.168.1.250">
-                    <button class="ui red button" onclick="blacklistIpRange();"><i class="ui lock icon"></i> Ban</button>
-                </div>
-
-                <table class="ui celled table">
-                    <thead>
-                        <tr><th>IP Range</th>
-                        <th>Unban</th>
-                    </tr></thead>
-                    <tbody id="blacklisttable">
-
-                    </tbody>
-                </table>
-            </div>
-          
-           
-            <!-- 
-            <div class="ui divider"></div>
-            <h3>Regional Block</h3>
-            -->
-
-            <div class="ui divider"></div>
-            <div class="ui grey message">
-                <p><i class="ui info circle icon"></i> For Whitelist and Blacklist, you can enter either a single IP or an IP range. IP range syntax examples as follows.</p>
-                <div class="ui bulleted list">
-                    <div class="item">192.168.1.100</div>
-                    <div class="item">123.36.53.100</div>
-                    <div class="item">192.168.0.100 - 192.168.0.250</div>
-                </div>
-            </div>
-            <br><br>
+            <form class="ss-row ac-add" id="ac-white-form" autocomplete="off">
+                <input class="ss-input" type="text" id="ac-white-input" placeholder="192.168.1.100 - 192.168.1.250" spellcheck="false">
+                <button type="submit" class="ss-btn primary" locale="accesscontrol/whitelist/add">Add</button>
+            </form>
+            <div class="ac-list" id="ac-white-list"></div>
         </div>
-    
-    <script>
-        //Init
-        var preloading = true;
-        $(".checkbox").checkbox();
-        initBlacklist();
-        initWhiteList();
+    </div>
 
-        /*
-            Whitelist Related
-        */
+    <div class="ss-section">
+        <div class="ss-section-title" locale="accesscontrol/blacklist">Blacklist</div>
+        <div class="ss-card">
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" locale="accesscontrol/blacklist/enable">Enable blacklist filtering</div>
+                    <div class="ss-row-desc" locale="accesscontrol/blacklist/enable_note">The addresses below are refused when they try to log in.</div>
+                </div>
+                <label class="ss-switch">
+                    <input type="checkbox" id="ac-black-enable" disabled>
+                    <span class="ss-track"></span>
+                </label>
+            </div>
+            <form class="ss-row ac-add" id="ac-black-form" autocomplete="off">
+                <input class="ss-input" type="text" id="ac-black-input" placeholder="192.168.1.100 - 192.168.1.250" spellcheck="false">
+                <button type="submit" class="ss-btn danger" locale="accesscontrol/blacklist/add">Ban</button>
+            </form>
+            <div class="ac-list" id="ac-black-list"></div>
+        </div>
+    </div>
 
-        function initWhiteList(){
-            //Get the whitelist enable state
-            $.get("../../system/auth/whitelist/enable", function(data){
-                if (data == true){
-                    //Whitelist is enabled
-                    $("#enableWhiteList").parent().checkbox("set checked");
-                }else{
-                    $("#enableWhiteList").parent().checkbox("set unchecked");
-                }
+    <div class="ss-note">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5"/>
+            <path d="M8 7.2v4" stroke-linecap="round"/>
+            <circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/>
+        </svg>
+        <div>
+            <span locale="accesscontrol/format_note">Both lists accept a single IP address or a range within one subnet, for example:</span>
+            <div class="ac-examples">
+                <code>192.168.1.100</code>
+                <code>123.36.53.100</code>
+                <code>192.168.0.100 - 192.168.0.250</code>
+            </div>
+        </div>
+    </div>
+</div>
 
-                $("#enableWhiteList").on("change", function(){
-                    //Toggle enable
-                    $.ajax({
-                        url: "../../system/auth/whitelist/enable",
-                        method: "POST",
-                        data: {enable: this.checked},
-                        success: function(data){
-                            $("#whitelistUpdateFeedback").stop().finish().slideDown("fast").delay(3000).slideUp("fast");
-                        }
-                    })
-                })
-               
-            });
+<script>
+(function () {
+    /* Own locale instance: the shell keeps its strings on the global one */
+    var acLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
 
-            //Get the whitelist table
-            $("#whitelistTable").html(`<tr>
-                <td colspan="3"><i class="loading spinner icon"></i> Loading</td>
-            </tr>`);
-            $.get("../../system/auth/whitelist/list", function(data){
-                $("#whitelistTable").html('');
-                data.forEach(entry => {
-                    //Strip out all space from record
-                    displayEntry = entry.split(" ").join("");
-
-                    //Check if this is reserved ip range
-                    var enableRemove = true;
-                    if (entry == "127.0.0.1"){
-                        enableRemove = false;
-                    }
-
-                    var removeButtonClass = ""
-                    if (!enableRemove){
-                        removeButtonClass = "disabled";
-                    }
-
-                    $("#whitelistTable").append(`<tr>
-                    <td>${displayEntry}</td>
-                    <td><button class="ui basic red ${removeButtonClass} icon button" onclick="removeWhitelistforIpRange(this);" range="${entry}"><i class="ui white remove icon"></i></button></td>
-                  </tr>`);
-                })
-
-                if (data.length == 0){
-                    $("#whitelistTable").html(`<tr>
-                        <td colspan="3"><i class="remove icon"></i> No Whitelisted IPs</td>
-                    </tr>`);
-                }
-            });
+    function tr(key, fallback) {
+        try {
+            return (acLocale && acLocale.getString(key, fallback)) || fallback;
+        } catch (e) {
+            return fallback;
         }
+    }
 
-        function whitelistIpRange(){
-            var targetIP = $("#whitelistIpRange").val();
-            $.ajax({
-                url: "../../system/auth/whitelist/set",
-                method: "POST",
-                data: {iprange: targetIP},
-                success: function(data){
-                    if (data.error != undefined){
-                        ssAlert(data.error);
-                    }else{
-                        $("#whitelistIpRange").val('')
-                        initWhiteList();
-                    }
-                    
-                }
-            });
+    /* The error messages of the server, mapped to locale keys */
+    var SERVER_ERRORS = {
+        "invalid ip given": "accesscontrol/error/ip",
+        "invalid ip range given": "accesscontrol/error/range",
+        "invalid ip range defination": "accesscontrol/error/range",
+        "starting ip is invalid": "accesscontrol/error/start",
+        "ending ip is invalid": "accesscontrol/error/end",
+        "invalid ip range: starting ip is larger or equal to ending ip": "accesscontrol/error/order",
+        "ip range subnet mismatch": "accesscontrol/error/subnet"
+    };
+
+    function serverError(message) {
+        var key = SERVER_ERRORS[String(message).toLowerCase()];
+        return key ? tr(key, message) : message;
+    }
+
+    function toast(text, ok) {
+        if (typeof msgbox === "function") {
+            msgbox($("<span>").text(text).html(), ok);
+        } else if (!ok) {
+            ssAlert(text);
         }
+    }
 
-        function removeWhitelistforIpRange(object){
-            var unbanIpRange = $(object).attr("range");
-            $.ajax({
-                url: "../../system/auth/whitelist/unset",
-                method: "POST",
-                data: {iprange: unbanIpRange},
-                success: function(data){
-                    if (data.error != undefined){
-                        ssAlert(data.error);
-                    }else{
-                        $("#whitelistIpRange").val('')
-                        initWhiteList();
-                    }
-                    
-                }
-            });
+    var lists = {
+        white: {
+            api: "../../system/auth/whitelist/",
+            add: "set",
+            remove: "unset",
+            removeLabel: ["accesscontrol/whitelist/remove", "Remove"],
+            empty: ["accesscontrol/whitelist/empty", "No whitelisted IPs"],
+            updated: ["accesscontrol/whitelist/updated", "Whitelist status updated"]
+        },
+        black: {
+            api: "../../system/auth/blacklist/",
+            add: "ban",
+            remove: "unban",
+            removeLabel: ["accesscontrol/blacklist/remove", "Unban"],
+            empty: ["accesscontrol/blacklist/empty", "No banned IPs"],
+            updated: ["accesscontrol/blacklist/updated", "Blacklist status updated"]
         }
+    };
 
-        /*
+    function failed() {
+        toast(tr("accesscontrol/error/request", "Request failed. Please try again."), false);
+    }
 
-            Blacklist Related
-
-        */
-        function initBlacklist(){
-            //Get the Blacklist enable state
-            $.get("../../system/auth/blacklist/enable", function(data){
-                if (data == true){
-                    //Blacklist is enabled
-                    $("#enableBlacklist").parent().checkbox("set checked");
-                }else{
-                    $("#enableBlacklist").parent().checkbox("set unchecked");
+    /* POST one change; done runs only when the server accepted it */
+    function send(url, data, done, undo) {
+        $.ajax({ url: url, method: "POST", data: data })
+            .done(function (result) {
+                if (result && result.error !== undefined) {
+                    toast(serverError(result.error), false);
+                    if (undo) undo();
+                    return;
                 }
-
-                preloading = false;
-            });
-
-            //Get the Blacklist table
-            $("#blacklisttable").html(`<tr>
-                    <td colspan="3"><i class="loading spinner icon"></i> Loading</td>
-                </tr>`);
-            $.get("../../system/auth/blacklist/list", function(data){
-                $("#blacklisttable").html('');
-                data.forEach(entry => {
-                    //Strip out all space from record
-                    displayEntry = entry.split(" ").join("");
-                    $("#blacklisttable").append(`<tr>
-                    <td>${displayEntry}</td>
-                    <td><button class="ui green icon button" onclick="removeBlacklistforIpRange(this);" range="${entry}"><i class="ui white lock open icon"></i></button></td>
-                  </tr>`);
-                })
-
-                if (data.length == 0){
-                    $("#blacklisttable").html(`<tr>
-                        <td colspan="3"><i class="remove icon"></i> No Banned IPs</td>
-                    </tr>`);
-                }
+                done();
             })
-        }
+            .fail(function () {
+                failed();
+                if (undo) undo();
+            });
+    }
 
-        function updateBlacklistEnableState(enabled){
-            if (preloading){
-                //Do not update status during preload stage
+    function renderList(name) {
+        var list = lists[name];
+        var $box = $("#ac-" + name + "-list");
+        $.get(list.api + "list", function (data) {
+            if (!Array.isArray(data)) {
+                failed();
                 return;
             }
-            $.ajax({
-                url: "../../system/auth/blacklist/enable",
-                method: "POST",
-                data: {enable: enabled},
-                success: function(data){
-                    $("#blacklistUpdateFeedback").stop().finish().slideDown("fast").delay(3000).slideUp("fast");
+            $box.empty();
+            if (data.length === 0) {
+                $box.append($('<div class="ss-empty"></div>').text(tr(list.empty[0], list.empty[1])));
+                return;
+            }
+            data.forEach(function (entry) {
+                var $row = $('<div class="ss-row compact"></div>');
+                $row.append($('<span class="ac-ip"></span>').text(entry.split(" ").join("")));
+                if (name === "white" && entry === "127.0.0.1") {
+                    //The server always lets the host itself in
+                    $row.append($('<span class="ss-badge"></span>').text(tr("accesscontrol/whitelist/always", "Always allowed")));
+                } else {
+                    var $button = $('<button type="button" class="ss-btn"></button>')
+                        .addClass(name === "white" ? "danger-outline" : "")
+                        .text(tr(list.removeLabel[0], list.removeLabel[1]));
+                    $button.on("click", function () {
+                        send(list.api + list.remove, { iprange: entry }, function () {
+                            renderList(name);
+                        });
+                    });
+                    $row.append($button);
                 }
-            })
-        }
-
-        function blacklistIpRange(){
-            var targetIP = $("#blacklistIpRange").val();
-            $.ajax({
-                url: "../../system/auth/blacklist/ban",
-                method: "POST",
-                data: {iprange: targetIP},
-                success: function(data){
-                    if (data.error != undefined){
-                        ssAlert(data.error);
-                    }else{
-                        $("#blacklistIpRange").val('')
-                        initBlacklist();
-                    }
-                    
-                }
+                $box.append($row);
             });
-        }
+        }).fail(failed);
+    }
 
-        function removeBlacklistforIpRange(object){
-            var unbanIpRange = $(object).attr("range");
-            $.ajax({
-                url: "../../system/auth/blacklist/unban",
-                method: "POST",
-                data: {iprange: unbanIpRange},
-                success: function(data){
-                    if (data.error != undefined){
-                        ssAlert(data.error);
-                    }else{
-                        $("#blacklistIpRange").val('')
-                        initBlacklist();
-                    }
-                    
-                }
+    function bind(name) {
+        var list = lists[name];
+        var $toggle = $("#ac-" + name + "-enable");
+
+        $.get(list.api + "enable", function (enabled) {
+            if (typeof enabled === "boolean") {
+                $toggle.prop("checked", enabled).prop("disabled", false);
+            }
+        }).fail(failed);
+
+        $toggle.on("change", function () {
+            var checked = this.checked;
+            send(list.api + "enable", { enable: checked }, function () {
+                toast(tr(list.updated[0], list.updated[1]), true);
+            }, function () {
+                $toggle.prop("checked", !checked);
             });
-        }
-    </script>
-</body>
-</html>
+        });
+
+        $("#ac-" + name + "-form").on("submit", function (e) {
+            e.preventDefault();
+            var $input = $("#ac-" + name + "-input");
+            var range = $input.val().trim();
+            if (range === "") {
+                $input.focus();
+                return;
+            }
+            send(list.api + list.add, { iprange: range }, function () {
+                $input.val("");
+                renderList(name);
+            });
+        });
+
+        renderList(name);
+    }
+
+    function start() {
+        if (acLocale) acLocale.translate();
+        bind("white");
+        bind("black");
+    }
+
+    if (acLocale) {
+        acLocale.init("../locale/system_settings/accesscontrol.json", start, start);
+    } else {
+        start();
+    }
+})();
+</script>

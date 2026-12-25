@@ -33,6 +33,7 @@ existing REST endpoints and its own AGI scripts in `backend/`.
 | `js/viewer.pdf.js` | PDF reader on pdf.js: thumbnails, outline, text layer, find, print. |
 | `js/viewer.doc.js` | Markdown reader and text viewer (encodings, CSV table, JSON). |
 | `js/apphost.js` | Runs web apps and System Settings inside the page. |
+| `js/ime.js` | Input method button and menu of the top bar, on `script/ime/` (see its `README.md`). |
 | `js/settings.js` | Drive's own settings page (`#/settings`). |
 | `js/storage.js` | Storage page (`#/storage`): usage by type, clean up, largest files, disks. |
 | `backend/prefs.agi` | Settings, starred items, open history (table `Drive`). |
@@ -63,7 +64,8 @@ everyone has it, but an administrator setup must not be assumed:
   banner tells the user.
 - Endpoints that need no module permission are used directly: media
   (`/media`), quota, user info, notifications, module list, share links.
-- System Settings only appears in the user menu when the user may open it.
+- System Settings only appears in the user menu when the user may open it. Its
+  Input Methods page is offered to everybody, as anyone may choose how to type.
 
 ## Document base
 
@@ -129,6 +131,10 @@ libraries in `vendor/` are all the viewers use.
   `fetchJSON` gives up on any non-JSON reply.
 - pdf.js resolves URLs against the page, not `<base>`: the worker, cMaps and
   the file are passed as absolute URLs.
+- `viewer.pdf.js` draws through one queue (`drawNext`): pages in view, printing,
+  then thumbnails, never two at once. Two drawings of the same pdf.js page at
+  the same time leave a white page when it holds a big picture, so do not call
+  `page.render()` anywhere else.
 - Markdown goes through marked, then an allow-list sanitizer (scripts, event
   attributes and `javascript:` links are dropped).
 - The PDF Viewer app runs a copy of `viewer.pdf.js` (`PDF Viewer/js/reader.pdf.js`,

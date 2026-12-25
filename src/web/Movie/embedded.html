@@ -16,6 +16,7 @@
 
     <!-- ASS/SSA subtitle parser + renderer (see script/ass.js) -->
     <script src="script/ass.js"></script>
+    <script src="script/subdrag.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -257,6 +258,13 @@
                 -1px  1px 0 #000,  1px  1px 0 #000,
                 0    2px 6px rgba(0,0,0,0.85);
         }
+
+        /* Plain subtitles can be dragged (script/subdrag.js) */
+        .sub-draggable { pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+        .sub-draggable.sub-dragging { cursor: grabbing; }
+        #ass-overlay.sub-moved { overflow: visible; }
+        .sub-dragging-ass, .sub-dragging-ass #main-video { cursor: grabbing !important; user-select: none; }
+        .sub-draggable.sub-dragged { white-space: pre-wrap; }
 
         /* ── Centre play/pause flash indicator ─────────────────────────────── */
         #play-flash {
@@ -633,6 +641,13 @@
             </div>
         </div>
         <div class="sset-row">
+            <span class="sset-label" locale="sset/sizeMode">Sizing</span>
+            <div class="sset-seg">
+                <button class="sset-seg-btn sset-mode-btn active" data-mode="auto" locale="sset/sizeAuto">Auto</button>
+                <button class="sset-seg-btn sset-mode-btn"        data-mode="manual" locale="sset/sizeManual">Manual</button>
+            </div>
+        </div>
+        <div class="sset-row">
             <span class="sset-label" locale="sset/size">Size</span>
             <input type="range" id="sset-size" min="14" max="52" step="1" value="22">
             <span id="sset-size-val">22px</span>
@@ -804,7 +819,7 @@ var loadedSubtitleFiles = [];  // [{path, name, cues:[{start,end,text}]}]
 var activeSubtitleIndex = -1;  // -1 = disabled
 
 // Subtitle settings (shared with main Movie window via localStorage)
-var subtitleSettings = { position: 'bottom', size: 22, font: 'system-ui, sans-serif', color: '#ffffff' };
+var subtitleSettings = { position: 'bottom', sizeMode: 'auto', size: 22, font: 'system-ui, sans-serif', color: '#ffffff' };
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function isWebPlayable(ext) {
@@ -1992,31 +2007,84 @@ function saveSubtitleSettings() {
     localStorage.setItem('movie_subtitle_settings', JSON.stringify(subtitleSettings));
 }
 
+// Auto sizing: the text follows the height of the picture as drawn (letterbox
+// bars left out), so it grows with the window and in fullscreen. Plain tracks
+// only; styled ASS tracks already scale with the picture.
+var AUTO_SUB_RATIO = 0.045;   // font size per pixel of picture height
+
+function renderedVideoHeight() {
+    var v = document.getElementById('main-video');
+    if (!v) { return 0; }
+    var ch = v.clientHeight, cw = v.clientWidth;
+    if (v.videoWidth > 0 && v.videoHeight > 0 && cw > 0 && ch > 0) {
+        return v.videoHeight * Math.min(cw / v.videoWidth, ch / v.videoHeight);
+    }
+    return ch;
+}
+
+function effectiveSubtitleSize() {
+    var s = subtitleSettings;
+    if (s.sizeMode !== 'auto') { return s.size; }
+    var h = renderedVideoHeight();
+    if (!(h > 0)) { return s.size; }
+    return Math.max(12, Math.min(96, Math.round(h * AUTO_SUB_RATIO)));
+}
+
+// Reapply when the picture changes size (window, fullscreen, new video).
+function watchAutoSubtitleSize() {
+    var v = document.getElementById('main-video');
+    if (!v) { return; }
+    var last = 0;
+    var check = function () {
+        if (subtitleSettings.sizeMode !== 'auto') { return; }
+        var now = effectiveSubtitleSize();
+        if (now !== last) { last = now; applySubtitleSettings(); syncSettingsPreview(); }
+    };
+    if (window.ResizeObserver) { new ResizeObserver(check).observe(v); }
+    window.addEventListener('resize', check);
+    v.addEventListener('loadedmetadata', check);
+    v.addEventListener('resize', check);
+}
+
 function applySubtitleSettings() {
     var s = subtitleSettings;
     $('#subtitle-display').css({
-        'font-size':   s.size + 'px',
+        'font-size':   effectiveSubtitleSize() + 'px',
         'font-family': s.font,
         'color':        s.color,
         'bottom':       s.position === 'bottom' ? '72px' : 'auto',
         'top':          s.position === 'top'    ? '72px' : 'auto',
+        'left':        '50%',
+        'width':       '90%',
         'transform':   'translateX(-50%)'
     });
+    SubtitleDrag.apply();   // a dragged spot overrides Top / Bottom
 }
 
 function syncSettingsPreview() {
     var s = subtitleSettings;
     $('#sset-preview').css({
-        'font-size':   s.size + 'px',
+        'font-size':   effectiveSubtitleSize() + 'px',
         'font-family': s.font,
         'color':        s.color,
         'text-shadow': '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 6px rgba(0,0,0,0.85)'
     });
 }
 
+// Position buttons and sizing buttons share a style, not a meaning.
+function syncSizeModeControls() {
+    var auto = subtitleSettings.sizeMode === 'auto';
+    $('.sset-mode-btn').removeClass('active')
+        .filter('[data-mode="' + (auto ? 'auto' : 'manual') + '"]').addClass('active');
+    $('#sset-size, #sset-size-val').css({ opacity: auto ? 0.4 : 1 });
+    $('#sset-size').prop('disabled', auto);
+}
+
 function openSubtitleSettings() {
     var s = subtitleSettings;
-    $('.sset-seg-btn').removeClass('active').filter('[data-val="' + s.position + '"]').addClass('active');
+    $('.sset-seg-btn:not(.sset-mode-btn)').removeClass('active').filter('[data-val="' + s.position + '"]').addClass('active');
+    if (s.drag) { $('.sset-seg-btn:not(.sset-mode-btn)').removeClass('active'); }   // placed by hand
+    syncSizeModeControls();
     $('#sset-size').val(s.size);
     $('#sset-size-val').text(s.size + 'px');
     $('#sset-font').val(s.font);
@@ -2034,13 +2102,32 @@ function closeSubtitleSettings() { $('#subtitle-settings-modal').hide(); }
 function initSubtitleSettings() {
     loadSubtitleSettings();
     applySubtitleSettings();
+    watchAutoSubtitleSize();
+    SubtitleDrag.init({
+        el: document.getElementById('subtitle-display'),
+        container: document.getElementById('player-wrap'),
+        getSettings: function () { return subtitleSettings; },
+        onChange: saveSubtitleSettings,
+        onTap: function () { togglePlay(); },
+        video: document.getElementById('main-video'),
+        assOverlay: document.getElementById('ass-overlay')
+    });
 
     $('#sset-close').on('click', closeSubtitleSettings);
 
-    $(document).on('click', '.sset-seg-btn', function () {
+    $(document).on('click', '.sset-mode-btn', function () {
+        subtitleSettings.sizeMode = $(this).data('mode') === 'auto' ? 'auto' : 'manual';
+        syncSizeModeControls();
+        applySubtitleSettings();
+        syncSettingsPreview();
+        saveSubtitleSettings();
+    });
+
+    $(document).on('click', '.sset-seg-btn:not(.sset-mode-btn)', function () {
         subtitleSettings.position = $(this).data('val');
-        $('.sset-seg-btn').removeClass('active');
+        $('.sset-seg-btn:not(.sset-mode-btn)').removeClass('active');
         $(this).addClass('active');
+        delete subtitleSettings.drag;   // choosing Top / Bottom undoes a dragged spot
         applySubtitleSettings();
         saveSubtitleSettings();
     });

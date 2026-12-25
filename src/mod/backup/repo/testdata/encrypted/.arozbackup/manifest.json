@@ -1,0 +1,21 @@
+{
+  "format": "arozbackup",
+  "version": 1,
+  "minReader": 1,
+  "kind": "repository",
+  "id": "9289ae6b06be4d6168fdd3955094995d",
+  "created": "2026-12-14T06:44:53.6436288Z",
+  "createdBy": "arozbackup 0.1.0-dev",
+  "label": "fixture",
+  "settings": {
+    "encryption": "aes-256-gcm",
+    "compression": "zstd",
+    "chunker": {
+      "algorithm": "fastcdc",
+      "min": 65536,
+      "avg": 131072,
+      "max": 524288
+    },
+    "packSize": 1048576
+  }
+}

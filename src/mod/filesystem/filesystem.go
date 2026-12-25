@@ -166,7 +166,7 @@ func NewFileSystemHandler(option FileSystemOption, RuntimePersistenceConfig Runt
 		}
 
 		//Handle Hierarchy branching
-		if option.Hierarchy == "user" {
+		if arozfs.HasUserFolders(option.Hierarchy) {
 			//Create user hierarchy for this virtual device
 			os.MkdirAll(filepath.ToSlash(filepath.Clean(option.Path))+"/users", 0755)
 		}

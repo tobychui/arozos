@@ -51,7 +51,10 @@
             row(T("set/density", "Density"), T("set/densityDesc", "How much space each row takes"),
                 select("density", [["comfortable", T("set/comfortable", "Comfortable")], ["compact", T("set/compact", "Compact")]], st.density)),
             row(T("set/language", "Language"), T("set/languageDesc", "Also used by other ArozOS apps in this browser"),
-                select("language", langs, DriveI18n.current()))
+                select("language", langs, DriveI18n.current())),
+            //Open to everybody, also without permission for the System Setting module
+            row(T("ime/title", "Input method"), T("ime/desc", "Type Chinese or Japanese in Drive and the apps opened in it"),
+                '<button class="btn small" data-go="ime">' + esc(T("set/open", "Open")) + '</button>')
         ]);
         html += group("folder", T("set/files", "Files and folders"), [
             row(T("set/view", "Default layout"), "", select("view", [["list", T("view/list", "List view")], ["grid", T("view/grid", "Grid view")]], st.view)),
@@ -126,6 +129,8 @@
                     DriveHost.openSystemSettings("Disk", "Storage Quota");
                 } else if (go == "account") {
                     DriveHost.openSystemSettings("Users", "My Account");
+                } else if (go == "ime") {
+                    DriveHost.openSystemSettings("Desktop", "Input Methods");
                 } else if (go == "switch") {
                     window.location.href = DriveAPI.ROOT + "SystemAO/boot/interface_selector.html";
                 }

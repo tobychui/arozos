@@ -84,7 +84,7 @@ func TestErrorVariables_Messages(t *testing.T) {
 // --- IsNetworkDrive ---
 
 func TestIsNetworkDrive_TrueTypes(t *testing.T) {
-	for _, fstype := range []string{"webdav", "ftp", "smb", "sftp", "s3", "cluster", "share"} {
+	for _, fstype := range []string{"webdav", "ftp", "smb", "sftp", "s3", "cluster", "share", "snapshots"} {
 		if !IsNetworkDrive(fstype) {
 			t.Errorf("expected IsNetworkDrive(%q) = true", fstype)
 		}
@@ -583,5 +583,36 @@ func TestGenericVirtualPathToRealPathTranslator_RejectsUnsafeUsername(t *testing
 		if got, err := GenericVirtualPathToRealPathTranslator("user", "user", "/Desktop", username); err == nil {
 			t.Errorf("translate for username %q = %q, want an error", username, got)
 		}
+	}
+}
+
+// A backup drive keeps a folder per user, like the "user" layout, so users
+// sharing a backup disk never reach each other's backups.
+func TestBackupHierarchyHasUserFolders(t *testing.T) {
+	cases := []struct {
+		hierarchy string
+		want      bool
+	}{
+		{"user", true},
+		{"backup", true},
+		{"public", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := HasUserFolders(c.hierarchy); got != c.want {
+			t.Errorf("HasUserFolders(%q) = %v, want %v", c.hierarchy, got, c.want)
+		}
+	}
+
+	rpath, err := GenericVirtualPathToRealPathTranslator("bk", "backup", "bk:/Photos/a.jpg", "alice")
+	if err != nil || rpath != "users/alice/Photos/a.jpg" {
+		t.Errorf("backup drive real path = %q, %v", rpath, err)
+	}
+	if _, err := GenericVirtualPathToRealPathTranslator("bk", "backup", "bk:/../bob/x", "alice"); err == nil {
+		t.Error("a backup drive path climbed into another user's folder")
+	}
+	vpath, err := GenericRealPathToVirtualPathTranslator("bk", "backup", "/users/alice/Photos", "alice")
+	if err != nil || vpath != "bk:/Photos" {
+		t.Errorf("backup drive virtual path = %q, %v", vpath, err)
 	}
 }

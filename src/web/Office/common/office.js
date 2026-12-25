@@ -196,7 +196,7 @@ var OfficeApp = (function () {
         var m = {};
         Object.keys(env.meta || {}).forEach(function (k) { m[k] = env.meta[k]; });
         m._sessionAt = now();
-        m._origin = filepath ? { fp: filepath, fn: filename } : null;
+        m._origin = filepath ? { fp: filepath, fn: filename, as: contentExt(filepath, filename) } : null;
         env.meta = m;
         OfficePlatform.sessionSave(cfg.appType, JSON.stringify(env));
     }
@@ -227,6 +227,7 @@ var OfficeApp = (function () {
                 if (origin && origin.fp) {
                     filepath = origin.fp;
                     filename = origin.fn;
+                    setContentExt(origin.fp, origin.fn, origin.as);
                 }
                 cfg.deserialize(env.body);
                 markDirty();
@@ -643,17 +644,47 @@ var OfficeApp = (function () {
         return filepath ? ("Opened " + fn) :
             ("Imported " + fn + " - use Save to store it as " + cfg.extension);
     }
-    function loadImportText(text, fp, fn) {
-        var ext = extOf(fn);
+    /*
+        A file may hold another format than its name says: a .csv that is tab
+        separated inside. Once the person agreed to open it as what it is
+        (cfg.sniffImport), contentExt() answers that format for this one
+        path, so Save, autosave and the banner all treat the file as a .tsv
+        while its name on disk stays as it was.
+    */
+    var openedAs = null;   // { fp, ext } of such a file
+    function contentExt(fp, fn) {
+        return (openedAs && openedAs.fp === fp) ? openedAs.ext : extOf(fn);
+    }
+    function setContentExt(fp, fn, ext) {
+        openedAs = (fp && ext && ext !== extOf(fn)) ? { fp: fp, ext: ext } : null;
+    }
+    // ask whether to reopen a file as the format its content looks like
+    function offerContentFormat(text, fp, fn) {
+        var hint = cfg.sniffImport ? cfg.sniffImport(text, extOf(fn)) : null;
+        if (!hint) return;
+        confirmDialog(hint.title, escapeHtml(hint.message), hint.yes, hint.no, function (yes) {
+            if (!yes) return;
+            try {
+                loadImportText(text, fp, fn, hint.ext);
+            } catch (err) {
+                setStatus("Cannot open " + fn + ": " + err.message, "error");
+            }
+        });
+    }
+    // `as` opens the file as another format than its name says
+    function loadImportText(text, fp, fn, as) {
+        var ext = as || extOf(fn);
         var importer = (cfg.importers || {})[ext];
         if (!importer) { setStatus("Unsupported file type " + ext, "error"); return; }
         meta = { createdAt: now(), revision: 0 };
         adoptImportedPath(fp, fn);
+        setContentExt(fp, fn, as);
         importer(text, fn);
         dirty = false; updateTitle();
         if (filepath) addRecent(filepath, filename);
         setStatus(importedStatus(fn));
         documentLoaded();
+        if (!as) offerContentFormat(text, fp, fn);
     }
     var openingName = null;   // the file being opened, until it is in
     /* The window is titled after the file from the moment it starts to
@@ -1014,6 +1045,8 @@ var OfficeApp = (function () {
             //from wherever this app was last used rather than the hardcoded Desktop
             forceOverwrite: !filepath
         }, function (file) {
+            // the format picked here counts, also over the open file itself
+            if (openedAs && openedAs.fp === file.filepath) openedAs = null;
             if (!doSaveTo(file.filepath, file.filename, cb, false, obs) && obs) obs.fail(null);
         });
     }
@@ -1057,7 +1090,7 @@ var OfficeApp = (function () {
             setStatus("Saving...", "info", 0);
             return true;
         }
-        var ext = extOf(fn);
+        var ext = contentExt(fp, fn);
         if (ext !== cfg.extension) {
             // one of the app's own foreign formats - including a document
             // opened from one and saved straight back with Ctrl+S
@@ -1117,7 +1150,7 @@ var OfficeApp = (function () {
     // the app's own format (or nothing on disk yet)
     function foreignFormat() {
         if (!filepath || !filename) return null;
-        var ext = extOf(filename);
+        var ext = contentExt(filepath, filename);
         if (!ext || ext === cfg.extension) return null;
         return { ext: ext, fmt: findSaveFormat(ext, true) };
     }
@@ -2159,7 +2192,7 @@ var OfficeApp = (function () {
     }
     function canAutosaveOnClose() {
         if (!autosaveEnabled() || !filepath || !OfficePlatform.autosavesToFile()) return false;
-        var ext = extOf(filename);
+        var ext = contentExt(filepath, filename);
         if (ext === cfg.extension) return true;
         // a foreign format: only when it can still hold the document
         var fmt = findSaveFormat(ext, false);

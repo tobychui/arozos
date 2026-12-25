@@ -19,7 +19,8 @@ js/util.js           PE namespace helpers: T() localisation, loaders, transfer,
                      menus, dialogs, toast, busy card
 js/icons.js          drawn SVG icon sprite (PE.icon)
 js/fonts.js          font keys, measuring, the text layout shared by screen and PDF
-js/doc.js            the document model, undo/redo, page operations, Viewport
+js/doc.js            the document model, undo/redo, page operations, Viewport, the
+                     drawing queue
 js/viewer.js         page layout, lazy pdf.js rendering, zoom/fit, text layer, find
 js/objects.js        objects on pages: SVG drawing, selection, drag/resize/rotate,
                      creation tools, inline text editing, clipboard
@@ -59,6 +60,12 @@ lib/                 pdf.js 2.7.570 + cmaps (Apache-2.0), pdf-lib, fontkit (MIT)
   embedded (fontkit, subset), and only when none covers the text is that one
   text box drawn as a picture. Layout (`fonts.js`) uses pdf-lib's own metrics
   for the standard fonts, so line breaks on screen and in the PDF match.
+
+- **One drawing of a page at a time.** Everything that draws a pdf.js page
+  (viewer, thumbnails, saving, exporting) calls `PE.doc.draw()`, never
+  `page.render()`. Two drawings of the same page at once leave one of them
+  empty when the page holds a big picture, without an error: a white page on
+  the screen or in the saved file. `js/doc.js` explains why.
 
 ## Edit PDF
 

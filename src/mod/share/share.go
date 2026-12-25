@@ -86,7 +86,7 @@ func NewShareManager(options Options) *Manager {
 }
 
 func (s *Manager) HandleOPGServing(w http.ResponseWriter, r *http.Request, shareID string) {
-	shareEntry := s.lookupActiveShare(shareID)
+	shareEntry := s.GetActiveShare(shareID)
 	if shareEntry == nil || shareEntry.HasPassword() {
 		//This share is not valid, or its name is behind a password
 		http.NotFound(w, r)
@@ -428,7 +428,7 @@ func (s *Manager) HandleShareAccess(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//Check if id exists (expired shares are treated as gone)
-	shareOption := s.lookupActiveShare(id)
+	shareOption := s.GetActiveShare(id)
 	if shareOption != nil {
 		//Check for audience and password
 		rawRequest := directDownload || directServe || prepareZip

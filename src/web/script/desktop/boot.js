@@ -52,9 +52,11 @@ function initDesktop(){
     initAssistiveAccess();
     initStartMenuLayout();
     initDesktopWidgets();
+    initInputMethods();
     hookFloatWindowEvents();
     hookLaunchMenuEvents();
     initLauncherShortcuts();
+    initLauncherInternals();
     initTheme();
     initStartupSounds();
     initUploadCuttoffValues();

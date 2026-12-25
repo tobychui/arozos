@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="./script/desktop/notifications.css">
     <link rel="stylesheet" href="./script/desktop/quickaccess.css">
     <link rel="stylesheet" href="./script/desktop/backgroundtasks.css">
+    <link rel="stylesheet" href="./script/desktop/ime.css">
     <link rel="stylesheet" href="./script/desktop/widgets.css">
     <script>
         //Force redirection if it is on mobile
@@ -121,6 +122,8 @@
             <i class="server icon"></i>
             <span class="trayStatusDot"></span>
         </div>
+        <!-- Only shown while an input method besides English is turned on -->
+        <div id="trayIME" class="trayItem" onclick="toggleInputMethodPanel();" ontouchend="toggleInputMethodPanel();" style="display:none;"></div>
         <div class="trayItem clock" onclick="toggleNotification();" ontouchstart="toggleNotification();">
 
         </div>
@@ -214,6 +217,9 @@
         <div id="btList" class="btList"></div>
     </div>
 
+    <!-- Input methods, opened by the tray (script/desktop/ime.js) -->
+    <div id="imePanel" role="menu" style="display:none;"></div>
+
     <!-- Quick access (control centre), opened by the tray's server icon (script/desktop/quickaccess.js) -->
     <div id="quickAccessPanel" role="dialog" style="display:none;">
         <div class="qaCard qaStatus level0">
@@ -276,6 +282,9 @@
     <script type="text/javascript" src="./script/desktop/backgroundtasks.js"></script>
     <script type="text/javascript" src="./script/desktop/dock.js"></script>
     <script type="text/javascript" src="./script/desktop/quickaccess.js"></script>
+    <script type="text/javascript" src="./script/ime/core.js"></script>
+    <script type="text/javascript" src="./script/ime/host.js"></script>
+    <script type="text/javascript" src="./script/desktop/ime.js"></script>
     <script type="text/javascript" src="./script/desktop/notifications.js"></script>
     <script type="text/javascript" src="./script/desktop/launcher.js"></script>
     <script type="text/javascript" src="./script/desktop/launch.js"></script>

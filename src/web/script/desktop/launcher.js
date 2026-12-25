@@ -37,6 +37,7 @@ var LAUNCHER_CATEGORIES = [
     ["Engineering", "listmenu/catergory/engineering"],
     ["Development", "listmenu/catergory/development"],
     ["System", "listmenu/catergory/system"],
+    ["Internals", "listmenu/catergory/internals"],
     ["Utilities", "listmenu/catergory/utils"],
     ["Container Apps", "listmenu/catergory/containerApps"],
     ["Other", "listmenu/catergory/other"]
@@ -108,7 +109,7 @@ function listMenuCategoryOf(group) {
 function launcherItems(){
     var items = [];
     (moduleInstalled || []).forEach(function(mod){
-        if (!isLaunchableModule(mod)){
+        if (!isLaunchableModule(mod) || (!launcherShowInternals && launcherIsInternal(mod))){
             return;
         }
         items.push({
@@ -130,6 +131,38 @@ function launcherItems(){
         });
     });
     return items;
+}
+
+/*
+    Internal tools (module group Internals: Task Manager, Device Manager...).
+    They are always in the menu a right click on the launcher button opens.
+    The launcher only shows them, as a category and in the search, when the
+    user turned on "Show internal tools" in System Settings > Desktop &
+    Themes > Start Menu: the desktop preference "startmenu-internals" is
+    "true", or not there.
+*/
+var LAUNCHER_INTERNALS_PREF = "startmenu-internals";
+var launcherShowInternals = false;
+
+function launcherIsInternal(mod){
+    return listMenuCategoryOf(mod.Group) == "Internals";
+}
+
+function initLauncherInternals(){
+    $.ajax({
+        url: "system/desktop/preference",
+        method: "POST",
+        data: {preference: LAUNCHER_INTERNALS_PREF},
+        success: function(data){
+            launcherSetInternals(data === "true" || data === true);
+        }
+    });
+}
+
+//Also called by the Start Menu settings page
+function launcherSetInternals(show){
+    launcherShowInternals = show === true;
+    launcherRender();
 }
 
 function launcherQuery(){
@@ -613,7 +646,8 @@ function launcherHideAccountPanel(){
 }
 
 /*
-    Context menus: a tile, and the power button of the footer
+    Context menus: a tile, the launcher button in the dock, and the power
+    button of the footer
 */
 
 function launcherBuildContextMenu(tile){
@@ -694,6 +728,65 @@ function launcherMenuAddToDesktop(target, event){
     });
 }
 
+/*
+    The menu of the launcher button itself, as the start button of Windows
+    has one: the internal tools the user may open, the File Manager and the
+    settings, and signing out or shutting down
+*/
+function launcherBuildButtonMenu(menu){
+    hideListMenu();
+    var open = function(mod, label){
+        addContextMenuItem(menu, escapeNotificationText(label), undefined, "launcherMenuOpenModule", false, {payload: mod.Name});
+    };
+    var internals = (moduleInstalled || []).filter(function(mod){
+        return isLaunchableModule(mod) && launcherIsInternal(mod);
+    });
+    internals.forEach(function(mod){
+        open(mod, lcontex(mod.Name));
+    });
+    var others = LAUNCHER_SHORTCUTS.filter(function(sc){
+        var mod = sc.module ? getModuleInfoFromName(sc.module) : false;
+        return mod && isLaunchableModule(mod);
+    });
+    if (internals.length > 0 && others.length > 0){
+        addContextMenuSeperator(menu);
+    }
+    others.forEach(function(sc){
+        open(getModuleInfoFromName(sc.module), applocale.getString(sc.label[0], sc.label[1]));
+    });
+    if (internals.length + others.length > 0){
+        addContextMenuSeperator(menu);
+    }
+    if (powerman){
+        addContextMenuItem(menu, lcontex("Shut Down or Sign Out"), undefined, "launcherPowerSubMenu", true);
+    }else{
+        launcherAddPowerRows(menu);
+    }
+    return true;
+}
+
+function launcherMenuOpenModule(target, event){
+    var name = getContextMenuPayload(target);
+    hideAllContextMenus();
+    openModule(name);
+}
+
+function launcherPowerSubMenu(target, event){
+    var sub = $("#subcontextmenu").html("");
+    launcherAddPowerRows(sub);
+    showSubContextMenu(target);
+}
+
+//Logout and, for users who may, Restart and Power Off
+function launcherAddPowerRows(menu){
+    addContextMenuItem(menu, applocale.getString("quickAccess/logout", "Logout"), undefined, "launcherMenuLogout", false);
+    if (powerman){
+        addContextMenuSeperator(menu);
+        addContextMenuItem(menu, applocale.getString("quickAccess/restart", "Restart"), undefined, "launcherMenuRestart", false);
+        addContextMenuItem(menu, applocale.getString("quickAccess/poweroff", "Power Off"), undefined, "launcherMenuShutdown", false, {danger: true});
+    }
+}
+
 function launcherShowPowerMenu(button){
     var menu = $("#contextmenu");
     if (menu.is(":visible") && contextMenuAnchor === button){
@@ -703,12 +796,7 @@ function launcherShowPowerMenu(button){
     }
     hideAllContextMenus();
     menu.html("");
-    addContextMenuItem(menu, applocale.getString("quickAccess/logout", "Logout"), undefined, "launcherMenuLogout", false);
-    if (powerman){
-        addContextMenuSeperator(menu);
-        addContextMenuItem(menu, applocale.getString("quickAccess/restart", "Restart"), undefined, "launcherMenuRestart", false);
-        addContextMenuItem(menu, applocale.getString("quickAccess/poweroff", "Power Off"), undefined, "launcherMenuShutdown", false, {danger: true});
-    }
+    launcherAddPowerRows(menu);
     menu.show();
     placeContextMenu(0, 0);
     //Above the button, right edges aligned: it sits in the launcher's bottom right corner

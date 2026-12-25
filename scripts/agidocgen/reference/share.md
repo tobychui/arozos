@@ -20,6 +20,9 @@ share.removeShare(uuid);
 ```
 
 ## `share.checkShareExists(shareUUID)`
+`true` while the link works. A share that has expired no longer exists for this
+function, `share.getFileShareUUID` and `share.checkSharePermission`.
+
 ```javascript
 if (share.checkShareExists(uuid)) sendOK();
 ```

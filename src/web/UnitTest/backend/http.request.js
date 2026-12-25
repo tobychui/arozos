@@ -1,43 +1,25 @@
 /*
-    http.request Curl-like request with full control over method, headers and body.
-
-    options: {url, method, headers, body, json, form, bodyBase64, contentType,
-              username, password, timeout, followRedirect, responseType}
-    returns: {ok, status, statusText, headers, body, error}
+    http.request.js
+    Requests with their own method, headers and body
+    @needs admin
 */
+includes("../lib/unittest.js");
 
-requirelib("http")
+unittest(function (t) {
+    t.needLib("http");
+    var origin = t.server();
+    var reply = http.request({
+        url: origin + "/robots.txt",
+        method: "GET",
+        headers: { "X-Requested-With": "arozos-unittest" },
+        timeout: 30
+    });
+    t.equal("ok", reply.ok, true);
+    t.equal("status", reply.status, 200);
+    t.ok("headers", !!reply.headers);
+    t.ok("body", reply.body.length > 0);
 
-//POST a JSON body with a custom header and read back the full response object
-var resp = http.request({
-    url: "http://localhost:8080/system/file_system/listDir",
-    method: "POST",
-    headers: {
-        "X-Requested-With": "arozos-unittest"
-    },
-    json: {
-        dir: "user:/Desktop",
-        sort: "default"
-    },
-    timeout: 30
+    var refused = http.request({ url: origin + "/api/ajgi/interface", method: "POST", json: { a: 1 } });
+    t.equal("An error status does not throw", refused.status, 401);
+    t.equal("ok is false then", refused.ok, false);
 });
-
-//Convenience helpers built on http.request
-//  http.postForm(url, formObject, headers) => url-encoded form body
-//  http.postJSON(url, object, headers)     => JSON body
-//  http.put / http.patch / http.delete     => method helpers
-var formResp = http.postForm("http://localhost:8080/system/file_system/listDir", {
-    dir: "user:/Desktop",
-    sort: "default"
-});
-
-//Relay the result of both calls to the client
-sendJSONResp(JSON.stringify({
-    "request-ok": resp.ok,
-    "request-status": resp.status,
-    "request-statusText": resp.statusText,
-    "request-body": resp.body,
-    "request-error": resp.error,
-    "postForm-status": formResp.status,
-    "postForm-body": formResp.body
-}));

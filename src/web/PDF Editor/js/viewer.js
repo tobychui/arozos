@@ -273,7 +273,7 @@ window.PE = window.PE || {};
         if (st.scale === s) {
             return Promise.resolve();
         }
-        var token = ++st.token;
+        var token = st.token;
         var p = D.pages[k];
         var d = D.dims(k);
         var dpr = window.devicePixelRatio || 1;
@@ -290,21 +290,18 @@ window.PE = window.PE || {};
             return Promise.resolve();
         }
         return D.pdfPage(k).then(function (page) {
-            if (token !== st.token) {
-                return;
-            }
-            var vp = page.getViewport({ scale: rs, rotation: D.totalRot(p) });
             var off = document.createElement('canvas');
-            off.width = Math.max(1, Math.ceil(vp.width));
-            off.height = Math.max(1, Math.ceil(vp.height));
-            var task = page.render({
-                canvasContext: off.getContext('2d'),
-                viewport: vp,
-                background: 'rgba(0,0,0,0)',
-                intent: document.hidden ? 'print' : 'display'
-            });
-            return task.promise.then(function () {
-                if (token !== st.token) {
+            return D.draw('page', page, function () {
+                //changed, zoomed or scrolled away while it waited: pump() decides again
+                if (token !== st.token || V.scale() !== s || !visible[+el.dataset.k]) {
+                    return null;
+                }
+                var vp = page.getViewport({ scale: rs, rotation: D.totalRot(p) });
+                off.width = Math.max(1, Math.ceil(vp.width));
+                off.height = Math.max(1, Math.ceil(vp.height));
+                return { canvasContext: off.getContext('2d'), viewport: vp, background: 'rgba(0,0,0,0)' };
+            }).then(function (drawn) {
+                if (!drawn || token !== st.token) {
                     return;
                 }
                 if (PE.textedit) {
@@ -321,8 +318,18 @@ window.PE = window.PE || {};
                 return;
             }
             console.warn('[PDF Editor] page render failed', err);
+            if (token === st.token) {
+                //not again until the zoom or the page changes
+                st.scale = s;
+            }
         });
     }
+
+    /* The canvas of page p when it shows the page as it is now, else null */
+    V.drawnCanvas = function (p) {
+        var st = byId[p.id] && byId[p.id]._pe;
+        return st && st.scale && st.canvas.width && st.sig === sigOf(p) ? st.canvas : null;
+    };
 
     function noteRendered(id) {
         var i = rendered.indexOf(id);
@@ -361,6 +368,7 @@ window.PE = window.PE || {};
             }
             textLayer(k);
         });
+        //one is drawn, the next waits right behind it so no thumbnail slips in between
         if (busy >= 2) {
             return;
         }

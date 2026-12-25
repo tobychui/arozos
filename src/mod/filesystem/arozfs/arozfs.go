@@ -94,7 +94,7 @@ func NewRedirectionError(targetVpath string) error {
 // lives on whatever drives those files are on, and has no path of its own on
 // this host for disk tools, Samba or the cluster to use.
 func IsNetworkDrive(fstype string) bool {
-	if fstype == "webdav" || fstype == "ftp" || fstype == "smb" || fstype == "sftp" || fstype == "s3" || fstype == "cluster" || fstype == "share" {
+	if fstype == "webdav" || fstype == "ftp" || fstype == "smb" || fstype == "sftp" || fstype == "s3" || fstype == "cluster" || fstype == "share" || fstype == "snapshots" {
 		return true
 	}
 
@@ -170,7 +170,7 @@ func GenericVirtualPathToRealPathTranslator(uuid string, hierarchy string, subpa
 		return "", err
 	}
 
-	if hierarchy == "user" {
+	if HasUserFolders(hierarchy) {
 		//The username is a path element of its own; one that is not a plain
 		//name would move the home folder somewhere else
 		if username == "" || username == "." || username == ".." || strings.ContainsAny(username, "/\\") {
@@ -181,6 +181,13 @@ func GenericVirtualPathToRealPathTranslator(uuid string, hierarchy string, subpa
 		return subpath, nil
 	}
 	return "", errors.New("unsupported filesystem hierarchy")
+}
+
+// HasUserFolders reports whether a drive layout keeps a folder per user
+// (users/<name>/): "user", and "backup", a drive set aside for the Backup
+// Center that the File Manager and the file servers do not show.
+func HasUserFolders(hierarchy string) bool {
+	return hierarchy == "user" || hierarchy == "backup"
 }
 
 // Generic real path to virtual path translator
@@ -194,7 +201,7 @@ func GenericRealPathToVirtualPathTranslator(uuid string, hierarchy string, rpath
 		rpath = "/"
 	}
 
-	if hierarchy == "user" && strings.HasPrefix(rpath, "/users/"+username) {
+	if HasUserFolders(hierarchy) && strings.HasPrefix(rpath, "/users/"+username) {
 		rpath = strings.TrimPrefix(rpath, "/users/"+username)
 	}
 

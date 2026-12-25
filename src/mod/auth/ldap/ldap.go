@@ -2,9 +2,9 @@ package ldap
 
 import (
 	"fmt"
-	"regexp"
+	"strings"
 
-	"github.com/go-ldap/ldap"
+	"github.com/go-ldap/ldap/v3"
 	auth "imuslab.com/arozos/mod/auth"
 	"imuslab.com/arozos/mod/auth/ldap/ldapreader"
 	"imuslab.com/arozos/mod/auth/oauth2/syncdb"
@@ -31,9 +31,12 @@ type ldapHandler struct {
 type Config struct {
 	Enabled      bool   `json:"enabled"`
 	BindUsername string `json:"bind_username"`
-	BindPassword string `json:"bind_password"`
+	BindPassword string `json:"bind_password"` //Never filled in when read, see HasPassword
+	HasPassword  bool   `json:"has_password"`
 	FQDN         string `json:"fqdn"`
 	BaseDN       string `json:"base_dn"`
+	Security     string `json:"security"`
+	SkipVerify   bool   `json:"skip_verify"`
 }
 
 type UserAccount struct {
@@ -60,15 +63,9 @@ func NewLdapHandler(authAgent *auth.AuthAgent, register *reg.RegisterHandler, co
 		panic(err)
 	}
 
-	//key value to be used for LDAP authentication
-	BindUsername := readSingleConfig("BindUsername", coreDb)
-	BindPassword := readSingleConfig("BindPassword", coreDb)
-	FQDN := readSingleConfig("FQDN", coreDb)
-	BaseDN := readSingleConfig("BaseDN", coreDb)
-
 	LDAPHandler := ldapHandler{
 		ag:                authAgent,
-		ldapreader:        ldapreader.NewLDAPReader(BindUsername, BindPassword, FQDN, BaseDN),
+		ldapreader:        newReader(coreDb),
 		reg:               register,
 		coredb:            coreDb,
 		permissionHandler: permissionHandler,
@@ -83,6 +80,26 @@ func NewLdapHandler(authAgent *auth.AuthAgent, register *reg.RegisterHandler, co
 	return &LDAPHandler
 }
 
+// newReader connects with the saved settings
+func newReader(coreDb *db.Database) *ldapreader.LdapReader {
+	return ldapreader.NewLDAPReaderWithOptions(
+		readSingleConfig("BindUsername", coreDb),
+		readSingleConfig("BindPassword", coreDb),
+		readSingleConfig("FQDN", coreDb),
+		readSingleConfig("BaseDN", coreDb),
+		ldapreader.Options{
+			Security:   readSingleConfig("Security", coreDb),
+			SkipVerify: readSingleConfig("SkipVerify", coreDb) == "true",
+		},
+	)
+}
+
+// isEnabled reports whether an administrator turned LDAP on. A server where it
+// was never set up has no value, which counts as off.
+func (ldap *ldapHandler) isEnabled() bool {
+	return ldap.readSingleConfig("enabled") == "true"
+}
+
 // @para limit: -1 means unlimited
 func (ldap *ldapHandler) getAllUser(limit int) ([]UserAccount, int, error) {
 	//read the user account from ldap, if limit is -1 then it will read all USERS
@@ -92,36 +109,48 @@ func (ldap *ldapHandler) getAllUser(limit int) ([]UserAccount, int, error) {
 		return []UserAccount{}, 0, err
 	}
 	//loop through the result
-	for i, v := range result {
-		account := ldap.convertGroup(v)
-		accounts = append(accounts, account)
-		if i+1 > limit && limit != -1 {
-			break
+	total := 0
+	for _, v := range result {
+		if ldapreader.Username(v) == "" {
+			//Not somebody who can sign in
+			continue
+		}
+		total++
+		if limit == -1 || len(accounts) < limit {
+			accounts = append(accounts, ldap.convertGroup(v))
 		}
 	}
-	//check if the return struct is empty, if yes then insert empty
-	if len(accounts) > 0 {
-		return accounts[1:], len(result), nil
-	} else {
-		return []UserAccount{}, 0, nil
+	return accounts, total, nil
+}
+
+// groupNames returns the names of the groups in the memberOf values of an entry
+func groupNames(ldapUser *ldap.Entry) []string {
+	names := []string{}
+	for _, value := range ldapUser.GetEqualFoldAttributeValues("memberOf") {
+		dn, err := ldap.ParseDN(value)
+		if err != nil || len(dn.RDNs) == 0 {
+			continue
+		}
+		for _, attribute := range dn.RDNs[0].Attributes {
+			if strings.EqualFold(attribute.Type, "cn") {
+				names = append(names, attribute.Value)
+			}
+		}
 	}
+	return names
 }
 
 func (ldap *ldapHandler) convertGroup(ldapUser *ldap.Entry) UserAccount {
 	//check the group belongs
 	var Group []string
 	var EquivGroup []string
-	regexSyntax := regexp.MustCompile("cn=([^,]+),")
-	for _, v := range ldapUser.GetAttributeValues("memberOf") {
-		groups := regexSyntax.FindStringSubmatch(v)
-		if len(groups) > 0 {
-			//check if the LDAP group is already exists in ArOZOS system
-			if ldap.permissionHandler.GroupExists(groups[1]) {
-				EquivGroup = append(EquivGroup, groups[1])
-			}
-			//LDAP list
-			Group = append(Group, groups[1])
+	for _, name := range groupNames(ldapUser) {
+		//check if the LDAP group is already exists in ArOZOS system
+		if ldap.permissionHandler.GroupExists(name) {
+			EquivGroup = append(EquivGroup, name)
 		}
+		//LDAP list
+		Group = append(Group, name)
 	}
 	if len(EquivGroup) < 1 {
 		if !ldap.permissionHandler.GroupExists(ldap.reg.GetDefaultUserGroup()) {
@@ -132,7 +161,7 @@ func (ldap *ldapHandler) convertGroup(ldapUser *ldap.Entry) UserAccount {
 		EquivGroup = append(EquivGroup, ldap.reg.GetDefaultUserGroup())
 	}
 	account := UserAccount{
-		Username:   ldapUser.GetAttributeValue("cn"),
+		Username:   ldapreader.Username(ldapUser),
 		Group:      Group,
 		EquivGroup: EquivGroup,
 	}
@@ -140,8 +169,7 @@ func (ldap *ldapHandler) convertGroup(ldapUser *ldap.Entry) UserAccount {
 }
 
 func (ldap *ldapHandler) NightlySync() {
-	checkLDAPenabled := ldap.readSingleConfig("enabled")
-	if checkLDAPenabled == "true" {
+	if ldap.isEnabled() {
 		err := ldap.SynchronizeUserFromLDAP()
 		if err != nil {
 			logger.PrintAndLog("Ldap", fmt.Sprint(err), nil)
@@ -157,8 +185,9 @@ func (ldap *ldapHandler) SynchronizeUserFromLDAP() error {
 		return err
 	}
 	for _, ldapUser := range ldapUsersList {
-		//check if user exist in system
-		if ldap.ag.UserExists(ldapUser.Username) {
+		//Only accounts made from LDAP follow its groups: an account of the
+		//same name made any other way keeps its own
+		if ldap.ag.UserExists(ldapUser.Username) && ldap.ag.IsLDAPAccount(ldapUser.Username) {
 			//if exists, then check if the user group is the same with ldap's setting
 			//Get the permission groups by their ids
 			userinfo, err := ldap.userHandler.GetUserInfoFromUsername(ldapUser.Username)

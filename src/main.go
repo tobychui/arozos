@@ -44,6 +44,7 @@ func executeShutdownSequence() {
 
 	//Shutdown the SMB server before the drives it serves
 	SMBServerShutdown()
+	ActDirShutdown()    //Connections of apps and joined servers
 	SyncthingShutdown() //Syncthing writes into the drives too
 
 	//Shutdown authAgent
@@ -58,6 +59,10 @@ func executeShutdownSequence() {
 
 	//Stop the text recognition engine (frees its WebAssembly workers)
 	OCRClose()
+
+	//Stop the backups (they continue at their next run) before the drives go
+	systemWideLogger.PrintAndLog("System", "<!> Shutting down Backup Center", nil)
+	BackupCenterShutdown()
 
 	//Stop the downloads (they continue at the next start) before the drives go
 	systemWideLogger.PrintAndLog("System", "<!> Shutting down download manager", nil)

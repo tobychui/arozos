@@ -464,6 +464,7 @@
     function iconOf(drive) {
         if (drive.state === "offline" || drive.state === "notactive") return "drive-notfound.svg";
         if (drive.kind === "fixed") return "drive.svg";
+        if (drive.hierarchy === "backup") return "drive-backup.svg";
         return drive.hierarchy === "public" ? "drive-public.svg" : "drive-virtual.svg";
     }
 
@@ -985,10 +986,12 @@
 
         html += selectField("hierarchy", T("sp/field/layout", "Folder layout"), o.hierarchy, [
             ["public", T("sp/field/layout/public", "One shared folder")],
-            ["user", T("sp/field/layout/user", "A private folder per user")]
-        ], o.hierarchy === "user"
-            ? T("sp/field/layout/user/hint", "Each user only sees their own folder on this drive.")
-            : T("sp/field/layout/public/hint", "Everyone who can use the drive sees the same files."));
+            ["user", T("sp/field/layout/user", "A private folder per user")],
+            ["backup", T("sp/field/layout/backup", "Backup disk")]
+        ], {
+            user: T("sp/field/layout/user/hint", "Each user only sees their own folder on this drive."),
+            backup: T("sp/field/layout/backup/hint", "Only Backup Center can use this drive. It is hidden from the File Manager and the file servers, and each user's backups go in a folder of their own.")
+        }[o.hierarchy] || T("sp/field/layout/public/hint", "Everyone who can use the drive sees the same files."));
         html += switchField("readonly", T("sp/field/readonly", "Read only drive"), T("sp/field/readonly/hint", "Nobody can change files on this drive, whatever its access list says."), o.access === "readonly");
         return html;
     }

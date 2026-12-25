@@ -1209,5 +1209,7 @@ function centerTruncate(fullStr, strLen, separator) {
 }
 
 function escapeHtml(text) {
-    return $("<div>").text(text == undefined ? "" : text).html();
+    return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }

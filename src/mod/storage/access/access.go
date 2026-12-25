@@ -34,6 +34,9 @@ const (
 	TmpDriveID     = "tmp"
 	ShareDriveID   = "share"
 	ClusterDriveID = "cluster"
+	// SnapshotsDriveID is the read only drive of the snapshots of each
+	// user's versioned backups (Backup Center).
+	SnapshotsDriveID = "snapshots"
 )
 
 // Why a user got the level they got, see Explain
@@ -87,14 +90,14 @@ func IsFixed(uuid string) bool {
 // configured by an admin. Built-in drives have no config row and cannot be
 // edited, stopped or removed.
 func IsBuiltin(uuid string) bool {
-	return IsFixed(uuid) || uuid == ShareDriveID || uuid == ClusterDriveID
+	return IsFixed(uuid) || uuid == ShareDriveID || uuid == ClusterDriveID || uuid == SnapshotsDriveID
 }
 
 // DefaultRule is the rule of a drive nobody changed: what the system pool
 // and the group pools gave their users before access lists existed.
 func DefaultRule(uuid string, homeGroup string) Rule {
 	switch {
-	case uuid == ShareDriveID:
+	case uuid == ShareDriveID || uuid == SnapshotsDriveID:
 		return Rule{Other: Read}
 	case homeGroup == "":
 		return Rule{Other: ReadWrite}

@@ -1,0 +1,97 @@
+{
+    "id": "japanese",
+    "name": "Japanese IME",
+    "nativeName": "日本語入力",
+    "language": "ja-JP",
+    "languageName": "日本語",
+    "label": "あ",
+    "altLabel": "A",
+    "scripts": [
+        "js/kana.js",
+        "js/engine.js",
+        "js/ime.js"
+    ],
+    "options": [
+        {
+            "id": "live",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Live conversion",
+                "zh-tw": "即時轉換",
+                "zh-hk": "即時轉換",
+                "zh-cn": "实时转换",
+                "ja-jp": "ライブ変換",
+                "ko-kr": "실시간 변환"
+            },
+            "desc": {
+                "en-us": "Turns kana into kanji while you type.",
+                "zh-tw": "輸入時自動將假名轉換為漢字。",
+                "zh-hk": "輸入時自動將假名轉換為漢字。",
+                "zh-cn": "输入时自动将假名转换为汉字。",
+                "ja-jp": "入力中に自動で漢字に変換します。",
+                "ko-kr": "입력하는 동안 가나를 한자로 바꿉니다."
+            }
+        },
+        {
+            "id": "predictions",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Suggest words while typing",
+                "zh-tw": "輸入時顯示建議字詞",
+                "zh-hk": "輸入時顯示建議字詞",
+                "zh-cn": "输入时显示建议词语",
+                "ja-jp": "入力中に候補を表示",
+                "ko-kr": "입력 중 추천 단어 표시"
+            }
+        },
+        {
+            "id": "fullWidth",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Full width punctuation",
+                "zh-tw": "全形標點",
+                "zh-hk": "全形標點",
+                "zh-cn": "全角标点",
+                "ja-jp": "句読点と記号を全角で入力",
+                "ko-kr": "전각 문장 부호"
+            }
+        },
+        {
+            "id": "fullSpace",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Full width space",
+                "zh-tw": "全形空格",
+                "zh-hk": "全形空格",
+                "zh-cn": "全角空格",
+                "ja-jp": "スペースを全角で入力",
+                "ko-kr": "전각 공백"
+            },
+            "desc": {
+                "en-us": "Shift and Space type the other one.",
+                "zh-tw": "按 Shift + 空白鍵可輸入另一種空格。",
+                "zh-hk": "按 Shift + 空白鍵可輸入另一種空格。",
+                "zh-cn": "按 Shift + 空格键可输入另一种空格。",
+                "ja-jp": "Shift + スペースでもう一方を入力します。",
+                "ko-kr": "Shift + 스페이스로 다른 폭의 공백을 입력합니다."
+            }
+        },
+        {
+            "id": "shiftToggle",
+            "type": "bool",
+            "default": false,
+            "label": {
+                "en-us": "Shift switches to English and back",
+                "zh-tw": "按 Shift 切換日文與英文",
+                "zh-hk": "按 Shift 切換日文與英文",
+                "zh-cn": "按 Shift 切换日文与英文",
+                "ja-jp": "Shift キーで英字入力と切り替える",
+                "ko-kr": "Shift 키로 영문 전환"
+            }
+        }
+    ]
+}

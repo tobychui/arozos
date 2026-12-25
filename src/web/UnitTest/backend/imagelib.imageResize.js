@@ -1,24 +1,12 @@
-console.log("Image Resizing Test");
-//To test this, put a test.jpg on your desktop
-var srcPath = "user:/Desktop/test.jpg";
-var destPath = "user:/Desktop/output.jpg";
+/*
+    imagelib.imageResize.js
+    Resizing a picture
+*/
+includes("../lib/unittest.js");
 
-//Check if the file exists
-requirelib("filelib");
-if (!filelib.fileExists(srcPath)){
-	sendResp("File not exists!")
-}else{
-	//Require the image library
-	var loaded = requirelib("imagelib");
-	if (loaded) {
-		//Library loaded. Call to the functions
-		var success = imagelib.resizeImage(srcPath, destPath, 200, 0);
-		if (success){
-			sendResp("OK")
-		}else{
-			sendResp("Failed to resize image");
-		}
-	} else {
-		console.log("Failed to load lib: imagelib");
-	}
-}
+unittest(function (t) {
+    t.needLib("imagelib");
+    var small = t.path("small.jpg");
+    t.ok("resizeImage()", imagelib.resizeImage(t.fixture("photo.jpg"), small, 160, 0));
+    t.same("The height follows the width", imagelib.getImageDimension(small), [160, 120]);
+});

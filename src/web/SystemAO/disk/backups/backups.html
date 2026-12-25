@@ -1,0 +1,311 @@
+<style>
+#bksRoot {
+    font-family: var(--ss-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
+    color: var(--ss-text);
+}
+
+#bksRoot .ss-stats { margin-bottom: 18px; }
+
+/* One row per backup: name and folders, owner, state, last backup */
+#bksRoot .bks-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px 170px 150px;
+    gap: 14px;
+    align-items: center;
+    padding: 11px 14px;
+    border-top: 1px solid var(--ss-border);
+    cursor: pointer;
+}
+#bksRoot .bks-row:first-child { border-top: none; }
+#bksRoot .bks-row:hover { background: var(--ss-hover); }
+#bksRoot .bks-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ss-focus); }
+#bksRoot .bks-head {
+    cursor: default;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 11.5px;
+    color: var(--ss-text-3);
+    background: var(--ss-surface-2);
+}
+#bksRoot .bks-head:hover { background: var(--ss-surface-2); }
+#bksRoot.no-owner .bks-row { grid-template-columns: minmax(0, 1fr) 170px 150px; }
+#bksRoot.no-owner .bks-owner { display: none; }
+
+#bksRoot .bks-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+#bksRoot .bks-name span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#bksRoot .bks-paths {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--ss-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#bksRoot .bks-owner,
+#bksRoot .bks-when {
+    font-size: 12.5px;
+    color: var(--ss-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#bksRoot .bks-state .ss-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#bksRoot .ss-badge.plain { background: var(--ss-surface-2); color: var(--ss-text-2); }
+
+#bksRoot .bks-empty-actions { margin-top: 12px; }
+
+/* The page sits in a resizable window: drop columns rather than squeeze */
+@container (max-width: 640px) {
+    #bksRoot .bks-row,
+    #bksRoot.no-owner .bks-row { grid-template-columns: minmax(0, 1fr) auto; }
+    #bksRoot .bks-owner,
+    #bksRoot .bks-when { display: none; }
+}
+#bksRoot .bks-list { container-type: inline-size; }
+</style>
+
+<div id="bksRoot" class="no-owner">
+    <div data-ss-page-actions>
+        <button type="button" class="ss-btn" id="bksOpen">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4"/><path d="M7 9l6.5-6.5"/><path d="M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>
+            <span locale="bks/open">Open Backup Center</span>
+        </button>
+    </div>
+
+    <div class="ss-page-desc" id="bksDesc"></div>
+
+    <div class="ss-stats" id="bksStats" hidden>
+        <div class="ss-stat"><div class="ss-stat-label" locale="bks/stat/total">Backups</div><div class="ss-stat-value" id="bksTotal">-</div></div>
+        <div class="ss-stat"><div class="ss-stat-label" locale="bks/stat/ok">Up to date</div><div class="ss-stat-value" id="bksOk">-</div></div>
+        <div class="ss-stat"><div class="ss-stat-label" locale="bks/stat/attention">Need attention</div><div class="ss-stat-value" id="bksAttention">-</div></div>
+        <div class="ss-stat"><div class="ss-stat-label" locale="bks/stat/running">Running now</div><div class="ss-stat-value" id="bksRunning">-</div></div>
+    </div>
+
+    <div class="ss-card bks-list" id="bksList">
+        <div class="ss-empty" locale="bks/loading">Loading...</div>
+    </div>
+</div>
+
+<script>
+(function () {
+    /*
+        Backups
+
+        Every backup Backup Center runs: the user's own, or for an
+        administrator, every user's (/system/backup/jobs/list with all=true,
+        which the server only honours for administrators). This page only
+        shows them; a row opens the backup in Backup Center, where it is
+        changed, run and restored.
+    */
+    //Own locale instance: this page is a fragment inside System Settings
+    var bksLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
+        lang: "en-us",
+        init: function (f, cb) { cb(); },
+        translate: function () {},
+        getString: function (k, fallback) { return fallback; }
+    };
+
+    function T(key, fallback, vars) {
+        var s = (bksLocale && bksLocale.getString) ? bksLocale.getString(key, fallback) : fallback;
+        if (vars) {
+            Object.keys(vars).forEach(function (k) {
+                s = s.split("{" + k + "}").join(vars[k]);
+            });
+        }
+        return s;
+    }
+
+    function esc(s) {
+        return $("<div>").text(s == null ? "" : String(s)).html();
+    }
+
+    var isAdmin = false;
+    var refreshTimer = null;
+
+    var KINDS = {
+        mirror: ["bks/kind/mirror", "Mirror"],
+        sync: ["bks/kind/sync", "Sync"],
+        versioned: ["bks/kind/versioned", "Versioned"]
+    };
+
+    //Health codes of mod/backup/manager, as Backup Center words them
+    var HEALTH = {
+        ok: ["bks/health/ok", "Up to date"],
+        never: ["bks/health/never", "Has not run yet"],
+        paused: ["bks/health/paused", "Paused"],
+        failed: ["bks/health/failed", "The last run failed"],
+        stopped: ["bks/health/stopped", "Stopped by a safety check"],
+        damaged: ["bks/health/damaged", "Damaged files found"],
+        suspect: ["bks/health/suspect", "Flagged by a safety check"],
+        noSuccess: ["bks/health/noSuccess", "No run has finished yet"],
+        overdue: ["bks/health/overdue", "No backup for a long time"],
+        late: ["bks/health/late", "The backup is late"],
+        fileErrors: ["bks/health/fileErrors", "Some files were not copied"],
+        canceled: ["bks/health/canceled", "The last run was canceled"]
+    };
+
+    var BADGE = { ok: "success", warning: "warning", error: "danger" };
+
+    function healthBadge(job) {
+        if (job.task) {
+            var t = job.task;
+            if (t.state === "waiting") {
+                return '<span class="ss-badge warning">' + esc(T("bks/decision", "Waiting for a decision")) + "</span>";
+            }
+            var pct = t.state === "running" && t.percent >= 0 ? " " + Math.floor(t.percent) + "%" : "";
+            var label = t.state === "queued" ? T("bks/queued", "In the queue") : T("bks/running", "Running") + pct;
+            return '<span class="ss-badge accent">' + esc(label) + "</span>";
+        }
+        var h = job.health || {};
+        var text = HEALTH[h.code] ? T(HEALTH[h.code][0], HEALTH[h.code][1]) : (h.reason || "");
+        return '<span class="ss-badge ' + (BADGE[h.level] || "plain") + '" title="' + esc(text) + '">' + esc(text) + "</span>";
+    }
+
+    function when(t) {
+        var d = new Date(t);
+        if (!t || isNaN(d.getTime()) || d.getFullYear() < 2000) {
+            return T("bks/neverRun", "Never");
+        }
+        try {
+            return d.toLocaleString(bksLocale.lang || undefined, { dateStyle: "medium", timeStyle: "short" });
+        } catch (e) {
+            return d.toLocaleString();
+        }
+    }
+
+    function openBackupCenter(hash) {
+        var url = "Backup Center/index.html" + (hash || "");
+        if (typeof ao_module_newfw === "function" && typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop) {
+            ao_module_newfw({
+                url: url,
+                width: 1080,
+                height: 680,
+                appicon: "Backup Center/img/module_icon.svg",
+                title: "Backup Center"
+            });
+        } else {
+            window.open("../../" + url);
+        }
+    }
+
+    function draw(jobs) {
+        jobs.sort(function (a, b) {
+            if (a.owner !== b.owner) {
+                return a.owner < b.owner ? -1 : 1;
+            }
+            return a.name.localeCompare(b.name);
+        });
+        var owners = {};
+        var ok = 0, attention = 0, running = 0;
+        jobs.forEach(function (j) {
+            owners[j.owner] = true;
+            var level = (j.health || {}).level;
+            if (j.task) {
+                running++;
+            }
+            if (level === "ok") {
+                ok++;
+            } else if (level === "warning" || level === "error") {
+                attention++;
+            }
+        });
+        var showOwner = isAdmin && Object.keys(owners).length > 0;
+        $("#bksRoot").toggleClass("no-owner", !showOwner);
+
+        $("#bksDesc").text(isAdmin ?
+            T("bks/descAdmin", "Every backup made in Backup Center, by every user. Open one to change, run or restore it.") :
+            T("bks/desc", "Your backups made in Backup Center. Open one to change, run or restore it."));
+
+        $("#bksStats").prop("hidden", jobs.length === 0);
+        $("#bksTotal").text(jobs.length);
+        $("#bksOk").text(ok);
+        $("#bksAttention").text(attention);
+        $("#bksRunning").text(running);
+
+        if (jobs.length === 0) {
+            $("#bksList").html('<div class="ss-empty"><div>' + esc(isAdmin ?
+                T("bks/emptyAdmin", "Nobody has made a backup yet.") :
+                T("bks/empty", "You have no backups yet. Backup Center copies your folders to another disk on a schedule.")) +
+                '</div><div class="bks-empty-actions"><button type="button" class="ss-btn primary" data-bks-new>' +
+                esc(T("bks/new", "Make a backup")) + "</button></div></div>");
+            return;
+        }
+
+        var html = '<div class="bks-row bks-head"><div>' + esc(T("bks/col/backup", "Backup")) + '</div><div class="bks-owner">' +
+            esc(T("bks/col/owner", "Owner")) + "</div><div>" + esc(T("bks/col/state", "State")) + '</div><div class="bks-when">' +
+            esc(T("bks/col/last", "Last backup")) + "</div></div>";
+        jobs.forEach(function (j) {
+            var kind = KINDS[j.kind] ? T(KINDS[j.kind][0], KINDS[j.kind][1]) : j.kind;
+            html += '<div class="bks-row" tabindex="0" role="button" data-bks-job="' + esc(j.id) + '">' +
+                '<div style="min-width:0"><div class="bks-name"><span>' + esc(j.name) + '</span><span class="ss-badge plain">' + esc(kind) + "</span></div>" +
+                '<div class="bks-paths" title="' + esc(j.source + " → " + j.target) + '">' + esc(j.source) + " → " + esc(j.target) + "</div></div>" +
+                '<div class="bks-owner">' + esc(j.owner) + "</div>" +
+                '<div class="bks-state">' + healthBadge(j) + "</div>" +
+                '<div class="bks-when">' + esc(when(j.state && j.state.lastSuccess)) + "</div>" +
+                "</div>";
+        });
+        $("#bksList").html(html);
+    }
+
+    function load() {
+        clearTimeout(refreshTimer);
+        if (!document.getElementById("bksRoot")) {
+            return;
+        }
+        $.get("../../system/backup/jobs/list", isAdmin ? { all: "true" } : {}).done(function (data) {
+            if (data && data.error !== undefined) {
+                $("#bksStats").prop("hidden", true);
+                $("#bksList").html('<div class="ss-empty">' + esc(T("bks/unavailable", "Backup Center is not available: {error}", { error: data.error })) + "</div>");
+                return;
+            }
+            var jobs = Array.isArray(data) ? data : [];
+            draw(jobs);
+            //Follow running backups while the page is open
+            var busy = jobs.some(function (j) { return !!j.task; });
+            refreshTimer = setTimeout(load, busy ? 3000 : 30000);
+        }).fail(function () {
+            $("#bksList").html('<div class="ss-empty">' + esc(T("bks/loadFailed", "The list of backups could not be loaded.")) + "</div>");
+        });
+    }
+
+    $("#bksRoot").on("click", "[data-bks-job]", function () {
+        openBackupCenter("#job=" + encodeURIComponent($(this).attr("data-bks-job")));
+    });
+    $("#bksRoot").on("keydown", "[data-bks-job]", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            $(this).trigger("click");
+        }
+    });
+    $("#bksRoot").on("click", "[data-bks-new]", function () {
+        openBackupCenter("#jobs");
+    });
+    //The page header button is moved out of #bksRoot by the shell
+    $("#bksOpen").on("click", function () {
+        openBackupCenter("");
+    });
+
+    window.ssOnPageLeave = function () {
+        clearTimeout(refreshTimer);
+    };
+
+    bksLocale.init("../locale/disk/backups.json", function () {
+        bksLocale.translate();
+        //The overview says whether this user may see everyone's backups
+        $.get("../../system/backup/overview", function (o) {
+            isAdmin = !!(o && o.isAdmin);
+        }).always(load);
+    });
+})();
+</script>

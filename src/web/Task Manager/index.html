@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#ffffff">
+    <title>Task Manager</title>
+    <link rel="icon" href="img/module_icon.svg">
+    <link rel="stylesheet" href="css/taskmgr.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="../script/ssdialog.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/menu.js"></script>
+    <script src="js/table.js"></script>
+    <script src="js/graph.js"></script>
+    <script src="js/processes.js"></script>
+    <script src="js/performance.js"></script>
+    <script src="js/app.js"></script>
+</head>
+
+<body>
+    <div class="menubar" id="menubar" role="menubar">
+        <button type="button" data-menu="file" role="menuitem" locale="menu/file">File</button>
+        <button type="button" data-menu="options" role="menuitem" locale="menu/options">Options</button>
+        <button type="button" data-menu="view" role="menuitem" locale="menu/view">View</button>
+    </div>
+    <div class="tabs" id="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="processes" locale="tab/processes">Processes</button>
+        <button type="button" role="tab" data-tab="performance" locale="tab/performance">Performance</button>
+        <button type="button" role="tab" data-tab="users" locale="tab/users" hidden>Users</button>
+        <button type="button" role="tab" data-tab="details" locale="tab/details">Details</button>
+        <div class="filter" id="filterBox">
+            <input type="search" id="filter" autocomplete="off" spellcheck="false" placeholder="Filter by name, user or PID">
+        </div>
+    </div>
+
+    <main id="pages">
+        <section class="page" data-page="compact" hidden>
+            <div class="compact-list" id="compactList" tabindex="0" role="listbox"></div>
+        </section>
+        <section class="page" data-page="processes" hidden>
+            <div class="table-box" id="processTable" tabindex="0"></div>
+        </section>
+        <section class="page performance" data-page="performance" hidden>
+            <nav class="resources" id="resources"></nav>
+            <div class="resource" id="resource"></div>
+        </section>
+        <section class="page" data-page="users" hidden>
+            <div class="table-box" id="userTable" tabindex="0"></div>
+        </section>
+        <section class="page" data-page="details" hidden>
+            <div class="table-box" id="detailTable" tabindex="0"></div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <button type="button" class="more" id="btnMore">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path d="M6 11.800l4-4 4 4"/></svg>
+            <span id="moreLabel"></span>
+        </button>
+        <span class="note" id="note" role="status"></span>
+        <button type="button" class="end" id="btnEnd" disabled locale="action/end">End task</button>
+    </footer>
+</body>
+
+</html>

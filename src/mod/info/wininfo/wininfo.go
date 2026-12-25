@@ -1,6 +1,8 @@
 package wininfo
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
@@ -160,4 +162,71 @@ func DuplexName(d Duplex) string {
 		return "Half"
 	}
 	return "N/A"
+}
+
+// Disk is a disk drive with what it tells about itself
+type Disk struct {
+	InstanceID string //device instance, e.g. SCSI\DISK&VEN_NVME...
+	Number     uint32 //N of \\.\PhysicalDriveN
+	Model      string
+	Serial     string
+	Firmware   string
+	Bus        string //SATA, NVMe, USB, ...; empty when unknown
+	Size       uint64
+	Rotating   *bool //nil when the disk does not say
+	Removable  bool
+}
+
+// storageBusNames are the STORAGE_BUS_TYPE values
+var storageBusNames = map[uint32]string{
+	1: "SCSI", 2: "ATAPI", 3: "ATA", 4: "IEEE 1394", 5: "SSA", 6: "Fibre Channel", 7: "USB", 8: "RAID", 9: "iSCSI",
+	10: "SAS", 11: "SATA", 12: "SD", 13: "MMC", 14: "Virtual", 15: "Virtual", 16: "Storage Spaces", 17: "NVMe", 18: "SCM", 19: "UFS",
+}
+
+// parseStorageDescriptor reads a STORAGE_DEVICE_DESCRIPTOR: fixed fields,
+// then the texts they point to
+func parseStorageDescriptor(b []byte) (d Disk, ok bool) {
+	if len(b) < 32 {
+		return d, false
+	}
+	text := func(field int) string {
+		at := binary.LittleEndian.Uint32(b[field:])
+		if at == 0 || at >= uint32(len(b)) {
+			return ""
+		}
+		s := b[at:]
+		if end := bytes.IndexByte(s, 0); end >= 0 {
+			s = s[:end]
+		}
+		for _, c := range s {
+			if c < ' ' || c > '~' {
+				return "" //some USB bridges send garbage
+			}
+		}
+		return strings.Join(strings.Fields(string(s)), " ")
+	}
+	d.Removable = b[10] != 0
+	d.Model = strings.TrimSpace(text(12) + " " + text(16))
+	d.Firmware = text(20)
+	d.Serial = strings.TrimSuffix(text(24), ".")
+	d.Bus = storageBusNames[binary.LittleEndian.Uint32(b[28:])]
+	return d, true
+}
+
+// diskNumbers reads a VOLUME_DISK_EXTENTS structure: a count, then for each
+// extent the disk's number, its start and its length (24 bytes, aligned to 8).
+func diskNumbers(b []byte) []uint32 {
+	if len(b) < 8 {
+		return nil
+	}
+	count := binary.LittleEndian.Uint32(b)
+	seen := map[uint32]bool{}
+	var out []uint32
+	for i, at := uint32(0), 8; i < count && at+24 <= len(b); i, at = i+1, at+24 {
+		if n := binary.LittleEndian.Uint32(b[at:]); !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }

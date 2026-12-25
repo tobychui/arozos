@@ -2,6 +2,8 @@ package agi
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +72,25 @@ func TestRaiseErrorfFormatsMessage(t *testing.T) {
 	_, err := vm.Run(`fail()`)
 	if err == nil || err.Error() != "AGIError: table logs has 3 rows" {
 		t.Errorf("error = %v, want AGIError: table logs has 3 rows", err)
+	}
+}
+
+// The page shipped with the system has to render, and to show what a script
+// says as text
+func TestRenderErrorTemplate(t *testing.T) {
+	t.Chdir("../..") //the page is read from system/agi/
+	g := &Gateway{Option: &AgiSysInfo{BuildVersion: "stable", InternalVersion: "1.2.3"}}
+	rec := httptest.NewRecorder()
+	g.RenderErrorTemplate(rec, "Error: <b>broken</b>", "web/App/script.js")
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"<html", "Error: &lt;b&gt;broken&lt;/b&gt;", "web/App/script.js", "stable rev 1.2.3", AgiVersion} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page does not have %q", want)
+		}
 	}
 }
 

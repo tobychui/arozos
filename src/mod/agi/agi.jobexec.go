@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/robertkrimen/otto"
 	"imuslab.com/arozos/mod/info/logger"
@@ -22,18 +21,15 @@ import (
 
 // JobStopper interrupts a running job script.
 type JobStopper struct {
-	interrupt chan func()
+	rec *VMRecord
 }
 
 // Stop asks the VM to unwind at the next statement.
 func (s *JobStopper) Stop() {
-	if s == nil || s.interrupt == nil {
+	if s == nil || s.rec == nil {
 		return
 	}
-	select {
-	case s.interrupt <- func() { panic(errJobStopped) }:
-	default:
-	}
+	s.rec.stop(errJobStopped)
 }
 
 var errJobStopped = errors.New("job stopped")
@@ -43,7 +39,6 @@ var errJobStopped = errors.New("job stopped")
 // as the VM exists, so the caller can interrupt a long running job.
 func (g *Gateway) ExecuteJobScript(scriptContent string, scriptName string, thisuser *user.User, w http.ResponseWriter, r *http.Request, inject func(*otto.Otto), onStart func(*JobStopper)) (err error) {
 	vm := otto.New()
-	vm.Interrupt = make(chan func(), 1)
 	execID := g.injectStandardLibs(vm, scriptName, "")
 	releaseLibResources := g.injectUserFunctions(vm, nil, scriptName, "", thisuser, w, r)
 	if r != nil {
@@ -57,19 +52,13 @@ func (g *Gateway) ExecuteJobScript(scriptContent string, scriptName string, this
 	if thisuser != nil {
 		username = thisuser.Username
 	}
-	g.vmReg.register(&VMRecord{
-		ExecID:      execID,
-		ScriptFile:  scriptName,
-		Username:    username,
-		StartTime:   time.Now(),
-		interruptCh: vm.Interrupt,
-	})
+	rec, leaveVM := g.enterVM(vm, execID, scriptName, username, RuntimeKindJob)
 	if onStart != nil {
-		onStart(&JobStopper{interrupt: vm.Interrupt})
+		onStart(&JobStopper{rec: rec})
 	}
 
 	defer func() {
-		g.vmReg.unregister(execID)
+		leaveVM()
 		releaseLibResources()
 		if caught := recover(); caught != nil {
 			switch caught {
@@ -79,6 +68,8 @@ func (g *Gateway) ExecuteJobScript(scriptContent string, scriptName string, this
 				err = nil
 			case errJobStopped:
 				err = errors.New("job stopped")
+			case errForceStop:
+				err = errors.New("job force-stopped by a user")
 			default:
 				err = fmt.Errorf("%v", caught)
 				logger.PrintAndLog("Agi", fmt.Sprint("Job script error: ", caught), nil)
@@ -87,6 +78,9 @@ func (g *Gateway) ExecuteJobScript(scriptContent string, scriptName string, this
 	}()
 
 	_, runErr := vm.Run(scriptContent)
+	if reason := rec.reason(); reason != nil {
+		panic(reason) //stopped, however the script ended because of it
+	}
 	if runErr != nil {
 		return runErr
 	}

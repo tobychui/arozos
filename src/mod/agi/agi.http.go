@@ -2,6 +2,7 @@ package agi
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -129,8 +130,8 @@ func buildHTTPRequestBody(opt httpRequestOptions) (io.Reader, string, error) {
 // doHTTPRequest builds and executes an HTTP request from the given options
 // and returns the reply. A request that gets no reply returns an error, which
 // _http_request throws to the script. allowPrivate lets it reach the local
-// network (administrators only).
-func doHTTPRequest(opt httpRequestOptions, allowPrivate bool) (httpResponse, error) {
+// network (administrators only). Cancelling ctx ends the request.
+func doHTTPRequest(ctx context.Context, opt httpRequestOptions, allowPrivate bool) (httpResponse, error) {
 	if strings.TrimSpace(opt.URL) == "" {
 		return httpResponse{}, errors.New("missing request url")
 	}
@@ -145,7 +146,7 @@ func doHTTPRequest(opt httpRequestOptions, allowPrivate bool) (httpResponse, err
 		return httpResponse{}, err
 	}
 
-	req, err := http.NewRequest(method, opt.URL, body)
+	req, err := http.NewRequestWithContext(ctx, method, opt.URL, body)
 	if err != nil {
 		return httpResponse{}, err
 	}
@@ -212,7 +213,10 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 	//Only administrators may reach the local network. A script with no
 	//user is refused too, rather than trusted
 	allowPrivate := u != nil && u.IsAdmin()
-	client := &http.Client{Transport: httpTransport(allowPrivate)}
+	client := &http.Client{Transport: stoppableTransport{
+		base:   httpTransport(allowPrivate),
+		script: func() context.Context { return g.scriptContext(vm) },
+	}}
 
 	//raise throws err; a refused internal address is a PermissionDenied
 	raise := func(err error) otto.Value {
@@ -236,7 +240,7 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 			}
 		}
 
-		resp, err := doHTTPRequest(opt, allowPrivate)
+		resp, err := doHTTPRequest(g.scriptContext(vm), opt, allowPrivate)
 		if err != nil {
 			return raise(err)
 		}

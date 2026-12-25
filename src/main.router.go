@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"imuslab.com/arozos/mod/backup/manager/peer"
 	fs "imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/locale"
 	"imuslab.com/arozos/mod/network/gzipmiddleware"
@@ -40,6 +41,7 @@ func mrouter(h http.Handler) http.Handler {
 			//Login page. Require special treatment for template.
 			//Get the redirection address from the request URL
 			red, _ := utils.GetPara(r, "redirect")
+			red = utils.EscapeJSString(utils.SafeRedirect(red, r.Host))
 
 			//Append the redirection addr into the template
 			imgsrc := filepath.Join(vendorResRoot, "auth_icon.png")
@@ -82,6 +84,11 @@ func mrouter(h http.Handler) http.Handler {
 				return
 			}
 			clusterManager.ACNHandler().ServeHTTP(w, r)
+		} else if strings.HasPrefix(r.URL.Path, peer.BasePath+"/") {
+			//Backup Center vault: other ArozOS servers keeping backups here.
+			//Requests are authenticated by their signatures, not user
+			//sessions, see mod/backup/manager/peer
+			serveBackupVault(w, r)
 		} else if len(r.URL.Path) >= len("/caldav") && r.URL.Path[:7] == "/caldav" {
 			//CalDAV sub-router (bidirectional calendar sync for iOS)
 			if CalDAVHandler == nil {

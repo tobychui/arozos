@@ -9,6 +9,7 @@ import (
 
 	auth "imuslab.com/arozos/mod/auth"
 	db "imuslab.com/arozos/mod/database"
+	"imuslab.com/arozos/mod/filesystem/arozfs"
 	"imuslab.com/arozos/mod/info/logger"
 	permission "imuslab.com/arozos/mod/permission"
 	quota "imuslab.com/arozos/mod/quota"
@@ -110,7 +111,7 @@ func (u *UserHandler) GetUserInfoFromUsername(username string) (*User, error) {
 		logger.PrintAndLog("User", "USER HANDLER DO NOT HAVE BASEPOOL", nil)
 	} else {
 		for _, store := range u.basePool.Storages {
-			if store.Hierarchy == "user" {
+			if arozfs.HasUserFolders(store.Hierarchy) {
 				os.MkdirAll(store.Path+"/users/"+username, 0755)
 			}
 		}

@@ -245,6 +245,7 @@ func TestValidateNewDrive(t *testing.T) {
 		{"reserved home drive", "user", true},
 		{"reserved cluster drive", "cluster", true},
 		{"reserved share drive", "share", true},
+		{"reserved for server settings backups", "system", true},
 		{"a colon would split the path", "a:b", true},
 		{"a slash would split the path", "a/b", true},
 		{"a space", "my drive", true},

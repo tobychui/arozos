@@ -1,40 +1,23 @@
 /*
-	Test: ziplib.extractPartialZip
-
-	Creates a zip with two files, extracts only one of them, verifies the result.
+    ziplib.partial.js
+    Taking single files out of a zip file
 */
-requirelib("filelib");
-requirelib("ziplib");
+includes("../lib/unittest.js");
 
-var fileA = "tmp:/ziplib_partial_a.txt";
-var fileB = "tmp:/ziplib_partial_b.txt";
-var testZip = "tmp:/ziplib_test_partial.zip";
-var destDir = "tmp:/ziplib_partial_out/";
+unittest(function (t) {
+    t.needLib("ziplib");
+    var name = UNITTEST_TMP_PREFIX + t.run + ".txt";
+    var zip = t.path("partial.zip");
+    ziplib.createZipFile([t.write(name, "Take me"), t.write("other.txt", "Leave me")], zip);
 
-filelib.writeFile(fileA, "File A content for partial extraction test");
-filelib.writeFile(fileB, "File B content that should NOT be extracted");
+    var out = t.path("out");
+    filelib.mkdir(out);
+    t.ok("extractPartialZip()", ziplib.extractPartialZip(zip, [name], out + "/"));
+    t.equal("The chosen file is there", filelib.readFile(out + "/" + name), "Take me");
+    t.equal("The other one is not", filelib.fileExists(out + "/other.txt"), false);
 
-// Create zip with both files
-var ok = ziplib.createZipFile([fileA, fileB], testZip);
-if (!ok) {
-	sendJSONResp(JSON.stringify({error: "Failed to create test zip"}));
-} else {
-	// Extract only fileA by its name inside the zip
-	var items = ziplib.listZipFileDir(testZip, "");
-	if (!Array.isArray(items) || items.length < 2) {
-		sendJSONResp(JSON.stringify({error: "Expected 2 items in zip, got: " + JSON.stringify(items)}));
-	} else {
-		// Extract just the first file
-		var firstFile = items[0];
-		var extractOk = ziplib.extractPartialZip(testZip, [firstFile], destDir);
-		if (!extractOk) {
-			sendJSONResp(JSON.stringify({error: "extractPartialZip returned false"}));
-		} else {
-			sendJSONResp(JSON.stringify({
-				success: true,
-				allItems: items,
-				extracted: firstFile
-			}));
-		}
-	}
-}
+    //getFileFromZip puts the file right into tmp:/
+    t.cleanup("File tmp:/" + name, function () { return unittestRemoveTree("tmp:/" + name) > 0; });
+    var single = ziplib.getFileFromZip(zip, name);
+    t.equal("getFileFromZip()", filelib.readFile(single), "Take me");
+});

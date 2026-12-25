@@ -402,7 +402,9 @@ window.PE = window.PE || {};
             var c = document.createElement('canvas');
             c.width = Math.max(1, Math.ceil(vp.width));
             c.height = Math.max(1, Math.ceil(vp.height));
-            return page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise.then(function () {
+            return D.draw('output', page, function () {
+                return { canvasContext: c.getContext('2d'), viewport: vp };
+            }).then(function () {
                 return { canvas: c, vp: vp };
             });
         });

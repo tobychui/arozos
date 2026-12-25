@@ -7,6 +7,7 @@
     <!-- ao_module is provided by the parent frame; ao_module.js is not needed standalone -->
     <script src="../../script/jquery.min.js"></script>
     <script src="../../script/ssdialog.js"></script>
+    <script src="../../script/applocale.js"></script>
     <title>Shared Spaces</title>
     <style>
     /* Scoped to #ss-root: this page is loaded into the System Settings document */
@@ -114,51 +115,51 @@
 <body>
 <div id="ss-root">
     <h1>Shared Spaces</h1>
-    <div class="subtitle">Collaboration spaces used by web apps, AGI scripts and MeetRoom meetings</div>
+    <div class="subtitle" locale="sharedspace/desc">Collaboration spaces used by web apps, AGI scripts and MeetRoom meetings</div>
 
     <div class="card">
-        <h2>Limits and Retention</h2>
+        <h2 locale="sharedspace/limits">Limits and Retention</h2>
         <div class="conf-grid">
             <div class="conf-field">
-                <label for="confMaxUpload">Max upload size (MB)</label>
+                <label for="confMaxUpload" locale="sharedspace/max_upload">Max upload size (MB)</label>
                 <input type="number" id="confMaxUpload" min="1" step="1">
             </div>
             <div class="conf-field">
-                <label for="confMaxItems">Items per space</label>
+                <label for="confMaxItems" locale="sharedspace/max_items">Items per space</label>
                 <input type="number" id="confMaxItems" min="1" step="1">
             </div>
             <div class="conf-field">
-                <label for="confRetention">Retention (days, 0 = keep forever)</label>
+                <label for="confRetention" locale="sharedspace/retention">Retention (days, 0 = keep forever)</label>
                 <input type="number" id="confRetention" min="0" step="1">
             </div>
             <div class="conf-field">
-                <label>Persistent spaces</label>
+                <label locale="sharedspace/persistent_spaces">Persistent spaces</label>
                 <div class="checkline">
                     <input type="checkbox" id="confAllowPersistent">
-                    <span>Allow creating persistent spaces</span>
+                    <span locale="sharedspace/allow_persistent">Allow creating persistent spaces</span>
                 </div>
             </div>
         </div>
-        <button class="btn" id="saveConfigBtn">Save Settings</button>
-        <span id="statusMsg">Saved</span>
+        <button class="btn" id="saveConfigBtn" locale="sharedspace/save">Save Settings</button>
+        <span id="statusMsg" locale="sharedspace/saved">Saved</span>
     </div>
 
     <div class="card">
-        <h2>Live Spaces <button class="btn secondary mini" id="refreshBtn" style="float:right;">Refresh</button></h2>
+        <h2><span locale="sharedspace/live">Live Spaces</span> <button class="btn secondary mini" id="refreshBtn" style="float:right;" locale="sharedspace/refresh">Refresh</button></h2>
         <div class="tablewrap">
             <table>
                 <thead>
                     <tr>
-                        <th>Name</th>
-                        <th>Owner</th>
-                        <th>Access</th>
-                        <th>Storage</th>
-                        <th>Items</th>
-                        <th>Docs</th>
-                        <th>Members</th>
-                        <th>Online</th>
-                        <th>Size</th>
-                        <th>Created</th>
+                        <th locale="sharedspace/column/name">Name</th>
+                        <th locale="sharedspace/column/owner">Owner</th>
+                        <th locale="sharedspace/column/access">Access</th>
+                        <th locale="sharedspace/column/storage">Storage</th>
+                        <th locale="sharedspace/column/items">Items</th>
+                        <th locale="sharedspace/column/docs">Docs</th>
+                        <th locale="sharedspace/column/members">Members</th>
+                        <th locale="sharedspace/column/online">Online</th>
+                        <th locale="sharedspace/column/size">Size</th>
+                        <th locale="sharedspace/column/created">Created</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -169,6 +170,18 @@
 </div>
 
 <script>
+    /* Own locale instance: the shell keeps its strings on the global one */
+    var spLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+    function spStr(key, fallback, vars) {
+        var s = fallback;
+        try { s = (spLocale && spLocale.getString(key, fallback)) || fallback; } catch (e) {}
+        if (vars) {
+            Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+        }
+        return s;
+    }
+
     function escapeHtml(text) {
         return $("<div>").text(text === undefined || text === null ? "" : String(text)).html();
     }
@@ -209,7 +222,7 @@
 
     function accessPill(access) {
         var cls = access === "public" ? "public" : (access === "private" ? "private" : "");
-        return '<span class="pill ' + cls + '">' + escapeHtml(access) + '</span>';
+        return '<span class="pill ' + cls + '">' + escapeHtml(spStr("sharedspace/access/" + access, access)) + '</span>';
     }
 
     function loadSpaces() {
@@ -217,7 +230,7 @@
             var tbody = $("#spacesTable");
             tbody.empty();
             if (data.error !== undefined || !Array.isArray(data) || data.length === 0) {
-                tbody.append('<tr><td colspan="11" class="empty-row">No live shared spaces</td></tr>');
+                tbody.append($("<tr>").append($('<td colspan="11" class="empty-row">').text(spStr("sharedspace/empty", "No live shared spaces"))));
                 return;
             }
             data.sort(function (a, b) { return b.createdat - a.createdat; });
@@ -226,15 +239,16 @@
                 row.append($('<td class="name-cell">').attr("title", space.spaceid).text(space.name));
                 row.append($("<td>").text(space.owner));
                 row.append($("<td>").html(accessPill(space.access)));
-                row.append($("<td>").html(space.persistent ? '<span class="pill persist">persistent</span>' : '<span class="pill">ephemeral</span>'));
+                row.append($("<td>").append($('<span class="pill">').addClass(space.persistent ? "persist" : "").text(
+                    space.persistent ? spStr("sharedspace/persistent", "persistent") : spStr("sharedspace/ephemeral", "ephemeral"))));
                 row.append($("<td>").text(space.items));
                 row.append($("<td>").text(space.docs));
                 row.append($("<td>").text(space.members));
                 row.append($("<td>").text(space.subscribers));
                 row.append($("<td>").text(formatBytes(space.diskusage)));
-                row.append($("<td>").text(new Date(space.createdat * 1000).toLocaleString()));
-                var deleteBtn = $('<button class="btn danger mini">Delete</button>').on("click", function () {
-                    ssConfirm({ text: 'Delete the space "' + space.name + '" and all its content?', danger: true }, function () {
+                row.append($("<td>").text(new Date(space.createdat * 1000).toLocaleString(spLocale ? spLocale.lang : undefined)));
+                var deleteBtn = $('<button class="btn danger mini">').text(spStr("sharedspace/delete", "Delete")).on("click", function () {
+                    ssConfirm({ text: spStr("sharedspace/delete_confirm", 'Delete the space "{name}" and all its content?', { name: space.name }), danger: true }, function () {
                         $.post("/system/sharedspace/admin/delete", { spaceid: space.spaceid }, function () {
                             loadSpaces();
                         });
@@ -248,8 +262,16 @@
 
     $("#saveConfigBtn").on("click", saveConfig);
     $("#refreshBtn").on("click", loadSpaces);
-    loadConfig();
-    loadSpaces();
+    function spStart() {
+        if (spLocale) spLocale.translate();
+        loadConfig();
+        loadSpaces();
+    }
+    if (spLocale) {
+        spLocale.init("../locale/system_settings/sharedspace.json", spStart, spStart);
+    } else {
+        spStart();
+    }
 
     /* ── Theme: follow the System Settings host (light / dark) ── */
     (function () {

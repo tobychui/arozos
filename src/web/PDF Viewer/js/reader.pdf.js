@@ -31,6 +31,11 @@
     var CSS_UNITS = 96 / 72;
     var ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
     var MAX_RENDERED = 24;
+    //A canvas over the size limit of the browser stays blank. iOS and iPadOS
+    //(which calls itself a Mac) stop at 16 megapixels, the others go much further.
+    var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform == "MacIntel" && navigator.maxTouchPoints > 1);
+    var MAX_CANVAS_PIXELS = IOS ? 4096 * 4096 : 8192 * 8192;
+    var MAX_CANVAS_SIDE = 32767;
     var SPREAD_GAP = 12;
     //Narrower than this, two page spreads fall back to single pages
     var SPREAD_MIN_WIDTH = 640;
@@ -154,7 +159,7 @@
             thumbs.innerHTML = "";
             for (var i = 1; i <= st.count; i++) {
                 var div = ReaderUI.el('<div class="pdf-page" data-page="' + i + '"><div class="ph"><div class="vw-spin" style="width:22px;height:22px;border-width:2px;border-color:#ddd;border-top-color:#999"></div></div></div>');
-                var p = { n: i, div: div, viewport: i == 1 ? st.base : null, rotate: i == 1 ? first.rotate : 0, scale: 0, task: null, textDivs: null };
+                var p = { n: i, div: div, viewport: i == 1 ? st.base : null, rotate: i == 1 ? first.rotate : 0, scale: 0, textDivs: null };
                 st.pages.push(p);
                 var t = ReaderUI.el('<button class="pdf-thumb" data-page="' + i + '"><div class="pg" style="aspect-ratio:' + st.base.width + '/' + st.base.height + '"></div><span>' + i + '</span></button>');
                 t.addEventListener("click", (function (n) {
@@ -302,30 +307,38 @@
             }
         }
 
-        /* Rendering --------------------------------------------------------- */
+        /* Rendering ---------------------------------------------------------
+           One drawing at a time: the pages in view, then printing, then the
+           thumbnails in view. This is about more than the order. pdf.js keeps
+           one state per page for all drawings of it, and drops that state when
+           a drawing of a page with a big picture (over 8 MB unpacked) ends.
+           Another drawing of the same page that is just starting then ends at
+           once, reported as done with nothing drawn: a white page. So never
+           call page.render() outside this queue.                              */
         var io = null, thumbIO = null;
-        var visible = {};
+        var visible = {}, thumbsVisible = {};
+        var job = null, alone = [];
+
+        function track(map, entries) {
+            entries.forEach(function (en) {
+                var n = parseInt(en.target.getAttribute("data-page"), 10);
+                if (en.isIntersecting) {
+                    map[n] = true;
+                } else {
+                    delete map[n];
+                }
+            });
+        }
 
         function observe() {
             io = new IntersectionObserver(function (entries) {
-                entries.forEach(function (en) {
-                    var n = parseInt(en.target.getAttribute("data-page"), 10);
-                    if (en.isIntersecting) {
-                        visible[n] = true;
-                    } else {
-                        delete visible[n];
-                    }
-                });
+                track(visible, entries);
                 scheduleRender();
             }, { root: main, rootMargin: "800px 0px" });
             st.pages.forEach(function (p) { io.observe(p.div); });
             thumbIO = new IntersectionObserver(function (entries) {
-                entries.forEach(function (en) {
-                    if (en.isIntersecting) {
-                        thumbIO.unobserve(en.target);
-                        renderThumb(parseInt(en.target.getAttribute("data-page"), 10), en.target.querySelector(".pg"));
-                    }
-                });
+                track(thumbsVisible, entries);
+                drawNext();
             }, { root: thumbs, rootMargin: "300px" });
             thumbs.querySelectorAll(".pdf-thumb").forEach(function (t) { thumbIO.observe(t); });
             main.addEventListener("scroll", onScroll, { passive: true });
@@ -349,19 +362,25 @@
             });
         }
 
+        function pageStale(p) {
+            return !p.failed && (Math.abs(p.scale - st.zoom) > 0.001 || p.rot !== st.rot);
+        }
+
+        function thumbStale(p) {
+            return !p.thumbFailed && p.thumbRot !== st.rot;
+        }
+
         function renderVisible() {
+            st.renderTimer = null;
             if (st.destroyed || !st.pdf) {
                 return;
             }
-            var list = Object.keys(visible).map(Number).sort(function (a, b) {
-                return Math.abs(a - st.current) - Math.abs(b - st.current);
-            });
-            list.forEach(function (n) {
-                var p = st.pages[n - 1];
-                if (p && Math.abs(p.scale - st.zoom) > 0.001 || (p && p.rot !== st.rot)) {
-                    renderPage(p);
-                }
-            });
+            //What could not be drawn gets another try
+            st.pages.forEach(function (p) { p.failed = p.thumbFailed = false; });
+            //Stop drawing a page that was scrolled away or has another size by now
+            if (job && job.page && (job.zoom != st.zoom || job.rot != st.rot || !visible[job.page.n])) {
+                cancelJob();
+            }
             //Free the canvases of pages far away
             if (st.rendered.length > MAX_RENDERED) {
                 st.rendered.sort(function (a, b) { return Math.abs(b.n - st.current) - Math.abs(a.n - st.current); });
@@ -376,34 +395,82 @@
                     far.textDivs = null;
                 }
             }
+            drawNext();
         }
 
-        function renderPage(p) {
-            if (p.task) {
-                try { p.task.cancel(); } catch (e) { }
-                p.task = null;
+        function cancelJob() {
+            job.cancelled = true;
+            if (job.task) {
+                try { job.task.cancel(); } catch (e) { }
             }
-            var zoom = st.zoom, rot = st.rot;
-            getPage(p).then(function (page) {
-                if (st.destroyed || zoom != st.zoom) {
+        }
+
+        //The page closest to the current one that still has to be drawn
+        function nearest(map, stale) {
+            return Object.keys(map).map(function (n) { return st.pages[n - 1]; }).filter(stale).sort(function (a, b) {
+                return Math.abs(a.n - st.current) - Math.abs(b.n - st.current);
+            })[0];
+        }
+
+        function drawNext() {
+            //While the timer runs, the zoom or the pages in view are still changing
+            if (job || st.renderTimer || st.destroyed || !st.pdf) {
+                return;
+            }
+            var page = nearest(visible, pageStale);
+            var thumb = page || alone.length ? null : nearest(thumbsVisible, thumbStale);
+            if (page) {
+                job = { run: drawPage, page: page, zoom: st.zoom, rot: st.rot };
+            } else if (alone.length) {
+                job = alone.shift();
+            } else if (thumb) {
+                job = { run: drawThumb, thumb: thumb, rot: st.rot };
+            } else {
+                return;
+            }
+            var done = function () {
+                job = null;
+                drawNext();
+            };
+            job.run(job).then(done, done);
+        }
+
+        //Runs a drawing that belongs to no view (printing) in the queue
+        function drawAlone(draw) {
+            return new Promise(function (resolve, reject) {
+                if (st.destroyed) {
+                    reject(new Error("closed"));
                     return;
                 }
-                var dpr = Math.min(window.devicePixelRatio || 1, 2);
+                alone.push({ run: function () { return draw().then(resolve, reject); }, reject: reject });
+                drawNext();
+            });
+        }
+
+        function drawPage(j) {
+            var p = j.page, zoom = j.zoom, rot = j.rot;
+            var outdated = function () { return st.destroyed || j.cancelled || zoom != st.zoom || rot != st.rot; };
+            return getPage(p).then(function (page) {
+                if (outdated()) {
+                    return;
+                }
                 var viewport = page.getViewport({ scale: zoom * CSS_UNITS, rotation: (page.rotate + rot) % 360 });
+                //Less sharp rather than blank when the page is very big
+                var dpr = Math.min(window.devicePixelRatio || 1, 2,
+                    Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)),
+                    MAX_CANVAS_SIDE / Math.max(viewport.width, viewport.height));
                 var canvas = document.createElement("canvas");
                 canvas.width = Math.floor(viewport.width * dpr);
                 canvas.height = Math.floor(viewport.height * dpr);
                 canvas.style.width = "100%";
                 canvas.style.height = "100%";
-                var task = page.render({
+                j.task = page.render({
                     canvasContext: canvas.getContext("2d"),
                     viewport: viewport,
                     transform: dpr != 1 ? [dpr, 0, 0, dpr, 0, 0] : null
                 });
-                p.task = task;
-                return task.promise.then(function () {
-                    p.task = null;
-                    if (st.destroyed || zoom != st.zoom) {
+                return j.task.promise.then(function () {
+                    if (outdated()) {
                         return;
                     }
                     p.div.querySelectorAll("canvas, .ph, .textLayer, .lnk").forEach(function (n) { n.remove(); });
@@ -413,10 +480,12 @@
                     if (st.rendered.indexOf(p) < 0) {
                         st.rendered.push(p);
                     }
-                    return renderText(p, page, viewport).then(function () { return renderLinks(p, page, viewport); });
+                    //The next drawing need not wait for the text and the links
+                    renderText(p, page, viewport).then(function () { return renderLinks(p, page, viewport); });
                 });
             }).catch(function (e) {
                 if (!e || e.name != "RenderingCancelledException") {
+                    p.failed = true;
                     console.warn("[PDF Viewer]", e);
                 }
             });
@@ -478,26 +547,47 @@
             }).catch(function () { });
         }
 
-        function renderThumb(n, holder) {
-            if (!st.pdf) {
-                return;
-            }
-            st.pdf.getPage(n).then(function (page) {
-                var vp = page.getViewport({ scale: 1, rotation: (page.rotate + st.rot) % 360 });
-                var scale = 240 / vp.width;
-                var viewport = page.getViewport({ scale: scale, rotation: (page.rotate + st.rot) % 360 });
+        function drawThumb(j) {
+            var p = j.thumb, rot = j.rot;
+            return st.pdf.getPage(p.n).then(function (page) {
+                var vp = page.getViewport({ scale: 1, rotation: (page.rotate + rot) % 360 });
+                var viewport = page.getViewport({ scale: 240 / vp.width, rotation: (page.rotate + rot) % 360 });
                 var c = document.createElement("canvas");
                 c.width = Math.floor(viewport.width);
                 c.height = Math.floor(viewport.height);
-                return page.render({ canvasContext: c.getContext("2d"), viewport: viewport }).promise.then(function () {
-                    if (st.destroyed) {
-                        return;
-                    }
-                    holder.innerHTML = "";
-                    holder.style.aspectRatio = "";
-                    holder.appendChild(c);
-                });
-            }).catch(function () { });
+                //A page that is on screen already only has to be scaled down
+                var big = p.rot === rot && p.div.querySelector("canvas");
+                if (big && big.width >= c.width) {
+                    shrinkInto(c, big);
+                    return c;
+                }
+                j.task = page.render({ canvasContext: c.getContext("2d"), viewport: viewport });
+                return j.task.promise.then(function () { return c; });
+            }).then(function (c) {
+                if (st.destroyed) {
+                    return;
+                }
+                var holder = thumbs.querySelector('.pdf-thumb[data-page="' + p.n + '"] .pg');
+                holder.innerHTML = "";
+                holder.style.aspectRatio = "";
+                holder.appendChild(c);
+                p.thumbRot = rot;
+            }).catch(function () { p.thumbFailed = true; });
+        }
+
+        //Halves the picture until it is close to the wanted size, one big step would look jagged
+        function shrinkInto(c, src) {
+            var w = src.width, h = src.height;
+            while (w > c.width * 2) {
+                var half = document.createElement("canvas");
+                half.width = Math.ceil(w / 2);
+                half.height = Math.ceil(h / 2);
+                half.getContext("2d").drawImage(src, 0, 0, w, h, 0, 0, half.width, half.height);
+                src = half;
+                w = half.width;
+                h = half.height;
+            }
+            c.getContext("2d").drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
         }
 
         /* Navigation ------------------------------------------------------------ */
@@ -762,6 +852,23 @@
         }
 
         /* Printing ------------------------------------------------------------- */
+        function printPage(n) {
+            return st.pdf.getPage(n).then(function (page) {
+                var viewport = page.getViewport({ scale: 2, rotation: page.rotate });
+                var c = document.createElement("canvas");
+                c.width = Math.floor(viewport.width);
+                c.height = Math.floor(viewport.height);
+                return page.render({ canvasContext: c.getContext("2d"), viewport: viewport }).promise.then(function () {
+                    var wrap = document.createElement("div");
+                    wrap.className = "page";
+                    var img = new Image();
+                    img.src = c.toDataURL("image/jpeg", 0.92);
+                    wrap.appendChild(img);
+                    return wrap;
+                });
+            });
+        }
+
         function print() {
             if (!st.pdf) {
                 return;
@@ -773,21 +880,8 @@
             for (var i = 1; i <= total; i++) {
                 (function (n) {
                     chain = chain.then(function () {
-                        return st.pdf.getPage(n).then(function (page) {
-                            var viewport = page.getViewport({ scale: 2, rotation: page.rotate });
-                            var c = document.createElement("canvas");
-                            c.width = Math.floor(viewport.width);
-                            c.height = Math.floor(viewport.height);
-                            return page.render({ canvasContext: c.getContext("2d"), viewport: viewport }).promise.then(function () {
-                                var wrap = document.createElement("div");
-                                wrap.className = "page";
-                                var img = new Image();
-                                img.src = c.toDataURL("image/jpeg", 0.92);
-                                wrap.appendChild(img);
-                                out.push(wrap);
-                            });
-                        });
-                    });
+                        return drawAlone(function () { return printPage(n); });
+                    }).then(function (wrap) { out.push(wrap); });
                 })(i);
             }
             chain.then(function () {
@@ -797,7 +891,9 @@
                 }
             }).catch(function (e) {
                 dismiss();
-                ReaderUI.error(e);
+                if (!st.destroyed) {
+                    ReaderUI.error(e);
+                }
             });
         }
 
@@ -813,9 +909,6 @@
                     toggleRail();
                 } else if (t == "rotate") {
                     st.rot = (st.rot + 90) % 360;
-                    thumbs.querySelectorAll(".pdf-thumb .pg").forEach(function (pg, idx) {
-                        renderThumb(idx + 1, pg);
-                    });
                     setZoomMode(st.mode);
                 } else if (t == "find") {
                     openFind();
@@ -969,11 +1062,10 @@
                 if (thumbIO) {
                     thumbIO.disconnect();
                 }
-                st.pages.forEach(function (p) {
-                    if (p.task) {
-                        try { p.task.cancel(); } catch (e) { }
-                    }
-                });
+                if (job) {
+                    cancelJob();
+                }
+                alone.splice(0).forEach(function (a) { a.reject(new Error("closed")); });
                 if (st.pdf) {
                     st.pdf.destroy();
                 } else if (st.task) {

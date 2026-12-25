@@ -329,32 +329,9 @@ var SheetsIO = (function () {
     }
 
     /* ================= CSV / TSV ================= */
-    /* State-machine parser: quoted fields, embedded delimiters/newlines,
-       doubled quotes, CRLF and a UTF-8 BOM. */
-    function parseDelimited(text, delim) {
-        if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-        var rows = [], row = [], field = "", inQ = false;
-        var i = 0, n = text.length;
-        while (i < n) {
-            var ch = text.charAt(i);
-            if (inQ) {
-                if (ch === '"') {
-                    if (text.charAt(i + 1) === '"') { field += '"'; i += 2; continue; }
-                    inQ = false; i++; continue;
-                }
-                field += ch; i++; continue;
-            }
-            if (ch === '"' && field === "") { inQ = true; i++; continue; }
-            if (ch === delim) { row.push(field); field = ""; i++; continue; }
-            if (ch === "\r") { i++; continue; }
-            if (ch === "\n") { row.push(field); field = ""; rows.push(row); row = []; i++; continue; }
-            field += ch; i++;
-        }
-        if (field !== "" || row.length) { row.push(field); rows.push(row); }
-        return rows;
-    }
+    // the parser and the tabs-in-a-.csv check are in delimited.js
     function importDelimited(text, filename, delim) {
-        var rows = parseDelimited(text, delim);
+        var rows = SheetsDelimited.parse(text, delim);
         var s = Core.newSheetData(OfficeApp.stripExt(filename || "Imported").substring(0, 30) || "Sheet1");
         var maxC = 0;
         rows.forEach(function (row, r) {
@@ -788,7 +765,6 @@ var SheetsIO = (function () {
         deleteChart: deleteChart,
         toggleFilter: toggleFilter,
         filterDialog: filterDialog,
-        parseDelimited: parseDelimited,
         importDelimited: importDelimited,
         saveFormats: SAVE_FORMATS,
         importOds: importOds,

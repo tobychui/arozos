@@ -110,3 +110,32 @@ func TestMatchers(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobAll(t *testing.T) {
+	m := newMemFS([]File{{Path: "user:/d/a.mp3"}, {Path: "user:/d/x/b.mp3"}, {Path: "user:/d/x/y/c.mp3"}, {Path: "user:/d/x/y/c.txt"}})
+	cases := []struct{ pattern, want string }{
+		{"user:/d/*.mp3", "user:/d/a.mp3"},
+		{"user:/d/*/*.mp3", "user:/d/x/b.mp3"},
+		{"user:/d/**/*.mp3", "user:/d/a.mp3,user:/d/x/b.mp3,user:/d/x/y/c.mp3"},
+		{"user:/**/y/*", "user:/d/x/y/c.mp3,user:/d/x/y/c.txt"},
+		{"user:/d/x/**", "user:/d/x/b.mp3,user:/d/x/y,user:/d/x/y/c.mp3,user:/d/x/y/c.txt"},
+		{"user:/d/a.mp3", "user:/d/a.mp3"},
+		{"user:/none/**/*.mp3", ""},
+	}
+	for _, c := range cases {
+		list, err := m.GlobAll(c.pattern)
+		if err != nil {
+			t.Errorf("%s: %v", c.pattern, err)
+		}
+		var found []string
+		for _, e := range list {
+			found = append(found, e.Vpath)
+		}
+		if got := strings.Join(found, ","); got != c.want {
+			t.Errorf("%s = %q, want %q", c.pattern, got, c.want)
+		}
+	}
+	if _, err := m.GlobAll("user:/d/**/[.mp3"); err == nil {
+		t.Error("a bad pattern must report an error")
+	}
+}

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<html>
 <head>
     <title>Interpretation Error</title>
     <meta charset="UTF-8">
@@ -7,7 +8,7 @@
 			padding: 3em;
 		}
 		.wrapper{
-			margin: 12x;
+			margin: 12px 0;
 			border: 1px solid black;
 			width: 100%;
 		}
@@ -34,15 +35,15 @@
 <body>
 	<div class="wrapper">
 		<div class="title">
-			⚠ {{error_msg}}
+			{{.error_msg}}
 		</div>
 		<div class="content">
-			<p>AGI Script Path: {{script_filepath}}</p>
-			<p>Execution Timestamp: {{timestamp}}</p>
-			<p>Platform Version: {{major_version}} rev {{minor_version}}</p>
+			<p>AGI Script Path: {{.script_filepath}}</p>
+			<p>Execution Timestamp: {{.timestamp}}</p>
+			<p>Platform Version: {{.major_version}} rev {{.minor_version}}</p>
 		</div>
 		<div class="footer">
-			ArOZ Online JavaScript Gateway Interface rev_{{agi_version}}
+			ArOZ Online JavaScript Gateway Interface rev_{{.agi_version}}
 		</div>
 	</div>
 </body>

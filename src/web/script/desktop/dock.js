@@ -1001,6 +1001,10 @@ function dockBuildContextMenu(item){
         dockRefreshTrash();
         return true;
     }
+    if (role == "launcher"){
+        //The menu of the start button (launcher.js)
+        return launcherBuildButtonMenu(menu);
+    }
     if (role != undefined){
         return false;
     }
@@ -1156,7 +1160,7 @@ function setTrayServerStatus(level){
     One is open at a time, and a press anywhere else, a click into a window
     (the page loses focus) or Escape closes it.
 */
-var TRAY_PANELS = ["#backgroundTaskPanel", "#quickAccessPanel", ".notificationbar"];
+var TRAY_PANELS = ["#backgroundTaskPanel", "#quickAccessPanel", "#imePanel", ".notificationbar"];
 var trayLastToggle = {panel: null, time: 0};
 
 //A tap fires touchstart (or touchend) and then click on the same button:
@@ -1305,6 +1309,9 @@ function initStartMenuLayout(){
             if (change.shortcuts !== undefined && typeof launcherSetShortcuts == "function"){
                 //The footer shortcuts of the launcher (launcher.js)
                 launcherSetShortcuts(change.shortcuts);
+            }
+            if (change.internals !== undefined && typeof launcherSetInternals == "function"){
+                launcherSetInternals(change.internals);
             }
         } catch (err) {}
     });
