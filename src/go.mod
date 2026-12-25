@@ -54,6 +54,7 @@ require (
 	github.com/tobychui/smbsrv v0.2.0
 	gitlab.com/NebulousLabs/go-upnp v0.0.0-20211002182029-11da932010b6
 	go.etcd.io/bbolt v1.5.0
+	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.33.0
 	golang.org/x/net v0.60.0
@@ -171,7 +172,6 @@ require (
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/vitrun/qart v0.0.0-20160531060029-bf64b92db6b0
 	github.com/yusufpapurcu/wmi v1.2.4
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/exp v0.0.0-20261007192929-f45ad48fbe92 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260819154853-08b0e4226688 // indirect

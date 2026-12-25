@@ -534,6 +534,19 @@ single forwarded port) and can be pinned to the desktop by every user.
   `/system/appproxy/admin/probe`), a "Publish as app" action in Docker Manager,
   and the `app` desktop shortcut type, which asks `/system/appproxy/launch`
   how to open on every launch so admin changes apply to existing shortcuts.
+- **App store:** the Store tab (administrators, only on a host with Docker and
+  its compose plugin) lists the apps of CasaOS-compatible stores, zip files of
+  compose files with an `x-casaos` block. Backend
+  [`src/mod/appstore/`](src/mod/appstore/), wired in
+  [`src/appstore.go`](src/appstore.go), endpoints `/system/appstore/*`; tab in
+  [`js/store.js`](src/web/ContainerApps/js/store.js). It can only browse so far:
+  the plan for installing is in
+  [`PROPOSAL.md`](src/mod/appstore/PROPOSAL.md). Store files are untrusted
+  input, so keep the size limits, and keep store and picture downloads on the
+  guarded transports. App lists are only updated on request unless an
+  administrator turned on the nightly update (one setting, shown in the Store
+  tab and on the Docker Engine settings page). Write test fixtures yourself
+  rather than copying a real store's files: not every store has a licence.
 
 ## What the Cluster is
 
@@ -857,6 +870,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
 - [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
 - [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
+- [`src/mod/appstore/`](src/mod/appstore/) — app stores of Container Apps (see "What Container Apps are").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").
 - [`src/web/script/desktop/`](src/web/script/desktop/) — scripts and styles of the web desktop; `desktop.html` holds only its markup. Read its `README.md` (load order, the `parent.` API WebApps call) before changing it, and `PROPOSAL.md` for the planned redesign.
 - [`src/system/`](src/system/) — runtime data and config (not shipped in release).

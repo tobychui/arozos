@@ -9,6 +9,7 @@
     <script src="../script/jquery.min.js"></script>
     <script src="../script/ao_module.js"></script>
     <script src="../script/applocale.js"></script>
+    <script src="../script/ssdialog.js"></script>
     <title>Container Apps</title>
     <style>
         :root {
@@ -125,6 +126,7 @@
         #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); color:#fff; padding:8px 16px; border-radius:8px;
             box-shadow:0 6px 18px rgba(0,0,0,.2); z-index:50; display:none; max-width:90%; }
     </style>
+    <link rel="stylesheet" href="css/store.css">
 </head>
 <body>
 <div class="ca-app">
@@ -132,6 +134,7 @@
         <div class="ca-title"><img src="img/icon.svg" alt=""> <span locale="app/title">Container Apps</span></div>
         <div class="ca-seg hidden adminOnly" id="viewSwitch">
             <button data-view="apps" class="active" locale="view/apps">Apps</button>
+            <button data-view="store" class="hidden" id="storeTab" locale="view/store">Store</button>
             <button data-view="manage" locale="view/manage">Manage</button>
         </div>
         <button class="ca-btn primary hidden adminOnly" id="newBtn"><i class="plus icon"></i> <span locale="editor/publish">Publish app</span></button>
@@ -144,6 +147,27 @@
             <div class="ca-empty hidden" id="appEmpty">
                 <i class="cube icon"></i><br>
                 <span id="appEmptyText" locale="apps/none">No container apps have been published yet.</span>
+            </div>
+        </section>
+
+        <!-- Administrators: apps of the app stores, js/store.js -->
+        <section id="view-store" class="hidden">
+            <div class="st-bar">
+                <select class="ca-input" id="stSource"></select>
+                <div class="st-search"><i class="search icon"></i><input class="ca-input" id="stSearch" type="search" autocomplete="off"></div>
+                <button class="ca-btn" id="stRefresh"><i class="sync icon"></i> <span locale="store/check">Check for updates</span></button>
+                <button class="ca-btn" id="stStores"><i class="setting icon"></i> <span locale="stores/title">Stores</span></button>
+            </div>
+            <div id="stNotices"></div>
+            <div class="st-chips" id="stCategories"></div>
+            <div class="st-status">
+                <span id="stCount"></span>
+                <label class="hidden" id="stUnsupportedRow"><input type="checkbox" id="stUnsupported"> <span id="stUnsupportedText"></span></label>
+            </div>
+            <div class="st-grid" id="stGrid"></div>
+            <div class="ca-empty hidden" id="stEmpty">
+                <i class="shopping bag icon"></i><br>
+                <span id="stEmptyText"></span>
             </div>
         </section>
 
@@ -278,8 +302,45 @@
     </div>
 </div>
 
+<!-- Store: page of one app, and the list of stores -->
+<div class="ca-shade hidden" id="stShade"></div>
+<div class="ca-drawer hidden" id="stDetail">
+    <div class="ca-drawer-head">
+        <h2 id="stDetailTitle"></h2>
+        <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
+    </div>
+    <div class="ca-drawer-body" id="stDetailBody"></div>
+</div>
+<div class="ca-drawer hidden" id="stManage">
+    <div class="ca-drawer-head">
+        <h2 locale="stores/title">Stores</h2>
+        <button class="ca-btn sm stClose" title="Close"><i class="close icon"></i></button>
+    </div>
+    <div class="ca-drawer-body">
+        <div class="ca-section">
+            <div class="ca-section-title"><i class="shopping bag icon"></i> <span locale="stores/title">Stores</span></div>
+            <div id="stStoreList"></div>
+        </div>
+        <div class="ca-section">
+            <div class="ca-section-title"><i class="plus icon"></i> <span locale="stores/add">Add a store</span></div>
+            <div class="ca-field">
+                <div class="ca-row">
+                    <input class="ca-input ca-mono" id="stAddURL" placeholder="https://example.com/store.zip" autocomplete="off">
+                    <button class="ca-btn primary" id="stAdd" style="flex:0 0 auto;" locale="stores/addButton">Add</button>
+                </div>
+                <div class="ca-hint" locale="stores/addHint">The address of a CasaOS-compatible store, a zip file. Whoever runs a store decides what its apps do on this server, so only add stores you trust.</div>
+            </div>
+        </div>
+        <div class="ca-section">
+            <div class="ca-section-title"><i class="sync icon"></i> <span locale="stores/updates">Updates</span></div>
+            <label class="ca-check"><input type="checkbox" id="stAuto"><div><b locale="stores/auto">Update the app lists automatically</b><span locale="stores/autoHint">Every night. When this is off, the lists only change when you check for updates. Containers you already have are not changed.</span></div></label>
+        </div>
+    </div>
+</div>
+
 <div id="toast"></div>
 
+<script src="js/store.js"></script>
 <script>
 /*
     Container Apps
@@ -287,14 +348,15 @@
     Everyone:       the apps they may open, opened like a desktop shortcut and
                     pinned as an "app" shortcut (/system/appproxy/apps)
     Administrators: publish / edit / remove apps (/system/appproxy/admin/*),
-                    starting from a Docker container's published port.
+                    starting from a Docker container's published port, and
+                    browse the app stores (js/store.js) when there is Docker
 
     Docker Manager opens this page as index.html#publish=<container name>.
 */
 (function(){
     var API = "../system/appproxy/";
     var DEFAULT_ICON = "ContainerApps/img/app.svg";
-    var state = {isAdmin: false, apps: [], endpoints: [], containers: [], groups: [], editing: null, slugTouched: false, mode: "path"};
+    var state = {isAdmin: false, storeReady: false, apps: [], endpoints: [], containers: [], groups: [], editing: null, slugTouched: false, mode: "path"};
 
     //Localized string (English fallback) with {name} placeholders filled from vars
     function T(key, fallback, vars){
@@ -352,8 +414,21 @@
             $(".adminOnly").toggleClass("hidden", !state.isAdmin);
             renderApps();
             if (state.isAdmin){
+                startStore();
                 handleHash();
             }
+        });
+    }
+
+    //Shows the Store tab if this host can run containers
+    function startStore(){
+        if (state.storeReady){
+            return;
+        }
+        state.storeReady = true;
+        var lang = (typeof applocale !== "undefined" && applocale) ? applocale.lang : "";
+        ContainerAppStore.init({T: T, toast: toast, lang: lang}, function(){
+            $("#storeTab").removeClass("hidden");
         });
     }
 
@@ -411,8 +486,12 @@
         $('#viewSwitch button[data-view="' + name + '"]').addClass("active");
         $("#view-apps").toggleClass("hidden", name !== "apps");
         $("#view-manage").toggleClass("hidden", name !== "manage");
+        $("#view-store").toggleClass("hidden", name !== "store");
+        $("#newBtn").toggleClass("hidden", name === "store");
         if (name === "manage"){
             loadManage();
+        }else if (name === "store"){
+            ContainerAppStore.show();
         }else{
             loadApps();
         }

@@ -153,6 +153,7 @@ func RunStartup() {
 	OCRSettingInit()          //Text recognition languages (download / upload) & test reading
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
+	AppStoreInit()            //App store of Container Apps, after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)
 	NotificationSettingInit() //Notification agents config + per-user preferences + desktop delivery endpoints
 	StartupFlagsInit()        //System BootFlag settibg
