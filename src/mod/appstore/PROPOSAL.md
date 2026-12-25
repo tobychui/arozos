@@ -270,6 +270,10 @@ Made by the owner on 2026-12-25.
   the Container Apps entry.
 - **Ports inside the container** follow the ones outside for apps that need both to be
   the same, such as qBittorrent (`samePorts` in `render.go`).
+- **HTTPS port of desktop programs:** 98 LinuxServer apps (Audacity, Chromium, ...)
+  answer HTTP on 3000 and HTTPS on 3001, and their page needs HTTPS in the browser. The
+  store names 3000. On the owner's decision that stays the default, and the install
+  dialog only points to the other port (`httpsPort` in `plan.go`).
 - **The time zone** comes from `mod/time/timezone.Local()`, which works on Windows too.
 - **Direct mode** is opened through `/app/<slug>/`, which checks the login and the
   groups and then redirects to the port. That decides who gets the link, not who can

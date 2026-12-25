@@ -132,6 +132,32 @@ func TestWebPort(t *testing.T) {
 	}
 }
 
+func TestHTTPSPort(t *testing.T) {
+	both := "ports: ['3000:3000', '3001:3001']"
+	tests := []struct {
+		name, image, ports, want string
+	}{
+		{"desktop program", "linuxserver/audacity:4.0.2", both, "app/3001/tcp"},
+		{"other registry", "lscr.io/linuxserver/chromium:latest", both, "app/3001/tcp"},
+		{"other ports of the server", "linuxserver/audacity", "ports: ['8000:3000', '8001:3001', '9000:9000']", "app/3001/tcp"},
+		{"only http", "linuxserver/grafana", "ports: ['3000:3000']", ""},
+		{"only on the server side", "linuxserver/heimdall", "ports: ['3000:80', '3001:443']", ""},
+		{"udp", "linuxserver/x", "ports: ['3000:3000', '3001:3001/udp']", ""},
+		{"somebody else's", "example/linuxserver:1", both, ""},
+	}
+	for _, test := range tests {
+		content := strings.Replace(service(test.ports), "example/app", test.image, 1) + "  port_map: 3000\n"
+		plan := planFor(t, content, testPlace(t), emptyServer(nil))
+		if plan.SecureKey != test.want {
+			t.Errorf("%s: %q, want %q", test.name, plan.SecureKey, test.want)
+		}
+		//It is only a hint: what the store names stays the default
+		if test.want != "" && (plan.WebKey != "app/3000/tcp" || plan.Web.Secure) {
+			t.Errorf("%s: the default changed to %q %+v", test.name, plan.WebKey, plan.Web)
+		}
+	}
+}
+
 func TestStartPath(t *testing.T) {
 	tests := map[string]string{
 		"": "/", "/": "/", "admin": "/admin", "/vnc.html?resize=remote&autoconnect=1": "/vnc.html?resize=remote&autoconnect=1",

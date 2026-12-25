@@ -327,13 +327,20 @@ var ContainerAppInstall = (function(){
             el("div", "ca-field").append(el("label", "", T("editor/startPath", "Start path")), form.webPath),
             el("div", "st-https").append($('<label class="ca-check"></label>').append(form.webSecure, el("b", "", "HTTPS")))));
         details.append(el("div", "ca-note", T("install/webhint", "It opens at its own port of this server, in a new tab. That port has to be reachable, so this does not work through Cloudflare or a single forwarded port, and the ArozOS sign in does not protect it. Only install apps you trust: browsers also send the ArozOS sign in cookie to other ports of this address. You can choose another way with How it opens after the install.")));
+        //Desktop programs of LinuxServer: the store names their HTTP port, on which browsers refuse the video
+        var secure = plan.Ports.filter(function(port){ return port.Key === plan.SecureKey; })[0];
+        var secureHint = secure ? el("div", "ca-note warn", T("install/needshttps", "Over plain HTTP the page of this app usually stays black. Choose the port with \"in the app: {target}\" above and tick HTTPS. The browser then warns about its certificate once.", {target: secure.Target})) : el("div", "hidden");
         function update(){
-            form.webOther.toggleClass("hidden", form.webPort.val() !== OTHER_PORT);
-            details.toggleClass("hidden", form.webPort.val() === "");
+            var chosen = form.webPort.val();
+            form.webOther.toggleClass("hidden", chosen !== OTHER_PORT);
+            details.toggleClass("hidden", chosen === "");
+            if (secure){
+                secureHint.toggleClass("hidden", chosen === OTHER_PORT || (chosen === "port:" + secure.Key && form.webSecure.prop("checked")));
+            }
         }
-        form.webPort.on("change", update);
+        form.webPort.add(form.webSecure).on("change", update);
         update();
-        part.append(el("div", "ca-field").append(el("label", "", T("install/webport", "Port of the page")), el("div", "ca-row").append(form.webPort, form.webOther)));
+        part.append(el("div", "ca-field").append(el("label", "", T("install/webport", "Port of the page")), el("div", "ca-row").append(form.webPort, form.webOther)), secureHint);
         return part.append(details);
     }
     function updateWebPorts(){

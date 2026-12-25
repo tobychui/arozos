@@ -316,7 +316,8 @@
                 "job/errCancel": "無法取消此工作。",
                 "job/errBusy": "此應用程式正在安裝或解除安裝。",
                 "access/shared": "{by} 已在使用的檔案：{detail}",
-                "access/sharedwarning": "兩個應用程式寫入相同的檔案可能會損壞檔案。請只在它們本來就要搭配使用時繼續。"
+                "access/sharedwarning": "兩個應用程式寫入相同的檔案可能會損壞檔案。請只在它們本來就要搭配使用時繼續。",
+                "install/needshttps": "透過一般 HTTP 開啟時，此應用程式的頁面通常只會顯示黑畫面。請在上方選擇標示「應用程式內：{target}」的連接埠，並勾選 HTTPS。之後瀏覽器會針對其憑證顯示一次警告。"
             },
             "titles": {
                 "Refresh": "重新整理",
@@ -638,7 +639,8 @@
                 "job/errCancel": "無法取消此工作。",
                 "job/errBusy": "此應用程式正在安裝或解除安裝。",
                 "access/shared": "{by} 已在使用的檔案：{detail}",
-                "access/sharedwarning": "兩個應用程式寫入相同的檔案可能會損壞檔案。請只在它們本來就要搭配使用時繼續。"
+                "access/sharedwarning": "兩個應用程式寫入相同的檔案可能會損壞檔案。請只在它們本來就要搭配使用時繼續。",
+                "install/needshttps": "透過一般 HTTP 開啟時，此應用程式的頁面通常只會顯示黑畫面。請在上方選擇標示「應用程式內：{target}」的連接埠，並勾選 HTTPS。之後瀏覽器會針對其憑證顯示一次警告。"
             },
             "titles": {
                 "Refresh": "重新整理",
@@ -960,7 +962,8 @@
                 "job/errCancel": "无法取消此任务。",
                 "job/errBusy": "此应用正在安装或卸载。",
                 "access/shared": "{by} 已在使用的文件：{detail}",
-                "access/sharedwarning": "两个应用写入相同的文件可能会损坏文件。请只在它们本来就要配合使用时继续。"
+                "access/sharedwarning": "两个应用写入相同的文件可能会损坏文件。请只在它们本来就要配合使用时继续。",
+                "install/needshttps": "通过普通 HTTP 打开时，此应用的页面通常只会显示黑屏。请在上方选择标有“应用内：{target}”的端口，并勾选 HTTPS。之后浏览器会针对其证书显示一次警告。"
             },
             "titles": {
                 "Refresh": "刷新",
@@ -1282,7 +1285,8 @@
                 "job/errCancel": "This task cannot be canceled.",
                 "job/errBusy": "This app is already being installed or uninstalled.",
                 "access/shared": "Files that {by} already uses: {detail}",
-                "access/sharedwarning": "Two apps that write to the same files can damage them. Only continue if they are meant to work together."
+                "access/sharedwarning": "Two apps that write to the same files can damage them. Only continue if they are meant to work together.",
+                "install/needshttps": "Over plain HTTP the page of this app usually stays black. Choose the port with \"in the app: {target}\" above and tick HTTPS. The browser then warns about its certificate once."
             },
             "titles": {
                 "Refresh": "Refresh",
@@ -1604,7 +1608,8 @@
                 "job/errCancel": "このタスクはキャンセルできません。",
                 "job/errBusy": "このアプリは既にインストール中かアンインストール中です。",
                 "access/shared": "{by} がすでに使用しているファイル: {detail}",
-                "access/sharedwarning": "2 つのアプリが同じファイルに書き込むと、ファイルが破損することがあります。連携して使う場合にだけ続行してください。"
+                "access/sharedwarning": "2 つのアプリが同じファイルに書き込むと、ファイルが破損することがあります。連携して使う場合にだけ続行してください。",
+                "install/needshttps": "通常の HTTP では、このアプリのページは黒い画面のままになることがほとんどです。上で「アプリ内: {target}」のポートを選び、HTTPS にチェックを入れてください。その後、ブラウザーに証明書の警告が一度表示されます。"
             },
             "titles": {
                 "Refresh": "更新",
@@ -1926,7 +1931,8 @@
                 "job/errCancel": "이 작업은 취소할 수 없습니다.",
                 "job/errBusy": "이 앱은 이미 설치 또는 제거 중입니다.",
                 "access/shared": "{by}에서 이미 사용 중인 파일: {detail}",
-                "access/sharedwarning": "두 앱이 같은 파일에 쓰면 파일이 손상될 수 있습니다. 함께 사용하도록 만든 앱인 경우에만 계속하세요."
+                "access/sharedwarning": "두 앱이 같은 파일에 쓰면 파일이 손상될 수 있습니다. 함께 사용하도록 만든 앱인 경우에만 계속하세요.",
+                "install/needshttps": "일반 HTTP에서는 이 앱의 페이지가 대개 검은 화면으로 남습니다. 위에서 \"앱 내부: {target}\"(으)로 표시된 포트를 선택하고 HTTPS를 선택하세요. 이후 브라우저에 인증서 경고가 한 번 표시됩니다."
             },
             "titles": {
                 "Refresh": "새로 고침",

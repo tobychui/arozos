@@ -61,6 +61,7 @@ type Plan struct {
 	Settings    []SettingField
 	Web         WebPage
 	WebKey      string //The port field Web.Port follows, "" for a fixed number
+	SecureKey   string //The HTTPS port of an app whose page usually needs it, see httpsPort
 	HostNetwork bool   //Uses the network of the server, so no port can be changed
 	Access      []Access
 	Remembered  bool //Filled in with the answers of an earlier install
@@ -258,6 +259,7 @@ func (plan *Plan) planPorts(p *project, services map[string]*yaml.Node, around s
 	store := mapValue(p.root, storeKey)
 	plan.Web = WebPage{Path: startPath(mapText(store, "index")), Secure: strings.EqualFold(mapText(store, "scheme"), "https")}
 	plan.WebKey = webPort(ports, plan.Ports, mapText(store, "port_map"), mapText(store, "main"))
+	plan.SecureKey = httpsPort(ports, services)
 	if plan.WebKey == "" && plan.HostNetwork {
 		plan.Web.Port, _, _ = portRange(mapText(store, "port_map"))
 	}
@@ -313,6 +315,26 @@ func webPort(ports []*portEntry, fields []PortField, named string, service strin
 		}
 	}
 	return best
+}
+
+// httpsPort returns the key of the HTTPS port of a LinuxServer app that shows a
+// desktop program, or "". These answer HTTP on 3000 and HTTPS on 3001. Browsers
+// only offer the video functions their page needs over HTTPS, but the store names
+// port 3000, so the dialog points to the other one
+func httpsPort(ports []*portEntry, services map[string]*yaml.Node) string {
+	plain := map[string]bool{}
+	for _, port := range ports {
+		if port.protocol == "tcp" && port.target == "3000" {
+			plain[port.service] = true
+		}
+	}
+	for _, port := range ports {
+		image := "/" + strings.ToLower(mapText(services[port.service], "image"))
+		if port.protocol == "tcp" && port.target == "3001" && plain[port.service] && strings.Contains(image, "/linuxserver/") {
+			return port.key
+		}
+	}
+	return ""
 }
 
 // startPath cleans the path an app's page starts at
