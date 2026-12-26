@@ -111,9 +111,8 @@ written. `generate.go` always builds and ships that module, and
 
 Two capability questions, and they are **not** the same:
 
-- `OfficePlatform.hasBackend()` — is there a server? (storage, AGI scripts,
-  the Sheets PDF renderer — Docs and Slides render their own PDF in the
-  browser and need no backend for it)
+- `OfficePlatform.hasBackend()` — is there a server? (storage, AGI scripts;
+  PDFs need none, all three apps draw theirs in the browser)
 - `OfficePlatform.canConvert()` — does this build carry the Office format
   code (true in ArozOS and in the standalone build)?
 
@@ -496,14 +495,14 @@ exports):
   (`captureVideoFrame` in `slides.js`) into `props.png`, cached the same way.
 - **Array formulas** → Sheets marks each spill anchor with the range it
   fills (`cell.a`).
-- **Sheets PDF print model** → client sends formatted display strings +
-  styles (`Core.buildPrintModel()` in `sheets.js`) because formula
-  evaluation and number formatting live in the client.
+- **Sheets PDF print model** → formatted display strings + styles
+  (`Core.buildPrintModel()` in `sheets.js`), because formula evaluation and
+  number formatting live in the client; `sheets/sheets_pdf.js` draws it.
 
 **Another app can have a document converted** by loading an editor in a hidden
 frame with `?job=convert` and calling `OfficeApp.convertTo` (see
 [`common/CONTRACT.md`](common/CONTRACT.md)). It has to be the editor, because
-the PDFs of Docs and Slides are drawn in the browser. The Agents app does this.
+the PDFs are drawn in the browser. The Agents app does this.
 
 ### Docs: one layout, drawn three ways
 
@@ -564,8 +563,8 @@ model allows) in its `.docx`, because there is only one layout:
   (`job.outline`, nested by level, each opening its page at the heading's
   top). The other PDFs have one too: Slides lists every slide by its title
   placeholder, else "Slide N" (`slideOutline` in `slides/slides_pdf.js`),
-  Sheets every sheet by name, and the server-side Docs exporter the same
-  headings (both in `mod/office/pdf`). Font resolution against the shipped Noto faces, text runs and the
+  Sheets every sheet by name, and the server-side exporters
+  (`mod/office/pdf`) the same. Font resolution against the shipped Noto faces, text runs and the
   raster fallback live in [`common/pdfcore.js`](common/pdfcore.js), also
   used by Slides. `docs/backend/convert.agi`'s `export-pdf` and
   `mod/office/pdf/document.go` remain for AGI callers (`office.documentToPdf`),
@@ -593,8 +592,7 @@ finds a regression in minutes where eyeballing takes hours.
 
 ### Slides: PDF export is rendered in the browser
 
-**Sheets exports PDF on the server; Docs and Slides do not.** Slides'
-exporter is [`slides/slides_pdf.js`](slides/slides_pdf.js) (`SlidesPdf`),
+Slides' exporter is [`slides/slides_pdf.js`](slides/slides_pdf.js) (`SlidesPdf`),
 built on the vendored `pdf-lib`, and it runs against the very DOM the
 editor is showing.
 
@@ -776,6 +774,32 @@ too** — it no longer needs a backend. Rendering does not block the editor:
 File > Export puts a small progress panel in the corner of the canvas
 (`OfficeApp.showProgress`) and works from a snapshot of the deck, so
 carrying on editing cannot change the file that comes out.
+
+### Sheets: PDF export is a page of its own
+
+A sheet has no pages to copy, so
+[`sheets/sheets_pdf.js`](sheets/sheets_pdf.js) (`SheetsPdf`) lays the print
+model out itself: A4 landscape, the sheet's name, then the cells in 9pt with
+a thin grid. It writes the display list Docs writes and the same worker
+draws it.
+
+- **Fonts per character**: Helvetica for what cp1252 has, so a Western
+  workbook loads no font at all; Noto Sans for Cyrillic, Greek and
+  Vietnamese; then the CJK faces, fetched one after the other only while a
+  character is still missing (they are 6 to 10 MB each). A text stays in one
+  CJK face when one has all of it, the Japanese one for a text or workbook
+  with kana, the Korean one with Hangul, else the one of the browser's
+  language. What no face has (Arabic, Thai, emoji) is a picture.
+- **Widths are the PDF fonts' own**, not the screen's, so nothing drawn is
+  wider than measured. Columns grow to their widest value, up to three times
+  their width or 40% of the page, then all shrink with the text until they
+  fit the page; at 5pt the text stops shrinking and what is still too wide is
+  cut with an ellipsis. Cells never overlap.
+- **Wrapped cells** wrap in the column's width (between Chinese and Japanese
+  characters, with no line starting with a comma or full stop) and their row
+  grows; a row taller than a page goes on over the next ones.
+- Not drawn: charts (`loses()` says so), merged ranges as one cell, and the
+  cells' own font, size and borders.
 
 ### Matching the reference renderings
 
@@ -1637,6 +1661,10 @@ the path that honours every mode exactly.
   [`pdf/document.go`](../../mod/office/pdf/document.go) /
   [`pdf/sheet.go`](../../mod/office/pdf/sheet.go)): built on
   `github.com/go-pdf/fpdf` (MIT). Real selectable text, not screenshots.
+  The editors draw their own PDFs in the browser; these serve AGI scripts
+  (`office.documentToPdf`, `office.workbookPrintToPdf`) and know Western
+  letters only. Keep the constants of `pdf/sheet.go` and
+  `sheets/sheets_pdf.js` alike.
   Gotchas encoded in `pdf/pdf.go` / `pdf/document.go`:
   - **`CellFormat` does not clip, and the client's column widths do not
     survive the font change.** The client measures columns in the browser's
@@ -1686,8 +1714,8 @@ the path that honours every mode exactly.
       constants at the top of `pdf/document.go`, or the two page counts drift
       apart.
   - Embedding a Unicode font was deliberately rejected (megabytes on the
-    binary); CJK text transliterates/degrades. That's the top candidate
-    if someone asks for CJK PDF export.
+    binary); CJK text transliterates/degrades. The browser exporters embed
+    the shipped fonts instead.
 - **ODF** ([`odf/odf.go`](../../mod/office/odf/odf.go) + `od{t,s,p}_{reader,writer}.go`):
   the zip **must** store the `mimetype` entry first and uncompressed
   (`buildOdfZip` does this). XML round-trips through the order-preserving
@@ -1709,6 +1737,7 @@ node --check web/Office/docs/docs.js   # etc. for each edited JS file
 node web/Office/sheets/test_formula.js    # formula engine
 node web/Office/sheets/test_formula_fns.js  # formula functions (vs. Excel examples)
 node web/Office/sheets/test_delimited.js  # .csv / .tsv parser, tabs-in-a-.csv check
+node web/Office/sheets/test_pdf.js        # PDF export: writes PDFs, reads them back with pdf.js
 node web/Office/common/test_share.js      # share links and OOXML app detection
 node web/Office/common/test_pdfcore.js    # PDF export: which text lands on which line
 node web/Office/slides/test_lines.js      # line styles, line ends, callout adjustments
@@ -1748,10 +1777,6 @@ sh ../scripts/check-conventions.sh --diff origin/master
 
 ## Ideas / known gaps (future work)
 
-- **CJK text as text in the Sheets PDF export.** Slides and Docs solved
-  this by shipping the fonts and embedding them in the browser
-  (`common/fonts`, `common/pdfcore.js`); the Go renderer behind Sheets
-  still transliterates, because `fpdf`'s core fonts are cp1252.
 - **Docs line breaking differs from Google Docs in one respect**: Google
   Docs breaks only at spaces (a word longer than the line is cut at the
   character), while Chrome also breaks after a hyphen or between quote
@@ -1787,7 +1812,8 @@ sh ../scripts/check-conventions.sh --diff origin/master
 - Docs: section breaks (one page setup per document; a document cannot mix
   column counts), and keep-with-next / widow control inside columns (a
   column cut goes exactly where the text reaches the last column).
-- Sheets PDF: merged-cell rendering in the print model.
+- Sheets PDF: merged cells, charts, and the cells' own fonts, sizes and
+  borders.
 - Slides: shape text with per-run styling in pptx (currently
   object-level bold/italic/color only).
 

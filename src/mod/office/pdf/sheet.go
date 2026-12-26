@@ -3,8 +3,12 @@ package pdf
 /*
 	sheet.go - Build a PDF from a Sheets workbook with REAL text.
 
+	Serves office.workbookPrintToPdf. The Sheets app draws the same page in
+	the browser (web/Office/sheets/sheets_pdf.js), in any script: keep the
+	constants of the two alike.
+
 	Formula evaluation and number formatting live in the web client, so
-	the client posts a "print model": per sheet, the used-range grid of
+	the input is its "print model": per sheet, the used-range grid of
 	formatted display strings plus the visual styles that affect print
 	(bold/italic/underline, font and fill colors, alignment) and the
 	column widths in CSS pixels. The server lays that grid out on A4

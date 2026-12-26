@@ -1355,8 +1355,8 @@ var SheetsApp = (function () {
         }
         return out;
     }
-    /* Print model for the server-side PDF exporter (sheets_io exportPdf):
-       per sheet, the used-range grid of formatted display strings plus the
+    /* Print model for the PDF exporter (sheets_pdf.js): per sheet, the
+       used-range grid of formatted display strings plus the
        print-relevant styles and the raw (unzoomed) column widths / row
        heights in css px. Flips the active sheet so the per-sheet helpers
        (styles, merges, conditional formats) read the right one; the
@@ -1408,6 +1408,8 @@ var SheetsApp = (function () {
                         // numbers right-align on screen when no explicit align
                         var al = st.al || (num ? "r" : "");
                         if (al) cell.al = al;
+                        if (st.wrap) cell.wrap = true;
+                        if (st.va) cell.va = st.va;
                         row.push(cell);
                     }
                     rows.push(row);
@@ -3754,15 +3756,12 @@ var SheetsApp = (function () {
                 File > Save as holds the formats Sheets edits (.xlsx, .ods,
                 .csv, .tsv - a workbook a delimited file cannot hold is
                 refused there, and its dialog offers a copy of the current
-                sheet instead); Export the one it only writes. The real-text
-                .pdf renderer is still server-only, so the web edition points
-                at File > Print / PDF for that.
+                sheet instead); Export the one it only writes, a PDF drawn
+                in the browser (sheets_pdf.js).
             */
             fileMenuExtras: [
                 {
                     label: "Export", icon: "external alternate", sub: function () {
-                        // without a server exportPdf says so and points at
-                        // File > Print / PDF
                         return [
                             { label: "PDF document (.pdf)", icon: "file pdf outline", action: function () { SheetsIO.exportPdf(); } }
                         ];

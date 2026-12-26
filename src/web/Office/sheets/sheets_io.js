@@ -20,14 +20,10 @@ var SheetsIO = (function () {
     var CONVERT_BACKEND = "Office/sheets/backend/convert.agi";
     /* The same Go converters either way: the office AGI library in ArozOS,
        the WebAssembly build of it (src/wasm/office) in the standalone web
-       edition. One descriptor names both; OfficePlatform picks. A null wasm
-       name marks a conversion that is still server-only. */
+       edition. One descriptor names both; OfficePlatform picks. */
     var CONVERT = {
         "import-odf": { agi: CONVERT_BACKEND, action: "import-odf", wasm: "odsToWorkbook" },
-        "export-odf": { agi: CONVERT_BACKEND, action: "export-odf", wasm: "workbookToOds" },
-        // the real-text PDF renderer stays server side; the web edition
-        // offers File > Print / PDF instead
-        "export-pdf": { agi: CONVERT_BACKEND, action: "export-pdf", wasm: null }
+        "export-odf": { agi: CONVERT_BACKEND, action: "export-odf", wasm: "workbookToOds" }
     };
 
     function esc(t) { return OfficeApp.escapeHtml(t); }
@@ -417,12 +413,19 @@ var SheetsIO = (function () {
         }
         return out;
     }
+    function chartCount() {
+        return Core.getBody().sheets.reduce(function (n, s) { return n + (s.charts || []).length; }, 0);
+    }
     // .ods: everything but charts round-trips (mod/office/odf/ods_writer.go)
     function odsUnsupported() {
-        var n = 0;
-        Core.getBody().sheets.forEach(function (s) { n += (s.charts || []).length; });
+        var n = chartCount();
         return n ? [plural(n, "chart", "charts") +
             " - the OpenDocument spreadsheet writer cannot store charts"] : [];
+    }
+    // the PDF is made of the cells (sheets_pdf.js)
+    function pdfLoses() {
+        var n = chartCount();
+        return n ? [plural(n, "chart", "charts") + " - the PDF shows the cells only"] : [];
     }
 
     /* converter-backed writers, shared with the Export menu but reporting
@@ -431,27 +434,34 @@ var SheetsIO = (function () {
         OfficePlatform.convertOut(CONVERT[action], fp, JSON.stringify(Core.exportBody()),
             function () { done(); }, fail);
     }
-    function savePdf(fp, fn, done, fail) {
+    /* ================= PDF =================
+       Drawn in the browser from the print model (sheets_pdf.js). The model
+       is a copy, so the workbook can be edited while a worker writes the
+       file. prog is an optional progress panel. */
+    function savePdfTo(fp, done, fail, prog) {
         var model;
         try { model = Core.buildPrintModel(); }
         catch (e) { fail(e.message); return; }
-        OfficeApp.agirunLarge(CONVERT_BACKEND, {
-            action: "export-pdf",
-            dest: fp,
-            data: JSON.stringify(model)
-        }, "data", function () { done(); }, fail, 180000);
-    }
-    // the server draws this PDF with the core fonts, which are cp1252: any
-    // other letter comes out as a dot
-    function pdfLoses() {
-        var other = /[^\u0000-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178\u2002-\u200a\u202f]+/;
-        var found = null;
-        Core.buildPrintModel().sheets.forEach(function (s) {
-            [s.name].concat(s.rows.map(function (row) { return row.map(function (c) { return c.t; }).join(" "); })).forEach(function (t) {
-                if (!found) found = other.exec(t);
-            });
+        SheetsPdf.build({
+            model: model,
+            title: OfficeApp.stripExt(OfficeApp.getFileName() || ""),
+            onProgress: function (n, total, stage) {
+                var f = 0.05, msg = "Laying out the pages...";
+                if (stage === "page") {
+                    f = 0.1 + 0.85 * n / total;
+                    msg = "Exporting " + n + " / " + total + (total === 1 ? " page" : " pages");
+                } else if (stage === "save") {
+                    f = 0.95;
+                    msg = "Writing the file...";
+                }
+                if (prog) prog.set(f, 1, msg);
+                else OfficeApp.setStatus("PDF: " + msg);
+            }
+        }).then(function (bytes) {
+            OfficePlatform.writeBytes(fp, bytes, done, fail);
+        }).catch(function (err) {
+            fail(err && err.message ? err.message : "render error");
         });
-        return found ? ["text that is not in a Western European alphabet, such as \"" + found[0].slice(0, 20) + "\", is dots in this PDF"] : [];
     }
     /*
         The formats File > Save as offers besides .xlsx, and the ones a
@@ -460,10 +470,9 @@ var SheetsIO = (function () {
         itself still pointing at its own file.
     */
     /* needsConvert marks the writers that go through the Office format
-       converters, needsBackend the ones that need a server outright (the
-       real-text PDF renderer). OfficeApp drops whichever the running host
-       cannot do from Save as / save-back / autosave, leaving the delimited
-       writers - built right here in the browser - always available. */
+       converters. OfficeApp drops what the running host cannot do from
+       Save as / save-back / autosave, leaving the writers built right here
+       in the browser - PDF and the delimited ones - always available. */
     var SAVE_FORMATS = [
         {
             ext: ".ods", label: "OpenDocument spreadsheet (.ods)", icon: "file alternate outline",
@@ -473,8 +482,8 @@ var SheetsIO = (function () {
         },
         {
             ext: ".pdf", label: "PDF document (.pdf)", icon: "file pdf outline",
-            needsBackend: true,
-            oneWay: true, loses: pdfLoses, save: savePdf
+            oneWay: true, loses: pdfLoses,
+            save: function (fp, fn, done, fail) { savePdfTo(fp, done, fail); }
         },
         {
             ext: ".csv", label: "CSV (.csv)", icon: "file alternate outline",
@@ -514,35 +523,19 @@ var SheetsIO = (function () {
             OfficeApp.toast("Import failed: " + msg, "error");
         });
     }
-    // server-side real-text PDF: posts the client-computed print model
-    // (formatted display strings + styles) instead of the raw workbook,
-    // since formula evaluation lives in this client
     function exportPdf() {
-        if (!OfficePlatform.requireBackend("PDF export")) return;
         var defName = OfficeApp.stripExt(OfficeApp.getFileName() || "New Spreadsheet.xlsx") + ".pdf";
         OfficePlatform.pickSave({ defaultName: defName, ext: ".pdf", memoryKey: "export" }, function (file) {
             var fp = file.filepath;
-            OfficeApp.showBusy("Exporting PDF...");
-            var model;
-            try {
-                model = Core.buildPrintModel();
-            } catch (e) {
-                OfficeApp.hideBusy();
-                OfficeApp.toast("Export failed: " + e.message, "error");
-                return;
-            }
-            OfficeApp.agirunLarge(CONVERT_BACKEND, {
-                action: "export-pdf",
-                dest: fp,
-                data: JSON.stringify(model)
-            }, "data", function () {
-                OfficeApp.hideBusy();
+            var prog = OfficeApp.showProgress({ title: "Exporting PDF", anchor: "#shGridWrap" });
+            savePdfTo(fp, function () {
+                prog.close();
                 OfficeApp.setStatus("Exported " + OfficeApp.basename(fp));
                 OfficeApp.toast("Exported " + OfficeApp.basename(fp));
-            }, function (errmsg) {
-                OfficeApp.hideBusy();
-                OfficeApp.toast("Export failed: " + errmsg, "error");
-            }, 180000);
+            }, function (msg) {
+                prog.close();
+                OfficeApp.toast("Export failed: " + msg, "error");
+            }, prog);
         });
     }
 

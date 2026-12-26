@@ -7,7 +7,8 @@
     both need the same answers to the same questions: which font a PDF can
     show a character in, where the browser put a line of text and its
     baseline, how a picture gets embedded once, and what to do with the one
-    element nothing else can express.
+    element nothing else can express. Sheets (sheets/sheets_pdf.js) lays out
+    its own pages and takes only the fonts and the pictures of text.
 
     The notes on each part were written for Slides and still hold word for
     word for Docs; "slide" there reads as "page".
