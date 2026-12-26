@@ -78,6 +78,10 @@ func TestDirectModeRedirects(t *testing.T) {
 		{"/app/ghost/", "alice", "http://nas.local:8081/start?a=1", http.StatusFound},
 		{"/app/ghost/start?a=1", "alice", "http://nas.local:8081/start?a=1", http.StatusFound},
 		{"/app/ghost/post/5?x=y", "alice", "http://nas.local:8081/post/5?x=y", http.StatusFound},
+		{"/app/ghost/files/a%23b", "alice", "http://nas.local:8081/files/a%23b", http.StatusFound},
+		{"/app/ghost/what%3F%20now?q=%23", "alice", "http://nas.local:8081/what%3F%20now?q=%23", http.StatusFound},
+		{"/app/ghost/a%2Fb", "alice", "http://nas.local:8081/a%2Fb", http.StatusFound},
+		{"/app/ghost/%2Fevil.example/", "alice", "http://nas.local:8081/%2Fevil.example/", http.StatusFound},
 		{"/app/ghost//evil.example/", "alice", "http://nas.local:8081/", http.StatusFound},
 		{"/app/ghost/", "bob", "", http.StatusForbidden},
 	}
