@@ -207,26 +207,27 @@ func makePlan(content string, app *App, place Place, around surroundings, lang s
 func (plan *Plan) planPorts(p *project, services map[string]*yaml.Node, around surroundings, lang string) {
 	ports := p.ports()
 
-	//The same number for tcp and udp stays one number
+	//The same mapping for tcp and udp stays one number. Services that ask for
+	//the same number otherwise get one each
+	mapping := func(port *portEntry) string { return port.service + "/" + port.target + "/" + port.wanted() }
 	protocols := map[string][]string{}
 	for _, port := range ports {
-		wanted := port.wanted()
-		protocols[wanted] = append(protocols[wanted], port.protocol)
+		protocols[mapping(port)] = append(protocols[mapping(port)], port.protocol)
 	}
 	given := map[string]bool{}
 	chosen := map[string]string{}
 	for _, port := range ports {
-		wanted := port.wanted()
-		if _, done := chosen[wanted]; done {
+		group := mapping(port)
+		if _, done := chosen[group]; done {
 			continue
 		}
-		first, last, _ := portRange(wanted)
+		first, last, _ := portRange(port.wanted())
 		start := freePort(first, func(candidate int) bool {
 			for number := candidate; number <= candidate+last-first; number++ {
 				if number > 65535 {
 					return true
 				}
-				for _, protocol := range protocols[wanted] {
+				for _, protocol := range protocols[group] {
 					if given[portKey(number, protocol)] || around.portUser(number, protocol) != "" {
 						return true
 					}
@@ -241,17 +242,17 @@ func (plan *Plan) planPorts(p *project, services map[string]*yaml.Node, around s
 				value += "-" + strconv.Itoa(start+last-first)
 			}
 			for number := start; number <= start+last-first; number++ {
-				for _, protocol := range protocols[wanted] {
+				for _, protocol := range protocols[group] {
 					given[portKey(number, protocol)] = true
 				}
 			}
 		}
-		chosen[wanted] = value
+		chosen[group] = value
 	}
 	for _, port := range ports {
 		plan.Ports = append(plan.Ports, PortField{
 			Key: port.key, Service: port.service, Target: port.target, Protocol: port.protocol,
-			Wanted: port.wanted(), Value: chosen[port.wanted()],
+			Wanted: port.wanted(), Value: chosen[mapping(port)],
 			Description: describe(services[port.service], "ports", port.target, lang),
 		})
 	}

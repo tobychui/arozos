@@ -85,6 +85,26 @@ func TestPortListening(t *testing.T) {
 	}
 }
 
+func TestPlanPortsOfSeveralServices(t *testing.T) {
+	content := "name: two\nservices:\n" +
+		"  web: {image: x, ports: ['80', '9000:90', '53:53']}\n" +
+		"  api: {image: x, ports: ['80', '9000:90', '53:53/udp']}\n" +
+		"x-casaos: {title: Two}\n"
+	plan := planFor(t, content, testPlace(t), emptyServer(nil))
+	got := map[string]string{}
+	for _, port := range plan.Ports {
+		got[port.Key] = port.Value
+	}
+	want := map[string]string{
+		"web/80/tcp": "80", "api/80/tcp": "8080",
+		"web/90/tcp": "9000", "api/90/tcp": "9001",
+		"web/53/tcp": "53", "api/53/udp": "53", //Different protocols do not clash
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ports = %v\nwant %v", got, want)
+	}
+}
+
 func TestPlanPorts(t *testing.T) {
 	content := service("ports: ['8080:8080', '6881:6881', '6881:6881/udp', '7000-7002:7000-7002', '80']") + "  port_map: 8080\n"
 	around := emptyServer(map[string]string{"8080/tcp": "ArozOS", "6881/udp": "torrent", "7001/tcp": "x"})
