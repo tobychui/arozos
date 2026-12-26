@@ -1,0 +1,102 @@
+/*
+    Agents: a conversation, over a WebSocket
+
+    Connect to /system/ajgi/interface?script=Agents/backend/agent.agi and send
+
+        {type: "start", ticket, session, private, skills, messages}
+
+        ticket    from api.agi (action "ticket"). Other sites can open a
+                  WebSocket with the user's cookies but cannot read a ticket.
+        session   id of a saved conversation to go on with, or null
+        private   true for a private session; skills then lists the ones
+                  it may use and messages is its conversation so far
+
+    The conversation itself is in lib/agent.js, with the messages that follow.
+    The VM, and with it the state of the shell, lives as long as the
+    connection.
+*/
+
+requirelib("websocket");
+requirelib("filelib");
+requirelib("appdata");
+requirelib("llm");
+requirelib("http");
+
+includes("lib/store.js");
+includes("lib/guard.js");
+includes("lib/approval.js");
+includes("lib/mcp.js");
+includes("lib/tools.js");
+includes("lib/settings.js");
+includes("lib/web.js");
+includes("lib/search.js");
+includes("lib/convert.js");
+includes("lib/prompt.js");
+includes("lib/access.js");
+includes("lib/agent.js");
+
+(function () {
+    if (!websocket.upgrade(1800)) {
+        sendResp("WebSocket upgrade failed");
+        return;
+    }
+
+    function refuse(text) {
+        websocket.send(JSON.stringify({type: "turn-end", reason: "fatal", error: text}));
+        websocket.close();
+    }
+
+    var start = null, raw = websocket.read(30000);
+    try { start = JSON.parse(raw); } catch (e) { start = null; }
+    if (!start || start.type !== "start") { refuse("Invalid request"); return; }
+    if (!AgentAccess.useTicket(start.ticket)) { refuse("This page is out of date, please reload it"); return; }
+
+    var scope = (function () { return this; })();
+    var files = filelib, docs = appdata, readPage = http.readPage, request = http.request, load = requirelib;
+
+    var env = {
+        llm: llm,
+        fs: files,
+        store: AgentStore.create(files, AgentStore.shipped(docs)),
+        start: start,
+        user: USERNAME,
+        admin: userIsAdmin() === true,
+        terminal: AgentAccess.canUseTerminal(),
+        readPage: function (url, options) { return readPage(url, options); },
+        request: function (options) { return request(options); },
+        readDocs: function () { return docs.readFile("Terminal/docs/api.json"); },
+
+        // From here on the shell and the tools get libraries that hide the
+        // other conversations; env.store keeps the real one.
+        guard: function (readable) {
+            var g = AgentGuard.create(files, readable);
+            env.fs = g.fs;
+            requirelib = g.requirelib(load, scope);
+            requirelib("filelib");
+            return g;
+        },
+
+        connectTerminal: function (o) {
+            includes("../../Terminal/backend/mcp/server.js");
+            TermMCP.loadShell("../../Terminal/backend/shell/");
+            var server = TermMCP.create({
+                fs: env.fs, user: USERNAME, cwd: o.cwd, maxOutput: 12000,
+                onOutput: o.onOutput, interrupted: o.interrupted
+            });
+            var client = AgentMCP.connect(function (msg) { return server.handle(msg); });
+            client.shell = server.shell;
+            client.cwd = server.cwd;
+            client.displayCwd = server.displayCwd;
+            client.resolve = function (p) { return server.shell().resolve(p); };
+            return client;
+        }
+    };
+
+    AgentCore.serve({
+        send: function (text) { return websocket.send(text); },
+        read: function (ms) { return websocket.read(ms); },
+        available: function () { return websocket.available(); },
+        isClosed: function () { return websocket.isClosed(); }
+    }, env);
+    websocket.close();
+})();

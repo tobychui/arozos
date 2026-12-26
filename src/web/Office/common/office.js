@@ -326,7 +326,57 @@ var OfficeApp = (function () {
     // the document an app was asked to open is on screen
     function documentLoaded() {
         splashDone();
+        jobSettled("");
     }
+
+    /* ---------- a job for another page ----------
+       <app>/index.html?job=convert#[{filepath, filename}] in a frame: the
+       page around it (the Agents app) wants the file in another format and
+       nobody looks at this window. So it keeps no drafts and no recent
+       files, and what would be shown or asked is an answer to that page:
+
+           frame.contentWindow.OfficeApp.convertTo(dest, done(notes), fail(msg))
+
+       notes lists what the format could not hold. */
+    var job = /[?&]job=convert(&|$)/.test(window.location.search) ?
+        { state: "loading", error: "", waiting: [] } : null;
+    function jobSettled(error) {
+        if (!job || job.state !== "loading") return;
+        job.state = error ? "failed" : "loaded";
+        job.error = error;
+        job.waiting.splice(0).forEach(function (f) { f(); });
+    }
+    // fonts and pictures still arrive after the document opened, and the
+    // exporters measure the page: wait for them, but not for ever
+    function whenDrawn(fn) {
+        var until = now() + 10000;
+        (function look() {
+            var busy = (document.fonts && document.fonts.status === "loading") ||
+                [].some.call(document.images, function (i) { return !i.complete; });
+            if (busy && now() < until) setTimeout(look, 100);
+            else setTimeout(fn, 100);
+        })();
+    }
+    function convertTo(dest, done, fail) {
+        if (!job) { fail("this window belongs to a person"); return; }
+        if (job.state === "loading") {
+            job.waiting.push(function () { convertTo(dest, done, fail); });
+            return;
+        }
+        if (job.state === "failed") { fail(job.error); return; }
+        whenDrawn(function () {
+            var ext = extOf(dest);
+            if (ext === cfg.extension) {
+                writeNative(dest, function () { done([]); }, fail);
+                return;
+            }
+            var fmt = findSaveFormat(ext, false);
+            if (!fmt) { fail(cfg.appName + " cannot write " + (ext || "this format")); return; }
+            var notes = (formatReasons(fmt) || []).concat(fmt.loses ? fmt.loses() : []);
+            fmt.save(dest, basename(dest), function () { done(notes); }, fail);
+        });
+    }
+
     // say msg on the splash and let it paint before fn does synchronous work
     // (laying out a long document); without a splash fn just runs
     function splashStep(msg, fn) {
@@ -341,6 +391,7 @@ var OfficeApp = (function () {
     }
 
     function setStatus(msg, type, timeout) {
+        if (type === "error") jobSettled(msg);
         if (splashActive()) {
             if (type === "error") splashDone();
             else OfficeSplash.status(msg);
@@ -367,6 +418,7 @@ var OfficeApp = (function () {
         return "officeDraft_" + cfg.appType + "_" + (filepath || "untitled");
     }
     function saveDraft() {
+        if (job) return;
         try {
             var env = buildEnvelopeNoBump();
             var s = JSON.stringify({ t: now(), fp: filepath, fn: filename, env: env });
@@ -382,6 +434,7 @@ var OfficeApp = (function () {
         };
     }
     function clearDraft() {
+        if (job) return;    // it may belong to a window somebody works in
         try { localStorage.removeItem(draftKey()); } catch (e) { }
     }
     function pruneDrafts() {
@@ -400,6 +453,7 @@ var OfficeApp = (function () {
         } catch (e) { }
     }
     function checkDraft() {
+        if (job) return;
         var raw = null;
         try { raw = localStorage.getItem(draftKey()); } catch (e) { }
         if (!raw) return;
@@ -446,7 +500,7 @@ var OfficeApp = (function () {
         return getSetting("recent", []);
     }
     function addRecent(fp, fn) {
-        if (!OfficePlatform.tracksRecents()) return;
+        if (job || !OfficePlatform.tracksRecents()) return;
         var list = getRecents().filter(function (r) { return r.fp !== fp; });
         list.unshift({ fp: fp, fn: fn, t: now() });
         setSetting("recent", list.slice(0, RECENT_MAX));
@@ -1765,6 +1819,7 @@ var OfficeApp = (function () {
     /* ---------- dialogs / toasts / context menu ---------- */
     function dialog(opt) {
         splashDone();   // a question for the person: nothing may cover it
+        jobSettled((opt.title || "This file") + " - open it in " + cfg.appName + " to answer");
         var $ov = $('<div class="of-dialog-overlay"></div>');
         var $dl = $('<div class="of-dialog"></div>');
         if (opt.wide) $dl.addClass("wide");
@@ -1835,7 +1890,7 @@ var OfficeApp = (function () {
         return d;
     }
     function toast(msg, type, ms) {
-        if (type === "error") splashDone();
+        if (type === "error") { splashDone(); jobSettled(msg); }
         var $h = $(".of-toast-holder");
         if (!$h.length) { $h = $('<div class="of-toast-holder"></div>'); $("body").append($h); }
         var $t = $('<div class="of-toast"></div>').text(msg);
@@ -2069,9 +2124,9 @@ var OfficeApp = (function () {
         }
 
         // autosave + unload guard
-        autosaveTimer = setInterval(autosaveTick, AUTOSAVE_INTERVAL);
+        if (!job) autosaveTimer = setInterval(autosaveTick, AUTOSAVE_INTERVAL);
         window.addEventListener("beforeunload", function (e) {
-            if (dirty) {
+            if (dirty && !job) {
                 saveDraft();
                 e.preventDefault();
                 e.returnValue = "";
@@ -2299,6 +2354,7 @@ var OfficeApp = (function () {
         save: save,
         saveAs: saveAs,
         exportFormat: exportFormat,
+        convertTo: convertTo,
         print: printDoc,
         // ask before the window closes: done() = it may, cancelled() = kept
         requestClose: requestClose,

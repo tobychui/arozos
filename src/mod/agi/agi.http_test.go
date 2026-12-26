@@ -384,6 +384,36 @@ func TestHTTPLibLocalNetwork(t *testing.T) {
 	}
 }
 
+// readPage keeps administrators off the local network too, unless the script
+// asks for it
+func TestHTTPLibReadPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<title>T</title><h1>Internal</h1>")
+	}))
+	defer srv.Close()
+	cases := []struct {
+		name  string
+		admin bool
+		call  string
+		want  string
+	}{
+		{"user", false, `http.readPage(URL)`, errNamePermission},
+		{"user who asks", false, `http.readPage(URL, {local: true})`, errNamePermission},
+		{"administrator", true, `http.readPage(URL)`, errNamePermission},
+		{"administrator who asks", true, `http.readPage(URL, {local: true})`, "read"},
+		{"bad address", true, `http.readPage("ftp://example.com")`, errNameHTTP},
+		{"no address", true, `http.readPage()`, errNameHTTP},
+		{"bad option", true, `http.readPage(URL, {timeout: "x"})`, errNameHTTP},
+	}
+	for _, c := range cases {
+		got := runHTTPScript(t, httpTestUser(t, c.admin), srv.URL, `var p = `+c.call+`; if (p.text === "# Internal" && p.title === "T" && p.ok && p.format === "markdown") throw {name: "read", message: ""}`)
+		if !strings.HasPrefix(got, c.want+": ") {
+			t.Errorf("%s: got %q, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 // A script running without a user is refused the local network too, rather
 // than trusted.
 func TestHTTPLibLocalNetworkWithoutUser(t *testing.T) {

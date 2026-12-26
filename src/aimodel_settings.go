@@ -11,8 +11,8 @@ import (
 	AI Model Settings Manager
 
 	Registers the "AI Model" tab in System Settings > AI Integration and
-	exposes the admin-only endpoints used to configure the AI endpoint
-	(OpenAI- or Anthropic-compatible), the global API key, per-model pricing,
+	exposes the admin-only endpoints used to configure the AI server (OpenAI
+	compatible, LM Studio, OpenAI / Codex or Anthropic), the global API key, per-model pricing,
 	a usage quota and to view / reset the aggregated token & cost metrics.
 
 	The AGI "aimodel" library (mod/agi/agi.aimodel.go) consumes the same
@@ -35,7 +35,7 @@ func AIModelSettingInit() {
 	//Register the settings tab in the "AI Integration" group.
 	registerSetting(settingModule{
 		Name:         "AI Model",
-		Desc:         "Configure an OpenAI / Anthropic compatible endpoint, pricing, quota and view token usage",
+		Desc:         "Connect Ollama, LM Studio, OpenAI, Claude or another AI server, set prices and limits and see the token usage",
 		IconPath:     "SystemAO/system_setting/img/ai.svg",
 		Group:        "AInteg",
 		StartDir:     "SystemAO/advance/aimodel.html",

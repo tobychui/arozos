@@ -212,9 +212,10 @@ func TestLLMDoStreamRequestFlow(t *testing.T) {
 	g.Option.UserHandler.GetDatabase().Write(llmDBTable, "config", LLMConfig{Endpoint: srv.URL, DefaultModel: "m", APIFormat: "openai", Currency: "USD"})
 
 	var content, reasoning strings.Builder
-	resp, err := g.llmDoStreamRequest("", []llm.Message{{Role: "user", Content: "hi"}}, llmCallOptions{}, func(d llm.StreamDelta) {
+	resp, err := g.llmDoStreamRequest("", []llm.Message{{Role: "user", Content: "hi"}}, llmCallOptions{}, func(d llm.StreamDelta) bool {
 		content.WriteString(d.Content)
 		reasoning.WriteString(d.Reasoning)
+		return true
 	})
 	if err != nil {
 		t.Fatalf("llmDoStreamRequest error: %v", err)
@@ -448,6 +449,57 @@ func TestHandleAIModelConfigMaskingAndKeyRetention(t *testing.T) {
 
 // ─── JS object exposure ─────────────────────────────────────────────────────
 
+// The settings page offers four kinds of servers; anything else is refused,
+// and a test of another server does not hand it the key of the saved one
+func TestAIModelServerKinds(t *testing.T) {
+	g := dbGateway(t)
+	post := func(handler http.HandlerFunc, form url.Values) string {
+		req := httptest.NewRequest("POST", "/system/aimodel/x", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return rec.Body.String()
+	}
+	for _, format := range []string{"lmstudio", "openai-responses", "anthropic", "openai"} {
+		post(g.HandleAIModelConfig, url.Values{"endpoint": {"http://x"}, "apiFormat": {format}, "apikey": {"saved-key"}})
+		post(g.HandleAIModelConfig, url.Values{"endpoint": {"http://x"}, "apiFormat": {"something"}})
+		if cfg := g.getLLMConfig(); cfg.APIFormat != format || cfg.APIKey != "saved-key" {
+			t.Errorf("%s: %+v", format, cfg)
+		}
+	}
+
+	keys := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if r.URL.Path == "/api/v1/models" {
+			io.WriteString(w, `{"models":[{"type":"llm","key":"local-model"},{"type":"embedding","key":"embed"}]}`)
+		} else if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"gpt-image-9","created":3},{"id":"gpt-codex","created":2}]}`)
+		} else {
+			io.WriteString(w, `{"model":"gpt-codex","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Hello"}]}],"usage":{"input_tokens":7,"output_tokens":2,"total_tokens":9}}`)
+		}
+	}))
+	defer srv.Close()
+	if got := post(g.HandleAIModelTest, url.Values{"endpoint": {srv.URL}, "apiFormat": {"lmstudio"}, "clearkey": {"true"}}); !strings.Contains(got, `"models":["local-model"]`) {
+		t.Errorf("LM Studio: %s", got)
+	}
+	if got := post(g.HandleAIModelTest, url.Values{"endpoint": {srv.URL + "/v1"}, "apiFormat": {"openai-responses"}, "apikey": {"new-key"}, "clearkey": {"true"}}); !strings.Contains(got, `"models":["gpt-codex"]`) {
+		t.Errorf("OpenAI: %s", got)
+	}
+	if strings.Join(keys, "|") != "/api/v1/models |/v1/models Bearer new-key" {
+		t.Errorf("keys sent: %q", keys)
+	}
+	if g.getLLMConfig().APIKey != "saved-key" {
+		t.Errorf("a test changed the saved key")
+	}
+
+	//and a script can use such a server for one call
+	resp, err := g.llmDoRequest("gpt-codex", []llm.Message{{Role: "user", Content: "hi"}}, llmCallOptions{Endpoint: srv.URL + "/v1", APIFormat: "openai-responses"})
+	if err != nil || llmExtractContent(resp) != "Hello" || g.getLLMMetrics().TotalTokens != 9 {
+		t.Errorf("%v %+v", err, resp)
+	}
+}
+
 func TestInjectLLMLib_JSObjectExposed(t *testing.T) {
 	g := minimalGateway()
 	vm := otto.New()
@@ -463,5 +515,85 @@ func TestInjectLLMLib_JSObjectExposed(t *testing.T) {
 		if s != "function" {
 			t.Errorf("llm.%s should be a function, got %q", method, s)
 		}
+	}
+}
+
+// ─── tool calls and stopping a stream ────────────────────────────────────────
+
+func runLLMScript(t *testing.T, g *Gateway, script string) string {
+	t.Helper()
+	vm := otto.New()
+	g.injectLLMFunctions(&static.AgiLibInjectionPayload{VM: vm, User: &user.User{Username: "tester"}})
+	v, err := vm.Run(script)
+	if err != nil {
+		t.Fatalf("script error: %v", err)
+	}
+	return v.String()
+}
+
+func TestLLMToolCallLoop(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"reasoning_effort":"low"`) {
+			t.Errorf("reasoning effort missing: %s", body)
+		}
+		if requests == 1 {
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"add","arguments":"{\"a\":17,\"b\":25}"}}]}}]}`)
+			return
+		}
+		if !strings.Contains(string(body), `"tool_call_id":"c1"`) || !strings.Contains(string(body), `"content":"42"`) {
+			t.Errorf("tool result missing: %s", body)
+		}
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"It is 42."}}]}`)
+	}))
+	defer srv.Close()
+	g := dbGateway(t)
+	g.Option.UserHandler.GetDatabase().Write(llmDBTable, "config", LLMConfig{Endpoint: srv.URL, DefaultModel: "m"})
+
+	got := runLLMScript(t, g, `
+		var opt = {tools: [{type: "function", function: {name: "add", parameters: {type: "object"}}}], reasoning_effort: "low"};
+		var messages = [{role: "user", content: "17 + 25?"}];
+		var reply = llm.request(messages, opt).choices[0].message;
+		var args = JSON.parse(reply.tool_calls[0].function.arguments);
+		messages.push(reply, {role: "tool", tool_call_id: reply.tool_calls[0].id, content: String(args.a + args.b)});
+		llm.request(messages, opt).choices[0].message.content;`)
+	if got != "It is 42." {
+		t.Errorf("final answer = %q", got)
+	}
+}
+
+func TestLLMStreamStoppedByCallback(t *testing.T) {
+	for _, tc := range []struct{ name, first, script, want string }{
+		{"after a delta", "data: {\"choices\":[{\"delta\":{\"content\":\"one\"}}]}\n\n",
+			`var r = llm.streamRequest([], {}, function (d) { return d.content !== "one"; });`, "cancelled one"},
+		{"by a tick, before any answer", "",
+			`var n = 0; var r = llm.streamRequest([], {tick_ms: 1}, function (d) { return ++n < 3; });`, "cancelled "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gone := make(chan bool, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				io.ReadAll(r.Body)
+				io.WriteString(w, tc.first)
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					gone <- true
+				case <-time.After(5 * time.Second):
+					gone <- false
+				}
+			}))
+			defer srv.Close()
+			g := dbGateway(t)
+			g.Option.UserHandler.GetDatabase().Write(llmDBTable, "config", LLMConfig{Endpoint: srv.URL, DefaultModel: "m"})
+			got := runLLMScript(t, g, tc.script+` r.choices[0].finish_reason + " " + r.choices[0].message.content;`)
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+			if !<-gone {
+				t.Error("the request to the endpoint was not cancelled")
+			}
+		})
 	}
 }

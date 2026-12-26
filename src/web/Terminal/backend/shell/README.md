@@ -18,9 +18,11 @@ the user's virtual file system.
 | `procs.js` | uptime, ps, top and neofetch (on `sysinfo`; the process list is for administrators) |
 | `accounts.js` | passwd, chpasswd, adduser, deluser (on the AGI account functions) |
 
-A new applet file must be added in two places: the `includes()` list in
-`../session.agi` and `terminalShellFiles` in
-`src/mod/agi/agi.terminal_shell_test.go`. Run the tests with
+A new applet file must be added in three places: the `includes()` list in
+`../session.agi`, `terminalShellFiles` in
+`src/mod/agi/agi.terminal_shell_test.go` and `TermMCP.shellFiles` in
+`../mcp/server.js`, which offers this shell to AI agents as the MCP tool
+`bash` (the Agents app, and `../mcp.agi` for other MCP clients). Run the tests with
 `go test -run TestTerminalShell ./mod/agi/` from `src/`.
 
 ## The terminal

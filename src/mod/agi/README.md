@@ -18,7 +18,8 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 
 ## AGI Version
 
-- Runtime version: `4.3` (`AgiVersion` in `agi.go`)
+- Runtime version: `4.5` (`AgiVersion` in `agi.go`)
+- 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`). 4.4 is the version of the backup library on the master branch.
 - 4.3 added `changeUserPassword`, `sysinfo.getHostInfo`, `sysinfo.getSystemLoad` and `sysinfo.getProcesses`, and made the group of `createUser` optional.
 - 4.2 added the server side file operations `filelib.copy`, `rename`, `readRange`, `appendFile`, `setMtime` and `sha256`, and the `showHidden` argument of `filelib.readdir`.
 - 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` and `downloader` libraries and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text, and added the built-ins of newer JavaScript, such as `Map`, `Set`, `Array.from` and `padStart` (see [JavaScript language](#javascript-language)).
@@ -391,7 +392,7 @@ Registered library IDs:
 - `sysinfo`
 - `ziplib` (includes 7z support via `ziplib.extract7zFile`, `ziplib.list7zFileContents`, etc., and reads RAR archives)
 - `sqlite` (SQLite database access — not available on linux/mipsle or windows/arm/386)
-- `llm` (OpenAI / Anthropic LLM chat: text & file based, with pricing & quota)
+- `llm` (LLM chat with Ollama, LM Studio, OpenAI, Anthropic ...: text & file based, with pricing & quota)
 - `cnn` (CXNNAIO vision inference: classification, detection, segmentation, pose, oriented detection, face analysis)
 - `ocr` (read the text in pictures with the embedded Tesseract engine: no install on the host, languages managed by administrators)
 - `sharedspace` (multi-user collaboration spaces: texts / images / files / documents, ACLs, persistence)
@@ -725,6 +726,27 @@ Convenience helpers built on `http.request` (all return the response object):
 `http.delete(url, headers)`,
 `http.postForm(url, formObject, headers)` and
 `http.postJSON(url, object, headers)`.
+
+### `http.readPage(url, options)`
+Reads a web page as text. HTML is turned into Markdown with its links, without
+menus, forms and hidden parts, and the character set is worked out. Scripts of
+the page do not run, so a page built in the browser may come out nearly empty.
+
+| Option | Description |
+|--------|-------------|
+| `timeout` | Seconds for the whole reply (default 20, at most 120) |
+| `maxBytes` | How much of the page is read (default 3 MB, at most 16 MB) |
+| `local` | `true` lets an administrator's script reach the local network, which this function otherwise refuses for everyone |
+
+Returns `{url, ok, status, contentType, title, description, format, text, size,
+truncated}`: `url` is the address after redirects, `format` is `"markdown"`,
+`"text"` (sent as it is, such as JSON) or `"binary"` (`text` is empty then) and
+`truncated` tells that the page was longer than `maxBytes`. A request without a
+reply throws `HTTPError`.
+```javascript
+var page = http.readPage("https://example.com");
+if (page.ok) sendResp(page.title + "\n\n" + page.text);
+```
 
 ### `http.get(url, headers)`
 `headers` is optional. Returns the response body string; throws `HTTPError`
@@ -1271,12 +1293,12 @@ Load:
 requirelib("llm");
 ```
 
-The `llm` library connects to any OpenAI-compatible or Anthropic endpoint
-configured by an admin in **System Settings > AI Integration > AI Model**
+The `llm` library connects to the AI server (Ollama or another
+OpenAI-compatible one, LM Studio, OpenAI or Anthropic) configured by an admin in **System Settings > AI Integration > AI Model**
 (the settings tab and its `/system/aimodel/...` routes kept their original
 "AI Model" name; only the requirelib identifier changed from `aimodel` to
 `llm`). Per-model pricing and an optional token/cost quota are also defined
-there. The wire-protocol logic (OpenAI / Anthropic request building and
+there. The wire-protocol logic (request building and
 response parsing) lives in the standalone `mod/aiservers/llm` Go package.
 
 ### `llm.chat(prompt, options)` → string
@@ -1331,9 +1353,9 @@ sendResp(resp.choices[0].message.content);
 
 When the model exposes its chain-of-thought, `choices[0].message.reasoning_content`
 carries that "thinking" text separately from the answer (`content`). It is
-populated from DeepSeek's `reasoning_content`, OpenRouter's `reasoning` or
-Anthropic `thinking` content blocks, and is an empty string for models that do
-not return reasoning.
+populated from DeepSeek's `reasoning_content`, OpenRouter's `reasoning`,
+Anthropic `thinking` content blocks or OpenAI's reasoning summaries, and is an
+empty string for models that do not return reasoning.
 
 ### `llm.streamRequest(messages, options, onDelta)` → object
 Like `llm.request()` but streams the completion: `onDelta` is called for every
@@ -1359,6 +1381,44 @@ websocket.send(JSON.stringify({ type: "done", usage: resp.usage }));
 
 Token usage is recorded against the metrics/quota board exactly as for a
 non-streaming call.
+
+Return `false` from the callback to stop the generation. The call then returns
+what had arrived, with `finish_reason` `"cancelled"`. While the model writes a
+tool call the delta also has `tool: { index, name, arguments }`, the next piece
+of it.
+
+### Tool calls and thinking levels
+
+With the `tools` option the model may answer with `tool_calls` instead of (or
+along with) text. Run them, add the reply and one `tool` message per call to the
+conversation, and ask again:
+
+```javascript
+requirelib("llm");
+var tools = [{ type: "function", function: {
+    name: "add", description: "Add two numbers",
+    parameters: { type: "object", properties: { a: { type: "number" }, b: { type: "number" } }, required: ["a", "b"] }
+}}];
+var messages = [{ role: "user", content: "What is 17 + 25? Use the tool." }];
+var reply = llm.request(messages, { tools: tools, reasoning_effort: "low" }).choices[0].message;
+while (reply.tool_calls) {
+    messages.push(reply);
+    for (var i = 0; i < reply.tool_calls.length; i++) {
+        var call = reply.tool_calls[i];
+        var args = JSON.parse(call.function.arguments);   // written by the model: may be invalid
+        messages.push({ role: "tool", tool_call_id: call.id, content: String(args.a + args.b) });
+    }
+    reply = llm.request(messages, { tools: tools }).choices[0].message;
+}
+sendResp(reply.content);
+```
+
+Push the reply as it came: with Anthropic or OpenAI's Responses API its
+`provider_content` holds the signed or encrypted thinking, which they want back
+unchanged. Delete the field when you edit the conversation before it.
+
+A thinking level the endpoint refuses is lowered or left out instead of failing;
+`reasoning_ignored: true` in the response says that it was left out.
 
 ### `llm.usage()` → object
 Returns accumulated token / cost metrics across all models.
@@ -1414,9 +1474,24 @@ All functions that accept `options` support the following fields (all optional):
 | `system` | string | System prompt (prepended as a `system` role message) |
 | `endpoint` | string | Override the global endpoint URL |
 | `apikey` | string | Override the global API key |
-| `apiFormat` | string | Wire format: `"openai"` (default) or `"anthropic"` |
+| `apiFormat` | string | Kind of server, see below. Left out, the configured one is used |
 | `temperature` | number | Sampling temperature |
 | `max_tokens` | number | Maximum tokens to generate |
+| `tools` | object[] | Tools the model may call, in the OpenAI format `{type: "function", function: {name, description, parameters}}`, for every kind of server |
+| `tool_choice` | string | `"auto"` (default), `"none"` or `"required"` |
+| `reasoning_effort` | string | How much a thinking model thinks: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`; the model's default when left out |
+| `tick_ms` | number | `llm.streamRequest` only: also call `onDelta` with an empty delta this often (50 ms or more), so a script can stop a model that has not answered yet |
+
+Kinds of servers (`apiFormat`):
+
+| Value | Server |
+|-------|--------|
+| `"openai"` | Anything that speaks OpenAI's Chat Completions: Ollama, llama.cpp, vLLM, OpenRouter and others (default) |
+| `"lmstudio"` | LM Studio, `http://localhost:1234/v1`. Lists only models that can chat, the loaded ones first |
+| `"openai-responses"` | OpenAI itself (GPT and Codex models) through its Responses API, `https://api.openai.com/v1`, with an API key. Replies are not stored there |
+| `"anthropic"` | Anthropic (Claude), `https://api.anthropic.com` |
+
+Messages, tools and replies look the same for all of them.
 
 ## cnn API
 

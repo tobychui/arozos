@@ -95,7 +95,7 @@ Back to the README: [English](README.md) | [繁體中文](README-zh-TW.md) | [De
 
 ## AI
 
-<img src="docs/img/shots/ai-chat.webp" alt="AI Chat and AI Model settings" width="100%">
+<img src="docs/img/shots/agents.webp" alt="Agents" width="100%">
 
 ## Makers and Developers
 

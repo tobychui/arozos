@@ -1,0 +1,135 @@
+/*
+    Agents: everything around a conversation
+
+    POST {action: "...", ...} as JSON; the answer is {ok: true, ...} or
+    {ok: false, error: "..."}.  Conversations run in agent.agi.
+*/
+
+includes("lib/access.js");
+includes("lib/store.js");
+
+(function () {
+    requirelib("filelib");
+    requirelib("appdata");
+    var store = AgentStore.create(filelib, AgentStore.shipped(appdata)), req = AgentAccess.requestBody();
+
+    // Skills of the app that need scripts are of no use without the Terminal
+    function skills() {
+        var can = AgentAccess.canUseTerminal();
+        return store.skills().filter(function (s) { return can || !s.scripts; });
+    }
+
+    function models() {
+        requirelib("llm");
+        var out = {fallback: "", list: [], error: ""}, seen = {};
+        function add(m) { if (m && !seen[m]) { seen[m] = true; out.list.push(m); } }
+        var conf = llm.models();
+        out.fallback = conf["default"] || "";
+        (conf.models || []).forEach(add);
+        try {
+            var live = llm.listModels();
+            (live.models || []).forEach(add);
+            if (live.error) out.error = String(live.error);
+        } catch (e) { out.error = AgentStore.errText(e); }
+        add(out.fallback);
+        out.list.sort();
+        return out;
+    }
+
+    var actions = {
+        // what the page needs to start; the models come later, since asking
+        // the AI server for them can take a while
+        init: function () {
+            return {
+                user: USERNAME, admin: userIsAdmin(), terminal: AgentAccess.canUseTerminal(),
+                settings: store.settings(), sessions: store.sessions(), skills: skills()
+            };
+        },
+        models: function () { return {models: models()}; },
+        ticket: function () { return {ticket: AgentAccess.newTicket()}; },
+        "upload-folder": function () { return {folder: store.uploadFolder(req["private"] === true)}; },
+
+        settings: function () { return {settings: store.settings()}; },
+        "save-settings": function () { return {settings: store.saveSettings(req.settings)}; },
+
+        sessions: function () { return {sessions: store.sessions()}; },
+        session: function () { return {session: store.loadSession(req.id)}; },
+        "update-session": function () { return {session: store.updateSession(req.id, req)}; },
+        "delete-session": function () { store.deleteSession(req.id); return {}; },
+        "import-sessions": function () {
+            // conversations of the AI Chat app, which kept them in the browser
+            var n = 0;
+            (req.sessions || []).slice(0, 500).forEach(function (c) {
+                var messages = (c.messages || []).filter(function (m) {
+                    return m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string";
+                }).map(function (m) {
+                    var o = {role: m.role, content: m.content};
+                    if (typeof m.reasoning === "string" && m.reasoning) o.reasoning = m.reasoning;
+                    if (m.role === "assistant") o.model = AgentStore.line(m.model, 200);
+                    return o;
+                });
+                if (!messages.length) return;
+                var t = typeof c.updated === "number" ? c.updated : Date.now() - n;
+                store.saveSession({
+                    meta: {id: store.newSessionId(), title: AgentStore.line(c.title, 120) || AgentStore.line(messages[0].content, 70),
+                        created: t, updated: t, model: "", renamed: true},
+                    body: {messages: messages}
+                });
+                n++;
+            });
+            return {imported: n};
+        },
+
+        memories: function () { return {memories: store.memories()}; },
+        memory: function () { return {memory: store.readMemory(req.id)}; },
+        "save-memory": function () {
+            var m = store.saveMemory({name: req.name, description: req.description, content: req.content});
+            // it was renamed
+            if (req.id && req.id !== m.id) { try { store.deleteMemory(req.id); } catch (e) { /* gone already */ } }
+            return {memory: m};
+        },
+        "delete-memory": function () { store.deleteMemory(req.id); return {}; },
+
+        // of a script that run.agi runs with this id
+        progress: function () {
+            var f = AgentAccess.progressFile(req.id), p = {};
+            // most scripts write none, and a read that fails lands in the log
+            if (f && filelib.fileExists(f)) { try { p = JSON.parse(filelib.readFile(f)); } catch (e) { /* half written */ } }
+            return {percent: typeof p.percentage === "number" ? p.percentage : null};
+        },
+        "stop-conversion": function () {
+            var f = AgentAccess.progressFile(req.id);
+            return {stopped: !!f && requirelib("ffmpeg") === true && ffmpeg.cancel(f) === true};
+        },
+
+        skills: function () { return {skills: skills()}; },
+        skill: function () {
+            var k = store.readSkill(req.id);
+            k.files = k.files.map(function (name) {
+                var f = {name: name, content: null};
+                try {
+                    var t = store.readSkillFile(k.id, name);
+                    if (t.length < 200000 && t.indexOf("\u0000") < 0) f.content = t;
+                } catch (e) { /* shown without its content */ }
+                return f;
+            });
+            return {skill: k};
+        },
+        "save-skill": function () {
+            return {skill: store.saveSkill({id: req.id, name: req.name, description: req.description, content: req.content, files: req.files})};
+        },
+        "delete-skill": function () { store.deleteSkill(req.id); return {}; },
+        "enable-skill": function () { store.enableSkill(req.id, req.enabled === true); return {skills: skills()}; }
+    };
+
+    var out;
+    try {
+        if (!req) throw new Error("Send a JSON object by POST");
+        if (!Object.prototype.hasOwnProperty.call(actions, req.action)) throw new Error("Unknown action");
+        out = actions[req.action]();
+        out.ok = true;
+    } catch (e) {
+        out = {ok: false, error: AgentStore.errText(e)};
+    }
+    sendJSONResp(JSON.stringify(out));
+})();

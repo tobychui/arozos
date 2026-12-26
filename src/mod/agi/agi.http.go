@@ -2,6 +2,7 @@ package agi
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/netguard"
+	"imuslab.com/arozos/mod/webpage"
 )
 
 /*
@@ -32,7 +34,8 @@ import (
 	function that lets a script pick the method, set arbitrary request headers,
 	send a raw / JSON / url-encoded form / binary (base64) body, use HTTP basic
 	auth, set a timeout and control redirect following, then read back the
-	status code, response headers and body of the reply.
+	status code, response headers and body of the reply. http.readPage(url)
+	reads a page as text, with HTML turned into Markdown (mod/webpage).
 
 	Scripts of users who are not administrators cannot reach the local
 	network: their requests go through guardedTransport, which refuses
@@ -91,6 +94,29 @@ type httpResponse struct {
 	Headers    map[string][]string `json:"headers"`    //Response headers
 	Body       string              `json:"body"`       //Response body (text, or base64 when responseType is "base64")
 	Error      string              `json:"error"`      //Kept for old scripts; a failed request throws, so always ""
+}
+
+// readPageOptions are the options of http.readPage
+type readPageOptions struct {
+	Timeout  float64 `json:"timeout"`  //Seconds for the whole reply, default 20, at most 120
+	MaxBytes int64   `json:"maxBytes"` //How much of the page to read, default 3 MB, at most 16 MB
+	Local    bool    `json:"local"`    //Let an administrator's script reach the local network
+}
+
+// readPage backs http.readPage. The local network is refused unless the
+// script asks for it, also for administrators: the address often comes from
+// somewhere else, such as a page read before.
+func readPage(address string, opt readPageOptions, allowPrivate bool) (*webpage.Page, error) {
+	if !(opt.Timeout > 0) {
+		opt.Timeout = 20
+	}
+	if opt.Timeout > 120 {
+		opt.Timeout = 120
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(opt.Timeout*float64(time.Second)))
+	defer cancel()
+	client := &http.Client{Transport: httpTransport(allowPrivate && opt.Local)}
+	return webpage.Read(ctx, client, address, webpage.Options{MaxBytes: opt.MaxBytes})
 }
 
 func (g *Gateway) HTTPLibRegister() {
@@ -241,6 +267,23 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 			return raise(err)
 		}
 		out, _ := json.Marshal(resp)
+		rv, _ := vm.ToValue(string(out))
+		return rv
+	})
+
+	//_http_readpage(url, optionsJSON) => the page as JSON string
+	vm.Set("_http_readpage", func(call otto.FunctionCall) otto.Value {
+		opt := readPageOptions{}
+		if s := getOttoStringArg(call, 1); s != "" && s != "undefined" {
+			if err := json.Unmarshal([]byte(s), &opt); err != nil {
+				return raise(errors.New("invalid options: " + err.Error()))
+			}
+		}
+		page, err := readPage(getOttoStringArg(call, 0), opt, allowPrivate)
+		if err != nil {
+			return raise(err)
+		}
+		out, _ := json.Marshal(page)
 		rv, _ := vm.ToValue(string(out))
 		return rv
 	})
@@ -456,6 +499,12 @@ func (g *Gateway) injectHTTPFunctions(payload *static.AgiLibInjectionPayload) {
 		//          username, password, timeout, followRedirect, responseType}
 		http.request = function(options){
 			return JSON.parse(_http_request(JSON.stringify(options || {})));
+		};
+
+		//http.readPage(url, {timeout, maxBytes, local}) => {url, ok, status, contentType,
+		//          title, description, format, text, size, truncated}
+		http.readPage = function(url, options){
+			return JSON.parse(_http_readpage(String(url), JSON.stringify(options || {})));
 		};
 
 		//Classic helpers. http.get / http.post now accept optional headers.

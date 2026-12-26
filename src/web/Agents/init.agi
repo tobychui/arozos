@@ -1,0 +1,23 @@
+/*
+    Agents: module registration
+
+    An AI agent with a terminal, files, AGI scripts, memories and skills.
+    The AI server is set in System Settings > AI Integration > AI Model.
+    See README.md.
+*/
+
+newDBTableIfNotExists("Agents");
+
+registerModule(JSON.stringify({
+    Name: "Agents",
+    Desc: "Chat with an AI agent that can use the terminal, your files, and what it learned before",
+    Group: "Office",
+    IconPath: "Agents/img/icon.svg",
+    Version: "1.0",
+    StartDir: "Agents/index.html",
+    SupportFW: true,
+    LaunchFWDir: "Agents/index.html",
+    InitFWSize: [1180, 760],
+    SupportEmb: false,
+    SupportedExt: []
+}));

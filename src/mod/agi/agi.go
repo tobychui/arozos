@@ -43,7 +43,7 @@ import (
 */
 
 var (
-	AgiVersion string = "4.3" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "4.5" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")

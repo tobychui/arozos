@@ -114,116 +114,118 @@
     <div class="aim-head">
         <div>
             <div class="aim-title">AI Model</div>
-            <div class="aim-sub">Connect AGI scripts to an OpenAI- or Anthropic-compatible model, set pricing &amp; quota, and track usage.</div>
+            <div class="aim-sub" locale="aim/subtitle">Connect ArozOS to an AI server, set prices and limits, and see how much is used. The Agents app and AGI scripts use this connection.</div>
         </div>
-        <div class="aim-badge"><span class="aim-dot" id="aim-conn-dot"></span><span id="aim-conn-text">Checking…</span></div>
+        <div class="aim-badge"><span class="aim-dot" id="aim-conn-dot"></span><span id="aim-conn-text" locale="aim/checking">Checking...</span></div>
     </div>
 
     <!-- Connection -->
     <div class="aim-card">
-        <div class="aim-card-title">Connection</div>
-        <div class="aim-card-desc">The endpoint and API key used by every AI request on this server.</div>
+        <div class="aim-card-title" locale="aim/conn/title">Connection</div>
+        <div class="aim-card-desc" locale="aim/conn/desc">The server and key used by every AI request of this ArozOS.</div>
         <div class="aim-row">
             <div class="aim-field">
-                <label>API Format</label>
+                <label for="aim-format" locale="aim/format">AI server</label>
                 <select id="aim-format">
-                    <option value="openai">OpenAI compatible</option>
-                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="openai" locale="aim/format/openai">OpenAI compatible (Ollama, llama.cpp ...)</option>
+                    <option value="lmstudio" locale="aim/format/lmstudio">LM Studio</option>
+                    <option value="openai-responses" locale="aim/format/openai-responses">OpenAI (GPT and Codex)</option>
+                    <option value="anthropic" locale="aim/format/anthropic">Anthropic (Claude)</option>
                 </select>
             </div>
             <div class="aim-field">
-                <label>Default Model</label>
-                <input type="text" id="aim-model" list="aim-modellist" placeholder="e.g. gpt-4o-mini">
+                <label for="aim-model" locale="aim/model">Default model</label>
+                <input type="text" id="aim-model" list="aim-modellist" locale-placeholder="aim/model/placeholder" placeholder="Test the connection to choose from a list">
                 <datalist id="aim-modellist"></datalist>
             </div>
         </div>
         <div class="aim-field">
-            <label>Endpoint Base URL</label>
-            <input type="text" id="aim-endpoint" placeholder="https://api.openai.com/v1">
-            <div class="hint" id="aim-endpoint-hint">The request path is appended automatically.</div>
+            <label for="aim-endpoint" locale="aim/endpoint">Address</label>
+            <input type="text" id="aim-endpoint" spellcheck="false">
+            <div class="hint" id="aim-endpoint-hint"></div>
         </div>
         <div class="aim-field">
-            <label>API Key</label>
-            <input type="password" id="aim-key" placeholder="sk-...">
-            <div class="hint"><span id="aim-key-hint"></span> Leave blank to keep the saved key.</div>
-            <label class="aim-checkbox" style="margin-top:7px;"><input type="checkbox" id="aim-clearkey"> Remove saved API key</label>
+            <label for="aim-key" locale="aim/key">API key</label>
+            <input type="password" id="aim-key" autocomplete="new-password">
+            <div class="hint"><span id="aim-key-hint"></span> <span id="aim-key-state"></span></div>
+            <label class="aim-checkbox" id="aim-clearkey-row" style="margin-top:7px;"><input type="checkbox" id="aim-clearkey"> <span locale="aim/key/remove">Remove the saved key</span></label>
         </div>
         <div class="aim-actions">
-            <button class="aim-btn primary" id="aim-save-conn">Save Connection</button>
-            <button class="aim-btn" id="aim-test">Test Connection</button>
-            <span class="aim-result" id="aim-test-result"></span>
+            <button class="aim-btn primary" id="aim-save-conn" locale="aim/conn/save">Save connection</button>
+            <button class="aim-btn" id="aim-test" locale="aim/conn/test">Test connection</button>
+            <span class="aim-result" id="aim-test-result" role="status"></span>
         </div>
     </div>
 
     <!-- Pricing -->
     <div class="aim-card">
-        <div class="aim-card-title">Per-Model Pricing</div>
-        <div class="aim-card-desc">Prices are per <b>1,000,000 tokens</b> in your chosen currency. Used to compute the cost below.</div>
+        <div class="aim-card-title" locale="aim/price/title">Price per model</div>
+        <div class="aim-card-desc" locale="aim/price/desc">Prices per <b>1,000,000 tokens</b> in your currency. The cost below is worked out from them.</div>
         <table class="aim-table">
-            <thead><tr><th>Model</th><th style="width:160px;">Input / 1M</th><th style="width:160px;">Output / 1M</th><th style="width:36px;"></th></tr></thead>
+            <thead><tr><th locale="aim/col/model">Model</th><th style="width:160px;" locale="aim/col/input">Input / 1M</th><th style="width:160px;" locale="aim/col/output">Output / 1M</th><th style="width:36px;"></th></tr></thead>
             <tbody id="aim-pricing-body"></tbody>
         </table>
         <div class="aim-actions" style="margin-top:12px;">
             <div class="aim-field" style="margin:0; width:110px;">
-                <input type="text" id="aim-currency" placeholder="USD" title="Currency label">
+                <input type="text" id="aim-currency" placeholder="USD" title="Currency" locale-title="aim/price/currency">
             </div>
-            <button class="aim-btn" id="aim-add-model">+ Add Model</button>
-            <button class="aim-btn" id="aim-import-models" style="display:none;">Import from endpoint</button>
-            <button class="aim-btn primary" id="aim-save-pricing">Save Pricing</button>
+            <button class="aim-btn" id="aim-add-model" locale="aim/price/add">Add model</button>
+            <button class="aim-btn" id="aim-import-models" style="display:none;" locale="aim/price/import">Add all models of the server</button>
+            <button class="aim-btn primary" id="aim-save-pricing" locale="aim/price/save">Save prices</button>
         </div>
     </div>
 
     <!-- Quota -->
     <div class="aim-card">
-        <div class="aim-card-title">Usage Quota</div>
-        <div class="aim-card-desc">Stop the system from spending beyond a budget. When a cap is reached, new AI requests are blocked until the window resets or the cap is raised.</div>
-        <label class="aim-checkbox" style="margin-bottom:12px;"><input type="checkbox" id="aim-quota-enabled"> Enable usage quota</label>
+        <div class="aim-card-title" locale="aim/quota/title">Usage limit</div>
+        <div class="aim-card-desc" locale="aim/quota/desc">Keeps the server from spending more than you want. Once a limit is reached, AI requests are refused until the period starts anew or the limit is raised.</div>
+        <label class="aim-checkbox" style="margin-bottom:12px;"><input type="checkbox" id="aim-quota-enabled"> <span locale="aim/quota/enable">Limit the usage</span></label>
         <div class="aim-row">
             <div class="aim-field">
-                <label>Reset Period</label>
+                <label for="aim-quota-period" locale="aim/quota/period">Period</label>
                 <select id="aim-quota-period">
-                    <option value="total">Total (never resets)</option>
-                    <option value="daily">Daily</option>
-                    <option value="monthly">Monthly</option>
+                    <option value="total" locale="aim/quota/total">In total, never starts anew</option>
+                    <option value="daily" locale="aim/quota/daily">Each day</option>
+                    <option value="monthly" locale="aim/quota/monthly">Each month</option>
                 </select>
             </div>
             <div class="aim-field">
-                <label>Max Tokens</label>
-                <input type="number" id="aim-quota-tokens" min="0" step="1" placeholder="0 = no limit">
+                <label for="aim-quota-tokens" locale="aim/quota/tokens">Most tokens</label>
+                <input type="number" id="aim-quota-tokens" min="0" step="1" locale-placeholder="aim/quota/nolimit" placeholder="0 = no limit">
             </div>
             <div class="aim-field">
-                <label>Max Cost</label>
-                <input type="number" id="aim-quota-cost" min="0" step="any" placeholder="0 = no limit">
+                <label for="aim-quota-cost" locale="aim/quota/cost">Highest cost</label>
+                <input type="number" id="aim-quota-cost" min="0" step="any" locale-placeholder="aim/quota/nolimit" placeholder="0 = no limit">
             </div>
         </div>
         <div class="aim-quota-usage" id="aim-quota-usage"></div>
         <div class="aim-bar" id="aim-quota-bar"><span></span></div>
         <div class="aim-actions" style="margin-top:12px;">
-            <button class="aim-btn primary" id="aim-save-quota">Save Quota</button>
+            <button class="aim-btn primary" id="aim-save-quota" locale="aim/quota/save">Save limit</button>
         </div>
     </div>
 
     <!-- Metrics -->
     <div class="aim-card">
         <div class="aim-card-title" style="justify-content:space-between;">
-            <span>Usage Metrics</span>
+            <span locale="aim/usage/title">Usage</span>
             <span style="margin-left:auto; display:flex; gap:8px; align-items:center;">
                 <span class="aim-result" id="aim-updated"></span>
-                <button class="aim-btn" id="aim-refresh-metrics">Refresh</button>
-                <button class="aim-btn danger" id="aim-reset-metrics">Reset</button>
+                <button class="aim-btn" id="aim-refresh-metrics" locale="aim/usage/refresh">Refresh</button>
+                <button class="aim-btn danger" id="aim-reset-metrics" locale="aim/usage/reset">Reset</button>
             </span>
         </div>
         <div class="aim-grid" style="margin-top:12px;">
-            <div class="aim-metric"><div class="lab">Total Tokens</div><div class="val" id="aim-m-total">0</div></div>
-            <div class="aim-metric"><div class="lab">Prompt</div><div class="val" id="aim-m-prompt">0</div></div>
-            <div class="aim-metric"><div class="lab">Completion</div><div class="val" id="aim-m-completion">0</div></div>
-            <div class="aim-metric cost"><div class="lab">Total Cost</div><div class="val" id="aim-m-cost">0</div></div>
-            <div class="aim-metric"><div class="lab">Requests</div><div class="val" id="aim-m-requests">0</div></div>
-            <div class="aim-metric"><div class="lab">Avg Speed</div><div class="val" id="aim-m-speed">—</div></div>
+            <div class="aim-metric"><div class="lab" locale="aim/usage/total">Total tokens</div><div class="val" id="aim-m-total">0</div></div>
+            <div class="aim-metric"><div class="lab" locale="aim/usage/prompt">Input</div><div class="val" id="aim-m-prompt">0</div></div>
+            <div class="aim-metric"><div class="lab" locale="aim/usage/completion">Output</div><div class="val" id="aim-m-completion">0</div></div>
+            <div class="aim-metric cost"><div class="lab" locale="aim/usage/cost">Total cost</div><div class="val" id="aim-m-cost">0</div></div>
+            <div class="aim-metric"><div class="lab" locale="aim/usage/requests">Requests</div><div class="val" id="aim-m-requests">0</div></div>
+            <div class="aim-metric"><div class="lab" locale="aim/usage/speed">Average speed</div><div class="val" id="aim-m-speed">-</div></div>
         </div>
         <table class="aim-table">
-            <thead><tr><th>Model</th><th>Requests</th><th>Prompt</th><th>Completion</th><th>Total</th><th>Cost</th><th>tok/s</th></tr></thead>
-            <tbody id="aim-metrics-body"><tr><td colspan="7" style="text-align:center; color:var(--aim-dim);">No usage recorded yet.</td></tr></tbody>
+            <thead><tr><th locale="aim/col/model">Model</th><th locale="aim/usage/requests">Requests</th><th locale="aim/usage/prompt">Input</th><th locale="aim/usage/completion">Output</th><th locale="aim/col/total">Total</th><th locale="aim/col/cost">Cost</th><th>tok/s</th></tr></thead>
+            <tbody id="aim-metrics-body"></tbody>
         </table>
     </div>
 </div>
@@ -235,6 +237,34 @@
     var $root = $("#aim-root");
     var discovered = [];
     var currency = "USD";
+    var saved = { format: "openai", hasKey: false, keyHint: "" };
+    var loc = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+    /* What the kinds of servers need. The texts for the address and the key
+       are aim/endpoint/<kind> and aim/key/<kind>. "address" is filled in when
+       the kind is chosen; "example" only shows in the empty field. */
+    var KINDS = {
+        "openai": {
+            address: "", example: "http://localhost:11434/v1", key: "",
+            about: 'For example <code>http://192.168.0.10:11434/v1</code> for Ollama. <code>/chat/completions</code> is added to it. For the Agents app, set <code>OLLAMA_CONTEXT_LENGTH</code> to 16384 or more on the Ollama computer.',
+            aboutKey: "Only needed when the server asks for one."
+        },
+        "lmstudio": {
+            address: "http://localhost:1234/v1", key: "",
+            about: 'Start the server in the Developer tab of LM Studio, and turn on "Serve on Local Network" there when it runs on another computer. For the Agents app, load the model with a context length of 16384 or more.',
+            aboutKey: "Only needed when LM Studio is set to ask for an API token."
+        },
+        "openai-responses": {
+            address: "https://api.openai.com/v1", key: "sk-...",
+            about: "Uses the Responses API, which the GPT and Codex models are made for. OpenAI is asked not to store the conversations.",
+            aboutKey: "Create one at platform.openai.com. It is billed by use; a ChatGPT plan does not include it."
+        },
+        "anthropic": {
+            address: "https://api.anthropic.com", key: "sk-ant-...",
+            about: "The Messages API of Anthropic. <code>/v1/messages</code> is added to the address.",
+            aboutKey: "Create one in the Claude Console. It is billed by use; a Claude plan does not include it."
+        }
+    };
 
     /* ── theme (match overview.html) ── */
     (function applyTheme() {
@@ -251,9 +281,15 @@
 
     function el(id){ return document.getElementById(id); }
     function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+    function tr(key, fallback, vars){
+        var s = (loc && loc.getString) ? loc.getString(key, fallback) : fallback;
+        Object.keys(vars || {}).forEach(function(k){ s = s.split("{" + k + "}").join(vars[k]); });
+        return s;
+    }
+    function failure(e){ return tr("aim/error", "Error: {error}", { error: e }); }
     function numfmt(n){ return Number(n||0).toLocaleString(); }
     function money(n){ n = Number(n||0); return currency + " " + (n < 1 ? n.toFixed(4) : n.toFixed(2)); }
-    function speed(sum, n){ sum = Number(sum||0); n = Number(n||0); if (n <= 0) return "—"; return (sum / n).toFixed(1) + " tok/s"; }
+    function speed(sum, n){ sum = Number(sum||0); n = Number(n||0); if (n <= 0) return "-"; return (sum / n).toFixed(1) + " tok/s"; }
     function toast(msg, ok){
         var t = el("aim-toast"); t.textContent = msg;
         t.style.background = ok === false ? "#c42b1c" : (ok === true ? "#107c10" : "#4d6bff");
@@ -263,53 +299,75 @@
         var d = el("aim-conn-dot"); d.className = "aim-dot" + (state===true?" ok":state===false?" off":"");
         el("aim-conn-text").textContent = text;
     }
-    function endpointHint(){
-        var f = el("aim-format").value;
-        el("aim-endpoint").setAttribute("placeholder", f === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1");
-        el("aim-endpoint-hint").innerHTML = f === "anthropic"
-            ? "Anthropic Messages API. <code>/v1/messages</code> is appended automatically; key sent as <code>x-api-key</code>."
-            : "OpenAI-compatible. <code>/chat/completions</code> is appended automatically; key sent as <code>Bearer</code>.";
+    /* The texts that depend on the chosen server */
+    function describe(){
+        var f = el("aim-format").value, kind = KINDS[f], other = saved.hasKey && f !== saved.format;
+        el("aim-endpoint").placeholder = kind.address || kind.example;
+        el("aim-endpoint-hint").innerHTML = tr("aim/endpoint/" + f, kind.about);
+        el("aim-key").placeholder = kind.key;
+        el("aim-key-hint").textContent = tr("aim/key/" + f, kind.aboutKey);
+        el("aim-key-state").textContent = !saved.hasKey ? tr("aim/key/none", "No key is saved.")
+            : other && el("aim-clearkey").checked ? tr("aim/key/other", "The saved key belongs to the previous server, so it will be removed.")
+            : tr("aim/key/saved", "Saved key: {hint}. Leave the field blank to keep it.", { hint: saved.keyHint });
+        el("aim-clearkey-row").style.display = saved.hasKey ? "" : "none";
+    }
+    /* Another kind of server: its usual address, and not the key of the old one */
+    function chooseKind(){
+        var f = el("aim-format").value, address = el("aim-endpoint").value.trim();
+        var usual = Object.keys(KINDS).some(function(k){ return KINDS[k].address === address; });
+        if (address === "" || usual) el("aim-endpoint").value = KINDS[f].address;
+        el("aim-clearkey").checked = saved.hasKey && f !== saved.format;
+        el("aim-test-result").textContent = "";
+        el("aim-modellist").innerHTML = "";
+        describe();
     }
 
     /* ── Connection ── */
     function loadConfig(){
         $.get(API + "config", function(d){
-            el("aim-format").value = (d.apiFormat === "anthropic") ? "anthropic" : "openai";
+            saved = { format: KINDS[d.apiFormat] ? d.apiFormat : "openai", hasKey: !!d.hasKey, keyHint: d.keyHint || "" };
+            el("aim-format").value = saved.format;
             el("aim-endpoint").value = d.endpoint || "";
             el("aim-model").value = d.defaultModel || "";
             el("aim-currency").value = d.currency || "USD";
             currency = d.currency || "USD";
-            el("aim-key-hint").textContent = d.hasKey ? ("Saved key: " + (d.keyHint||"")) : "No API key saved.";
-            endpointHint();
-        }).fail(function(){ setConn(false, "Admin only"); toast("Failed to load configuration (admin only).", false); });
+            describe();
+            if (d.endpoint) testConnection(); else setConn(null, tr("aim/conn/notset", "Not set up"));
+        }).fail(function(){ setConn(false, tr("aim/conn/admin", "Administrators only")); toast(tr("aim/conn/loadfail", "The settings could not be loaded (administrators only)."), false); });
     }
-    function saveConfig(){
-        var data = {
+    function connection(){
+        var key = el("aim-key").value;
+        return {
             apiFormat: el("aim-format").value,
             endpoint: el("aim-endpoint").value.trim(),
-            defaultModel: el("aim-model").value.trim(),
-            currency: (el("aim-currency").value.trim() || "USD"),
-            clearkey: el("aim-clearkey").checked ? "true" : "false"
+            apikey: key,
+            clearkey: el("aim-clearkey").checked && !key ? "true" : "false"
         };
-        var key = el("aim-key").value;
-        if (key) data.apikey = key;
+    }
+    function saveConfig(){
+        var data = connection();
+        data.defaultModel = el("aim-model").value.trim();
+        data.currency = el("aim-currency").value.trim() || "USD";
         $.post(API + "config", data, function(r){
-            if (r && r.error){ toast("Error: " + r.error, false); return; }
-            toast("Connection saved.", true);
+            if (r && r.error){ toast(failure(r.error), false); return; }
+            toast(tr("aim/conn/saved", "Connection saved."), true);
             el("aim-key").value = ""; el("aim-clearkey").checked = false;
             loadConfig();
-        }).fail(function(){ toast("Failed to save connection.", false); });
+        }).fail(function(){ toast(tr("aim/conn/savefail", "The connection could not be saved."), false); });
     }
     function testConnection(){
-        el("aim-test-result").textContent = "Testing…";
-        $.post(API + "test", { endpoint: el("aim-endpoint").value.trim(), apikey: el("aim-key").value, apiFormat: el("aim-format").value }, function(r){
-            if (r && r.error){ el("aim-test-result").textContent = "✗ " + r.error; setConn(false, "Error"); return; }
+        var result = el("aim-test-result");
+        result.textContent = tr("aim/conn/testing", "Testing...");
+        $.post(API + "test", connection(), function(r){
+            if (r && r.error){ result.textContent = failure(r.error); setConn(false, tr("aim/conn/unreachable", "Unreachable")); return; }
             discovered = r.models || [];
-            el("aim-test-result").textContent = "✓ Connected — " + r.modelCount + " model(s)";
-            setConn(true, r.modelCount + " model(s)");
+            var model = el("aim-model").value.trim();
+            result.textContent = tr("aim/conn/ok", "Connected, {n} models.", { n: r.modelCount }) +
+                (model && discovered.length && discovered.indexOf(model) < 0 ? " " + tr("aim/conn/nomodel", "The default model \"{model}\" is not one of them.", { model: model }) : "");
+            setConn(true, tr("aim/conn/models", "{n} models", { n: r.modelCount }));
             el("aim-modellist").innerHTML = discovered.map(function(m){ return '<option value="'+esc(m)+'">'; }).join("");
             el("aim-import-models").style.display = discovered.length ? "" : "none";
-        }).fail(function(){ el("aim-test-result").textContent = "✗ Request failed"; setConn(false, "Unreachable"); });
+        }).fail(function(){ result.textContent = tr("aim/error/request", "The request failed."); setConn(false, tr("aim/conn/unreachable", "Unreachable")); });
     }
 
     /* ── Pricing ── */
@@ -319,23 +377,23 @@
             var names = Object.keys(d||{}).sort();
             if (names.length === 0){ addPricingRow(); return; }
             names.forEach(function(n){ addPricingRow(n, d[n].inputPrice, d[n].outputPrice); });
-        }).fail(function(){ toast("Failed to load pricing.", false); });
+        }).fail(function(){ toast(tr("aim/price/loadfail", "The prices could not be loaded."), false); });
     }
     function addPricingRow(model, inP, outP){
-        var tr = document.createElement("tr");
-        tr.innerHTML =
-            '<td><input type="text" class="p-model" placeholder="model-name" value="'+esc(model||"")+'"></td>'+
+        var row = document.createElement("tr");
+        row.innerHTML =
+            '<td><input type="text" class="p-model" placeholder="'+esc(tr("aim/price/name", "Model name"))+'" value="'+esc(model||"")+'"></td>'+
             '<td><input type="number" step="any" min="0" class="p-in" value="'+(inP!=null?inP:"")+'"></td>'+
             '<td><input type="number" step="any" min="0" class="p-out" value="'+(outP!=null?outP:"")+'"></td>'+
-            '<td style="text-align:center;"><span class="aim-del">✕</span></td>';
-        tr.querySelector(".aim-del").addEventListener("click", function(){ tr.remove(); });
-        el("aim-pricing-body").appendChild(tr);
+            '<td style="text-align:center;"><span class="aim-del" role="button" tabindex="0" title="'+esc(tr("aim/price/remove", "Remove"))+'">✕</span></td>';
+        row.querySelector(".aim-del").addEventListener("click", function(){ row.remove(); });
+        el("aim-pricing-body").appendChild(row);
     }
     function importModels(){
         var have = {}; $root.find(".p-model").each(function(){ have[this.value.trim()] = true; });
         var added = 0;
         discovered.forEach(function(m){ if(!have[m]){ addPricingRow(m, 0, 0); added++; } });
-        toast(added + " model(s) added — set prices and save.");
+        toast(tr("aim/price/imported", "{n} models added. Set the prices and save.", { n: added }));
     }
     function savePricing(){
         var pricing = {}, ok = true;
@@ -347,14 +405,19 @@
             if (i < 0 || o < 0) ok = false;
             pricing[name] = { inputPrice:i, outputPrice:o };
         });
-        if (!ok){ toast("Prices cannot be negative.", false); return; }
+        if (!ok){ toast(tr("aim/price/negative", "A price cannot be negative."), false); return; }
         currency = el("aim-currency").value.trim() || "USD";
-        $.post(API + "config", { apiFormat: el("aim-format").value, endpoint: el("aim-endpoint").value.trim(), defaultModel: el("aim-model").value.trim(), currency: currency }, function(){
-            $.post(API + "pricing", { pricing: JSON.stringify(pricing) }, function(r){
-                if (r && r.error){ toast("Error: " + r.error, false); return; }
-                toast("Pricing saved.", true); loadMetrics(); loadQuota();
-            }).fail(function(){ toast("Failed to save pricing.", false); });
-        });
+        var failed = function(){ toast(tr("aim/price/savefail", "The prices could not be saved."), false); };
+        // the currency is part of the connection; the fields above may hold
+        // changes that nobody saved, so only what is stored goes back
+        $.get(API + "config", function(c){
+            $.post(API + "config", { apiFormat: c.apiFormat, endpoint: c.endpoint, defaultModel: c.defaultModel, currency: currency }, function(){
+                $.post(API + "pricing", { pricing: JSON.stringify(pricing) }, function(r){
+                    if (r && r.error){ toast(failure(r.error), false); return; }
+                    toast(tr("aim/price/saved", "Prices saved."), true); loadMetrics(); loadQuota();
+                }).fail(failed);
+            }).fail(failed);
+        }).fail(failed);
     }
 
     /* ── Quota ── */
@@ -371,15 +434,17 @@
     function renderQuotaUsage(q){
         var usage = el("aim-quota-usage"), bar = el("aim-quota-bar"), span = bar.firstElementChild;
         if (!q.enabled || (!q.maxTokens && !q.maxCost)){
-            usage.textContent = q.enabled ? "Quota enabled with no cap set." : "Quota disabled.";
+            usage.textContent = q.enabled ? tr("aim/quota/empty", "Set the most tokens or the highest cost.") : tr("aim/quota/off", "The usage is not limited.");
             span.style.width = "0%"; bar.className = "aim-bar"; return;
         }
         var pct = 0, parts = [];
         if (q.maxTokens){ var pt = q.usedTokens/q.maxTokens*100; pct = Math.max(pct, pt);
-            parts.push(numfmt(q.usedTokens) + " / " + numfmt(q.maxTokens) + " tokens"); }
+            parts.push(tr("aim/quota/ofTokens", "{used} of {max} tokens", { used: numfmt(q.usedTokens), max: numfmt(q.maxTokens) })); }
         if (q.maxCost){ var pc = q.usedCost/q.maxCost*100; pct = Math.max(pct, pc);
             parts.push(money(q.usedCost) + " / " + money(q.maxCost)); }
-        usage.textContent = "Used this " + (q.period==="daily"?"day":q.period==="monthly"?"month":"period") + ": " + parts.join("  ·  ");
+        var used = { daily: "Used today: {used}", monthly: "Used this month: {used}", total: "Used in total: {used}" };
+        var period = used[q.period] ? q.period : "total";
+        usage.textContent = tr("aim/quota/used/" + period, used[period], { used: parts.join("  ·  ") });
         span.style.width = Math.min(100, pct).toFixed(1) + "%";
         bar.className = "aim-bar" + (pct >= 100 ? " over" : pct >= 80 ? " warn" : "");
     }
@@ -390,9 +455,9 @@
             maxTokens: el("aim-quota-tokens").value || "0",
             maxCost: el("aim-quota-cost").value || "0"
         }, function(r){
-            if (r && r.error){ toast("Error: " + r.error, false); return; }
-            toast("Quota saved.", true); loadQuota();
-        }).fail(function(){ toast("Failed to save quota.", false); });
+            if (r && r.error){ toast(failure(r.error), false); return; }
+            toast(tr("aim/quota/saved", "Limit saved."), true); loadQuota();
+        }).fail(function(){ toast(tr("aim/quota/savefail", "The limit could not be saved."), false); });
     }
 
     /* ── Metrics ── */
@@ -405,25 +470,26 @@
             el("aim-m-cost").textContent = money(m.totalCost);
             el("aim-m-requests").textContent = numfmt(m.totalRequests);
             el("aim-m-speed").textContent = speed(m.speedSum, m.speedSamples);
-            el("aim-updated").textContent = (m.updatedAt > 0) ? ("Updated " + new Date(m.updatedAt*1000).toLocaleString()) : "";
+            el("aim-updated").textContent = (m.updatedAt > 0) ? tr("aim/usage/updated", "Updated {time}", { time: new Date(m.updatedAt*1000).toLocaleString() }) : "";
             var per = m.perModel || {}, names = Object.keys(per).sort();
-            if (names.length === 0){ el("aim-metrics-body").innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--aim-dim);">No usage recorded yet.</td></tr>'; return; }
+            if (names.length === 0){ el("aim-metrics-body").innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--aim-dim);">' + esc(tr("aim/usage/none", "Nothing has been used yet.")) + '</td></tr>'; return; }
             el("aim-metrics-body").innerHTML = names.map(function(n){ var r = per[n];
                 return '<tr><td>'+esc(n)+'</td><td>'+numfmt(r.requests)+'</td><td>'+numfmt(r.promptTokens)+'</td><td>'+numfmt(r.completionTokens)+'</td><td>'+numfmt(r.totalTokens)+'</td><td>'+money(r.cost)+'</td><td>'+speed(r.speedSum, r.speedSamples)+'</td></tr>';
             }).join("");
-        }).fail(function(){ toast("Failed to load metrics.", false); });
+        }).fail(function(){ toast(tr("aim/usage/loadfail", "The usage could not be loaded."), false); });
     }
     function resetMetrics(){
-        ssConfirm({ text: "Reset all usage metrics to zero? This cannot be undone.", danger: true }, function () {
+        ssConfirm({ text: tr("aim/usage/reset/confirm", "Set all usage figures back to zero? This cannot be undone."), danger: true }, function () {
             $.post(API + "metrics/reset", {}, function(r){
-                if (r && r.error){ toast("Error: " + r.error, false); return; }
-                toast("Metrics reset.", true); loadMetrics(); loadQuota();
-            }).fail(function(){ toast("Failed to reset metrics.", false); });
+                if (r && r.error){ toast(failure(r.error), false); return; }
+                toast(tr("aim/usage/reset/done", "The figures are back to zero."), true); loadMetrics(); loadQuota();
+            }).fail(function(){ toast(tr("aim/usage/reset/fail", "The figures could not be reset."), false); });
         });
     }
 
     /* ── Bind ── */
-    el("aim-format").addEventListener("change", endpointHint);
+    el("aim-format").addEventListener("change", chooseKind);
+    el("aim-clearkey").addEventListener("change", describe);
     el("aim-save-conn").addEventListener("click", saveConfig);
     el("aim-test").addEventListener("click", testConnection);
     el("aim-add-model").addEventListener("click", function(){ addPricingRow(); });
@@ -433,6 +499,14 @@
     el("aim-refresh-metrics").addEventListener("click", loadMetrics);
     el("aim-reset-metrics").addEventListener("click", resetMetrics);
 
-    loadConfig(); loadPricing(); loadQuota(); loadMetrics();
+    function start(){
+        if (loc){
+            loc.translate();
+            $root.find("[locale-placeholder]").each(function(){ this.placeholder = loc.getString(this.getAttribute("locale-placeholder"), this.placeholder); });
+            $root.find("[locale-title]").each(function(){ this.title = loc.getString(this.getAttribute("locale-title"), this.title); });
+        }
+        loadConfig(); loadPricing(); loadQuota(); loadMetrics();
+    }
+    if (loc) loc.init("../locale/system_settings/aimodel.json", start, start); else start();
 })();
 </script>

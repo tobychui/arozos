@@ -1,0 +1,92 @@
+/*
+    Agents: runs one AGI script of the agent
+
+    POST {script: "...", args: {...}, id: "..."} as JSON.  The browser calls this when
+    the agent wants to run a script (tools run_agi and skill_run), and passes
+    the answer on.  The script gets a VM of its own, so it cannot disturb the
+    conversation and the user can stop it (/system/ajgi/runtime/stop).
+
+    Answer: {output, logs, error, errorMsg, files: [{path, name, size, exists}]}
+
+    Besides the usual AGI functions a script has
+        ARGS                     the arguments of skill_run, {} otherwise
+        PROGRESS_FILE            for ffmpeg: the page shows how far it is and
+                                 can stop it (actions of api.agi)
+        OUTPUT_DIR               a folder for files made for the user
+        provideOutputFile(path)  offers a file to the user
+*/
+
+includes("lib/access.js");
+
+var ARGS = {}, PROGRESS_FILE = "", OUTPUT_DIR = "user:/Desktop/Agents/";
+var provideOutputFile;
+
+(function () {
+    var MAX_OUTPUT = 12000, MAX_LOGS = 200;
+    var answer = sendJSONResp, req = AgentAccess.requestBody();
+
+    function refuse(text) { answer(JSON.stringify({error: true, errorMsg: text, output: "", logs: [], files: []})); }
+
+    if (!req || typeof req.script !== "string" || !req.script.trim()) { refuse("No script to run"); return; }
+    if (!AgentAccess.canUseTerminal()) { refuse("Running scripts needs access to the Terminal"); return; }
+
+    if (req.args && typeof req.args === "object") ARGS = req.args;
+    PROGRESS_FILE = AgentAccess.progressFile(req.id);
+
+    var logs = [], output = "", files = [], left = false;
+
+    function text(v) {
+        if (typeof v === "string") return v;
+        if (v === undefined || v === null) return String(v);
+        if (typeof v === "object") { try { return JSON.stringify(v); } catch (e) { return String(v); } }
+        return String(v);
+    }
+
+    function clip(s) { return s.length > MAX_OUTPUT ? s.substring(0, MAX_OUTPUT) + "\n[... " + (s.length - MAX_OUTPUT) + " more characters]" : s; }
+
+    // What a script would send to a browser is collected instead
+    console.log = console.info = console.warn = console.error = function () {
+        if (logs.length < MAX_LOGS) logs.push(clip(Array.prototype.map.call(arguments, text).join(" ")));
+        else if (logs.length === MAX_LOGS) logs.push("[more log lines were left out]");
+    };
+    sendResp = function (v) { output = text(v); };
+    sendJSONResp = function (v) { output = text(v); };
+    echo = function (v) { output += text(v); };
+    exit = function () { left = true; throw new Error("exit"); };
+    provideOutputFile = function (path) {
+        path = String(path);
+        if (files.indexOf(path) < 0) files.push(path);
+    };
+
+    requirelib("filelib");
+    var fs = filelib, error = "", value;
+    if (/\bOUTPUT_DIR\b/.test(req.script) && !fs.isDir(OUTPUT_DIR)) fs.mkdir(OUTPUT_DIR);
+    var progress = PROGRESS_FILE;
+    if (progress && !fs.isDir("tmp:/Agents/")) fs.mkdir("tmp:/Agents/");
+
+    HTTP_RESP = "";
+    try {
+        value = (0, eval)(req.script);      // in the global scope
+    } catch (e) {
+        if (!left) error = e && e.message !== undefined ? (e.name ? e.name + ": " : "") + e.message : String(e);
+    }
+    if (output === "" && HTTP_RESP !== "" && HTTP_RESP !== undefined) output = text(HTTP_RESP);
+    if (output === "" && value !== undefined && value !== null && typeof value !== "function") output = text(value);
+    HTTP_RESP = "";
+    if (progress && fs.fileExists(progress)) fs.deleteFile(progress);
+
+    answer(JSON.stringify({
+        output: clip(output),
+        logs: logs,
+        error: error !== "",
+        errorMsg: error,
+        files: files.map(function (p) {
+            var f = {path: p, name: p.split("/").pop(), size: 0, exists: false};
+            try {
+                f.exists = fs.fileExists(p) === true;
+                if (f.exists) f.size = fs.filesize(p);
+            } catch (e) { /* not readable */ }
+            return f;
+        })
+    }));
+})();

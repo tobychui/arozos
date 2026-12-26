@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/url"
 	"path"
 	"regexp"
@@ -187,6 +188,13 @@ func canonicalHeader(k string) string {
 	return strings.Join(parts, "-")
 }
 
+var (
+	pageTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	pageHidden = regexp.MustCompile(`(?is)<head.*?</head>|<(script|style|nav|footer)\b.*?</(script|style|nav|footer)>|<!--.*?-->`)
+	pageTag    = regexp.MustCompile(`<[^>]+>`)
+	pageBlank  = regexp.MustCompile(`\s*\n\s*`)
+)
+
 // doHTTP answers a request from the rules; fn names the AGI function for
 // the call log.
 func (r *run) doHTTP(fn string, opt httpOptions) httpResponse {
@@ -305,6 +313,34 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 		v, _ := vm.ToValue(string(out))
 		return v
 	})
+	//readPage: the server's converter to Markdown is not part of the
+	//playground, which only leaves out the tags
+	vm.Set("_http_readpage", func(call otto.FunctionCall) otto.Value {
+		u, _ := call.Argument(0).ToString()
+		resp := r.doHTTP("readPage", httpOptions{URL: u, Method: "GET"})
+		if resp.Error != "" {
+			return r.raise(vm, "HTTPError", errors.New(resp.Error))
+		}
+		contentType := ""
+		if h := resp.Headers["Content-Type"]; len(h) > 0 {
+			contentType = strings.TrimSpace(strings.SplitN(h[0], ";", 2)[0])
+		}
+		format, title, text := "text", "", string(resp.raw)
+		if strings.Contains(contentType, "html") || strings.HasPrefix(strings.TrimSpace(text), "<") {
+			format = "markdown"
+			if m := pageTitle.FindStringSubmatch(text); m != nil {
+				title = strings.TrimSpace(html.UnescapeString(m[1]))
+			}
+			text = html.UnescapeString(pageTag.ReplaceAllString(pageHidden.ReplaceAllString(text, ""), "\n"))
+			text = strings.TrimSpace(pageBlank.ReplaceAllString(text, "\n\n"))
+		}
+		out, _ := json.Marshal(map[string]interface{}{
+			"url": u, "ok": resp.Ok, "status": resp.Status, "contentType": contentType, "title": title, "description": "",
+			"format": format, "text": text, "size": len(resp.raw), "truncated": false,
+		})
+		v, _ := vm.ToValue(string(out))
+		return v
+	})
 	//simple sends a request for the one-call helpers and throws when it gets
 	//no reply
 	simple := func(fn, method string, call otto.FunctionCall) httpResponse {
@@ -404,6 +440,9 @@ func (r *run) injectHTTP(vm *otto.Otto) {
 		var http = {};
 		http.request = function(options){
 			return JSON.parse(_http_request(JSON.stringify(options || {})));
+		};
+		http.readPage = function(url, options){
+			return JSON.parse(_http_readpage(String(url), JSON.stringify(options || {})));
 		};
 		http.get = function(url, headers){
 			if (typeof headers == "undefined"){
@@ -637,16 +676,23 @@ func (r *run) injectLLM(vm *otto.Otto, script string) {
 		if m.ChunkDelayMs == 0 {
 			wait = 30 * time.Millisecond
 		}
+		stopped, sent := false, map[string]string{}
 		emit := func(text, field string) {
 			runes := []rune(text)
-			for i := 0; i < len(runes); i += size {
+			for i := 0; i < len(runes) && !stopped; i += size {
 				chunk := string(runes[i:min(i+size, len(runes))])
+				sent[field] += chunk
 				if onDelta.IsFunction() {
 					d := map[string]string{"content": "", "reasoning": ""}
 					d[field] = chunk
 					arg, _ := vm.ToValue(d)
-					if _, err := onDelta.Call(otto.NullValue(), arg); err != nil {
+					answer, err := onDelta.Call(otto.NullValue(), arg)
+					if err != nil {
 						panic(err)
+					}
+					//false stops the generation, as on the server
+					if goOn, _ := answer.ToBoolean(); answer.IsBoolean() && !goOn {
+						stopped = true
 					}
 				}
 				time.Sleep(wait)
@@ -654,6 +700,11 @@ func (r *run) injectLLM(vm *otto.Otto, script string) {
 		}
 		emit(m.Reasoning, "reasoning")
 		emit(content(resp), "content")
+		if stopped {
+			choice := resp["choices"].([]map[string]interface{})[0]
+			choice["finish_reason"] = "cancelled"
+			choice["message"] = map[string]interface{}{"role": "assistant", "content": sent["content"], "reasoning_content": sent["reasoning"]}
+		}
 		b, _ := json.Marshal(resp)
 		v, _ := vm.ToValue(string(b))
 		return v

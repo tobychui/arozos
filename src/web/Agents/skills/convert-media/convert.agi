@@ -1,0 +1,43 @@
+/*
+    Converts one video or audio file with ffmpeg
+
+    ARGS: {input, output, height, shrink, sampleRate, overwrite}
+    PROGRESS_FILE lets the page show how far it is, and stop it.
+*/
+(function () {
+    var AUDIO = ["mp3", "m4a", "aac", "ogg", "opus", "flac", "wav"];
+    var VIDEO = ["mp4", "mkv", "webm", "mov", "avi", "m4v", "ts"];
+    var HEIGHTS = [144, 240, 360, 480, 576, 720, 1080, 1440, 2160];
+
+    function extension(p) { var m = /\.([a-z0-9]+)$/i.exec(p); return m ? m[1].toLowerCase() : ""; }
+    function size(p) { var n = filelib.filesize(p); return n < 1048576 ? Math.ceil(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+    function number(name, min, max) {
+        var v = ARGS[name];
+        if (v === undefined || v === null || v === "") return 0;
+        v = parseInt(v, 10);
+        if (!(v >= min && v <= max)) throw new Error(name + " has to be between " + min + " and " + max);
+        return v;
+    }
+
+    var input = String(ARGS.input || ""), output = String(ARGS.output || ""), to = extension(output);
+    if (!input || !output) throw new Error("input and output are needed");
+    if (!filelib.fileExists(input) || filelib.isDir(input)) throw new Error(input + " does not exist");
+    if (input === output) throw new Error("input and output are the same file");
+    if (AUDIO.indexOf(to) < 0 && VIDEO.indexOf(to) < 0 && to !== "gif") throw new Error("cannot write ." + to + "; possible are " + VIDEO.concat(["gif"], AUDIO).join(", "));
+    if (filelib.fileExists(output) && ARGS.overwrite !== true) throw new Error(output + " exists already");
+
+    var height = number("height", 1, 4320), shrink = number("shrink", 1, 100), rate = number("sampleRate", 8000, 192000);
+    if (height && HEIGHTS.indexOf(height) < 0) throw new Error("height has to be one of " + HEIGHTS.join(", "));
+
+    if (!requirelib("ffmpeg")) throw new Error("ffmpeg is not installed on this server. An administrator can install it (for example: sudo apt install ffmpeg) and restart ArozOS.");
+
+    var folder = output.substring(0, output.lastIndexOf("/") + 1);
+    if (!filelib.isDir(folder)) filelib.mkdir(folder);
+
+    if (AUDIO.indexOf(to) >= 0) ffmpeg.audioConvert(input, output, rate, PROGRESS_FILE);
+    else ffmpeg.videoConvert(input, output, height ? height + "p" : "", to === "gif" ? 0 : shrink, PROGRESS_FILE);
+
+    if (!filelib.fileExists(output) || !filelib.filesize(output)) throw new Error("ffmpeg wrote nothing");
+    provideOutputFile(output);
+    sendResp(output + " is ready: " + size(input) + " before, " + size(output) + " now");
+})();

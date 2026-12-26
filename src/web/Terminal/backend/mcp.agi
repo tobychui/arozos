@@ -1,0 +1,52 @@
+/*
+    Terminal MCP endpoint (JSON-RPC over HTTP)
+
+    POST a Model Context Protocol message with the header
+    "Content-Type: application/json" to
+
+        /system/ajgi/interface?script=Terminal/backend/mcp.agi
+
+    and the answer comes back as JSON.  It runs as the signed in user, who
+    needs access to the Terminal.  Every request gets a new shell: pass "cwd"
+    to bash, or put commands that belong together in one call.  A script
+    cannot set the HTTP status, so a notification is answered with an empty
+    200 instead of 202.  The server itself is mcp/server.js.
+
+    Other content types are refused on purpose.  A page of another site can
+    make a browser send a plain form with the user's cookies, but not JSON.
+*/
+
+(function () {
+    function rpcError(code, message) {
+        return {jsonrpc: "2.0", id: null, error: {code: code, message: message}};
+    }
+
+    if (typeof POST_data !== "string") {
+        sendJSONResp(JSON.stringify(rpcError(-32600, "Send a JSON-RPC message by POST with Content-Type: application/json")));
+        return;
+    }
+    var msg;
+    try {
+        msg = JSON.parse(POST_data);
+    } catch (e) {
+        sendJSONResp(JSON.stringify(rpcError(-32700, "Parse error")));
+        return;
+    }
+
+    requirelib("filelib");
+    includes("mcp/server.js");
+    TermMCP.loadShell("shell/");
+    var server = TermMCP.create({fs: filelib, user: USERNAME});
+
+    if (Array.isArray(msg)) {
+        var answers = [];
+        for (var i = 0; i < msg.length; i++) {
+            var a = server.handle(msg[i]);
+            if (a) answers.push(a);
+        }
+        sendJSONResp(answers.length ? JSON.stringify(answers) : "");
+        return;
+    }
+    var answer = server.handle(msg);
+    sendJSONResp(answer ? JSON.stringify(answer) : "");
+})();

@@ -1,0 +1,46 @@
+/*
+    Finds files with the same content. Reads only.
+
+    ARGS: {folder, minSize}
+    Only files of the same size are compared, by their SHA-256.
+*/
+(function () {
+    var MOST = 20000, SECONDS = 90, began = Date.now();
+    var folder = String(ARGS.folder || ""), min = Math.max(1, parseInt(ARGS.minSize, 10) || 1);
+    if (!folder || !filelib.isDir(folder)) throw new Error("folder is needed, for example user:/Downloads");
+
+    var files = filelib.walk(folder, "file"), sizes = {}, notes = [];
+    if (files.length > MOST) { notes.push("Only the first " + MOST + " of " + files.length + " files were looked at."); files = files.slice(0, MOST); }
+    files.forEach(function (p) {
+        if (/\/\.(metadata|trash|git)\//.test(p)) return;
+        var n = 0;
+        try { n = filelib.filesize(p); } catch (e) { return; }
+        if (n >= min) (sizes["s" + n] = sizes["s" + n] || {size: n, files: []}).files.push(p);
+    });
+
+    // the largest first, in case the time runs out
+    var candidates = Object.keys(sizes).map(function (k) { return sizes[k]; }).filter(function (s) { return s.files.length > 1; })
+        .sort(function (a, b) { return b.size - a.size; });
+    var groups = [], wasted = 0, left = 0;
+    candidates.forEach(function (c) {
+        if (Date.now() - began > SECONDS * 1000) { left += c.files.length; return; }
+        var sums = {};
+        c.files.forEach(function (p) {
+            try { var h = filelib.sha256(p); (sums[h] = sums[h] || []).push(p); } catch (e) { /* not readable */ }
+        });
+        Object.keys(sums).forEach(function (h) {
+            if (sums[h].length < 2) return;
+            // the oldest is the one to keep
+            var same = sums[h].map(function (p) { return {path: p, time: filelib.mtime(p, true)}; }).sort(function (a, b) { return a.time - b.time; });
+            groups.push({size: c.size, files: same.map(function (f) { return f.path; })});
+            wasted += c.size * (same.length - 1);
+        });
+    });
+    if (left) notes.push(left + " smaller files were not compared, the time was up. Look at subfolders one by one.");
+
+    function size(n) { return n < 1048576 ? Math.ceil(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+    var text = groups.length ? groups.length + " groups, " + size(wasted) + " taken by copies. The oldest file of each group is first." : "No files with the same content.";
+    groups.slice(0, 60).forEach(function (g) { text += "\n\n" + size(g.size) + "\n" + g.files.join("\n"); });
+    if (groups.length > 60) text += "\n\n[" + (groups.length - 60) + " more groups]";
+    sendResp(text + (notes.length ? "\n\n" + notes.join("\n") : ""));
+})();

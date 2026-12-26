@@ -500,6 +500,11 @@ exports):
   styles (`Core.buildPrintModel()` in `sheets.js`) because formula
   evaluation and number formatting live in the client.
 
+**Another app can have a document converted** by loading an editor in a hidden
+frame with `?job=convert` and calling `OfficeApp.convertTo` (see
+[`common/CONTRACT.md`](common/CONTRACT.md)). It has to be the editor, because
+the PDFs of Docs and Slides are drawn in the browser. The Agents app does this.
+
 ### Docs: one layout, drawn three ways
 
 A Docs page looks the same in the editor, in its PDF and (as far as Word's
