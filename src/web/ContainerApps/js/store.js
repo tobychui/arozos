@@ -43,6 +43,9 @@ var ContainerAppStore = (function(){
     var apps = [];
     var filter = {source: "", category: "", text: "", unsupported: false};
     var opened = false, pollTimer = null, asked = false;
+    //infoRequest counts the questions about the stores. awaiting is the first one
+    //asked after a download was accepted, 0 when none is waited for
+    var infoRequest = 0, awaiting = 0;
     var appsRequest = 0, detailRequest = 0;
     var shownApp = null, dataFolder = null;
 
@@ -137,6 +140,7 @@ var ContainerAppStore = (function(){
 
     /* ---------------- Data ---------------- */
     function loadInfo(done){
+        var request = ++infoRequest;
         $.get(API + "info", {lang: lang}, function(data){
             if (!data || data.error !== undefined){
                 if (done){ done(false); }
@@ -148,11 +152,18 @@ var ContainerAppStore = (function(){
             renderSources();
             renderStores();
             renderNotices();
-            //The list changed when a download ended
-            var ended = before.Sources.some(function(old){
-                var now = sourceOf(old.ID);
-                return old.Refreshing && now && !now.Refreshing;
+            //The list changed when a download ended, also one that was over
+            //before it was ever seen running
+            var ended = info.Sources.some(function(now){
+                var old = before.Sources.filter(function(s){ return s.ID === now.ID; })[0];
+                if (now.Refreshing){ return false; }
+                return old ? old.Refreshing || old.CheckedAt !== now.CheckedAt : now.CheckedAt > 0;
             });
+            //Two checks within a second look the same, so an accepted one counts too
+            if (awaiting && request >= awaiting && !busy()){
+                awaiting = 0;
+                ended = true;
+            }
             if (ended){
                 loadApps();
                 if (asked && !busy()){
@@ -191,8 +202,11 @@ var ContainerAppStore = (function(){
     }
     //id is one store, or empty for every store that is on
     function refresh(id, quiet){
-        asked = !quiet;
-        post("sources/refresh", id ? {id: id} : {}, function(){ loadInfo(); });
+        post("sources/refresh", id ? {id: id} : {}, function(){
+            asked = !quiet;
+            awaiting = infoRequest + 1;
+            loadInfo();
+        });
     }
 
     /* ---------------- App list ---------------- */
@@ -507,6 +521,7 @@ var ContainerAppStore = (function(){
         post("sources/add", {url: input.val().trim()}, function(){
             input.val("");
             asked = false;
+            awaiting = infoRequest + 1;
             loadInfo();
         });
     }
