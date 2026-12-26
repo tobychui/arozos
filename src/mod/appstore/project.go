@@ -91,6 +91,13 @@ func openProject(content string) (result *project, err error) {
 	if document.Kind != yaml.DocumentNode || len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 		return nil, errors.New("this is not a compose file")
 	}
+	if usesReferences(document) {
+		//Editing what one service inherits must not change what another does
+		var err error
+		if document, err = (&expansion{}).copy(document, 0); err != nil {
+			return nil, err
+		}
+	}
 	p := &project{document: document, root: document.Content[0]}
 	services := mapValue(p.root, "services")
 	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
@@ -103,6 +110,90 @@ func openProject(content string) (result *project, err error) {
 		}
 	}
 	return p, nil
+}
+
+/* ---------- Aliases and merge keys ---------- */
+
+// Limits of a file with its aliases written out. A few lines of them can stand
+// for more than the memory holds, or for themselves
+const (
+	maxExpandedNodes = 100000
+	maxExpandedText  = 4 << 20
+	maxExpandedDepth = 100
+)
+
+func isMergeKey(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.Value == "<<" && node.ShortTag() == "!!merge"
+}
+
+// usesReferences reports whether a file has aliases or merge keys
+func usesReferences(node *yaml.Node) bool {
+	if node.Kind == yaml.AliasNode || isMergeKey(node) {
+		return true
+	}
+	for _, child := range node.Content {
+		if usesReferences(child) {
+			return true
+		}
+	}
+	return false
+}
+
+// expansion copies a file with every alias and merge key (<<: *defaults)
+// written out, so that what a service inherits is seen like everything else
+type expansion struct{ nodes, text int }
+
+func (e *expansion) copy(node *yaml.Node, depth int) (*yaml.Node, error) {
+	node = resolveAlias(node)
+	e.nodes++
+	e.text += len(node.Value)
+	if e.nodes > maxExpandedNodes || e.text > maxExpandedText || depth > maxExpandedDepth {
+		return nil, errors.New("the aliases of the compose file stand for too much")
+	}
+	result := *node
+	result.Anchor, result.Content = "", nil
+
+	//Keys written here win over merged ones
+	taken := map[string]bool{}
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if !isMergeKey(node.Content[i]) {
+				taken[node.Content[i].Value] = true
+			}
+		}
+	}
+	for i := 0; i < len(node.Content); i++ {
+		if node.Kind == yaml.MappingNode && i+1 < len(node.Content) && isMergeKey(node.Content[i]) {
+			//One mapping, or a list of which the first wins
+			sources := []*yaml.Node{resolveAlias(node.Content[i+1])}
+			if sources[0].Kind == yaml.SequenceNode {
+				sources = sources[0].Content
+			}
+			for _, source := range sources {
+				merged, err := e.copy(source, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				if merged.Kind != yaml.MappingNode {
+					return nil, errors.New("only a mapping can be merged with <<")
+				}
+				for k := 0; k+1 < len(merged.Content); k += 2 {
+					if key := merged.Content[k].Value; !taken[key] {
+						taken[key] = true
+						result.Content = append(result.Content, merged.Content[k], merged.Content[k+1])
+					}
+				}
+			}
+			i++ //Its value
+			continue
+		}
+		child, err := e.copy(node.Content[i], depth+1)
+		if err != nil {
+			return nil, err
+		}
+		result.Content = append(result.Content, child)
+	}
+	return &result, nil
 }
 
 // text writes the compose file

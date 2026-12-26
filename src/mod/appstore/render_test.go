@@ -3,6 +3,8 @@ package appstore
 import (
 	"path/filepath"
 	"reflect"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,6 +21,82 @@ func testPlace(t *testing.T) Place {
 func service(lines ...string) string {
 	return "name: Test.App\nservices:\n  app:\n    image: example/app\n    " + strings.Join(lines, "\n    ") +
 		"\nx-casaos:\n  main: app\n  title: Test\n"
+}
+
+func TestMergeKeys(t *testing.T) {
+	content := `name: merged
+x-shared: &shared
+  image: example/shared
+  ports: ['8080:80']
+  volumes: ['/DATA/AppData/note:/data']
+x-env: &env {A: from-first, B: from-first}
+x-more: &more {B: from-second, C: from-second}
+services:
+  one:
+    <<: *shared
+    environment:
+      <<: [*env, *more]
+      A: own
+  two:
+    <<: *shared
+    image: example/two
+x-casaos:
+  title: Merged
+`
+	place := testPlace(t)
+	p, err := openProject(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports, mounts := p.ports(), p.mounts()
+	if len(ports) != 2 || len(mounts) != 2 {
+		t.Fatalf("%d ports, %d mounts", len(ports), len(mounts))
+	}
+	if first, second := mapText(p.services[0].node, "image"), mapText(p.services[1].node, "image"); first != "example/shared" || second != "example/two" {
+		t.Errorf("images %q and %q", first, second)
+	}
+	settings := []string{}
+	for _, setting := range p.environment() {
+		settings = append(settings, setting.name+"="+setting.value)
+	}
+	sort.Strings(settings)
+	if got := strings.Join(settings, ","); got != "A=own,B=from-first,C=from-second" {
+		t.Errorf("settings = %s", got)
+	}
+
+	//What is changed for one service stays as it was for the other
+	result := render(t, content, place, Answers{Ports: map[string]string{"one/80/tcp": "9000"}, Folders: map[string]string{"two:/data": ""}})
+	published := []string{}
+	for _, port := range result.ports() {
+		published = append(published, port.service+" "+port.published)
+	}
+	if got := strings.Join(published, ","); got != "one 9000,two 8080" {
+		t.Errorf("ports = %s", got)
+	}
+	mounts = result.mounts()
+	if len(mounts) != 1 || mounts[0].service != "one" || mounts[0].source != filepath.Join(place.DataDir, "AppData", "note") {
+		t.Errorf("mounts = %+v", mounts)
+	}
+	if text, err := result.text(); err != nil || strings.Contains(text, "<<") || strings.Contains(text, "*shared") {
+		t.Errorf("references are left: %v\n%s", err, text)
+	}
+}
+
+func TestReferencesThatStandForTooMuch(t *testing.T) {
+	bomb := "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n"
+	for i := 1; i < 8; i++ {
+		previous := "*a" + strconv.Itoa(i-1)
+		bomb += "a" + strconv.Itoa(i) + ": &a" + strconv.Itoa(i) + " [" + strings.Repeat(previous+", ", 9) + previous + "]\n"
+	}
+	for name, content := range map[string]string{
+		"many":   bomb + "services: {app: {image: x, command: *a7}}\n",
+		"itself": "services: {app: &app {image: x, labels: [*app]}}\n",
+		"merge":  "x-list: &list [a]\nservices: {app: {<<: *list, image: x}}\n",
+	} {
+		if _, err := openProject(content); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }
 
 // render fills in answers and reads the result back
@@ -329,10 +407,14 @@ x-casaos: {main: app}
 `
 	p := render(t, content, testPlace(t), Answers{})
 	text, _ := p.text()
-	for _, part := range []string{"# A comment", "&common", "<<: *common", "test $$(date +%s) -gt 0", "driver: bridge", "name: \"test\""} {
+	for _, part := range []string{"# A comment", "x-common:", "test $$(date +%s) -gt 0", "driver: bridge", "name: \"test\""} {
 		if !strings.Contains(text, part) {
 			t.Errorf("%q got lost\n%s", part, text)
 		}
+	}
+	//What was merged in is written out in the service
+	if strings.Count(text, "restart: unless-stopped") != 2 || strings.Contains(text, "<<") {
+		t.Errorf("the merged setting is not written out\n%s", text)
 	}
 }
 
