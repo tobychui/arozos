@@ -436,6 +436,67 @@ func (e *mountEntry) change(source string) {
 	*node = *long
 }
 
+/* ---------- Docker volumes ---------- */
+
+// volumeEntry is a named volume of the volumes section
+type volumeEntry struct {
+	name     string //What Docker calls it
+	device   string //driver_opts.device: usually the folder it is bound to
+	external bool   //Made by somebody else
+	custom   bool   //Not the name compose would give it in this project
+}
+
+// volumes returns the named volumes of a compose project
+func (p *project) volumes(projectName string) []volumeEntry {
+	results := []volumeEntry{}
+	p.eachIn("volumes", func(key string, node *yaml.Node) {
+		entry := volumeEntry{name: mapText(node, "name"), device: mapText(mapValue(node, "driver_opts"), "device")}
+		if external := mapValue(node, "external"); external != nil {
+			//true, or the old form {name: x}
+			entry.external = external.Kind == yaml.MappingNode || (scalarValue(external) != "" && scalarValue(external) != "false")
+			if entry.name == "" {
+				entry.name = mapText(external, "name")
+			}
+		}
+		own := projectName + "_" + key
+		entry.custom = entry.name != "" && entry.name != own
+		if entry.name == "" {
+			if entry.name = own; entry.external {
+				entry.name = key
+			}
+		}
+		results = append(results, entry)
+	})
+	return results
+}
+
+// ownVolumes names the volumes Docker keeps for a stack, leaving out those of
+// others
+func (p *project) ownVolumes(projectName string) []string {
+	results := []string{}
+	for _, volume := range p.volumes(projectName) {
+		if !volume.external {
+			results = append(results, volume.name)
+		}
+	}
+	return results
+}
+
+// hostFolders returns every folder or file of this server a stack works on:
+// those of its services and those its volumes are bound to
+func (p *project) hostFolders() []string {
+	results := []string{}
+	for _, mount := range p.mounts() {
+		results = append(results, unescapeDollar(mount.source))
+	}
+	for _, volume := range p.volumes("") {
+		if isHostPath(volume.device) {
+			results = append(results, unescapeDollar(volume.device))
+		}
+	}
+	return results
+}
+
 /* ---------- Settings ---------- */
 
 // environment returns the settings of every service in the order they were

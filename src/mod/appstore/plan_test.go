@@ -353,6 +353,57 @@ include: [other.yml]
 	}
 }
 
+func TestAccessOfNamedVolumes(t *testing.T) {
+	tests := []struct {
+		name, volume string
+		want         string //Detail of the warning, "" for none
+	}{
+		{"made by compose", "cache:", ""},
+		{"its own name written out", "cache: {name: note_cache}", ""},
+		{"another project's volume", "cache: {name: other_db}", "other_db"},
+		{"a name of its own", "cache: {name: shared}", "shared"},
+		{"external", "cache: {external: true}", "cache"},
+		{"external by name", "cache: {external: true, name: other_db}", "other_db"},
+		{"external, old form", "cache: {external: {name: other_db}}", "other_db"},
+		{"not external", "cache: {external: false}", ""},
+		//As `docker compose config --format json` writes them
+		{"resolved default", `cache: {"name": "note_cache"}`, ""},
+		{"resolved external", `cache: {"name": "other_db", "external": true}`, "other_db"},
+	}
+	for _, test := range tests {
+		p, err := openProject("name: note\nservices: {app: {image: x, volumes: ['cache:/x']}}\nvolumes:\n  " + test.volume + "\n")
+		if err != nil {
+			t.Errorf("%s: %v", test.name, err)
+			continue
+		}
+		got := []string{}
+		for _, item := range p.access(t.TempDir(), nil) {
+			if item.Kind != accessVolume || !item.Danger {
+				t.Errorf("%s: unexpected %+v", test.name, item)
+			}
+			got = append(got, item.Detail)
+		}
+		if strings.Join(got, ",") != test.want {
+			t.Errorf("%s: %v, want %q", test.name, got, test.want)
+		}
+	}
+}
+
+func TestSharedDataThroughABoundVolume(t *testing.T) {
+	place := testPlace(t)
+	folder := filepath.Join(place.DataDir, "AppData", "other")
+	around := emptyServer(nil)
+	around.folders = []usedFolder{{path: folder, stack: "other"}}
+	result, err := reviewCompose("name: note\nservices: {app: {image: x, volumes: ['cache:/x']}}\n"+
+		"volumes:\n  cache: {driver_opts: {type: none, o: bind, device: '"+folder+"'}}\n", place, around, WebPage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.access) != 1 || result.access[0].Kind != accessShared || result.access[0].By != "other" {
+		t.Errorf("access = %+v", result.access)
+	}
+}
+
 func TestReviewCompose(t *testing.T) {
 	place := testPlace(t)
 	around := emptyServer(map[string]string{"8080/tcp": "ArozOS"})

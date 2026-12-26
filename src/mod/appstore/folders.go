@@ -114,13 +114,42 @@ func (m *Manager) usedByOthers(name string, folder string) bool {
 		if p == nil {
 			continue
 		}
-		for _, mount := range p.mounts() {
-			if within(folder, unescapeDollar(mount.source)) {
+		for _, source := range p.hostFolders() {
+			if within(folder, source) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// sharedVolumes names the volumes of a stack that another stack uses as well.
+// Uninstalling with the data would delete them under the other stack's feet
+func (m *Manager) sharedVolumes(name string) []string {
+	p := m.openStack(name)
+	if p == nil {
+		return []string{}
+	}
+	own := p.ownVolumes(name)
+	stacks, err := m.opts.Engine.Stacks()
+	if err != nil {
+		return own //Nobody can tell, so all are kept
+	}
+	used := map[string]bool{}
+	for _, stack := range stacks {
+		if other := m.openStack(stack); stack != name && other != nil {
+			for _, volume := range other.volumes(stack) {
+				used[volume.name] = true
+			}
+		}
+	}
+	results := []string{}
+	for _, volume := range own {
+		if used[volume] {
+			results = append(results, volume)
+		}
+	}
+	return results
 }
 
 // removeFolders deletes the folders of an app

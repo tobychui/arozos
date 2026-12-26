@@ -202,15 +202,16 @@ func (p *project) access(dataDir string, drives []string) []Access {
 		folder(mount.service, mount.source, mount.readOnly)
 	}
 
-	//A volume can be a folder of the server in disguise, or that of another app
-	p.eachIn("volumes", func(name string, node *yaml.Node) {
-		if device := mapText(mapValue(node, "driver_opts"), "device"); device != "" {
-			folder("", device, false)
+	//A volume can be a folder of the server in disguise, or that of another app:
+	//one from outside, or any with a name compose would not give it here
+	for _, volume := range p.volumes(mapText(p.root, "name")) {
+		if volume.device != "" {
+			folder("", volume.device, false)
 		}
-		if external := mapText(node, "external"); external == "true" {
-			add(accessVolume, "", name, true)
+		if volume.external || volume.custom {
+			add(accessVolume, "", volume.name, true)
 		}
-	})
+	}
 	for _, section := range []string{"configs", "secrets"} {
 		p.eachIn(section, func(name string, node *yaml.Node) {
 			if file := mapText(node, "file"); file != "" {

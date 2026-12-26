@@ -535,21 +535,32 @@ func reviewCompose(canonical string, place Place, around surroundings, web WebPa
 func sharedData(p *project, place Place, folders []usedFolder) []Access {
 	results := []Access{}
 	seen := map[string]bool{}
-	for _, mount := range p.mounts() {
-		if mount.pipe || mount.readOnly || ownFolder(place.DataDir, mount.source) == "" {
-			continue
+	writes := func(service string, source string) {
+		if ownFolder(place.DataDir, source) == "" {
+			return
 		}
 		for _, used := range folders {
 			//Something that uses all of the data folder, like a file manager, does not count
-			if ownFolder(place.DataDir, used.path) == "" || !(within(used.path, mount.source) || within(mount.source, used.path)) {
+			if ownFolder(place.DataDir, used.path) == "" || !(within(used.path, source) || within(source, used.path)) {
 				continue
 			}
-			item := Access{Kind: accessShared, Service: mount.service, Detail: mount.source, By: used.stack, Danger: true}
+			item := Access{Kind: accessShared, Service: service, Detail: source, By: used.stack, Danger: true}
 			item.ID = strings.Join([]string{item.Kind, item.Service, item.Detail, item.By}, "|")
 			if !seen[item.ID] {
 				seen[item.ID] = true
 				results = append(results, item)
 			}
+		}
+	}
+	for _, mount := range p.mounts() {
+		if !mount.pipe && !mount.readOnly {
+			writes(mount.service, mount.source)
+		}
+	}
+	//A volume bound to a folder writes to it too
+	for _, volume := range p.volumes("") {
+		if isHostPath(volume.device) {
+			writes("", volume.device)
 		}
 	}
 	return results
@@ -604,8 +615,8 @@ func (m *Manager) look() (surroundings, error) {
 		for _, port := range p.ports() {
 			users.add(port.published, port.protocol, stack)
 		}
-		for _, mount := range p.mounts() {
-			around.folders = append(around.folders, usedFolder{path: unescapeDollar(mount.source), stack: stack})
+		for _, source := range p.hostFolders() {
+			around.folders = append(around.folders, usedFolder{path: source, stack: stack})
 		}
 	}
 	around.portUser = func(port int, protocol string) string {

@@ -557,6 +557,46 @@ func TestDataOfOthersIsKept(t *testing.T) {
 	}
 }
 
+func TestDataBoundToAVolumeOfOthersIsKept(t *testing.T) {
+	m, engine, _, source := installServer(t)
+	mustInstall(t, m, source, "note", nil)
+	database := filepath.Join(m.DataFolder(), "AppData", "note-pad-db")
+	engine.Save("reader", "services: {app: {image: x, volumes: ['db:/x']}}\n"+
+		"volumes:\n  db: {driver_opts: {type: none, o: bind, device: '"+filepath.Join(database, "export")+"'}}\n")
+	installed, _ := m.Installed()
+	if len(installed) != 1 || len(installed[0].DataFolders) != 1 || filepath.Base(installed[0].DataFolders[0]) != "note-pad" {
+		t.Errorf("installed = %+v", installed)
+	}
+}
+
+func TestSharedVolumesAreKept(t *testing.T) {
+	const own = "services: {app: {image: x, volumes: ['db:/db']}}\nvolumes: {db: {}}\n"
+	tests := []struct {
+		name, other string
+		call        string
+		warning     string
+	}{
+		{"alone", "volumes: {db: {}}", "stopvolumes note-pad", ""},
+		{"used by name", "volumes: {db: {external: true, name: note-pad_db}}", "stop note-pad", "data"},
+	}
+	for _, test := range tests {
+		m, engine, _, _ := installServer(t)
+		engine.Save("note-pad", own)
+		engine.Save("reader", "services: {app: {image: x}}\n"+test.other+"\n")
+		if err := m.saveRecord("note-pad", Record{Ready: true}); err != nil {
+			t.Fatal(err)
+		}
+		id, err := m.Uninstall("note-pad", true, "admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := wait(t, m, id)
+		if log.State != jobDone || log.Warning != test.warning || !strings.Contains(strings.Join(engine.calls, ","), test.call) {
+			t.Errorf("%s: job = %+v, calls = %v", test.name, log, engine.calls)
+		}
+	}
+}
+
 func TestRemoveFoldersOnlyBelowAppData(t *testing.T) {
 	data := t.TempDir()
 	victim := filepath.Join(data, "Media")

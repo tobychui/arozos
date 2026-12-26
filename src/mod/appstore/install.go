@@ -385,8 +385,13 @@ func (m *Manager) Uninstall(name string, deleteData bool, user string) (string, 
 // runUninstall does the work of an uninstall
 func (m *Manager) runUninstall(j *job, name string, record Record, deleteData bool) error {
 	folders := m.ownFolders(name, record.DataFolder)
+	//Docker removes all volumes of a stack or none
+	shared := []string{}
+	if deleteData {
+		shared = m.sharedVolumes(name)
+	}
 	j.stage("stop")
-	if err := m.opts.Engine.Stop(context.Background(), name, deleteData, j.output); err != nil {
+	if err := m.opts.Engine.Stop(context.Background(), name, deleteData && len(shared) == 0, j.output); err != nil {
 		return err
 	}
 	j.stage("delete")
@@ -402,6 +407,11 @@ func (m *Manager) runUninstall(j *job, name string, record Record, deleteData bo
 	if err := removeFolders(folders, record.DataFolder); err != nil {
 		j.output(err.Error())
 		j.warn("data", err.Error())
+	}
+	if len(shared) > 0 {
+		kept := "the Docker volumes were kept, as another stack uses " + strings.Join(shared, ", ")
+		j.output(kept)
+		j.warn("data", kept)
 	}
 	return nil
 }
