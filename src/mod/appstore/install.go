@@ -330,9 +330,9 @@ func (m *Manager) trouble(name string) (code string, container string) {
 	return "", ""
 }
 
-// publish adds the app to Container Apps and marks the install as complete
+// publish adds the app to Container Apps and marks the install as complete.
+// When that fails the install stays incomplete, and ResumeInstalls tries again
 func (m *Manager) publish(name string, record Record) error {
-	var failed error
 	if record.Answers.Web.Port > 0 && m.opts.Published(name) == "" {
 		listing := Listing{Stack: name, Title: record.Title, Web: record.Answers.Web, Groups: record.Answers.Groups, User: record.User}
 		if icon, _, err := m.Image(record.Source, record.App, "icon", 0); err == nil {
@@ -341,13 +341,12 @@ func (m *Manager) publish(name string, record Record) error {
 		if detail, err := m.Detail(record.Source, record.App); err == nil && len(detail.Images) > 0 {
 			listing.Image = detail.Images[0]
 		}
-		failed = m.opts.Publish(listing)
+		if err := m.opts.Publish(listing); err != nil {
+			return err
+		}
 	}
 	record.Ready = true
-	if err := m.saveRecord(name, record); err != nil {
-		return err
-	}
-	return failed
+	return m.saveRecord(name, record)
 }
 
 // ResumeInstalls completes installs that a restart of the server cut short.

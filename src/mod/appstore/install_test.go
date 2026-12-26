@@ -678,6 +678,32 @@ func TestResumeInstalls(t *testing.T) {
 	}
 }
 
+func TestFailedPublicationIsTriedAgain(t *testing.T) {
+	m, _, list, source := installServer(t)
+	publish := m.opts.Publish
+	m.opts.Publish = func(Listing) error { return errors.New("database is busy") }
+	log := wait(t, m, install(t, m, source, "note", nil).Job)
+	if log.State != jobDone || log.Warning != "publish" {
+		t.Errorf("job = %+v", log)
+	}
+	if record, ok := m.record("note-pad"); !ok || record.Ready {
+		t.Errorf("record = %+v", record)
+	}
+	if installed, err := m.Installed(); err != nil || len(installed) != 1 {
+		t.Errorf("an app that runs is not listed: %+v, %v", installed, err)
+	}
+
+	//The server starts again
+	m.opts.Publish = publish
+	m.ResumeInstalls()
+	if _, ok := list.get("note-pad"); !ok {
+		t.Errorf("not in Container Apps")
+	}
+	if record, _ := m.record("note-pad"); !record.Ready {
+		t.Errorf("still not complete")
+	}
+}
+
 func TestJobLog(t *testing.T) {
 	j := &job{layers: map[string]bool{}}
 	for i := 0; i < maxJobLines+10; i++ {
