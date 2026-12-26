@@ -93,10 +93,13 @@ func within(root string, path string) bool {
 	return strings.HasPrefix(path, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator))
 }
 
-// clockFile reports whether a mount only passes on the time zone
+// clockFiles are the files of this server that only hold its time zone
+var clockFiles = nameSet(`/etc/localtime /etc/timezone`)
+
+// clockFile reports whether a mount only passes on the time zone. The whole
+// path counts: a private file or folder may be called timezone too
 func clockFile(source string) bool {
-	base := filepath.Base(source)
-	return base == "localtime" || base == "timezone"
+	return clockFiles[filepath.ToSlash(filepath.Clean(source))]
 }
 
 // textItems returns the single values of a list, or a single value
