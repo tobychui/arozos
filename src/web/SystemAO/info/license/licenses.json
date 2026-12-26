@@ -25,7 +25,8 @@
     "Drive",
     "Office",
     "PDF Editor",
-    "PDF Viewer"
+    "PDF Viewer",
+    "Vector Studio"
    ],
    "texts": [
     "8f49ad6978ee"
@@ -170,7 +171,8 @@
    "copyright": "Copyright (c) 2014 Devon Govett",
    "usedBy": [
     "Office",
-    "PDF Editor"
+    "PDF Editor",
+    "Vector Studio"
    ],
    "texts": [
     "e810bec58d8d"
@@ -346,7 +348,8 @@
    "usedBy": [
     "Office",
     "PDF Editor",
-    "Text"
+    "Text",
+    "Vector Studio"
    ],
    "texts": [
     "c9d300744759"
@@ -363,7 +366,8 @@
     "Drive",
     "Office",
     "PDF Editor",
-    "PDF Viewer"
+    "PDF Viewer",
+    "Vector Studio"
    ],
    "texts": [
     "4bf96504d6e8"
