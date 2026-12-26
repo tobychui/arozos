@@ -255,7 +255,8 @@ var ContainerAppInstall = (function(){
         var part = ui.section("plug", T("install/ports", "Ports"));
         plan.Ports.forEach(function(port){
             var row = fieldRow(port.Target + "/" + port.Protocol, port.Description, port.Service);
-            var field = $('<input class="ca-input ca-mono" type="number" min="1" max="65535">').val(port.Value)
+            //Text, as a range such as 7000-7002 would be blanked in a number field and close the port
+            var field = $('<input class="ca-input ca-mono" type="text" autocomplete="off" spellcheck="false">').val(port.Value)
                 .attr("aria-label", port.Target + "/" + port.Protocol).on("input", updateWebPorts);
             form.ports[port.Key] = field;
             row.append(field);
