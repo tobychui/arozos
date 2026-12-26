@@ -6,6 +6,7 @@
         <link rel="stylesheet" href="../../script/semantic/semantic.css">
         <script type="application/javascript" src="../../script/jquery.min.js"></script>
         <script type="application/javascript" src="../../script/ssdialog.js"></script>
+        <script type="application/javascript" src="../../script/applocale.js"></script>
         <script type="application/javascript" src="../../script/clipboard.min.js"></script>
         <script type="application/javascript" src="../../script/semantic/semantic.js"></script>
         <style>
@@ -56,38 +57,38 @@
     <body>
         <div class="ui container" id="sys-setting-page">
             <div class="ui basic segment">
-                <div class="ss-page-desc">Allow automatic bot login and interface module displaying</div>
-                <p>This function allows a given user to login automatically using a given token and display its interface module. Although this is design for billboard purpose, you can also use this function for other purposes like web service demo and more.<br>
-                <span style="font-weight: bold; color: red;">Please treat the token of your account as your password</span></p>
+                <div class="ss-page-desc" locale="autologin/desc">Allow automatic bot login and interface module displaying</div>
+                <p><span locale="autologin/intro">This function lets a user log in automatically with a token and show their interface module. It is designed for billboards, but you can also use it for other purposes such as web service demos.</span><br>
+                <span style="font-weight: bold; color: var(--ss-danger, red);" locale="autologin/token_warning">Treat the token of your account like your password.</span></p>
             </div>
             <div class="ui divider"></div>
             <div class="ui form">
                 <div class="field">
-                    <label>Select User Account</label>
+                    <label locale="autologin/select_user">Select User Account</label>
                     <div class="ui selection fluid dropdown" autocomplete="false">
                         <input type="hidden" name="username" onchange="updateUserInfo(this.value);" autocomplete="false">
                         <i class="dropdown icon"></i>
-                        <div class="default text">Select User Account</div>
+                        <div class="default text" locale="autologin/select_user">Select User Account</div>
                         <div id="userlist" class="menu">
                          
                         </div>
                     </div>
                 </div>
                 <div id="adminwarning" class="ui yellow message" style="display:none">
-                    <i class="info circle icon"></i> We do not recommend enabling auto login on Administrator accounts due to security issues. Click <a href="../vendor/public/autoLoginForAdmin.html" target="_blank">HERE</a> to learn more.
+                    <i class="info circle icon"></i> <span locale="autologin/admin_warning">We do not recommend enabling auto login on administrator accounts for security reasons. <a href="../vendor/public/autoLoginForAdmin.html" target="_blank">Learn more</a></span>
                 </div>
-                <button id="ntb" onclick="newToken(event);" class="ui green basic disabled button" type="submit"><i class="ui add circle icon"></i> New Token</button>
-                <button onclick="refreshTokenList();" class="ui basic blue button"><i class="blue refresh icon"></i>Refresh List</button>
+                <button id="ntb" onclick="newToken(event);" class="ui green basic disabled button" type="submit"><i class="ui add circle icon"></i> <span locale="autologin/new_token">New Token</span></button>
+                <button onclick="refreshTokenList();" class="ui basic blue button"><i class="blue refresh icon"></i> <span locale="autologin/refresh">Refresh List</span></button>
                 <div class="ui green segment" style="display:none;">
-                    <h4>Token Created: </h4>
+                    <h4 locale="autologin/token_created">Token Created: </h4>
                     <p id="newTokenDisplay"></p>
                 </div>
             </div>
             <div class="ui divider"></div>
             <div class="ui bottom attached segment">
-                <h4>Selected User's Tokens</h4>
+                <h4 locale="autologin/tokens">Selected User's Tokens</h4>
                 <div id="tokenlist" class="ui list">
-                    <p>Please select a target user</p>
+                    <p locale="autologin/pick_user">Please select a target user</p>
                 </div>
             </div>
             <br><br>
@@ -97,9 +98,28 @@
         <script>
             var currentSelectedUsername = "";
             var tokenAccessPath = location.protocol + "//" + window.location.host + "/api/auth/login?token=";
-            $(document).ready(function(){
+
+            /* Own locale instance: the shell keeps its strings on the global one */
+            var alLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+            function alStr(key, fallback, vars) {
+                var s = fallback;
+                try { s = (alLocale && alLocale.getString(key, fallback)) || fallback; } catch (e) {}
+                if (vars) {
+                    Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
+                }
+                return s;
+            }
+
+            function alStart() {
+                if (alLocale) alLocale.translate();
                 loadUserList();
-            });
+            }
+            if (alLocale) {
+                alLocale.init("../locale/system_settings/autologin.json", alStart, alStart);
+            } else {
+                alStart();
+            }
 
             function updateUserInfo(userinfo){
                 userinfo = JSON.parse(decodeURIComponent(userinfo));
@@ -128,10 +148,10 @@
                 $.get("../../system/autologin/create?username=" + currentSelectedUsername, function(newToken){
                     if (newToken.error !== undefined){
                         $("#newTokenDisplay").text(newToken.error);
-                        $("#newTokenDisplay").parent().removeclass("green").addClass("red");
+                        $("#newTokenDisplay").parent().removeClass("green").addClass("red");
                     }else{
                         $("#newTokenDisplay").text(newToken);
-                        $("#newTokenDisplay").parent().addClass("green").removeclass("red");
+                        $("#newTokenDisplay").parent().addClass("green").removeClass("red");
                     }
                     
                 });
@@ -151,11 +171,11 @@
                         <i class="key icon"></i>
                         <div class="content" style="font-family: monospace;">
                            ${token} <a style="margin-left: 12px; font-family: Arial;" token="${token}" class="copyURL tooltip">
-                                <i class="copy icon"></i> Copy URL to Clipboard
-                                <span class="tooltiptext"><i class="checkmark icon"></i> Copied</span>
+                                <i class="copy icon"></i> ${alStr("autologin/copy_url", "Copy URL to Clipboard")}
+                                <span class="tooltiptext"><i class="checkmark icon"></i> ${alStr("autologin/copied", "Copied")}</span>
                            </a> 
                            <a style="margin-left: 12px; color: red; font-family: Arial;" token="${token}" onclick="deleteToken(this);">
-                                <i class="remove icon"></i> Delete
+                                <i class="remove icon"></i> ${alStr("autologin/delete", "Delete")}
                            </a>
                         </div>
                     </div>`);
@@ -166,7 +186,7 @@
                         <div class="item">
                             <i class="ui green check circle icon"></i>
                             <div class="content" style="font-family: monospace;">
-                               No Token Found
+                               ${alStr("autologin/no_token", "No Token Found")}
                             </div>
                         </div>`);
                     }
@@ -194,7 +214,7 @@
             });
 
             function deleteToken(object){
-                ssConfirm({ text: "This token will be removed permanently. Confirm?", danger: true }, function () {
+                ssConfirm({ text: alStr("autologin/delete_confirm", "This token will be removed permanently. Continue?"), danger: true }, function () {
                     var token = $(object).attr("token");
                     $.get("../../system/autologin/delete?token=" + token, function(data){
                         updateTokenList(currentSelectedUsername);

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Japanese IME</title>
+    <link rel="icon" href="img/module_icon.svg">
+    <link rel="stylesheet" href="../script/ime/guide.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="../script/ime/core.js"></script>
+    <script src="../script/ime/host.js"></script>
+</head>
+<body data-ime="own">
+    <header>
+        <img src="img/module_icon.svg" alt="">
+        <div>
+            <h1 lang="ja-JP">日本語入力</h1>
+            <p locale="intro">Type romaji. The kana turn into kanji while you type, so often Enter is all it takes.</p>
+        </div>
+    </header>
+    <section>
+        <h2 locale="try">Try it</h2>
+        <textarea id="try" rows="4" spellcheck="false" placeholder="kyouhaiitenkidesune."></textarea>
+    </section>
+    <section>
+        <h2 locale="keys">Keys</h2>
+        <table>
+            <tr><td><kbd>Space</kbd></td><td locale="key/convert">Other ways to write it</td></tr>
+            <tr><td><kbd>Left</kbd> <kbd>Right</kbd></td><td locale="key/clause">Go to another clause</td></tr>
+            <tr><td><kbd>Shift + Left</kbd> <kbd>Shift + Right</kbd></td><td locale="key/resize">Make the clause shorter or longer</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td locale="key/suggest">Go to the suggestions</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td locale="key/commit">Finish</td></tr>
+            <tr><td><kbd>F6 - F10</kbd></td><td locale="key/forms">Hiragana, katakana, half width katakana, full and half width letters</td></tr>
+            <tr><td><kbd>Ctrl + J K ; L '</kbd></td><td locale="key/forms2">The same, as on a Mac</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td locale="key/esc">Drop what is being typed</td></tr>
+        </table>
+    </section>
+    <footer>
+        <p locale="setup">To type with it everywhere on the desktop and in Drive, turn it on under Input Methods in System Settings.</p>
+        <button id="settings" locale="settings">Open settings</button>
+        <a href="dict/NOTICE.txt" target="_blank" locale="credits">Dictionary and licences</a>
+    </footer>
+    <script src="../script/ime/guide.js"></script>
+</body>
+</html>

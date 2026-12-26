@@ -380,14 +380,20 @@ func (g *Gateway) injectStandardLibs(vm *otto.Otto, scriptFile string, scriptSco
 		if err != nil {
 			return g.RaiseError(vm, errNameAGI, err)
 		}
-		time.Sleep(time.Duration(delayTime) * time.Millisecond)
+		g.scriptSleep(vm, time.Duration(delayTime)*time.Millisecond)
 		return otto.TrueValue()
 	})
 
 	//Exit
 	vm.Set("exit", func(call otto.FunctionCall) otto.Value {
-		vm.Interrupt <- func() {
+		select {
+		case vm.Interrupt <- func() {
+			if rec := g.runningScript(vm); rec != nil && rec.reason() != nil {
+				rec.interrupt() //stopped at the same moment
+			}
 			panic(errExitcall)
+		}:
+		default: //already being stopped, or a script that cannot be ended early
 		}
 		return otto.NullValue()
 	})

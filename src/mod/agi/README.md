@@ -19,7 +19,8 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 ## AGI Version
 
 - Runtime version: `4.5` (`AgiVersion` in `agi.go`)
-- 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`). 4.4 is the version of the backup library on the master branch.
+- 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`).
+- 4.4 added the `backup` library (see [backup API](#backup-api)).
 - 4.3 added `changeUserPassword`, `sysinfo.getHostInfo`, `sysinfo.getSystemLoad` and `sysinfo.getProcesses`, and made the group of `createUser` optional.
 - 4.2 added the server side file operations `filelib.copy`, `rename`, `readRange`, `appendFile`, `setMtime` and `sha256`, and the `showHidden` argument of `filelib.readdir`.
 - 4.0 made every failing function throw a named error (see [Errors](#errors)), added the `audio` and `downloader` libraries and the `encoding` argument of `filelib.readBinaryFile` / `writeBinaryFile`, made `indexOf` / `lastIndexOf` with a start position and `search` count characters on non-ASCII text, and added the built-ins of newer JavaScript, such as `Map`, `Set`, `Array.from` and `padStart` (see [JavaScript language](#javascript-language)).
@@ -123,7 +124,7 @@ once closed), `ffmpeg.cancel` and `git.isRepo` / `git.repoRoot`.
 | `PermissionDenied` | Any function given a path the user may not read or write (`Path access denied: <vpath>`), `http` requests to the local network by users who are not administrators, and admin-only libraries called by other users |
 | `AGIError` | Core functions: database, users, `includes`, `execd`, `registerModule`, ... |
 | `FileLibError`, `ImageLibError`, `ZipLibError`, `HTTPError`, `AppdataError`, `ShareError` | `filelib`, `imagelib`, `ziplib` (7z included), `http`, `appdata`, `share` |
-| `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError`, `DownloaderError` | `sqlite`, `office`, `ffmpeg`, `audio`, `downloader` |
+| `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError`, `DownloaderError`, `BackupError` | `sqlite`, `office`, `ffmpeg`, `audio`, `downloader`, `backup` |
 | `SharedSpaceError`, `MeetRoomError`, `NotificationError`, `SchedulerError`, `WebSocketError` | `sharedspace`, `meetroom`, `notification`, `scheduler`, `websocket` |
 | `LLMError`, `CNNError`, `OCRError`, `ClusterError` | `llm`, `cnn`, `ocr`, `cluster` |
 
@@ -278,6 +279,13 @@ registerModule(JSON.stringify({
 }));
 ```
 
+`Group` decides where the desktop lists the module and who may open it: modules
+of `Utilities` and `System Tools` are open to every user, the others only to
+permission groups that are granted them, unless the module sets
+`OpenToAll: true`. Modules of the group `Internals` (tools that look into the
+system itself, like the Task Manager) are in the menu of the desktop's start
+button and not in the app menu.
+
 #### `addNightlyTask(scriptPath)`
 Adds a valid AGI script to nightly task list.
 
@@ -364,7 +372,9 @@ as `oldPassword` (even for an administrator; wrong guesses are slowed down like
 failed logins); an administrator sets anyone else's without it. Other users get
 `PermissionDenied` for someone else's account; a wrong current password, an
 unknown user or an empty new password throw `AGIError`. In a cluster the change
-also reaches the identity origin.
+also reaches the identity origin. On a server joined to an ArozAD directory,
+people change the password of a directory account there with it, and nobody
+can set someone else's.
 
 ```javascript
 changeUserPassword(USERNAME, "NewPass", "OldPass");
@@ -403,6 +413,7 @@ Registered library IDs:
 - `email` (IMAP / SMTP mail client: accounts with password or OAuth sign-in, folders, search, reading sanitised mail, drafts, sending with undo / scheduling, address book, labels, snooze — requires the host to wire in an email manager)
 - `audio` (play tones, alarm presets and WAV / MP3 files on the server's own sound card or PC speaker - administrators only)
 - `downloader` (server side downloads: web links with several connections and resume, FTP / SFTP, magnet links and .torrent files - the Web Downloader's backend; requires the host to wire in a download manager)
+- `backup` (the user's backups in the Backup Center: list them and how they are doing, runs, snapshots, start a backup or a check, pause / resume)
 - `ffmpeg` (only when ffmpeg exists on host)
 
 Special case:
@@ -451,10 +462,14 @@ var list = filelib.glob("user:/Desktop/*.jpg", "default");
 ```
 
 ### `filelib.aglob(pattern, sortMode)`
-Advanced glob.
+`*` and `?` also work in folder names, and `**` stands for any number of folders,
+also none. Hidden files and folders are left out. Cannot list the drives (`/`).
 
 ```javascript
+//PNG files on the Desktop and in every folder below it
 var list = filelib.aglob("user:/Desktop/**/*.png", "default");
+//In the folders directly on the Desktop only
+var oneLevel = filelib.aglob("user:/Desktop/*/*.png", "default");
 ```
 
 ### `filelib.readdir(vpath, sortMode, showHidden)`
@@ -822,6 +837,9 @@ share.removeShare(uuid);
 ```
 
 ### `share.checkShareExists(shareUUID)`
+`true` while the link works. A share that has expired no longer exists for this
+function, `share.getFileShareUUID` and `share.checkSharePermission`.
+
 ```javascript
 if (share.checkShareExists(uuid)) sendOK();
 ```
@@ -3654,6 +3672,94 @@ Administrators only (`PermissionDenied` otherwise).
 | `torrent` | `{infoHash, peers, seeds, uploaded, ratio, seedRatio, seedUntil, files: [{index, path, size, done, selected}]}` |
 
 ---
+
+## backup API
+
+Load:
+
+```javascript
+requirelib("backup");
+```
+
+The user's backups in the Backup Center ([`mod/backup`](../backup/)): list
+them, see how they are doing, read their runs and snapshots, start a backup
+or a check, and pause or resume one. Making, changing and restoring backups
+stays in the Backup Center app, which also asks for passphrases and shows
+the safety checks' questions.
+
+Every call acts as the user running the script: they see and start only
+their own backups (`backup.jobs(true)` lists everyone's for an
+administrator). A backup that does not exist or belongs to someone else
+throws `BackupError: no such backup`, as does any other failure; scripts
+without a user, such as `init.agi`, cannot use the library.
+
+### `backup.jobs(all)` → array
+
+The user's backups, as the Backup Center shows them: `id`, `name`, `kind`
+(`mirror`, `sync` or `versioned`), `source`, `target`, `schedule`, `paused`,
+`next` (the next run), `health` (`{level, code, reason}`, level `ok`,
+`warning`, `error`, `paused` or `never`), `last` (the last run), `task` (what
+runs now, or null), `copies` and more. `all` is `true` to list every user's
+backups, for administrators only.
+
+```javascript
+requirelib("backup");
+var late = backup.jobs().filter(function (j) { return j.health.level !== "ok"; });
+sendJSONResp(late.map(function (j) { return j.name + ": " + j.health.reason; }));
+```
+
+### `backup.job(id)` → object
+
+One backup, as in `backup.jobs()`.
+
+### `backup.run(id)` → `true`
+
+Starts the backup now, or queues it behind the runs already going. The run
+goes on after the script ends; read its result with `backup.runs(id, 1)`.
+
+### `backup.verify(id)` → `true`
+
+Starts a check that reads the whole backup and compares it with its records.
+
+### `backup.pause(id)` / `backup.resume(id)` → `true`
+
+Pauses the backup's schedule, or resumes it.
+
+### `backup.runs(id, limit)` → array
+
+The latest runs of the backup, newest first, at most `limit` (default 20,
+at most 200): `task` (`backup`, `verify`, `repair`, `copy`, ...), `trigger`,
+`status` (`ok`, `warning`, `failed`, `verified`, ...), `started`, `finished`,
+`counts` (files copied, replaced, removed, ...), `error` and `warnings`.
+
+```javascript
+requirelib("backup");
+var last = backup.runs(jobId, 1)[0];
+sendResp(last ? last.status + " at " + last.finished : "never ran");
+```
+
+### `backup.snapshots(id)` → array
+
+The snapshots of a versioned backup, newest first: `id`, `time`, `label`,
+`source`, `host`, `pinned`, `suspect` and `stats` (files, bytes, new,
+changed, removed). Throws for mirror and sync backups, which keep no
+snapshots.
+
+### `backup.status()` → object
+
+How the user's backups are doing, counted: `{jobs, ok, warning, failing,
+paused, never, running, waiting}`; `waiting` counts runs that wait for the
+user to answer a safety check in the Backup Center.
+
+```javascript
+requirelib("backup");
+var s = backup.status();
+if (s.failing + s.waiting > 0) {
+    sendResp(s.failing + " backups failing, " + s.waiting + " waiting for you");
+} else {
+    sendResp("All " + s.jobs + " backups are fine");
+}
+```
 
 ## Cluster Library
 

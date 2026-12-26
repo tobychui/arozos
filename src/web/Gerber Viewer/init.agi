@@ -41,7 +41,8 @@ var moduleLaunchInfo = {
         ".art",
         ".drl",
         ".xln",
-        ".exc"
+        ".exc",
+		".zip"
     ]
 }
 

@@ -1,17 +1,25 @@
 /*
-	Unit Testing Module for AGI 
+	Unit Tester Module Register Script
 
+	Runs the test scripts of the AGI functions, the front end wrappers, the
+	WebSocket library and the error reports. Read README.md before adding tests.
+	Do not call any user scope functions in this script.
 */
 
+var _MODULE_ROOT_DIR = "UnitTest";
 
-//Define the launchInfo for the module
 var moduleLaunchInfo = {
-    Name: "Unit Tester",
-	Group: "Development",
-	IconPath: "UnitTest/img/module_icon.svg",
-	Version: "1.0",
-	StartDir: "UnitTest/index.html"
+	Name: "Unit Tester",
+	Desc: "Check that the AGI functions work on this server",
+	Group: "Internals",   //not in the app menu, but in the menu of the start button
+	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.svg",
+	Version: "2.0",
+	StartDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportFW: true,
+	LaunchFWDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportEmb: false,
+	InitFWSize: [1180, 720],
+	SupportedExt: []
 }
 
-//Register the module
 registerModule(JSON.stringify(moduleLaunchInfo));

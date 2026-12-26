@@ -1,6 +1,7 @@
 package agi
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -117,7 +118,7 @@ func TestDoHTTPRequestMethodHeadersAndBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := doHTTPRequest(httpRequestOptions{
+	resp, err := doHTTPRequest(context.Background(), httpRequestOptions{
 		URL:     srv.URL,
 		Method:  "put",
 		Headers: map[string]string{"X-Custom": "yes"},
@@ -161,7 +162,7 @@ func TestDoHTTPRequestFormAndContentTypeOverride(t *testing.T) {
 	defer srv.Close()
 
 	//Form body sets the urlencoded content type by default.
-	if _, err := doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Form: map[string]string{"k": "v"}}, true); err != nil {
+	if _, err := doHTTPRequest(context.Background(), httpRequestOptions{URL: srv.URL, Method: "POST", Form: map[string]string{"k": "v"}}, true); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if gotContentType != "application/x-www-form-urlencoded" {
@@ -172,7 +173,7 @@ func TestDoHTTPRequestFormAndContentTypeOverride(t *testing.T) {
 	}
 
 	//Explicit contentType option overrides the default.
-	doHTTPRequest(httpRequestOptions{URL: srv.URL, Method: "POST", Body: "x", ContentType: "text/csv"}, true)
+	doHTTPRequest(context.Background(), httpRequestOptions{URL: srv.URL, Method: "POST", Body: "x", ContentType: "text/csv"}, true)
 	if gotContentType != "text/csv" {
 		t.Errorf("contentType override not applied, got %q", gotContentType)
 	}
@@ -185,7 +186,7 @@ func TestDoHTTPRequestBinaryResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := doHTTPRequest(httpRequestOptions{URL: srv.URL, ResponseType: "base64"}, true)
+	resp, err := doHTTPRequest(context.Background(), httpRequestOptions{URL: srv.URL, ResponseType: "base64"}, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -207,7 +208,7 @@ func TestDoHTTPRequestBasicAuth(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	doHTTPRequest(httpRequestOptions{URL: srv.URL, Username: "alice", Password: "s3cr3t"}, true)
+	doHTTPRequest(context.Background(), httpRequestOptions{URL: srv.URL, Username: "alice", Password: "s3cr3t"}, true)
 	if !ok || gotUser != "alice" || gotPass != "s3cr3t" {
 		t.Errorf("basic auth not applied: user=%q pass=%q ok=%v", gotUser, gotPass, ok)
 	}
@@ -224,7 +225,7 @@ func TestDoHTTPRequestNoFollowRedirect(t *testing.T) {
 	defer srv.Close()
 
 	follow := false
-	resp, err := doHTTPRequest(httpRequestOptions{URL: srv.URL + "/start", FollowRedirect: &follow}, true)
+	resp, err := doHTTPRequest(context.Background(), httpRequestOptions{URL: srv.URL + "/start", FollowRedirect: &follow}, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -237,7 +238,7 @@ func TestDoHTTPRequestNoFollowRedirect(t *testing.T) {
 }
 
 func TestDoHTTPRequestMissingURL(t *testing.T) {
-	if _, err := doHTTPRequest(httpRequestOptions{}, true); err == nil {
+	if _, err := doHTTPRequest(context.Background(), httpRequestOptions{}, true); err == nil {
 		t.Error("expected an error when url is missing")
 	}
 }

@@ -74,7 +74,9 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   queues and limits under admin caps, no LAN for non-admins,
   [`src/mod/downloader/`](src/mod/downloader/); the Web Downloader WebApp is
   its front end and the desktop's background task panel lists its
-  downloads), and
+  downloads), `backup` (the user's Backup Center backups: list them and
+  their health, runs and snapshots, start a backup or a check, pause or
+  resume; making and restoring stays in the app, `src/backup.agi.go`), and
   `ffmpeg` (only when ffmpeg is on the host), plus
   `websocket` and `scheduler` which are injected only in an HTTP request
   context.
@@ -95,6 +97,13 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
     receive). Both run scripts scoped to the invoking user's permissions.
   - **Serverless / external endpoints**, plus nightly tasks and user-approved
     scheduled (cron) tasks.
+- **Running scripts and ending them:** every VM is registered while it runs
+  ([`agi.vm_registry.go`](src/mod/agi/agi.vm_registry.go)): `ListRuntimes`
+  and `StopRuntime` serve the Task Manager and the AGI Runtimes settings page.
+  Stopping keeps interrupting the VM until it returns, so a script cannot
+  catch its way out, and cancels the context of `delay()`, `http` and
+  WebSocket calls. A new native function that can block must watch
+  `g.scriptContext(vm)` (or have its own timeout) to be endable.
 - **Full API reference:** [`src/mod/agi/README.md`](src/mod/agi/README.md). When
   you change AGI functions or signatures, also update the in-app help data file
   [`src/web/Terminal/docs/api.json`](src/web/Terminal/docs/api.json) to match
@@ -102,6 +111,11 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   A new function bumps `AgiVersion` and gets it as its entry's `since`; a
   changed one gets a `changes` entry (`{version, note}`). The docs show both
   next to the function name.
+- **Unit Tester:** [`src/web/UnitTest/`](src/web/UnitTest/) (read its
+  `README.md`) runs a test script per AGI function on the live server. A new or
+  changed function gets a script in `backend/`, written with
+  `lib/unittest.js`: `unittest(function (t) {...})`, which gives it a folder
+  of its own on `tmp:/` and removes what it made, also when it fails.
 - **Developer docs and playground:** [`scripts/agidocgen/`](scripts/agidocgen/)
   builds the AGI documentation site into the gitignored `docs/agi/` from
   api.json plus its own `reference/*.md` and `pages/*.md`, and prints the drift
@@ -127,15 +141,23 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   [`src/web/Photo/init.agi`](src/web/Photo/init.agi) for a minimal example.
 - **`Group` (start menu category):** use one of `Media`, `Office`, `Internet`
   (shown as *Network*), `Engineering` (e.g. Gerber Viewer, 3D Viewer),
-  `Development` (Code Studio, GitApp, Terminal, SQLite Admin, …), `System Tools`
-  or `Utilities`; anything else lands under *Other*. The desktop maps groups
+  `Development` (Code Studio, GitApp, Terminal, SQLite Admin, …), `System Tools`,
+  `Utilities` or `Internals`; anything else lands under *Other*. The desktop maps groups
   to categories in `listMenuCategories` ([`src/web/script/desktop/state.js`](src/web/script/desktop/state.js),
   used by `listMenuCategoryOf` in `launcher.js`),
   and adds a *Container Apps* category (published container apps, not
   modules) only when `/system/appproxy/apps` reports `Containers: true`.
   The group is also a **permission** decision: `Utilities`, `System Tools`
   modules are open to every user (`modules.IsUniversalGroup`);
-  every other group needs a permission group grant.
+  every other group needs a permission group grant, unless the module sets
+  `OpenToAll`.
+- **`Internals`** is for tools that look into the system itself (Task Manager,
+  Device Manager, Task Scheduler, Unit Tester). They are in the menu a right click on the dock's launcher
+  button opens (`launcherBuildButtonMenu` in `launcher.js`), and in the app
+  launcher and its search only when the user turned on *Show internal tools*
+  (System Settings > Desktop & Themes > Start Menu, preference
+  `startmenu-internals`). They cannot be uninstalled. The mobile home has no
+  such menu, so it lists them like other apps.
 - **Launch modes:** full page (`StartDir`), **floatWindow** (`SupportFW` +
   `LaunchFWDir`, sized by `InitFWSize`), and **embedded** (`SupportEmb` +
   `LaunchEmb`, sized by `InitEmbSize`) — embedded is what loads when a file is
@@ -166,6 +188,31 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   a folder is off, its files (except images) and AGI scripts are refused
   (`serveDisabledModuleFolder`, `ScriptFolderDisabled`). System Setting, System
   Tools, the Desktop and any module a group boots into cannot be disabled.
+
+## What the input methods are
+
+Users can type Zhuyin (Taiwan), Jyutping (Hong Kong) and Japanese in every
+text field of the desktop and Drive, with nothing installed on their computer.
+Each picks theirs in System Settings > Desktop & Themes > Input Methods, with
+the hotkey that switches between them (Ctrl+Space at first); the button in the
+desktop tray and Drive's top bar shows only when one besides English is on.
+
+- **Where it lives:** the shared part in
+  [`src/web/script/ime/`](src/web/script/ime/) (read its `README.md` first: the
+  host, what an input method has to provide, how to add one), the switchers in
+  [`script/desktop/ime.js`](src/web/script/desktop/ime.js) and
+  [`Drive/js/ime.js`](src/web/Drive/js/ime.js), the choices and learned words
+  per user in [`src/mod/ime/`](src/mod/ime/) and [`src/ime.go`](src/ime.go)
+  (`/system/ime/*`, table `ime`).
+- **An input method is a WebApp** of the group `IME` with an `ime.json`
+  (`ZhuyinIME`, `JyutpingIME`, `JapaneseIME`), open to all users. It runs in
+  the browser only: no key is sent to the server, except the words a user
+  picked, which are kept to rank them higher.
+- **Dictionaries** are compiled by [`scripts/imedict/`](scripts/imedict/) from
+  McBopomofo and Mozc; the Jyutping one and its engine are Alan Yeung's. The
+  `dict/NOTICE.txt` next to each must ship with it.
+- **Tests** run in node (`node "web/ZhuyinIME/tests/ime.test.js"` from `src/`).
+  A field that must see the raw keys, as in a game, gets `data-ime="off"`.
 
 ## What Setup is
 
@@ -439,6 +486,205 @@ per pool "other permission" and bridging a drive into another pool.
   copy of the outcome in smb.conf, updated by `SyncDriveAccess`.
 - **After a rule change** call `driveAccessChanged()`: it clears the per user
   quota managers and updates the Samba shares.
+
+## What the Task Manager and the Device Manager are
+
+Two WebApps that show what the host is doing and what it is made of. Both read
+the system directly (Win32 API, `/proc` and `/sys`, IOKit on macOS): no CGO
+and no helper programs.
+
+- **Task Manager** ([`src/web/Task Manager/`](src/web/Task%20Manager/), group
+  Internals with `OpenToAll`, back end [`src/taskmgr.go`](src/taskmgr.go) at
+  `/system/taskmgr/*`): looks and works like the Windows 10 one, with
+  Processes, Performance, Users (admins) and Details, on purpose without
+  Startup, App history and Services. Users see and end their own AGI scripts;
+  admins those of everybody, and they see the processes of the host, which
+  cannot be ended here. Addresses and mount points are only sent to admins,
+  and with `-enable_hwman=false` only scripts are shown.
+  Most scripts end within milliseconds, so the registry remembers the last run
+  of each for 10 seconds (`RecentRuntimes`) and the lists show it greyed out.
+  CPU use is the share of all processors, as Windows shows it.
+- **Measuring:** [`src/mod/info/perfmon/`](src/mod/info/perfmon/) takes a
+  sample a second, only while somebody asks (it stops 30 seconds after the
+  last request), and [`src/mod/info/procinfo/`](src/mod/info/procinfo/) lists
+  the processes, also for the AGI `sysinfo` library. The graphs run about one
+  sample behind, so they can move all the time (`TM.time` in `js/graph.js`).
+- **Device Manager** ([`src/web/Device Manager/`](src/web/Device%20Manager/),
+  back end [`src/devicemgr.go`](src/devicemgr.go) at `/system/devicemgr/*`,
+  registered from Go, on Windows, Linux and macOS): devices by type, by
+  connection, disks on their controllers, and the USB tree with free ports.
+  It is in the group `Internals` and needs a grant, as serial numbers
+  are in the list. The page polls the cheap `revision` and loads the list
+  again when it changes.
+- **Finding devices:** [`src/mod/info/hwdev/`](src/mod/info/hwdev/) builds the
+  tree with SetupAPI on Windows, from sysfs on Linux and from the IOKit
+  registry on macOS (`scan_ioreg.go`), plus the memory
+  modules from [`src/mod/info/smbios/`](src/mod/info/smbios/). The Linux
+  parsers read through `sysfs.Tree` ([`src/mod/info/sysfs/`](src/mod/info/sysfs/))
+  and the macOS ones through `macinfo.Host` ([`src/mod/info/macinfo/`](src/mod/info/macinfo/)),
+  so their tests run on every system from a tree in memory. A new `class`
+  needs a name in `DM.className` and an icon in `js/icons.js`, a new detail
+  key a line in `js/details.js`, all with their translations.
+
+## What Backup Center is
+
+Mirror, sync and versioned backups of a user's folders to another drive or
+a backup server (SFTP, SMB, FTP, WebDAV, S3), run by the server on a
+schedule or when a USB disk is plugged in, with safety checks that stop a run before
+it removes or rewrites much of a backup (mass deletion, files that look
+encrypted, bit rot). Versioned backups keep deduplicated, optionally
+encrypted snapshots with retention rules. Every user has it (group System
+Tools).
+
+- **Where it lives:** the engine and `arozbackup`, the restore command, in
+  [`src/mod/backup/`](src/mod/backup/) (read its `README.md`, `FORMAT.md`
+  and `PROPOSAL.md` first; section 8 lists what each phase built
+  differently from the plan). Jobs, schedules, the run queue, guard
+  decisions and run history are in `mod/backup/manager/`, stored in
+  `system/backup/backup.db` (never `ao.db`). The host and the
+  `/system/backup/*` endpoints are in [`src/backup.go`](src/backup.go), the
+  web app in [`src/web/Backup Center/`](src/web/Backup%20Center/), and
+  running backups also show as `bk:` rows in the desktop background task
+  panel.
+- **The engine stays apart:** nothing in `mod/backup` except `manager/`
+  imports the rest of ArozOS (`imports_test.go`), so `arozbackup` builds and
+  restores without a server. It never makes backups.
+- **Access:** a job belongs to the user who made it. Every run resolves its
+  folders again through `backupHost.Resolve` and the adapter asks
+  `CanRead` / `CanWrite` as the owner on every operation, so a drive the
+  owner lost access to fails the run. `share:/`, `tmp:/` and unmounted
+  drives are refused. Admins may list every user's jobs (`all=true`).
+- **Backup disks:** a drive whose layout (Storage Pools) is `backup` keeps a
+  folder per user and is left out of `GetAllFileSystemHandler`, so File
+  Manager, the file servers and AGI never see it; Backup Center reaches it
+  through `GetBackupDrives` / `GetBackupDriveFromVirtualPath`. Anything new
+  that lists drives for backups must use those, and nothing else should.
+- **Restore tool in releases:** `make backuptools` (run by `make web`)
+  builds `arozbackup` for every platform into `dist/` and into
+  `system/backup/tools/` of `web.tar.gz`; Backup Center copies those files
+  into `.arozbackup/tools/` of a backup on request.
+- **Versioned backups and restoring:** the repository engine is
+  `mod/backup/repo`, run by `manager/versioned.go`. A tripped safety check
+  never pauses a versioned run: the snapshot is marked suspect and the last
+  good one pinned. Passphrases are sealed in `system/backup/` (`manager/secrets.go`)
+  for scheduled runs and never sent to the browser; the user gets a recovery
+  kit instead. The read side (snapshots, search, diff, restore, the File
+  Manager properties Backups tab, import of a backup found on a disk) is
+  [`src/backup.snapshots.go`](src/backup.snapshots.go).
+- **Self-repair (recovery records):** a job can keep Reed-Solomon parity with
+  its backup (`recovery` percent in the job settings; 10 for new versioned
+  backups, 0 for new mirrors; package `mod/backup/recovery`, FORMAT.md
+  section 7). The Repair task (`manager/repair.go`, `TaskRepair`) reads the
+  whole backup and repairs it from the records, then for mirrors from the
+  source; `arozbackup repair -from` also takes a second copy. Anything that
+  writes, replaces or deletes files or packs of a backup must keep the
+  records in step (`mirror/protect.go`, `repo/protect.go`), and a failure
+  there only warns, never fails the run.
+- **Parity sets (A6, B5):** `mod/backup/parity` protects a group of
+  ordinary drives with one or two parity drives (RAID 6 over files,
+  snapshot style: a sync updates it, a scrub checks it, `Fix` and
+  `Rebuild` repair; FORMAT.md 6.3). Administrators run sets from the
+  Parity page (`manager/parity.go`, `manager/paritytasks.go`, host and
+  `/system/backup/parity/*` endpoints in
+  [`src/backup.parity.go`](src/backup.parity.go)): whole local drives only,
+  syncs behind the same safety checks as mirrors, a counter of what is not
+  protected yet, deleted files brought back until the next sync, and a
+  rebuild wizard. A set's drives are locked together (`lock.AcquireAll`).
+  `arozbackup parity` checks, fixes and rebuilds sets, but never syncs.
+  Files read back from the drives are untrusted: keep the content and
+  segment parsers covered by `parse_test.go`.
+- **Health checks and disks (phase B4):** each job's `checks` schedule a
+  health check that reads a slice of the backup a day (`scrub` task) and a
+  restore test (`drill` task, `manager/drill.go`) that restores a few
+  files into the cache folder and compares them with the originals.
+  Damage they find stays in the job's state until a full repair. Every
+  6 hours the manager asks the host for the SMART state of the disks under
+  each job (`mod/disk/smart/health*.go`, `smartctl -j`, only with hardware
+  management allowed; a warning on a source disk starts a backup at once)
+  and the free space of its backup drive, from which `manager/space.go`
+  forecasts when it fills; the host side is
+  [`src/backup.health.go`](src/backup.health.go). A drive that is not
+  mounted makes `Resolve` wrap `ErrUnavailable`, so runs wait for it
+  instead of failing.
+- **One bad file, name, disk block or clock costs only itself:** the rules are
+  in "When something goes wrong" of `mod/backup/README.md`. Names that are not
+  text or hold a backslash go through `source.FromOS` / `ToOS`, times through
+  `internal/times`, and every check whether two backup folders are the same
+  through `manager/places.go` (`findPlace`), which knows links and drives with
+  a folder per user.
+- **Server settings (`system:/`):** an admin-only source holding the
+  server's `system/` folder, with databases in use exported first
+  (`database.Opened`, `Export`), in
+  [`src/backup.system.go`](src/backup.system.go). It is only ever an
+  encrypted versioned backup, since it holds password hashes and keys, and
+  new drives may not take the id `system` (`validateNewDrive`).
+- **The `snapshots:/` drive:** a read-only drive
+  ([`src/mod/filesystem/abstractions/snapshotfs/`](src/mod/filesystem/abstractions/snapshotfs/),
+  mounted by [`src/backup.drive.go`](src/backup.drive.go)) listing each
+  versioned backup and its snapshots as folders, so apps open backed up
+  files in place. It is mounted only while the user has a versioned backup,
+  and `snapshots` is a reserved storage id. The File Manager greys out
+  writes there through a drive view
+  ([`js/explorer/snapshots.js`](src/web/SystemAO/file_system/js/explorer/snapshots.js)).
+- **Backup servers:** saved per user in `manager/remotes.go`, endpoints
+  `/system/backup/remotes/*` in [`src/backup.remotes.go`](src/backup.remotes.go).
+  A job on one has the target `remote:/<server id>/<folder>`, so `remote`
+  is a reserved storage id. Passwords and SSH keys are sealed like
+  passphrases and never sent back; host keys and certificates are trusted
+  on first use. Non-admins connect through `netguard`; a server an admin
+  shares connects as the admin, keeps other users below `users/<name>/`,
+  hides its address from them and counts their quota. The backends are in
+  `mod/backup/backend/` (`remote` holds what they share, `connect` opens a
+  location URL); they take the caller's dialer, never dial on their own.
+- **Copies, live jobs and vaults (B6):** a job keeps up to three copies
+  of its backup elsewhere (`manager/copies.go`, task `copy`, schedule
+  `after`): the same repository object for object (`repo.Copy`), or a
+  mirror of a mirror (`mirror.Target.Source`); repairs fetch from them.
+  Mirror and sync jobs may run `live`: `manager/live.go` watches the
+  folder (`github.com/syncthing/notify`, build-tagged `watch_notify.go`),
+  runs only the changed paths (`mirror.RunOptions.Only`) and compares
+  everything daily. An admin can make this server a vault that keeps
+  other ArozOS servers' encrypted versioned backups (`manager/vault.go`,
+  protocol in `manager/peer`, FORMAT.md section 8): invites, requests
+  signed with the cluster's `acn` signing against the vault's own trust
+  list, at most 4 MiB a request. It is served at `/backup/peer/*` outside
+  the session router (so `backup` is a reserved subservice path) and the
+  admin endpoints are in [`src/backup.vault.go`](src/backup.vault.go). A
+  vault folder never overlaps a backup, and only encrypted versioned
+  backups may target a vault (`checkVaultTarget`).
+
+## What ArozAD is
+
+ArozAD offers the users and permission groups of one ArozOS server as a
+directory over LDAP, so other ArozOS servers, NAS boxes and apps sign people
+in with them. Off by default; System Settings > Security & Auth > ArozAD. It is
+not a Windows domain.
+
+- **Where it lives:** [`src/mod/auth/actdir/`](src/mod/auth/actdir/) (read its
+  `README.md` first, `PROPOSAL.md` for the reasons), with the LDAP protocol in
+  its `ldapserver/`; wiring and the `/system/actdir/*` endpoints in
+  [`src/actdir.go`](src/actdir.go), the page in
+  [`actdir.html`](src/web/SystemAO/advance/actdir.html). The code, endpoints
+  and files are called `actdir`; "ArozAD" is only what people read, in Go through
+  `actdir.ProductName`.
+- **Three roles:** on its own, directory server, or joined to one with a join
+  code. Never two at once, and not next to a cluster identity origin on
+  another node.
+- **Joined server:** `AuthAgent.DirectoryAuth` decides sign-ins for every
+  name without a local account of its own. Accounts of the directory are
+  mirrored at the first sign-in, follow its groups through a mapping the
+  administrator picks, and are removed when they leave it; their name is then
+  held until an administrator releases it, as their files stay.
+- **Passwords and groups of a managed account cannot be changed here.** Change
+  passwords through `AuthAgent.ChangePassword` (an administrator, refused for
+  managed accounts) or `ChangeOwnPassword` (the owner, with the old password,
+  which reaches the directory), never by writing the hash. Ask
+  `managedByDirectory` before changing groups.
+- **The LDAP page** ([`src/mod/auth/ldap/`](src/mod/auth/ldap/)) is something
+  else: it signs people in from a foreign LDAP server through a button on the
+  login page.
+- **`ldapserver` parses input of anybody on the network:** limits and tests
+  in `parse_test.go` for everything new, also with `GOARCH=386`.
 
 ## What the built-in SMB server is
 
@@ -867,7 +1113,10 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/storage/smbserver/aroz/`](src/mod/storage/smbserver/aroz/) — the ArozOS backend of the built-in SMB server; the protocol itself is the `github.com/tobychui/smbsrv` module (see "What the built-in SMB server is").
 - [`src/mod/fileservers/servers/syncserv/`](src/mod/fileservers/servers/syncserv/) — the Sync Server file server: `/api/syncserver/upload` for phone automations (an iOS Shortcut every night). It is deliberately outside the session router and signs every request in itself (`Username` header plus `Authorization: Bearer`, or `X-User-Name` plus `X-User-Cred` behind proxies that strip `Authorization`, with a per user sync password or the login password). Each user picks a folder, type and date folders, and skip or replace; files are matched by name, and names received in the last 30 days are remembered. Wired in [`src/syncserver.go`](src/syncserver.go).
 - [`src/mod/modules/`](src/mod/modules/) — module registry and the `ModuleInfo` struct shared by WebApps and SubServices, plus disabling modules (see "What a WebApp is").
+- [`src/mod/backup/`](src/mod/backup/) — the Backup Center engine (mirror / sync, and the versioned repository in `repo/`), its ArozOS side `manager/`, and `cmd/arozbackup`, the restore command that ships with releases and runs without a server (see "What Backup Center is"). The engine must not import the rest of ArozOS (only `manager/` may; `imports_test.go` enforces it), and the command never makes backups. Read its `README.md`, `FORMAT.md` and `PROPOSAL.md` (decisions in section 11).
+- [`src/mod/ime/`](src/mod/ime/) — input method choices and learned words per user; the input methods run in the browser from [`src/web/script/ime/`](src/web/script/ime/) (see "What the input methods are").
 - [`src/mod/setupwizard/`](src/mod/setupwizard/) — disk inspection and format checks of the first-run Setup module (see "What Setup is").
+- [`src/mod/auth/actdir/`](src/mod/auth/actdir/) — ArozAD: the LDAP directory server and joining another ArozOS (see "What ArozAD is").
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
 - [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).
 - [`src/mod/netguard/`](src/mod/netguard/) — keeps connections that a non-admin causes off the local network (loopback, private, link local and other special purpose addresses, checked when dialling, so redirects and DNS rebinding are covered). The downloader and the AGI `http` library dial through `netguard.Dialer`; use it for any new feature that connects to a host a user typed in.
@@ -876,6 +1125,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/office/`](src/mod/office/) — converters behind the `office` AGI library and the Office suite ([`src/web/Office/`](src/web/Office/), read its `README.md` first): one package per format — `docx` / `xlsx` / `pptx` and `odf` import and export, import-only `doc` / `xls` / `ppt` for Office 97-2003 (converted to OOXML), `pdf`; the map is in [`doc.go`](src/mod/office/doc.go).
 - [`src/mod/filesystem/metadata/pdfrender/`](src/mod/filesystem/metadata/pdfrender/) — pure Go PDF page renderer behind the File Manager's PDF thumbnails (`mod/filesystem/metadata/pdf.go`); parses untrusted files, so read its `README.md` rules before changing it.
 - [`src/mod/locale/`](src/mod/locale/) — serves [`src/system/locale/`](src/system/locale/) at `/SystemAO/locale/` and the system font library (see "System locale files and fonts").
+- [`src/mod/info/`](src/mod/info/) — reading the host: `perfmon` (load samples), `procinfo` (processes), `hwdev` (device tree), `smbios` (mainboard and memory modules), `sysfs` (Linux `/sys` and `/proc`, replaceable in tests), `macinfo` (the IOKit registry, sound and network names of macOS through purego, without CGO; replaceable in tests too. Ask it only for the properties you need, some are huge), `threadtime` (CPU time of one thread); see "What the Task Manager and the Device Manager are".
 - [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
 - [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.

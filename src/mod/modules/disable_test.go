@@ -67,7 +67,7 @@ func newDisableTestHandler(t *testing.T, store *memStore) *ModuleHandler {
 		{"web/Office", `{"Name":"Sheets","Group":"Office"}`},
 		{"web/Setup Wizard", `{"Name":"Setup Wizard","Group":"Interface Module"}`},
 		{"web/SystemAO", `{"Name":"System Setting","Group":"System Settings"}`},
-		{"web/Tools", `{"Name":"Task Manager","Group":"System Tools"}`},
+		{"web/Tools", `{"Name":"System Tool","Group":"System Tools"}`},
 	} {
 		if err := mh.RegisterModuleFromAGI(reg.folder, reg.js); err != nil {
 			t.Fatalf("RegisterModuleFromAGI: %v", err)
@@ -98,7 +98,7 @@ func TestSetModuleEnabled(t *testing.T) {
 		{name: "disable a normal app", module: "Photo", wantDisabled: "Photo"},
 		{name: "disable an interface module nobody boots into", module: "Setup Wizard", wantDisabled: "Setup Wizard"},
 		{name: "system settings stay on", module: "System Setting", wantErr: "System modules"},
-		{name: "system tools stay on", module: "Task Manager", wantErr: "System modules"},
+		{name: "system tools stay on", module: "System Tool", wantErr: "System modules"},
 		{name: "desktop stays on", module: "Desktop", wantErr: "System modules"},
 		{name: "interface module still in use", module: "Setup Wizard", usedBy: []string{"administrator"}, wantErr: "administrator group opens this module"},
 		{name: "unknown module", module: "Nope", wantErr: "not exists"},

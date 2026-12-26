@@ -240,7 +240,11 @@ func (r *run) injectFilelib(vm *otto.Otto, script string) {
 				r.denied(vm, pattern)
 			}
 			sortMode = r.sortMode(sortMode, path.Dir(pattern))
-			list, err := fs.Glob(pattern)
+			search := fs.Glob
+			if advanced {
+				search = fs.GlobAll
+			}
+			list, err := search(pattern)
 			if err != nil {
 				return raise(err)
 			}

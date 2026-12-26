@@ -100,8 +100,9 @@ func (g *Gateway) injectShareFunctions(payload *static.AgiLibInjectionPayload) {
 			return raise(errors.New("no share UUID given"))
 		}
 
-		shareObject := g.Option.ShareManager.GetShareObjectFromUUID(shareUUID)
-		r, _ := otto.ToValue(!(shareObject == nil))
+		//An expired share is gone, even if its entry is only removed at night
+		shareObject := g.Option.ShareManager.GetActiveShare(shareUUID)
+		r, _ := otto.ToValue(shareObject != nil)
 		return r
 	})
 
@@ -111,8 +112,8 @@ func (g *Gateway) injectShareFunctions(payload *static.AgiLibInjectionPayload) {
 			return raise(errors.New("no share UUID given"))
 		}
 
-		//A share that does not exist has no permission: null
-		shareObject := g.Option.ShareManager.GetShareObjectFromUUID(shareUUID)
+		//A share that does not exist or has expired has no permission: null
+		shareObject := g.Option.ShareManager.GetActiveShare(shareUUID)
 		if shareObject == nil {
 			return otto.NullValue()
 		}

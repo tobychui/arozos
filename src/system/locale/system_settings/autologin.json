@@ -1,0 +1,138 @@
+{
+    "author": "tobychui",
+    "version": "1.0",
+    "keys": {
+        "zh-tw": {
+            "name": "繁體中文（台灣）",
+            "strings": {
+                "autologin/desc": "允許機器人自動登入並顯示介面模組",
+                "autologin/intro": "此功能讓使用者以權杖自動登入，並顯示其介面模組。它原本是為資訊看板設計，也可以用於網頁服務示範等其他用途。",
+                "autologin/token_warning": "請像保護密碼一樣保護帳戶的權杖。",
+                "autologin/select_user": "選擇使用者帳戶",
+                "autologin/admin_warning": "基於安全考量，不建議在管理員帳戶啟用自動登入。<a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">了解詳情</a>",
+                "autologin/new_token": "新增權杖",
+                "autologin/refresh": "重新整理清單",
+                "autologin/token_created": "已建立權杖：",
+                "autologin/tokens": "所選使用者的權杖",
+                "autologin/pick_user": "請選擇使用者",
+                "autologin/copy_url": "複製網址到剪貼簿",
+                "autologin/copied": "已複製",
+                "autologin/delete": "刪除",
+                "autologin/no_token": "沒有任何權杖",
+                "autologin/delete_confirm": "此權杖將永久移除，要繼續嗎？"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "zh-hk": {
+            "name": "繁體中文（香港）",
+            "strings": {
+                "autologin/desc": "允許機器人自動登入並顯示介面模組",
+                "autologin/intro": "此功能讓使用者以權杖自動登入，並顯示其介面模組。它原本是為資訊看板設計，也可以用於網頁服務示範等其他用途。",
+                "autologin/token_warning": "請像保護密碼一樣保護帳戶的權杖。",
+                "autologin/select_user": "選擇使用者帳戶",
+                "autologin/admin_warning": "基於安全考量，不建議在管理員帳戶啟用自動登入。<a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">了解詳情</a>",
+                "autologin/new_token": "新增權杖",
+                "autologin/refresh": "重新整理清單",
+                "autologin/token_created": "已建立權杖：",
+                "autologin/tokens": "所選使用者的權杖",
+                "autologin/pick_user": "請選擇使用者",
+                "autologin/copy_url": "複製網址到剪貼簿",
+                "autologin/copied": "已複製",
+                "autologin/delete": "刪除",
+                "autologin/no_token": "沒有任何權杖",
+                "autologin/delete_confirm": "此權杖將永久移除，要繼續嗎？"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "zh-cn": {
+            "name": "简体中文",
+            "strings": {
+                "autologin/desc": "允许机器人自动登录并显示界面模块",
+                "autologin/intro": "此功能让用户使用令牌自动登录，并显示其界面模块。它原本是为信息看板设计，也可以用于网页服务演示等其他用途。",
+                "autologin/token_warning": "请像保护密码一样保护账户的令牌。",
+                "autologin/select_user": "选择用户账户",
+                "autologin/admin_warning": "出于安全考虑，不建议在管理员账户启用自动登录。<a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">了解详情</a>",
+                "autologin/new_token": "新建令牌",
+                "autologin/refresh": "刷新列表",
+                "autologin/token_created": "已创建令牌：",
+                "autologin/tokens": "所选用户的令牌",
+                "autologin/pick_user": "请选择用户",
+                "autologin/copy_url": "复制链接到剪贴板",
+                "autologin/copied": "已复制",
+                "autologin/delete": "删除",
+                "autologin/no_token": "没有任何令牌",
+                "autologin/delete_confirm": "此令牌将永久删除，要继续吗？"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "en-us": {
+            "name": "English (US)",
+            "strings": {
+                "autologin/desc": "Allow automatic bot login and interface module displaying",
+                "autologin/intro": "This function lets a user log in automatically with a token and show their interface module. It is designed for billboards, but you can also use it for other purposes such as web service demos.",
+                "autologin/token_warning": "Treat the token of your account like your password.",
+                "autologin/select_user": "Select User Account",
+                "autologin/admin_warning": "We do not recommend enabling auto login on administrator accounts for security reasons. <a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">Learn more</a>",
+                "autologin/new_token": "New Token",
+                "autologin/refresh": "Refresh List",
+                "autologin/token_created": "Token Created: ",
+                "autologin/tokens": "Selected User's Tokens",
+                "autologin/pick_user": "Please select a target user",
+                "autologin/copy_url": "Copy URL to Clipboard",
+                "autologin/copied": "Copied",
+                "autologin/delete": "Delete",
+                "autologin/no_token": "No Token Found",
+                "autologin/delete_confirm": "This token will be removed permanently. Continue?"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "ja-jp": {
+            "name": "日本語",
+            "strings": {
+                "autologin/desc": "ボットの自動ログインと画面モジュールの表示を許可します",
+                "autologin/intro": "トークンを使ってユーザーを自動ログインさせ、そのユーザーの画面モジュールを表示する機能です。掲示板向けに作られていますが、Web サービスのデモなど、ほかの用途にも使えます。",
+                "autologin/token_warning": "アカウントのトークンはパスワードと同じように扱ってください。",
+                "autologin/select_user": "ユーザーアカウントを選択",
+                "autologin/admin_warning": "セキュリティ上の理由から、管理者アカウントでの自動ログインはお勧めしません。<a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">詳しく見る</a>",
+                "autologin/new_token": "新しいトークン",
+                "autologin/refresh": "一覧を更新",
+                "autologin/token_created": "トークンを作成しました：",
+                "autologin/tokens": "選択したユーザーのトークン",
+                "autologin/pick_user": "ユーザーを選択してください",
+                "autologin/copy_url": "URL をクリップボードにコピー",
+                "autologin/copied": "コピーしました",
+                "autologin/delete": "削除",
+                "autologin/no_token": "トークンはありません",
+                "autologin/delete_confirm": "このトークンは完全に削除されます。続行しますか？"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "ko-kr": {
+            "name": "한국어",
+            "strings": {
+                "autologin/desc": "봇 자동 로그인과 인터페이스 모듈 표시를 허용합니다",
+                "autologin/intro": "토큰으로 사용자를 자동 로그인시켜 해당 인터페이스 모듈을 표시하는 기능입니다. 전광판용으로 만들었지만 웹 서비스 데모 같은 다른 용도로도 쓸 수 있습니다.",
+                "autologin/token_warning": "계정의 토큰은 비밀번호처럼 관리하세요.",
+                "autologin/select_user": "사용자 계정 선택",
+                "autologin/admin_warning": "보안상 관리자 계정에는 자동 로그인을 사용하지 않는 것이 좋습니다. <a href=\"../vendor/public/autoLoginForAdmin.html\" target=\"_blank\">자세히 알아보기</a>",
+                "autologin/new_token": "새 토큰",
+                "autologin/refresh": "목록 새로 고침",
+                "autologin/token_created": "토큰이 생성되었습니다: ",
+                "autologin/tokens": "선택한 사용자의 토큰",
+                "autologin/pick_user": "사용자를 선택하세요",
+                "autologin/copy_url": "URL을 클립보드에 복사",
+                "autologin/copied": "복사됨",
+                "autologin/delete": "삭제",
+                "autologin/no_token": "토큰이 없습니다",
+                "autologin/delete_confirm": "이 토큰은 영구히 삭제됩니다. 계속할까요?"
+            },
+            "titles": {},
+            "placeholder": {}
+        }
+    }
+}

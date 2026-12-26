@@ -179,8 +179,8 @@ func attemptKey(r *http.Request, so *shareEntry.ShareOption) string {
 	return so.UUID + "|" + host
 }
 
-// lookupActiveShare returns the share with the given id if it exists and has not expired
-func (s *Manager) lookupActiveShare(id string) *shareEntry.ShareOption {
+// GetActiveShare returns the share with the given id if it exists and has not expired
+func (s *Manager) GetActiveShare(id string) *shareEntry.ShareOption {
 	so := s.GetShareObjectFromUUID(id)
 	if so == nil || so.IsExpired(time.Now()) {
 		return nil
@@ -292,7 +292,7 @@ handlePasswordSubmit handles POST /share/auth/{uuid} from the password page.
 On success the share is unlocked and the visitor is sent back to it.
 */
 func (s *Manager) handlePasswordSubmit(w http.ResponseWriter, r *http.Request, id string) {
-	so := s.lookupActiveShare(id)
+	so := s.GetActiveShare(id)
 	if so == nil {
 		s.serveNotFoundPage(w, r, id)
 		return

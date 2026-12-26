@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#ffffff">
+    <title>Device Manager</title>
+    <link rel="icon" href="img/module_icon.svg">
+    <link rel="stylesheet" href="css/devicemgr.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/views.js"></script>
+    <script src="js/details.js"></script>
+    <script src="js/app.js"></script>
+</head>
+
+<body>
+    <div class="toolbar">
+        <div class="views" id="views" role="tablist">
+            <button type="button" role="tab" data-view="type"><i data-icon="grid"></i><span locale="view/type">By type</span></button>
+            <button type="button" role="tab" data-view="connection"><i data-icon="tree"></i><span locale="view/connection">By connection</span></button>
+            <button type="button" role="tab" data-view="storage"><i data-icon="disk"></i><span locale="view/storage">Storage</span></button>
+            <button type="button" role="tab" data-view="usb"><i data-icon="usb"></i><span locale="view/usb">USB</span></button>
+        </div>
+        <div class="tools">
+            <input type="search" id="search" autocomplete="off" spellcheck="false" placeholder="Search devices">
+            <button type="button" class="tool" id="btnExpand" title="Expand all"><i data-icon="expand"></i></button>
+            <button type="button" class="tool" id="btnCollapse" title="Collapse all"><i data-icon="collapse"></i></button>
+            <button type="button" class="tool" id="btnRefresh" title="Refresh"><i data-icon="refresh"></i></button>
+        </div>
+    </div>
+    <main>
+        <div class="tree" id="tree" tabindex="0" role="tree"></div>
+        <div class="split" id="split"></div>
+        <aside class="details" id="details"></aside>
+    </main>
+    <footer class="footer">
+        <span id="count"></span>
+        <button type="button" class="problems" id="problems" hidden></button>
+        <span class="note" id="note" role="status"></span>
+        <label><input type="checkbox" id="showHidden"> <span locale="footer/hidden">Show hidden devices</span></label>
+    </footer>
+</body>
+
+</html>

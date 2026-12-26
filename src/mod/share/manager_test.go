@@ -168,6 +168,7 @@ func newTestManager(t *testing.T) *Manager {
 	if err != nil {
 		t.Fatalf("NewDatabase: %v", err)
 	}
+	t.Cleanup(database.Close) //Windows cannot delete the file of an open database
 	return NewShareManager(Options{ShareEntryTable: shareEntry.NewShareEntryTable(database)})
 }
 

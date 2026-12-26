@@ -146,6 +146,79 @@ window.PE = window.PE || {};
         return D.sources[p.s].pdf.getPage(p.i + 1);
     };
 
+    /* ------------------------------------------------------------ drawing
+        Every drawing of a pdf.js page goes through here, never through
+        page.render() directly. pdf.js keeps one state per page for all
+        drawings of it, and drops that state when a drawing of a page with a
+        big picture (over 8 MB unpacked) ends. Another drawing of the same page
+        that is just starting then ends at once, reported as done with nothing
+        drawn: a white page on the screen, or in an exported file.
+
+        So a page is never drawn twice at the same time, and the screen draws
+        one thing at a time: the pages in view, then the thumbnails. Output
+        (saving, exporting) has a turn of its own, because a drawing for the
+        screen stops while the tab is hidden and an export must not.
+
+        kind    'page' | 'thumb' | 'output'
+        make    called when it is its turn; returns the pdf.js render
+                parameters, or null when the drawing is not wanted any more
+        Resolves with true, or false when make returned null.
+    */
+    var waiting = { page: [], output: [], thumb: [] };
+    var running = [];
+
+    function canStart(job) {
+        return running.every(function (r) {
+            return r.page !== job.page && (r.kind === 'output') !== (job.kind === 'output');
+        });
+    }
+
+    function startDrawings() {
+        ['page', 'output', 'thumb'].forEach(function (kind) {
+            for (var i = 0; i < waiting[kind].length; i++) {
+                if (canStart(waiting[kind][i])) {
+                    runDrawing(waiting[kind].splice(i, 1)[0]);
+                    return;
+                }
+            }
+        });
+    }
+
+    function runDrawing(job) {
+        running.push(job);
+        var end = function (settle, value) {
+            running.splice(running.indexOf(job), 1);
+            settle(value);
+            startDrawings();
+        };
+        Promise.resolve().then(function () {
+            if (job.page.destroyed) {
+                //another file was opened: a closed document never answers
+                if (job.kind === 'output') {
+                    throw new Error('The document was closed.');
+                }
+                return false;
+            }
+            var params = job.make();
+            if (!params) {
+                return false;
+            }
+            params.intent = job.kind === 'output' || document.hidden ? 'print' : 'display';
+            return job.page.render(params).promise.then(function () { return true; });
+        }).then(function (drawn) {
+            end(job.resolve, drawn);
+        }, function (err) {
+            end(job.reject, err);
+        });
+    }
+
+    D.draw = function (kind, page, make) {
+        return new Promise(function (resolve, reject) {
+            waiting[kind].push({ kind: kind, page: page, make: make, resolve: resolve, reject: reject });
+            startDrawings();
+        });
+    };
+
     /* ------------------------------------------------------------ loading */
     function askPassword(name, retry) {
         return new Promise(function (resolve) {

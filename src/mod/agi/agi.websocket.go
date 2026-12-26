@@ -197,12 +197,22 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 			}
 		}()
 
-		// Idle-timeout watcher — closes the raw connection when no activity.
+		// Idle-timeout watcher — closes the raw connection when no activity,
+		// or when the script is force-stopped, so the page learns about it.
 		// Does NOT touch the VM; closing the connection causes the reader to exit.
+		stopped := g.scriptContext(vm).Done()
 		go func() {
 			ticker := time.NewTicker(1 * time.Second)
 			defer ticker.Stop()
-			for range ticker.C {
+			for {
+				select {
+				case <-stopped:
+					c.WriteControl(websocket.CloseMessage,
+						websocket.FormatCloseMessage(websocket.CloseGoingAway, "script stopped"), time.Now().Add(time.Second))
+					c.Close()
+					return
+				case <-ticker.C:
+				}
 				if wsc.isClosed() {
 					return
 				}
@@ -265,14 +275,21 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 		var msg wsMsg
 		var ok bool
 
+		stopped := g.scriptContext(vm).Done()
 		if timeoutMs > 0 {
 			select {
 			case msg, ok = <-wsc.msgChan:
+			case <-stopped:
+				return otto.FalseValue() // the script ends at its next statement
 			case <-time.After(time.Duration(timeoutMs) * time.Millisecond):
 				return otto.NullValue() // timed out; connection still open
 			}
 		} else {
-			msg, ok = <-wsc.msgChan // block until message or channel close
+			select {
+			case msg, ok = <-wsc.msgChan: // block until message or channel close
+			case <-stopped:
+				return otto.FalseValue()
+			}
 		}
 
 		if !ok {
@@ -331,7 +348,7 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 		if wsc == nil {
 			// No active WebSocket — fall back to plain sleep
 			if ms > 0 {
-				time.Sleep(time.Duration(ms) * time.Millisecond)
+				g.scriptSleep(vm, time.Duration(ms)*time.Millisecond)
 			}
 			return otto.UndefinedValue()
 		}
@@ -343,11 +360,12 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 		if !hasHandler {
 			// No handler — plain sleep; leave messages in the buffer untouched.
 			if ms > 0 {
-				time.Sleep(time.Duration(ms) * time.Millisecond)
+				g.scriptSleep(vm, time.Duration(ms)*time.Millisecond)
 			}
 			return otto.UndefinedValue()
 		}
 
+		stopped := g.scriptContext(vm).Done()
 		const tickSize = 20 * time.Millisecond
 		deadline := time.Now().Add(time.Duration(ms) * time.Millisecond)
 
@@ -369,6 +387,9 @@ func (g *Gateway) injectWebSocketFunctions(vm *otto.Otto, u *user.User, w http.R
 				}
 				wsc.touchLastOpr()
 				dispatchOnMessage(vm, msg)
+
+			case <-stopped:
+				return otto.UndefinedValue()
 
 			case <-time.After(tick):
 				// No message in this 20 ms slice — keep waiting

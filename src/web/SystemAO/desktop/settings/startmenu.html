@@ -184,6 +184,13 @@
                     <div class="sm-tile"><span class="alt3"></span><i></i></div>
                 </div>
             </div>
+            <div class="ss-row">
+                <div class="ss-row-text">
+                    <div class="ss-row-label" id="smInternalsLabel" locale="sm/internals">Show internal tools</div>
+                    <div class="ss-row-desc" locale="sm/internals/desc">List tools like the Task Manager in the app menu too. They are always in the menu that opens when you right-click its button in the dock.</div>
+                </div>
+                <label class="ss-switch"><input type="checkbox" id="smInternals" aria-labelledby="smInternalsLabel"><span class="ss-track"></span></label>
+            </div>
         </div>
     </div>
 
@@ -216,6 +223,10 @@
         removed when it holds the default (File Manager and System Settings).
         script/desktop/launcher.js keeps the same ids and folder names, reads
         it on start and is told through launcherSetShortcuts or localStorage.
+
+        And whether the app menu lists the internal tools (module group
+        Internals): the desktop preference startmenu-internals, "true" or not
+        there, handled the same way (launcherSetInternals).
     */
     var smLocale = (typeof NewAppLocale === "function") ? NewAppLocale() : {
         init: function (f, cb) { cb(); },
@@ -419,11 +430,45 @@
             error: function () { scFolders = {}; scRender(); } });
     }
 
+    /*
+        Internal tools in the app menu
+    */
+    var INTERNALS_PREF = "startmenu-internals";
+
+    function internalsTellDesktop(on) {
+        try {
+            if (typeof ao_module_virtualDesktop !== "undefined" && ao_module_virtualDesktop &&
+                typeof parent.launcherSetInternals === "function") {
+                parent.launcherSetInternals(on);
+            }
+        } catch (e) {}
+        try {
+            localStorage.setItem("desktop/startMenuChanged", JSON.stringify({ internals: on, ts: Date.now() }));
+        } catch (e) {}
+    }
+
+    $("#smInternals").on("change", function () {
+        var box = $(this), on = box.prop("checked");
+        var failed = function () {
+            box.prop("checked", !on);
+            if (typeof msgbox === "function") msgbox(smStr("sm/savefailed", "Could not save"), false);
+        };
+        $.ajax({ url: PREF_URL, method: "POST",
+            data: on ? { preference: INTERNALS_PREF, value: "true" } : { preference: INTERNALS_PREF, remove: "true" },
+            success: function (d) {
+                if (d != null && d.error !== undefined) return failed();
+                internalsTellDesktop(on);
+                if (typeof msgbox === "function") msgbox(smStr("sm/saved", "Saved"), true, 1500);
+            },
+            error: failed });
+    });
+
     smLocale.init("../locale/system_settings/desktop.json", function () {
         smLocale.translate();
         smShow();
         scRender();
         scLoad();
+        smReadPref(INTERNALS_PREF, function (v) { $("#smInternals").prop("checked", v === "true"); });
         Object.keys(FIELDS).forEach(function (field) {
             smReadPref(FIELDS[field].key, function (v) {
                 smLayout[field] = FIELDS[field].values.indexOf(v) >= 0 ? v : FIELDS[field].fallback;

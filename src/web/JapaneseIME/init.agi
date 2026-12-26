@@ -1,0 +1,22 @@
+/*
+    Japanese IME
+
+    ime.json makes this web app an input method of the desktop and Drive, see
+    web/script/ime/README.md. The page itself explains the keys and has a
+    field to try them. Everybody may type, so no permission is needed.
+*/
+
+registerModule(JSON.stringify({
+    Name: "Japanese IME",
+    Desc: "Type Japanese with romaji and live conversion",
+    Group: "IME",
+    IconPath: "JapaneseIME/img/module_icon.svg",
+    Version: "1.0.0",
+    StartDir: "JapaneseIME/index.html",
+    SupportFW: true,
+    LaunchFWDir: "JapaneseIME/index.html",
+    SupportEmb: false,
+    InitFWSize: [720, 640],
+    OpenToAll: true,
+    SupportedExt: []
+}));

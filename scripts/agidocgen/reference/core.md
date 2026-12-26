@@ -54,6 +54,13 @@ registerModule(JSON.stringify({
 }));
 ```
 
+`Group` decides where the desktop lists the module and who may open it: modules
+of `Utilities` and `System Tools` are open to every user, the others only to
+permission groups that are granted them, unless the module sets
+`OpenToAll: true`. Modules of the group `Internals` (tools that look into the
+system itself, like the Task Manager) are in the menu of the desktop's start
+button and not in the app menu.
+
 ### `addNightlyTask(scriptPath)`
 Adds a valid AGI script to nightly task list.
 

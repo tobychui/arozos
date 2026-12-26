@@ -118,8 +118,8 @@ func resolveShareTarget(srcFsh *filesystem.FileSystemHandler, vpath string, user
 	return rpath, sharePathHash, nil
 }
 
-// CreateNewShare returns the first share of the given path, creating a default
-// "anyone with the link" share if the path is not shared yet.
+// CreateNewShare returns the first share of the given path that has not
+// expired, creating a default "anyone with the link" share if there is none.
 //
 // Kept for callers that think of a file as having one share (the AGI share
 // library and the legacy share/new endpoint). Use CreateShare to add another
@@ -252,13 +252,17 @@ func (s *ShareEntryTable) GetShareUUIDFromPathHash(pathhash string) string {
 	}
 }
 
-// GetShareObjectFromPathHash returns the oldest share on the path, or nil
+// GetShareObjectFromPathHash returns the oldest share on the path that has not
+// expired, or nil. Expired shares stay in the table until the nightly task
+// removes them, but their links no longer work.
 func (s *ShareEntryTable) GetShareObjectFromPathHash(pathhash string) *ShareOption {
-	shares := s.GetSharesFromPathHash(pathhash)
-	if len(shares) == 0 {
-		return nil
+	now := time.Now()
+	for _, so := range s.GetSharesFromPathHash(pathhash) {
+		if !so.IsExpired(now) {
+			return so
+		}
 	}
-	return shares[0]
+	return nil
 }
 
 // GetSharesFromPathHash returns all the shares on the path, oldest first

@@ -30,6 +30,7 @@ var (
 		"ws",
 		"cluster",
 		"app",
+		"backup",
 	}
 )
 

@@ -242,6 +242,7 @@ func TestIsUniversalGroup(t *testing.T) {
 		{" engineering ", false},
 		{"Development", false},
 		{"System Settings", false},
+		{GroupInternals, false},
 		{"Media", false},
 		{"Internet", false},
 		{"", false},
@@ -254,6 +255,39 @@ func TestIsUniversalGroup(t *testing.T) {
 }
 
 // TestGetModuleNameList_Empty verifies an empty handler returns empty list
+// A module may be open to everybody although its group is not
+func TestIsUniversalModule(t *testing.T) {
+	cases := []struct {
+		module ModuleInfo
+		want   bool
+	}{
+		{ModuleInfo{Group: "Utilities"}, true},
+		{ModuleInfo{Group: GroupInternals}, false},
+		{ModuleInfo{Group: GroupInternals, OpenToAll: true}, true},
+		{ModuleInfo{Group: "Media", OpenToAll: true}, true},
+	}
+	for _, c := range cases {
+		if got := IsUniversalModule(&c.module); got != c.want {
+			t.Errorf("IsUniversalModule(%+v) = %v, want %v", c.module, got, c.want)
+		}
+	}
+}
+
+// Internal tools are part of the system: they cannot be removed, only
+// switched off
+func TestInternalsCannotBeUninstalled(t *testing.T) {
+	mh := &ModuleHandler{}
+	for _, group := range []string{GroupInternals, "internals", "System Tools"} {
+		mh.LoadedModule = []*ModuleInfo{{Name: "Task Manager", Group: group}}
+		if err := mh.UninstallModule("Task Manager"); err == nil || len(mh.LoadedModule) != 1 {
+			t.Errorf("a module of the group %q was removed", group)
+		}
+	}
+	if err := mh.CanDisableModule(&ModuleInfo{Name: "Task Manager", Group: GroupInternals}); err != nil {
+		t.Errorf("cannot be switched off: %v", err)
+	}
+}
+
 func TestGetModuleNameList_Empty(t *testing.T) {
 	mh := &ModuleHandler{LoadedModule: []*ModuleInfo{}}
 	names := mh.GetModuleNameList()

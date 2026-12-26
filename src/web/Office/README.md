@@ -1328,6 +1328,12 @@ is deliberately *not* a veto reason: it would fire on nearly every CSV edit.
 When a format's Go writer gains or loses a capability, update the matching
 `unsupported()`.
 
+**Tabs in a `.csv`.** Some programs (EasyEDA's BOM export for one) name tab
+separated text `.csv`. Sheets checks every `.csv` it opens
+(`SheetsDelimited.looksTabbed` in [`sheets/delimited.js`](sheets/delimited.js))
+and offers to open it as TSV. The file then keeps its name and its tabs: Save
+writes it with the `.tsv` writer (`sniffImport` in the contract).
+
 **The banner.** Living in a foreign file is the right default — somebody who
 opened a `.docx` wants a `.docx` back — but it also means every feature that
 format cannot hold is dropped on each save. So the framework shows a warning
@@ -1702,6 +1708,7 @@ gofmt -l mod/office/ wasm/office/      # must print nothing
 node --check web/Office/docs/docs.js   # etc. for each edited JS file
 node web/Office/sheets/test_formula.js    # formula engine
 node web/Office/sheets/test_formula_fns.js  # formula functions (vs. Excel examples)
+node web/Office/sheets/test_delimited.js  # .csv / .tsv parser, tabs-in-a-.csv check
 node web/Office/common/test_share.js      # share links and OOXML app detection
 node web/Office/common/test_pdfcore.js    # PDF export: which text lands on which line
 node web/Office/slides/test_lines.js      # line styles, line ends, callout adjustments

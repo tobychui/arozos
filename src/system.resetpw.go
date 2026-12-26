@@ -67,17 +67,12 @@ func system_resetpw_confirmReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Validate rkey
-	err := system_resetpw_validateResetKey(username, rkey)
-	if err != nil {
-		utils.SendErrorResponse(w, err.Error())
+	//The reset key is the temporary password an administrator gave out
+	err := authAgent.ChangeOwnPassword(username, rkey, newpw, r)
+	if errors.Is(err, auth.ErrIncorrectPassword) {
+		utils.SendErrorResponse(w, "Invalid Password Reset Key")
 		return
-	}
-
-	//OK to procced
-	newHashedPassword := auth.Hash(newpw)
-	err = sysdb.Write("auth", "passhash/"+username, newHashedPassword)
-	if err != nil {
+	} else if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}

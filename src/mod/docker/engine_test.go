@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// launchdPath is the PATH of a program started by launchd
-const launchdPath = "/usr/bin:/bin" // arozos-lint-ignore: test input, never opened
-
 // fakeMac is a Mac in a temp folder
 type fakeMac struct {
 	t    *testing.T
@@ -27,7 +24,7 @@ func newFakeMac(t *testing.T) *fakeMac {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs unix paths and file modes")
 	}
-	m := &fakeMac{t: t, env: map[string]string{"PATH": launchdPath}, live: map[string]bool{}}
+	m := &fakeMac{t: t, env: map[string]string{}, live: map[string]bool{}}
 	root := t.TempDir()
 	m.host = desktopHost{
 		root:    root,
@@ -35,7 +32,14 @@ func newFakeMac(t *testing.T) *fakeMac {
 		getenv:  func(key string) string { return m.env[key] },
 		answers: func(sock string) bool { return m.live[resolveLinks(sock)] },
 	}
+	m.env["PATH"] = m.launchdPath()
 	return m
+}
+
+// launchdPath is the PATH of a program started by launchd, in the folders of
+// this Mac: the real ones may hold a docker, like on a Linux test machine
+func (m *fakeMac) launchdPath() string {
+	return filepath.Join(m.host.root, "usr", "bin") + string(filepath.ListSeparator) + filepath.Join(m.host.root, "bin")
 }
 
 // write creates a file below the root of the Mac and returns its path
@@ -198,6 +202,7 @@ func TestEnvironment(t *testing.T) {
 	}
 	m := newFakeMac(t)
 	sock := m.listen("Users", "me", ".colima", "default", "docker.sock")
+	launchdPath := m.launchdPath()
 	environ := []string{"PATH=" + launchdPath, "LANG=C"}
 	env := m.host.environment(environ)
 

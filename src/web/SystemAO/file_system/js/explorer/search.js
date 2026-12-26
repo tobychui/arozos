@@ -167,13 +167,9 @@ function handleSearch(){
             }else{
                 //Render the filelist
                 if (data.length == 0){
-                    $("#folderList").show();
-                    $("#folderList").html(`<div class="ui basic segment">
-                        <div class="ui header">
-                            <i class="question icon"></i> <span>${applocale.getString("message/noMatchResults","No Matching Results")}</span>
-                            <div class="sub header">${applocale.getString("message/noMatchResultsDesc","The host return no matching results for your keyword")} "${keyword}". <br>${applocale.getString("message/noMatchResultsInst","Check your spelling and your wildcard characters.")}</div>
-                        </div>
-                    </div>`);
+                    renderSearchEmpty(keyword);
+                    //#fileList was emptied above, so do not keep counting the last folder
+                    updateSelectedObjectsCount();
                 }else{
                     renderDirectory(data);
                 }

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -83,7 +82,7 @@ func GetNewSFTPRoot(username string, userAccess Access, userQuota quotafs.Quota)
 		access:         userAccess,
 		quota:          userQuota,
 	}
-	return sftp.Handlers{root, root, root, root}
+	return sftp.Handlers{FileGet: root, FilePut: root, FileCmd: root, FileList: root}
 }
 
 func (fs *root) getFshFromID(fshID string) *filesystem.FileSystemHandler {
@@ -452,7 +451,7 @@ func (fs *root) readdir(pathname string) ([]os.FileInfo, error) {
 	}
 
 	if !targetFsh.FileSystemAbstraction.IsDir(rpath) {
-		return nil, syscall.ENOTDIR
+		return nil, errors.New("not a directory")
 	}
 
 	//Read Dir, and convert the results into os.FileInfo

@@ -384,6 +384,11 @@ func validateNewDrive(option *fs.FileSystemOption, pools []poolState) error {
 	if !driveIDFormat.MatchString(option.Uuid) {
 		return errors.New("A drive id can only contain letters, numbers, - and _")
 	}
+	// system:/ is the Backup Center source of the server's own settings.
+	// Only new drives are refused, so an existing drive of that id stays.
+	if option.Uuid == "system" {
+		return errors.New("This File System Handler UUID is reserved by the system")
+	}
 	for _, pool := range pools {
 		if pool.holds(option.Uuid) {
 			return errors.New("Drive id " + option.Uuid + " is already used in the " + pool.owner + " pool")
@@ -1036,14 +1041,14 @@ func prepareDriveRule(uuid string, home string, rule *access.Rule) error {
 	if err := rule.Validate(); err != nil {
 		return err
 	}
-	if uuid == access.ShareDriveID {
+	if uuid == access.ShareDriveID || uuid == access.SnapshotsDriveID {
 		//The drive is read only, so it is either visible or hidden
 		if rule.Other == access.ReadWrite {
-			return errors.New("share:/ is read only")
+			return errors.New(uuid + ":/ is read only")
 		}
 		for _, level := range rule.Groups {
 			if level == access.ReadWrite {
-				return errors.New("share:/ is read only")
+				return errors.New(uuid + ":/ is read only")
 			}
 		}
 	}

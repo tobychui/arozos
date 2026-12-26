@@ -28,6 +28,19 @@ func (u *User) GetHomeFileSystemHandler() (*fs.FileSystemHandler, error) {
 	return getHandlerFromID(u.HomeDirectories.Storages, "user")
 }
 
+// GetBackupDrives lists the drives set aside for the Backup Center
+// (Hierarchy "backup") that this user may use. GetAllFileSystemHandler
+// leaves them out, so the File Manager, AGI and the file servers never see
+// them.
+func (u *User) GetBackupDrives() []*fs.FileSystemHandler {
+	return u.fileSystemHandlers(true)
+}
+
+// GetBackupDriveFromVirtualPath finds the backup drive of a virtual path.
+func (u *User) GetBackupDriveFromVirtualPath(vpath string) (*fs.FileSystemHandler, error) {
+	return getHandlerFromVirtualPath(u.GetBackupDrives(), vpath)
+}
+
 // Get all user Acessible file system handlers (ignore special fsh like backups)
 func (u *User) GetAllAccessibleFileSystemHandler() []*fs.FileSystemHandler {
 	results := []*fs.FileSystemHandler{}
@@ -113,12 +126,18 @@ func (u *User) explainDrive(fsh *fs.FileSystemHandler, home string, subject acce
 // GetAllFileSystemHandler lists the opened drives this user may use, whichever
 // pool they are configured in
 func (u *User) GetAllFileSystemHandler() []*fs.FileSystemHandler {
+	return u.fileSystemHandlers(false)
+}
+
+// fileSystemHandlers lists the drives this user may use: the ordinary ones,
+// or with backup the ones set aside for the Backup Center.
+func (u *User) fileSystemHandlers(backup bool) []*fs.FileSystemHandler {
 	results := []*fs.FileSystemHandler{}
 	listed := map[string]bool{}
 	subject := u.accessSubject()
 	for _, dp := range u.drivePools() {
 		for _, store := range dp.pool.Storages {
-			if store.Closed || listed[store.UUID] {
+			if store.Closed || listed[store.UUID] || (store.Hierarchy == "backup") != backup {
 				continue
 			}
 			if u.explainDrive(store, dp.home, subject).Level == arozfs.FsDenied {

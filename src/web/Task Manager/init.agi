@@ -1,0 +1,28 @@
+/*
+	Task Manager Module Register Script
+
+	Running AGI scripts, how busy the host is and, for administrators, the
+	processes of the host. The data comes from Go code (src/taskmgr.go) at
+	/system/taskmgr/*. Every user has it and sees their own scripts;
+	administrators see everything.
+	Do not call any user scope functions in this script.
+*/
+
+var _MODULE_ROOT_DIR = "Task Manager";
+
+var moduleLaunchInfo = {
+	Name: "Task Manager",
+	Desc: "See what is running and how busy the server is, and end scripts that are stuck",
+	Group: "Internals",   //not in the app menu, but in the menu of the start button
+	OpenToAll: true,
+	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.svg",
+	Version: "1.0",
+	StartDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportFW: true,
+	LaunchFWDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportEmb: false,
+	InitFWSize: [820, 640],
+	SupportedExt: []
+}
+
+registerModule(JSON.stringify(moduleLaunchInfo));

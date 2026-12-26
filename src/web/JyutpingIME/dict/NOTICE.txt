@@ -1,0 +1,31 @@
+The conversion engine (../js/engine.js) and the two dictionary files here come
+from the Cantonese input tool by Alan Yeung
+(https://alanyeung.co/projects/tools/cantonese-input, source code at
+https://github.com/yeungalan/HomePage-v5). The engine is a translation of his
+engine.ts and romanization.ts; cantonese-dict.txt.gz and
+cantonese-streets.txt.gz are his files, compressed.
+
+The dictionary is built from:
+
+- Rime Cantonese by CanCLID, https://github.com/rime/rime-cantonese: words,
+  characters, Jyutping readings and frequencies.
+  Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+- Hong Kong Cantonese Corpus (HKCanCor), as distributed with PyCantonese,
+  https://github.com/jacksonllee/pycantonese: frequencies and word pairs.
+  CC BY 4.0
+- Cantonese-Traditional Chinese Parallel Corpus, as distributed with
+  PyCantonese: frequencies and word pairs.
+  CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+- MTR Corporation open data through DATA.GOV.HK: MTR and Light Rail station
+  names, used under the terms of use of DATA.GOV.HK,
+  https://data.gov.hk/en/terms-and-conditions
+
+cantonese-streets.txt.gz holds Hong Kong street names from jyut6ping3.maps of
+Rime Cantonese. It contains information from OpenStreetMap, (c) OpenStreetMap
+contributors, and is made available under the Open Database License (ODbL)
+1.0, https://opendatacommons.org/licenses/odbl/1-0/. It is a file of its own
+for that reason: keep it apart from the other dictionary.
+
+The sources were combined, scored and reformatted; none of their authors
+endorses this program.

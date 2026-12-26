@@ -23,7 +23,6 @@ import (
 type StoragePool struct {
 	Owner    string                  //"system" or the name of the permission group this pool belongs to
 	Storages []*fs.FileSystemHandler //The drives configured in this pool
-	//HyperBackupManager *hybridBackup.Manager   //HyperBackup Manager
 }
 
 // Create all the required folder structure if it didn't exists

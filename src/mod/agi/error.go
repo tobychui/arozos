@@ -43,6 +43,7 @@ const (
 	errNameAudio        = "AudioError"
 	errNameOCR          = "OCRError"
 	errNameDownloader   = "DownloaderError"
+	errNameBackup       = "BackupError"
 )
 
 // RaiseError logs err with the script, line and user it came from, then throws

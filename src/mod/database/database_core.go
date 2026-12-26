@@ -24,7 +24,9 @@ func newDatabase(dbfile string, readOnlyMode bool) (*Database, error) {
 	d := &Database{
 		Db:       db,
 		ReadOnly: readOnlyMode,
+		file:     fileKey(dbfile),
 	}
+	opened.Store(d.file, d)
 	//Build the table list from database
 	err = db.View(func(tx *bbolt.Tx) error {
 		return tx.ForEach(func(name []byte, _ *bbolt.Bucket) error {

@@ -1,0 +1,110 @@
+{
+    "id": "zhuyin",
+    "name": "Zhuyin IME",
+    "nativeName": "注音輸入法",
+    "language": "zh-TW",
+    "languageName": "繁體中文（台灣）",
+    "label": "ㄅ",
+    "altLabel": "英",
+    "scripts": [
+        "js/engine.js",
+        "js/ime.js"
+    ],
+    "options": [
+        {
+            "id": "layout",
+            "type": "select",
+            "default": "standard",
+            "label": {
+                "en-us": "Keyboard layout",
+                "zh-tw": "鍵盤排列",
+                "zh-hk": "鍵盤排列",
+                "zh-cn": "键盘排列",
+                "ja-jp": "キーボード配列",
+                "ko-kr": "자판 배열"
+            },
+            "choices": [
+                {
+                    "value": "standard",
+                    "label": {
+                        "en-us": "Standard",
+                        "zh-tw": "大千（標準）",
+                        "zh-hk": "大千（標準）",
+                        "zh-cn": "大千（标准）",
+                        "ja-jp": "標準（大千）",
+                        "ko-kr": "표준(大千)"
+                    }
+                },
+                {
+                    "value": "eten",
+                    "label": {
+                        "en-us": "ETen",
+                        "zh-tw": "倚天",
+                        "zh-hk": "倚天",
+                        "zh-cn": "倚天",
+                        "ja-jp": "倚天",
+                        "ko-kr": "이톈(倚天)"
+                    }
+                },
+                {
+                    "value": "ibm",
+                    "label": {
+                        "en-us": "IBM",
+                        "zh-tw": "IBM",
+                        "zh-hk": "IBM",
+                        "zh-cn": "IBM",
+                        "ja-jp": "IBM",
+                        "ko-kr": "IBM"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "spacePicks",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Space opens the choices",
+                "zh-tw": "按空白鍵選字",
+                "zh-hk": "按空白鍵選字",
+                "zh-cn": "按空格键选字",
+                "ja-jp": "スペースキーで候補を開く",
+                "ko-kr": "스페이스로 후보 열기"
+            },
+            "desc": {
+                "en-us": "Off: Space types a space, and the Down key opens the choices.",
+                "zh-tw": "關閉時，空白鍵輸入空格，以向下鍵選字。",
+                "zh-hk": "關閉時，空白鍵輸入空格，以向下鍵選字。",
+                "zh-cn": "关闭时，空格键输入空格，用向下键选字。",
+                "ja-jp": "オフのときは空白を入力し、下矢印キーで候補を開きます。",
+                "ko-kr": "끄면 공백이 입력되고 아래쪽 화살표로 후보를 엽니다."
+            }
+        },
+        {
+            "id": "fullWidth",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Full width punctuation",
+                "zh-tw": "全形標點",
+                "zh-hk": "全形標點",
+                "zh-cn": "全角标点",
+                "ja-jp": "句読点と記号を全角で入力",
+                "ko-kr": "전각 문장 부호"
+            }
+        },
+        {
+            "id": "shiftToggle",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Shift switches to English and back",
+                "zh-tw": "按 Shift 切換中英文",
+                "zh-hk": "按 Shift 切換中英文",
+                "zh-cn": "按 Shift 切换中英文",
+                "ja-jp": "Shift キーで英字入力と切り替える",
+                "ko-kr": "Shift 키로 영문 전환"
+            }
+        }
+    ]
+}

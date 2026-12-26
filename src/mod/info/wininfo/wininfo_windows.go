@@ -28,6 +28,9 @@ var (
 
 const (
 	ioctlDiskGetDriveGeometryEx = 0x000700a0 //IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, FILE_ANY_ACCESS
+	ioctlStorageGetDeviceNumber = 0x002d1080 //IOCTL_STORAGE_GET_DEVICE_NUMBER, FILE_ANY_ACCESS
+	ioctlStorageQueryProperty   = 0x002d1400 //IOCTL_STORAGE_QUERY_PROPERTY, FILE_ANY_ACCESS
+	ioctlVolumeGetDiskExtents   = 0x00560000 //IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, FILE_ANY_ACCESS
 )
 
 // call runs a kernel32 function that returns a BOOL
@@ -304,6 +307,71 @@ func PhysicalDisks() ([]PhysicalDisk, error) {
 	return disks, err
 }
 
+// Disks lists the disk drives with their number, bus, serial number and kind.
+// None of it needs administrator rights or wakes a sleeping disk.
+func Disks() ([]Disk, error) {
+	disks := []Disk{}
+	err := eachPresentDevice(&guidDevClassDiskDrive, func(set windows.DevInfo, data *windows.DevInfoData) {
+		id, err := set.DeviceInstanceID(data)
+		if err != nil {
+			return
+		}
+		paths, err := windows.CM_Get_Device_Interface_List(id, &guidDevInterfaceDisk, windows.CM_GET_DEVICE_INTERFACE_LIST_PRESENT)
+		if err != nil || len(paths) == 0 || paths[0] == "" {
+			return
+		}
+		disk, err := diskFacts(paths[0])
+		if err != nil {
+			return
+		}
+		disk.InstanceID = id
+		if name := deviceName(set, data, windows.SPDRP_FRIENDLYNAME, windows.SPDRP_DEVICEDESC); name != "" {
+			disk.Model = name
+		}
+		disk.Size = diskSize(paths[0])
+		disks = append(disks, disk)
+	})
+	return disks, err
+}
+
+// diskFacts asks a disk for its number and descriptors
+func diskFacts(devicePath string) (Disk, error) {
+	path, err := windows.UTF16PtrFromString(devicePath)
+	if err != nil {
+		return Disk{}, err
+	}
+	h, err := windows.CreateFile(path, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return Disk{}, err
+	}
+	defer windows.CloseHandle(h)
+	//STORAGE_DEVICE_NUMBER: type, number and partition
+	var number [3]uint32
+	var n uint32
+	if err := windows.DeviceIoControl(h, ioctlStorageGetDeviceNumber, nil, 0, (*byte)(unsafe.Pointer(&number[0])), 12, &n, nil); err != nil {
+		return Disk{}, err
+	}
+	disk, _ := parseStorageDescriptor(storageProperty(h, 0)) //StorageDeviceProperty
+	disk.Number = number[1]
+	//DEVICE_SEEK_PENALTY_DESCRIPTOR: version, size, then the answer
+	if b := storageProperty(h, 7); len(b) >= 9 {
+		rotating := b[8] != 0
+		disk.Rotating = &rotating
+	}
+	return disk, nil
+}
+
+// storageProperty asks a disk for one STORAGE_PROPERTY_ID, nil when it has none
+func storageProperty(h windows.Handle, id uint32) []byte {
+	query := [3]uint32{id, 0, 0} //STORAGE_PROPERTY_QUERY, PropertyStandardQuery
+	buf := make([]byte, 4096)
+	var n uint32
+	if windows.DeviceIoControl(h, ioctlStorageQueryProperty, (*byte)(unsafe.Pointer(&query[0])), 12, &buf[0], uint32(len(buf)), &n, nil) != nil {
+		return nil
+	}
+	return buf[:n]
+}
+
 // diskSize asks a disk for its size. Opening it without read or write access
 // is enough for the geometry and needs no administrator rights.
 func diskSize(devicePath string) uint64 {
@@ -327,4 +395,38 @@ func diskSize(devicePath string) uint64 {
 		return 0
 	}
 	return uint64(size)
+}
+
+// VolumeDisks returns the numbers of the physical disks that hold the volume
+// a path is on: one, or several for a spanned or striped volume. It needs no
+// administrator rights. A network share has none.
+func VolumeDisks(path string) ([]uint32, error) {
+	in, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	mount := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(in, &mount[0], uint32(len(mount))); err != nil {
+		return nil, err
+	}
+	name := make([]uint16, 64) //\\?\Volume{GUID}\ is 49 characters
+	if err := windows.GetVolumeNameForVolumeMountPoint(&mount[0], &name[0], uint32(len(name))); err != nil {
+		return nil, err
+	}
+	//Without the last backslash it names the volume, not its top folder
+	device, err := windows.UTF16PtrFromString(strings.TrimSuffix(windows.UTF16ToString(name), `\`))
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(device, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]byte, 8+24*32)
+	var n uint32
+	if err := windows.DeviceIoControl(h, ioctlVolumeGetDiskExtents, nil, 0, &buf[0], uint32(len(buf)), &n, nil); err != nil {
+		return nil, err
+	}
+	return diskNumbers(buf[:n]), nil
 }

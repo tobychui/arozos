@@ -3706,6 +3706,19 @@ var SheetsApp = (function () {
                 ".csv": function (text, fn) { SheetsIO.importDelimited(text, fn, ","); },
                 ".tsv": function (text, fn) { SheetsIO.importDelimited(text, fn, "\t"); }
             },
+            // a .csv that is tab separated inside: offer to open it as TSV
+            sniffImport: function (text, ext) {
+                if (ext !== ".csv" || !SheetsDelimited.looksTabbed(text)) return null;
+                return {
+                    ext: ".tsv",
+                    title: "Open as TSV?",
+                    message: "This file is named .csv, but its values seem to be separated " +
+                        "by tabs (TSV) instead of commas. Do you want to open it in TSV mode? " +
+                        "The file name stays the same.",
+                    yes: "Open as TSV",
+                    no: "Keep as CSV"
+                };
+            },
             // Excel 97-2003 workbooks open by conversion (mod/office/xls),
             // as imports: Save writes the app's own format
             legacyExtensions: [".xls", ".xlt"],

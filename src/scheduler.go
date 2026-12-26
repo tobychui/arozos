@@ -66,7 +66,8 @@ func SchedulerInit() {
 	//Register the module
 	moduleHandler.RegisterModule(module.ModuleInfo{
 		Name:        "Tasks Scheduler",
-		Group:       "System Tools",
+		Group:       module.GroupInternals,
+		OpenToAll:   true, //every user schedules their own tasks
 		IconPath:    "SystemAO/arsm/img/scheduler.svg",
 		Version:     "1.2",
 		StartDir:    "SystemAO/arsm/scheduler.html",

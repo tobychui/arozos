@@ -328,6 +328,7 @@
                 DriveHost.install();
                 bindGlobalEvents();
                 startNotifications();
+                DriveIME.init();
                 if (!location.hash || location.hash == "#" || location.hash == "#/") {
                     history.replaceState(null, "", href(folderRoute("user:/")));
                 }
@@ -1753,6 +1754,7 @@
             renderSidebar();
             renderStorage();
             updateScopeChip();
+            DriveIME.update();
             DriveHost.renderTabs();
             route();
         }

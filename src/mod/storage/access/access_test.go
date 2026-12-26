@@ -217,6 +217,7 @@ func TestDefaultRuleKeepsTheOldAccess(t *testing.T) {
 		{"read only system drive", Drive{UUID: "archive", ReadOnly: true}, stranger, Read},
 		{"share for a user", Drive{UUID: ShareDriveID, ReadOnly: true}, stranger, Read},
 		{"share for an admin", Drive{UUID: ShareDriveID, ReadOnly: true}, admin, Read},
+		{"snapshots for a user", Drive{UUID: SnapshotsDriveID, ReadOnly: true}, stranger, Read},
 		{"cluster for a user", Drive{UUID: ClusterDriveID}, stranger, ReadWrite},
 		{"cluster for an admin", Drive{UUID: ClusterDriveID}, admin, ReadWrite},
 		{"group drive for a member", Drive{UUID: "photos", HomeGroup: "family"}, member, ReadWrite},
@@ -294,6 +295,7 @@ func TestDriveKinds(t *testing.T) {
 		{TmpDriveID, true, true},
 		{ShareDriveID, false, true},
 		{ClusterDriveID, false, true},
+		{SnapshotsDriveID, false, true},
 		{"media", false, false},
 	}
 	for _, tt := range tests {

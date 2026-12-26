@@ -25,6 +25,7 @@ type ModuleInfo struct {
 	InitFWSize   []int    //Floatwindow init size. [0] => Width, [1] => Height
 	InitEmbSize  []int    //Embedded mode init size. [0] => Width, [1] => Height
 	SupportedExt []string //Supported File Extensions. e.g. ".mp3", ".flac", ".wav"
+	OpenToAll    bool     //Every user may open it, whatever its Group (see IsUniversalModule)
 
 	//Folder this module was registered from, relative to the startup directory,
 	//e.g. "web/Office" or "subservice/demo". AGI scripts in this folder are
@@ -77,6 +78,24 @@ func (m *ModuleHandler) HandleGetExtIcons(w http.ResponseWriter, r *http.Request
 	utils.SendJSONResponse(w, string(js))
 }
 
+// GroupInternals is the group of tools that look into the system itself (Task
+// Manager, Device Manager). The desktop lists them in the menu of its start
+// button and, unless the user asks for it, not in the app menu. A module of
+// this group needs a grant like most others, or OpenToAll.
+const GroupInternals = "Internals"
+
+// IsUniversalModule reports whether every user may open the module without a
+// permission group grant: because of its group, or because it says so itself.
+func IsUniversalModule(module *ModuleInfo) bool {
+	return module.OpenToAll || IsUniversalGroup(module.Group)
+}
+
+// isSystemGroup reports whether modules of the group are part of ArozOS and
+// must not be removed
+func isSystemGroup(group string) bool {
+	return strings.EqualFold(group, "System Tools") || strings.EqualFold(group, GroupInternals)
+}
+
 // IsUniversalGroup reports whether modules of the given group are open to
 // every user without a permission group grant. Engineering apps are file
 // viewers and tools on the user's own files, so they stay as open as the
@@ -100,8 +119,8 @@ func (m *ModuleHandler) RegisterModule(module ModuleInfo) {
 
 	m.LoadedModule = append(m.LoadedModule, &module)
 
-	//Add the module into universal module if every user may use its group
-	if IsUniversalGroup(module.Group) && m.userHandler != nil {
+	//Add the module into universal module if every user may use it
+	if IsUniversalModule(&module) && m.userHandler != nil {
 		m.userHandler.UniversalModules = append(m.userHandler.UniversalModules, module.Name)
 	}
 }

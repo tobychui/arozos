@@ -82,9 +82,15 @@
         {
           "name": "registerModule",
           "sig": "registerModule(jsonConfigString)",
-          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt. Relative paths are resolved against the module folder.",
+          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt, OpenToAll (open to every user without a permission group grant, whatever the Group). Relative paths are resolved against the module folder.",
           "ret": "bool",
           "since": "1.0",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "Added the OpenToAll field and the group Internals."
+            }
+          ],
           "example": "registerModule(JSON.stringify({\n    Name: \"MyApp\",\n    Desc: \"Example module\",\n    Group: \"Utilities\",\n    IconPath: \"icon.png\",\n    Version: \"1.0\",\n    StartDir: \"index.html\",\n    SupportFW: true,\n    LaunchFWDir: \"index.html\"\n}));"
         },
         {
@@ -230,7 +236,7 @@
         {
           "name": "changeUserPassword",
           "sig": "changeUserPassword(username, newPassword, oldPassword)",
-          "desc": "Change a password; returns true. Your own password needs the current one as oldPassword (even for an administrator; wrong guesses are slowed down like failed logins). An administrator sets anyone else's without it; other users get PermissionDenied. A wrong current password, an unknown user or an empty new password throw AGIError. In a cluster the change also reaches the identity origin.",
+          "desc": "Change a password; returns true. Your own password needs the current one as oldPassword (even for an administrator; wrong guesses are slowed down like failed logins). An administrator sets anyone else's without it; other users get PermissionDenied. A wrong current password, an unknown user or an empty new password throw AGIError. In a cluster the change also reaches the identity origin. On a server joined to an ArozAD directory, people change the password of a directory account there with it, and nobody can set someone else's.",
           "ret": "bool",
           "since": "4.3",
           "example": "changeUserPassword(USERNAME, \"NewPass\", \"OldPass\");\nif (userIsAdmin()) changeUserPassword(\"alice\", \"Temp1234\");"
@@ -294,9 +300,15 @@
         {
           "name": "filelib.aglob",
           "sig": "filelib.aglob(pattern, sortMode)",
-          "desc": "Advanced glob supporting ** recursive patterns. Cannot scan bare root dirs.",
+          "desc": "Find files with * and ? in folder names too, and ** for any number of folders, also none. Hidden files are left out. Cannot scan bare root dirs.",
           "ret": "string[]",
           "since": "1.0",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "** searches every folder level; it matched exactly one before."
+            }
+          ],
           "example": "requirelib(\"filelib\");\nvar pngs = filelib.aglob(\"user:/Desktop/**/*.png\", \"default\");"
         },
         {
@@ -624,7 +636,7 @@
         {
           "name": "share.shareFile",
           "sig": "share.shareFile(vpath, timeoutSec)",
-          "desc": "Create a public share link. timeoutSec=0 returns the file's existing share (or creates one) with no expiry; timeoutSec>0 always creates a separate share that expires after that many seconds. Returns the share UUID.",
+          "desc": "Create a public share link. timeoutSec=0 returns the file's existing share, unless it has expired, or creates one with no expiry; timeoutSec>0 always creates a separate share that expires after that many seconds. Returns the share UUID.",
           "ret": "string (uuid)",
           "since": "1.5",
           "example": "requirelib(\"share\");\nvar uuid = share.shareFile(\"user:/report.pdf\", 3600);"
@@ -640,9 +652,15 @@
         {
           "name": "share.checkShareExists",
           "sig": "share.checkShareExists(shareUUID)",
-          "desc": "Return true if the share UUID is still valid.",
+          "desc": "Return true while the share link works, false when it does not exist or has expired.",
           "ret": "bool",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "false as soon as the share expires, not after the nightly clean-up."
+            }
+          ],
           "example": "requirelib(\"share\");\nif (share.checkShareExists(uuid)) sendOK();"
         },
         {
@@ -659,14 +677,26 @@
           "desc": "Return the share UUID for the given file, or null if it is not shared.",
           "ret": "string | null",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "No longer returns shares that have expired."
+            }
+          ],
           "example": "requirelib(\"share\");\nvar sid = share.getFileShareUUID(\"user:/report.pdf\");"
         },
         {
           "name": "share.checkSharePermission",
           "sig": "share.checkSharePermission(shareUUID)",
-          "desc": "Return the audience of a share: \"anyone\", \"signedin\", \"samegroup\", \"groups\" or \"users\"; null when the share does not exist.",
+          "desc": "Return the audience of a share: \"anyone\", \"signedin\", \"samegroup\", \"groups\" or \"users\"; null when the share does not exist or has expired.",
           "ret": "string | null",
           "since": "1.5",
+          "changes": [
+            {
+              "version": "4.4",
+              "note": "null for shares that have expired."
+            }
+          ],
           "example": "requirelib(\"share\");\nvar perm = share.checkSharePermission(uuid);"
         }
       ]
@@ -3126,6 +3156,86 @@
           "ret": "object",
           "since": "4.0",
           "example": "requirelib(\"downloader\");\nvar s = downloader.settings().server;\ns.maxDownloadRate = 10 * 1024 * 1024;\nsendJSONResp(downloader.saveServerSettings(s));"
+        }
+      ]
+    },
+    {
+      "id": "backup",
+      "name": "backup",
+      "desc": "The user's backups in the Backup Center: list them and how they are doing, their runs and snapshots, start a backup or a check, pause or resume one. Every call acts as the calling user (their own backups only; backup.jobs(true) lists everyone's for administrators). Making, changing and restoring backups stays in the Backup Center app. Failures throw BackupError.",
+      "load": "requirelib(\"backup\");",
+      "functions": [
+        {
+          "name": "backup.jobs",
+          "sig": "backup.jobs(all)",
+          "desc": "The user's backups: id, name, kind (mirror, sync, versioned), source, target, schedule, paused, next, health {level, code, reason}, last run, running task, copies. all = true lists every user's backups, for administrators.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar late = backup.jobs().filter(function (j) { return j.health.level !== \"ok\"; });\nsendJSONResp(late);"
+        },
+        {
+          "name": "backup.job",
+          "sig": "backup.job(id)",
+          "desc": "One backup, as in backup.jobs(). Throws BackupError for a backup that does not exist or belongs to someone else.",
+          "ret": "object",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nsendJSONResp(backup.job(jobId).health);"
+        },
+        {
+          "name": "backup.run",
+          "sig": "backup.run(id)",
+          "desc": "Starts the backup now, or queues it behind the runs already going. The run goes on after the script ends.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.run(jobId);\nsendResp(\"started\");"
+        },
+        {
+          "name": "backup.verify",
+          "sig": "backup.verify(id)",
+          "desc": "Starts a check that reads the whole backup and compares it with its records.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.verify(jobId);"
+        },
+        {
+          "name": "backup.pause",
+          "sig": "backup.pause(id)",
+          "desc": "Pauses the backup's schedule.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.pause(jobId);"
+        },
+        {
+          "name": "backup.resume",
+          "sig": "backup.resume(id)",
+          "desc": "Resumes a paused backup's schedule.",
+          "ret": "boolean",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nbackup.resume(jobId);"
+        },
+        {
+          "name": "backup.runs",
+          "sig": "backup.runs(id, limit)",
+          "desc": "The latest runs of the backup, newest first, at most limit (default 20, at most 200): task, trigger, status, started, finished, counts, error, warnings.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar last = backup.runs(jobId, 1)[0];\nsendResp(last ? last.status : \"never ran\");"
+        },
+        {
+          "name": "backup.snapshots",
+          "sig": "backup.snapshots(id)",
+          "desc": "The snapshots of a versioned backup, newest first: id, time, label, source, host, pinned, suspect, stats. Throws for mirror and sync backups.",
+          "ret": "array",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nsendJSONResp(backup.snapshots(jobId).slice(0, 5));"
+        },
+        {
+          "name": "backup.status",
+          "sig": "backup.status()",
+          "desc": "How the user's backups are doing, counted: {jobs, ok, warning, failing, paused, never, running, waiting}; waiting counts runs waiting for an answer to a safety check.",
+          "ret": "object",
+          "since": "4.4",
+          "example": "requirelib(\"backup\");\nvar s = backup.status();\nsendResp(s.failing + \" failing, \" + s.waiting + \" waiting for you\");"
         }
       ]
     },

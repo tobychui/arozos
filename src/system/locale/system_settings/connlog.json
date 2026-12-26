@@ -1,0 +1,138 @@
+{
+    "author": "tobychui",
+    "version": "1.0",
+    "keys": {
+        "zh-tw": {
+            "name": "繁體中文（台灣）",
+            "strings": {
+                "connlog/status/analysing": "分析中",
+                "connlog/status/normal": "正常",
+                "connlog/status/low_risk": "低風險",
+                "connlog/status/high_risk": "高風險",
+                "connlog/status/no_record": "沒有記錄",
+                "connlog/summary": "本月記錄的登入要求：{count} 次，其中密碼錯誤佔 {ratio}。",
+                "connlog/date": "日期",
+                "connlog/column/accepted": "已接受",
+                "connlog/column/timestamp": "時間",
+                "connlog/column/account": "要求登入的帳戶",
+                "connlog/column/ip": "IP 位址",
+                "connlog/column/type": "連接類型",
+                "connlog/column/port": "存取連接埠",
+                "connlog/type/web": "網頁介面",
+                "connlog/empty": "這段期間沒有登入記錄。"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "zh-hk": {
+            "name": "繁體中文（香港）",
+            "strings": {
+                "connlog/status/analysing": "分析中",
+                "connlog/status/normal": "正常",
+                "connlog/status/low_risk": "低風險",
+                "connlog/status/high_risk": "高風險",
+                "connlog/status/no_record": "沒有記錄",
+                "connlog/summary": "本月記錄的登入要求：{count} 次，其中密碼錯誤佔 {ratio}。",
+                "connlog/date": "日期",
+                "connlog/column/accepted": "已接受",
+                "connlog/column/timestamp": "時間",
+                "connlog/column/account": "要求登入的帳戶",
+                "connlog/column/ip": "IP 位址",
+                "connlog/column/type": "連接類型",
+                "connlog/column/port": "存取連接埠",
+                "connlog/type/web": "網頁介面",
+                "connlog/empty": "這段期間沒有登入記錄。"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "zh-cn": {
+            "name": "简体中文",
+            "strings": {
+                "connlog/status/analysing": "分析中",
+                "connlog/status/normal": "正常",
+                "connlog/status/low_risk": "低风险",
+                "connlog/status/high_risk": "高风险",
+                "connlog/status/no_record": "没有记录",
+                "connlog/summary": "本月记录的登录请求：{count} 次，其中密码错误占 {ratio}。",
+                "connlog/date": "日期",
+                "connlog/column/accepted": "已接受",
+                "connlog/column/timestamp": "时间",
+                "connlog/column/account": "请求登录的账户",
+                "connlog/column/ip": "IP 地址",
+                "connlog/column/type": "连接类型",
+                "connlog/column/port": "访问端口",
+                "connlog/type/web": "网页界面",
+                "connlog/empty": "这段时间没有登录记录。"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "en-us": {
+            "name": "English (US)",
+            "strings": {
+                "connlog/status/analysing": "Analysing",
+                "connlog/status/normal": "Normal",
+                "connlog/status/low_risk": "LOW RISK",
+                "connlog/status/high_risk": "HIGH RISK",
+                "connlog/status/no_record": "No Record",
+                "connlog/summary": "Login requests logged this month: {count}. Incorrect password attempts: {ratio}.",
+                "connlog/date": "Date",
+                "connlog/column/accepted": "Accepted",
+                "connlog/column/timestamp": "Timestamp",
+                "connlog/column/account": "Requested Account",
+                "connlog/column/ip": "IP Address",
+                "connlog/column/type": "Connection Type",
+                "connlog/column/port": "Access Port",
+                "connlog/type/web": "Web Interface",
+                "connlog/empty": "No login record in this time period."
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "ja-jp": {
+            "name": "日本語",
+            "strings": {
+                "connlog/status/analysing": "分析中",
+                "connlog/status/normal": "正常",
+                "connlog/status/low_risk": "低リスク",
+                "connlog/status/high_risk": "高リスク",
+                "connlog/status/no_record": "記録なし",
+                "connlog/summary": "今月記録されたログイン要求：{count} 件、うちパスワード誤りは {ratio}。",
+                "connlog/date": "日付",
+                "connlog/column/accepted": "許可",
+                "connlog/column/timestamp": "日時",
+                "connlog/column/account": "対象アカウント",
+                "connlog/column/ip": "IP アドレス",
+                "connlog/column/type": "接続の種類",
+                "connlog/column/port": "アクセスポート",
+                "connlog/type/web": "Web 画面",
+                "connlog/empty": "この期間のログイン記録はありません。"
+            },
+            "titles": {},
+            "placeholder": {}
+        },
+        "ko-kr": {
+            "name": "한국어",
+            "strings": {
+                "connlog/status/analysing": "분석 중",
+                "connlog/status/normal": "정상",
+                "connlog/status/low_risk": "낮은 위험",
+                "connlog/status/high_risk": "높은 위험",
+                "connlog/status/no_record": "기록 없음",
+                "connlog/summary": "이번 달에 기록된 로그인 요청: {count}건, 비밀번호 오류 비율: {ratio}.",
+                "connlog/date": "날짜",
+                "connlog/column/accepted": "허용",
+                "connlog/column/timestamp": "시간",
+                "connlog/column/account": "요청한 계정",
+                "connlog/column/ip": "IP 주소",
+                "connlog/column/type": "연결 유형",
+                "connlog/column/port": "접속 포트",
+                "connlog/type/web": "웹 인터페이스",
+                "connlog/empty": "이 기간에는 로그인 기록이 없습니다."
+            },
+            "titles": {},
+            "placeholder": {}
+        }
+    }
+}

@@ -9,12 +9,14 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -322,6 +324,15 @@ func user_handleUserEdit(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		//The groups of an account of a directory are set there
+		if managedByDirectory(username) {
+			current, _ := authAgent.GetUserGroups(username)
+			if !slices.Equal(slices.Sorted(slices.Values(current)), slices.Sorted(slices.Values(newGroupKeys))) {
+				utils.SendErrorResponse(w, "This account belongs to a directory. Change its groups on the directory server.")
+				return
+			}
+		}
+
 		//Get the permission groups by their ids
 		newPermissioGroups := userHandler.GetPermissionHandler().GetPermissionGroupByNameList(newGroupKeys)
 
@@ -340,13 +351,11 @@ func user_handleUserEdit(w http.ResponseWriter, r *http.Request) {
 		//Reset password for this user
 		//Generate a random password for this user
 		tmppassword := uuid.NewV4().String()
-		hashedPassword := auth.Hash(tmppassword)
-		err := sysdb.Write("auth", "passhash/"+username, hashedPassword)
+		err := authAgent.ChangePassword(username, tmppassword)
 		if err != nil {
 			utils.SendErrorResponse(w, err.Error())
 			return
 		}
-		clusterNotifyPasswordChanged(username, hashedPassword)
 		//Finish. Send back the reseted password
 		utils.SendJSONResponse(w, "\""+tmppassword+"\"")
 
@@ -479,23 +488,15 @@ func user_handleUserInfo(w http.ResponseWriter, r *http.Request) {
 			utils.SendErrorResponse(w, "Password cannot be empty")
 			return
 		}
-		//valid the old password
-		hashedPassword := auth.Hash(oldpw)
-		var passwordInDB string
-		err = sysdb.Read("auth", "passhash/"+username, &passwordInDB)
-		if hashedPassword != passwordInDB {
-			//Old password entry invalid.
+		//Checks the old password, signs the user out of all switchable accounts
+		err = authAgent.ChangeOwnPassword(username, oldpw, newpw, r)
+		if errors.Is(err, auth.ErrIncorrectPassword) {
 			utils.SendErrorResponse(w, "Invalid old password.")
 			return
+		} else if err != nil {
+			utils.SendErrorResponse(w, err.Error())
+			return
 		}
-
-		//Logout users from all switchable accounts
-		authAgent.SwitchableAccountManager.ExpireUserFromAllSwitchableAccountPool(username)
-
-		//OK! Change user password
-		newHashedPassword := auth.Hash(newpw)
-		sysdb.Write("auth", "passhash/"+username, newHashedPassword)
-		clusterNotifyPasswordChanged(username, newHashedPassword)
 		utils.SendOK(w)
 	} else if opr == "changeprofilepic" {
 		picdata, _ := utils.PostPara(r, "picdata")

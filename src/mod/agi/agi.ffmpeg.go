@@ -11,6 +11,7 @@ import (
 	uuid "github.com/satori/go.uuid"
 	"imuslab.com/arozos/mod/agi/static"
 	"imuslab.com/arozos/mod/agi/static/ffmpegutil"
+	"imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/utils"
 )
@@ -36,6 +37,20 @@ func (g *Gateway) FFmpegLibRegister() {
 		logger.PrintAndLog("Agi", fmt.Sprint(err), nil)
 		return
 	}
+}
+
+// deliverConvertedFile copies a converted file from the temp folder to where
+// the script wants it and removes it from the temp folder, also on failure
+func deliverConvertedFile(fsh *filesystem.FileSystemHandler, bufferPath string, routput string) error {
+	src, err := os.Open(bufferPath)
+	if err != nil {
+		os.Remove(bufferPath)
+		return err
+	}
+	err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
+	src.Close() //before removing it: Windows keeps files that are still open
+	os.Remove(bufferPath)
+	return err
 }
 
 func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) {
@@ -104,8 +119,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		if err != nil {
 			//FFmpeg conversion failed
 
-			//Delete the buffered file
+			//Delete the buffered file and what was converted so far
 			os.Remove(bufferedFilepath)
+			os.Remove(outputBufferPath)
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
 
@@ -122,23 +138,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 		os.Remove(bufferedFilepath)
 
 		//Upload the converted file to target disk
-		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
-		if err != nil {
-			//Delete the output buffer if failed
-			os.Remove(outputBufferPath)
+		if err := deliverConvertedFile(fsh, outputBufferPath, routput); err != nil {
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
-		defer src.Close()
-
-		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
-		if err != nil {
-			//Delete the output buffer if failed
-			os.Remove(outputBufferPath)
-			return g.RaiseError(vm, errNameFFmpeg, err)
-		}
-
-		//Upload completed. Remove the remaining buffer file
-		os.Remove(outputBufferPath)
 		return otto.TrueValue()
 	})
 
@@ -206,18 +208,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after audio conversion"))
 		}
 
-		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
-		if err != nil {
-			os.Remove(outputBufferPath)
+		if err := deliverConvertedFile(fsh, outputBufferPath, routput); err != nil {
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
-		defer src.Close()
-		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
-		if err != nil {
-			os.Remove(outputBufferPath)
-			return g.RaiseError(vm, errNameFFmpeg, err)
-		}
-		os.Remove(outputBufferPath)
 		return otto.TrueValue()
 	})
 
@@ -289,18 +282,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after image conversion"))
 		}
 
-		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
-		if err != nil {
-			os.Remove(outputBufferPath)
+		if err := deliverConvertedFile(fsh, outputBufferPath, routput); err != nil {
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
-		defer src.Close()
-		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
-		if err != nil {
-			os.Remove(outputBufferPath)
-			return g.RaiseError(vm, errNameFFmpeg, err)
-		}
-		os.Remove(outputBufferPath)
 		return otto.TrueValue()
 	})
 
@@ -376,18 +360,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after video conversion"))
 		}
 
-		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
-		if err != nil {
-			os.Remove(outputBufferPath)
+		if err := deliverConvertedFile(fsh, outputBufferPath, routput); err != nil {
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
-		defer src.Close()
-		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
-		if err != nil {
-			os.Remove(outputBufferPath)
-			return g.RaiseError(vm, errNameFFmpeg, err)
-		}
-		os.Remove(outputBufferPath)
 		return otto.TrueValue()
 	})
 
@@ -451,18 +426,9 @@ func (g *Gateway) injectFFmpegFunctions(payload *static.AgiLibInjectionPayload) 
 			return g.RaiseError(vm, errNameFFmpeg, errors.New("output file not found after conversion"))
 		}
 
-		src, err := os.OpenFile(outputBufferPath, os.O_RDONLY, 0755)
-		if err != nil {
-			os.Remove(outputBufferPath)
+		if err := deliverConvertedFile(fsh, outputBufferPath, routput); err != nil {
 			return g.RaiseError(vm, errNameFFmpeg, err)
 		}
-		defer src.Close()
-		err = fsh.FileSystemAbstraction.WriteStream(routput, src, 0775)
-		if err != nil {
-			os.Remove(outputBufferPath)
-			return g.RaiseError(vm, errNameFFmpeg, err)
-		}
-		os.Remove(outputBufferPath)
 		return otto.TrueValue()
 	})
 

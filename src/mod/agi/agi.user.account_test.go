@@ -36,6 +36,13 @@ func (f *fakeAccounts) ChangePassword(username, newPassword string) error {
 	return nil
 }
 
+func (f *fakeAccounts) ChangeOwnPassword(username, oldPassword, newPassword string, r *http.Request) error {
+	if err := f.CheckPassword(username, oldPassword, r); err != nil {
+		return err
+	}
+	return f.ChangePassword(username, newPassword)
+}
+
 func newAccountVM(t *testing.T, admin bool, store accountStore) *otto.Otto {
 	t.Helper()
 	u := &user.User{Username: "alice"}

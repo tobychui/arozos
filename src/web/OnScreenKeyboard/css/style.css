@@ -1,72 +1,234 @@
-.keyboard {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    width: 100%;
-    padding: 5px 0;
-    background: #1f1f1f;
-    box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+/*
+    On Screen Keyboard
+    Colours follow the desktop theme through body[data-theme].
+*/
+body[data-theme="dark"] {
+    --osk-bg: #1d1f24;
+    --osk-key: #3a3d46;
+    --osk-key-hover: #454954;
+    --osk-special: #2b2e35;
+    --osk-special-hover: #363a43;
+    --osk-text: #f3f4f7;
+    --osk-muted: #9ba1ae;
+    --osk-shadow: rgba(0, 0, 0, 0.45);
+    --osk-track: #2b2e35;
+    --osk-accent: #4c8dff;
+}
+
+body[data-theme="light"] {
+    --osk-bg: #e6e9ef;
+    --osk-key: #ffffff;
+    --osk-key-hover: #f4f7fd;
+    --osk-special: #cfd5e0;
+    --osk-special-hover: #c3cad8;
+    --osk-text: #1c1f26;
+    --osk-muted: #5d6472;
+    --osk-shadow: rgba(30, 40, 60, 0.28);
+    --osk-track: #d5dae4;
+    --osk-accent: #2f72e8;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    background: var(--osk-bg);
+    color: var(--osk-text);
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
     user-select: none;
-    transition: bottom 0.4s;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
-.keyboard--hidden {
-    bottom: -100%;
-}
-
-.keyboard__keys {
-    text-align: center;
-}
-
-.keyboard__key {
-    height: 45px;
-    width: 6%;
-    max-width: 90px;
-    margin: 3px;
-    border-radius: 4px;
+button {
+    font-family: inherit;
+    color: inherit;
     border: none;
-    background: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-    font-size: 1.05rem;
-    outline: none;
     cursor: pointer;
-    display: inline-flex;
+}
+
+#osk {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 100%;
+    padding: 6px 6px 8px 6px;
+}
+
+/* Status line and layout switch */
+.osk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 3px 4px 3px;
+}
+
+.osk-status {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--osk-muted);
+}
+
+.osk-switch {
+    display: flex;
+    flex-shrink: 0;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--osk-track);
+}
+
+.osk-switch button {
+    padding: 3px 12px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--osk-muted);
+    font-size: 12px;
+}
+
+.osk-switch button.selected {
+    background: var(--osk-key);
+    color: var(--osk-text);
+    box-shadow: 0 1px 2px var(--osk-shadow);
+}
+
+#oskPreview {
+    flex: 1 1 30%;
+    min-height: 60px;
+    margin: 0 3px 4px 3px;
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    background: var(--osk-key);
+    color: var(--osk-text);
+    font: inherit;
+    resize: none;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#oskPreview[hidden] {
+    display: none;
+}
+
+/*
+    The keys sit on a grid of quarter key units so rows of different widths
+    stay aligned: 12 units in the compact layout, 15 plus the navigation
+    block in the full one.
+*/
+.osk-keys {
+    flex: 1;
+    min-height: 0;
+    /* Keys stay key shaped in a tall browser tab */
+    max-height: 360px;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+    touch-action: none;
+}
+
+.osk-keys.compact {
+    grid-template-columns: repeat(48, minmax(0, 1fr));
+    font-size: 17px;
+}
+
+.osk-keys.full {
+    grid-template-columns: repeat(60, minmax(0, 1fr)) minmax(0, 1.4fr) repeat(12, minmax(0, 1fr));
+    font-size: min(15px, 1.7vw);
+}
+
+.osk-key {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    vertical-align: top;
+    margin: 2.5px;
+    min-width: 0;
     padding: 0;
-    -webkit-tap-highlight-color: transparent;
-    position: relative;
+    overflow: hidden;
+    border-radius: 7px;
+    background: var(--osk-key);
+    box-shadow: 0 1px 2px var(--osk-shadow);
+    font-size: inherit;
+    line-height: 1.1;
+    white-space: nowrap;
+    outline: none;
+    transition: background-color 0.1s, transform 0.05s;
 }
 
-.keyboard__key:active {
-    background: rgba(255, 255, 255, 0.12);
+.osk-key:focus-visible {
+    outline: 2px solid var(--osk-accent);
 }
 
-.keyboard__key--wide {
-    width: 12%;
+.osk-key.special {
+    background: var(--osk-special);
+    font-size: 0.82em;
 }
 
-.keyboard__key--extra-wide {
-    width: 36%;
-    max-width: 500px;
+@media (hover: hover) {
+    .osk-key:hover {
+        background: var(--osk-key-hover);
+    }
+
+    .osk-key.special:hover {
+        background: var(--osk-special-hover);
+    }
 }
 
-.keyboard__key--activatable::after {
-    content: '';
-    top: 10px;
-    right: 10px;
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    background: rgba(0, 0, 0, 0.4);
-    border-radius: 50%;
+.osk-key.pressed,
+.osk-key.pressed:hover,
+.osk-key.active,
+.osk-key.active:hover {
+    background: var(--osk-accent);
+    color: #ffffff;
 }
 
-.keyboard__key--active::after {
-    background: #08ff00;
+.osk-key.pressed {
+    transform: translateY(1px);
+    box-shadow: none;
 }
 
-.keyboard__key--dark {
-    background: rgba(0, 0, 0, 0.25);
+.osk-key.accent,
+.osk-key.accent:hover {
+    background: var(--osk-accent);
+    color: #ffffff;
+}
+
+.osk-key.accent.pressed {
+    filter: brightness(0.85);
+}
+
+.osk-key .alt {
+    font-size: 0.7em;
+    color: var(--osk-muted);
+}
+
+.osk-key.pressed .alt {
+    color: inherit;
+}
+
+.osk-key svg {
+    width: 1.3em;
+    height: 1.3em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.osk-key.special svg {
+    width: 1.5em;
+    height: 1.5em;
 }

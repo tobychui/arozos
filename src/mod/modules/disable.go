@@ -181,7 +181,7 @@ func (m *ModuleHandler) enableModule(moduleName string) error {
 		m.DisabledModule = remaining
 		m.LoadedModule = append(m.LoadedModule, target)
 		m.ModuleSortList()
-		if IsUniversalGroup(target.Group) && m.userHandler != nil {
+		if IsUniversalModule(target) && m.userHandler != nil {
 			m.userHandler.UniversalModules = append(m.userHandler.UniversalModules, target.Name)
 		}
 		m.refreshDisabledFolders()

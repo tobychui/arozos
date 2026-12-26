@@ -1,0 +1,76 @@
+/* The page of an input method, see guide.js */
+
+:root {
+    --surface: #ffffff;
+    --field: #f5f5f7;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --border: rgba(0, 0, 0, 0.12);
+    --accent: #2f7cf6;
+}
+:root[data-theme="dark"] {
+    --surface: #222226;
+    --field: #2d2d32;
+    --text: #f2f2f4;
+    --muted: #a1a1a6;
+    --border: rgba(255, 255, 255, 0.14);
+    --accent: #4b8bff;
+}
+* { box-sizing: border-box; }
+body {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 24px;
+    background: var(--surface);
+    color: var(--text);
+    font: 14px/1.55 "Segoe UI", "Helvetica Neue", "Microsoft JhengHei UI", "PingFang TC", "Hiragino Sans", "Noto Sans CJK TC", sans-serif;
+}
+header { display: flex; align-items: center; gap: 16px; }
+header img { width: 60px; height: 60px; }
+h1 { margin: 0 0 2px; font-size: 21px; font-weight: 600; }
+h2 { margin: 24px 0 8px; font-size: 14px; font-weight: 600; }
+p { margin: 0; color: var(--muted); }
+textarea {
+    display: block;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text);
+    font: inherit;
+    font-size: 18px;
+    resize: vertical;
+}
+textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+td:first-child { width: 230px; padding-right: 16px; }
+tr:last-child td { border-bottom: 0; }
+kbd {
+    display: inline-block;
+    margin: 0 2px 2px 0;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--field);
+    font: 12px/1.6 "Segoe UI", system-ui, sans-serif;
+    white-space: nowrap;
+}
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px; }
+footer p { flex: 1 1 300px; }
+button {
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+a { color: var(--accent); text-decoration: none; }
+@media (max-width: 480px) {
+    td:first-child { width: 130px; }
+    body { padding: 16px; }
+}

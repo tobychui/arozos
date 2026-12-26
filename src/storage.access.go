@@ -193,5 +193,5 @@ func clusterDatasetAllowed(username string, dataset string) error {
 // isClusterOrShareDrive reports whether a drive is built by code rather than
 // from a config row, so it cannot be rebuilt from its start options
 func isClusterOrShareDrive(fsh *fs.FileSystemHandler) bool {
-	return fsh.UUID == access.ClusterDriveID || fsh.UUID == access.ShareDriveID
+	return fsh.UUID == access.ClusterDriveID || fsh.UUID == access.ShareDriveID || fsh.UUID == access.SnapshotsDriveID
 }

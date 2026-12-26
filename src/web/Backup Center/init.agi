@@ -1,0 +1,28 @@
+/*
+	Backup Center Module Register Script
+
+	Mirror and sync backups of folders to local disks, USB disks and network
+	drives, on a schedule, with safety checks before anything is removed.
+	The engine and the job manager are Go code (src/mod/backup); this web app
+	talks to /system/backup/*. Every user sees it and manages their own
+	backups; administrators see everyone's.
+	Do not call any user scope functions in this script.
+*/
+
+var _MODULE_ROOT_DIR = "Backup Center";
+
+var moduleLaunchInfo = {
+	Name: "Backup Center",
+	Desc: "Back up your folders to another disk on a schedule, and check the backups",
+	Group: "System Tools",
+	IconPath: _MODULE_ROOT_DIR + "/img/module_icon.svg",
+	Version: "1.0",
+	StartDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportFW: true,
+	LaunchFWDir: _MODULE_ROOT_DIR + "/index.html",
+	SupportEmb: false,
+	InitFWSize: [1080, 700],
+	SupportedExt: []
+}
+
+registerModule(JSON.stringify(moduleLaunchInfo));

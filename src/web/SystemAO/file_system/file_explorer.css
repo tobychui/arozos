@@ -3036,6 +3036,109 @@ i.blue{
 }
 .fmPathErrorBtn.primary:hover{ background: var(--fs-primary-hover); }
 
+/* ---------- Search without results (searchempty.js) ----------
+   One line of text at the top of the file area and, as a faint backdrop in its
+   bottom right corner, a pixel art cat asleep under a tree in the wind.
+   Only the greys of fs-theme.css, white and the theme colour are used. */
+.fmSearchEmpty{
+    --fmcat-theme: var(--theme_color, #92cfe7);
+    --fmcat-leaf: var(--fmcat-theme);
+    --fmcat-leaf-light: color-mix(in srgb, var(--fmcat-theme) 60%, white);
+    --fmcat-trunk: color-mix(in srgb, var(--fs-text-faint) 50%, white);
+    --fmcat-ground: var(--fs-fill-active);
+    --fmcat-fur: var(--fs-text-faint);
+    --fmcat-fur-dark: var(--fs-text-dim);
+    --fmcat-body: color-mix(in srgb, var(--fs-text-faint) 60%, var(--fs-text-dim));
+
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 28px;
+    box-sizing: border-box;
+    overflow: hidden;
+    /* Clicks, drags and the context menu belong to the file area behind it */
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+body.darkTheme .fmSearchEmpty{
+    /* The light blue of the light theme too: ao.css has another one for dark */
+    --fmcat-theme: #92cfe7;
+    --fmcat-leaf: color-mix(in srgb, var(--fmcat-theme) 60%, var(--fs-content-bg));
+    --fmcat-leaf-light: color-mix(in srgb, var(--fmcat-theme) 82%, var(--fs-content-bg));
+    --fmcat-trunk: color-mix(in srgb, var(--fs-text-faint) 60%, var(--fs-content-bg));
+    --fmcat-ground: var(--fs-fill-active);
+    --fmcat-fur: var(--fs-text-dim);
+    --fmcat-fur-dark: var(--fs-fill-active);
+    --fmcat-body: color-mix(in srgb, var(--fs-text-dim) 45%, var(--fs-text-faint));
+}
+
+/* It covers the whole file area rather than the list, which has no height here.
+   Containment instead of position: relative, as that would bring the inline top
+   to life that initWindowSizes() leaves on the file area. */
+#folderView:has(.fmSearchEmpty){ contain: layout; }
+#folderView:has(.fmSearchEmpty) #folderList{ position: static; }
+
+.fmCatScene{
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    /* Four screen pixels for each pixel of the drawing */
+    width: 168px;
+    height: 108px;
+    max-height: 45%;
+    opacity: 0.55;
+}
+.fmSearchEmptyTitle{
+    position: relative;
+    padding: 0 16px;
+    font-size: 16px;
+    text-align: center;
+    color: var(--fs-text-dim);
+    pointer-events: auto;
+}
+
+.fmCat-a{ fill: var(--fmcat-leaf); }
+.fmCat-l{ fill: var(--fmcat-leaf-light); }
+.fmCat-t{ fill: var(--fmcat-trunk); }
+.fmCat-s{ fill: var(--fmcat-ground); }
+.fmCat-g{ fill: var(--fmcat-fur); }
+.fmCat-d{ fill: var(--fmcat-fur-dark); }
+.fmCat-b{ fill: var(--fmcat-body); }
+.fmCat-z{ fill: var(--fmcat-trunk); }
+
+/* One px here is one pixel of the drawing. Every loop eases to a stop at both
+   of its ends, which is what keeps the turning points from showing. */
+.fmCatSway{
+    animation: fmCatSway 2.6s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.fmCatBreath{
+    transform-origin: 21px 26px;
+    animation: fmCatBreath 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.fmCatSleep{
+    animation: fmCatSleep 4.2s linear infinite;
+}
+@keyframes fmCatSway {
+    from { transform: translateX(calc(var(--fmcat-reach) * -0.6)); }
+    to { transform: translateX(var(--fmcat-reach)); }
+}
+@keyframes fmCatBreath {
+    from { transform: scaleY(1); }
+    to { transform: scaleY(1.07); }
+}
+@keyframes fmCatSleep {
+    0% { transform: translate(1px, 2px); opacity: 0; }
+    25%, 60% { opacity: 1; }
+    100% { transform: translate(-1px, -4px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fmCatSway, .fmCatBreath, .fmCatSleep{ animation: none; }
+}
+
 .fmTrashRowIcon{
     flex: 0 0 auto;
     width: 20px;
