@@ -679,7 +679,7 @@ func (m *Manager) Plan(sourceID string, appID string, lang string) (*Plan, error
 	if err != nil {
 		return nil, err
 	}
-	m.recall(plan, sourceID, appID)
+	m.recall(plan, sourceID, appID, around.names)
 
 	text, _, err := renderCompose(detail.Compose, place, plan.answers())
 	if err != nil {
@@ -716,12 +716,26 @@ func answersKey(sourceID string, appID string) string {
 	return "answers/" + sourceID + "/" + appID
 }
 
+// memory is what is kept of an app whose data stays on this server
+type memory struct {
+	Answers
+	Volumes []string `json:",omitempty"` //Docker volumes it kept data in
+}
+
 // remember keeps the answers of an app whose data stays on this server. The
 // database in that data only opens with the password it was made with
-func (m *Manager) remember(sourceID string, appID string, answers Answers) {
-	if err := m.opts.Store.Write(tableName, answersKey(sourceID, appID), answers); err != nil {
+func (m *Manager) remember(sourceID string, appID string, answers Answers, volumes []string) {
+	if err := m.opts.Store.Write(tableName, answersKey(sourceID, appID), memory{Answers: answers, Volumes: volumes}); err != nil {
 		m.opts.Log("Unable to keep the settings of "+appID, err)
 	}
+}
+
+// volumesOf names the volumes Docker keeps for a stack
+func (m *Manager) volumesOf(name string) []string {
+	if p := m.openStack(name); p != nil {
+		return p.ownVolumes(name)
+	}
+	return []string{}
 }
 
 // forget drops them
@@ -739,7 +753,8 @@ func holdsData(dataDir string, folder string) bool {
 }
 
 // inUse reports whether an installed copy of an app works on one of the folders
-func (m *Manager) inUse(sourceID string, appID string, folders []string) bool {
+// or volumes
+func (m *Manager) inUse(sourceID string, appID string, folders []string, volumes []string) bool {
 	stacks, err := m.opts.Engine.Stacks()
 	if err != nil {
 		return true
@@ -753,10 +768,16 @@ func (m *Manager) inUse(sourceID string, appID string, folders []string) bool {
 		if p == nil {
 			return true
 		}
-		for _, mount := range p.mounts() {
-			source := unescapeDollar(mount.source)
+		for _, source := range p.hostFolders() {
 			for _, folder := range folders {
 				if within(source, folder) || within(folder, source) {
+					return true
+				}
+			}
+		}
+		for _, volume := range p.volumes(stack) {
+			for _, wanted := range volumes {
+				if volume.name == wanted {
 					return true
 				}
 			}
@@ -765,11 +786,36 @@ func (m *Manager) inUse(sourceID string, appID string, folders []string) bool {
 	return false
 }
 
+// keptVolumes returns the volumes of an earlier install that a new one can meet
+// again. Those named after its project only if that name is free
+func (m *Manager) keptVolumes(old memory, taken map[string]bool) []string {
+	results := []string{}
+	if len(old.Volumes) == 0 {
+		return results
+	}
+	existing, err := m.opts.Engine.Volumes()
+	if err != nil {
+		m.opts.Log("Unable to list the Docker volumes", err)
+		return results
+	}
+	there := map[string]bool{}
+	for _, name := range existing {
+		there[name] = true
+	}
+	for _, volume := range old.Volumes {
+		if there[volume] && !(strings.HasPrefix(volume, old.Name+"_") && taken[old.Name]) {
+			results = append(results, volume)
+		}
+	}
+	return results
+}
+
 // recall fills in the answers of an earlier install if its data is still there.
-// The data of a copy that is still installed belongs to that copy alone
-func (m *Manager) recall(plan *Plan, sourceID string, appID string) {
+// The data of a copy that is still installed belongs to that copy alone. taken
+// holds the project names in use
+func (m *Manager) recall(plan *Plan, sourceID string, appID string, taken map[string]bool) {
 	key := answersKey(sourceID, appID)
-	answers := Answers{}
+	answers := memory{}
 	if !m.opts.Store.KeyExists(tableName, key) || m.opts.Store.Read(tableName, key, &answers) != nil {
 		return
 	}
@@ -779,10 +825,17 @@ func (m *Manager) recall(plan *Plan, sourceID string, appID string) {
 			kept = append(kept, folder)
 		}
 	}
-	if len(kept) == 0 || m.inUse(sourceID, appID, kept) {
+	volumes := m.keptVolumes(answers, taken)
+	if len(kept)+len(volumes) == 0 || m.inUse(sourceID, appID, kept, volumes) {
 		return
 	}
 	plan.Remembered = true
+	//Compose names volumes after the project, so only the old name finds them
+	for _, volume := range volumes {
+		if strings.HasPrefix(volume, answers.Name+"_") && validProjectName(answers.Name) {
+			plan.Name = answers.Name
+		}
+	}
 	for i, field := range plan.Folders {
 		if value, ok := answers.Folders[field.Key]; ok {
 			plan.Folders[i].Value = value

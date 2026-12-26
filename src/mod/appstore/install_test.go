@@ -20,6 +20,7 @@ type testEngine struct {
 	mu         sync.Mutex
 	dir        string
 	containers []Container
+	volumes    []string
 	calls      []string
 	fail       map[string]error                     //By step: check, save, pull, start, stop
 	during     map[string]func(ctx context.Context) //Runs in a step
@@ -47,6 +48,12 @@ func (e *testEngine) Containers() ([]Container, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]Container{}, e.containers...), nil
+}
+
+func (e *testEngine) Volumes() ([]string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string{}, e.volumes...), nil
 }
 
 func (e *testEngine) Stacks() ([]string, error) {
@@ -701,6 +708,56 @@ func TestFailedPublicationIsTriedAgain(t *testing.T) {
 	}
 	if record, _ := m.record("note-pad"); !record.Ready {
 		t.Errorf("still not complete")
+	}
+}
+
+const volumeApp = `name: vault
+services:
+  app:
+    image: example/vault
+    environment: {PASSWORD: casaos}
+    volumes: ['data:/data']
+volumes:
+  data:
+x-casaos:
+  title: Vault
+`
+
+func TestSettingsReturnWithADockerVolume(t *testing.T) {
+	m, engine, _, source := installServer(t)
+	os.WriteFile(m.zipPath(source), makeZip(t, "s/Apps/Vault/docker-compose.yml", volumeApp), 0644)
+	m.dropCatalogue(source)
+	app := m.Apps(source, "en-us")[0].ID
+	mustInstall(t, m, source, app, func(r *Request) {
+		r.Answers.Name = "my-vault"
+		r.Answers.Environment["app/PASSWORD"] = "mine"
+	})
+	id, err := m.Uninstall("my-vault", false, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, m, id)
+
+	recalled := func() (bool, string, string) {
+		t.Helper()
+		plan, err := m.Plan(source, app, "en-us")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan.Remembered, plan.Name, plan.answers().Environment["app/PASSWORD"]
+	}
+	//The volume was removed by hand: there is nothing to open with the password
+	if remembered, name, password := recalled(); remembered || name != "vault" || password != "casaos" {
+		t.Errorf("without the volume: %v %q %q", remembered, name, password)
+	}
+	engine.set(func() { engine.volumes = []string{"my-vault_data"} })
+	if remembered, name, password := recalled(); !remembered || name != "my-vault" || password != "mine" {
+		t.Errorf("with the volume: %v %q %q", remembered, name, password)
+	}
+	//Something else has the old name now, so the volume is out of reach
+	engine.set(func() { engine.containers = []Container{{Name: "x", Project: "my-vault"}} })
+	if remembered, _, password := recalled(); remembered || password != "casaos" {
+		t.Errorf("name taken: %v %q", remembered, password)
 	}
 }
 

@@ -249,6 +249,15 @@ func splitProgress(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
+// VolumeNames returns the names of all Docker volumes
+func (d *DockerManager) VolumeNames() ([]string, error) {
+	out, err := runDocker("volume", "ls", "--quiet")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
+}
+
 // StackNames returns the names of all stacks. ListStacks also asks Docker for
 // the state of every one
 func (d *DockerManager) StackNames() ([]string, error) {

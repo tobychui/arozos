@@ -30,6 +30,7 @@ const (
 type Engine interface {
 	Containers() ([]Container, error)
 	Stacks() ([]string, error)
+	Volumes() ([]string, error) //Names of the Docker volumes
 	StackFile(name string) (string, error)
 	StackFolder(name string) string
 
@@ -221,7 +222,7 @@ func (m *Manager) Install(request Request, user string) (*Reply, error) {
 		return nil, err
 	}
 	//Also for a second try, when a database was already made with a password
-	m.remember(request.Source, request.App, request.Answers)
+	m.remember(request.Source, request.App, request.Answers, m.volumesOf(name))
 
 	id, err := m.startJob(JobInfo{Kind: "install", Name: name, Title: record.Title, Source: request.Source, App: request.App},
 		func(ctx context.Context, j *job) error { return m.runInstall(ctx, j, record, result.review.folders) })
@@ -384,6 +385,7 @@ func (m *Manager) Uninstall(name string, deleteData bool, user string) (string, 
 // runUninstall does the work of an uninstall
 func (m *Manager) runUninstall(j *job, name string, record Record, deleteData bool) error {
 	folders := m.ownFolders(name, record.DataFolder)
+	volumes := m.volumesOf(name)
 	//Docker removes all volumes of a stack or none
 	shared := []string{}
 	if deleteData {
@@ -399,7 +401,7 @@ func (m *Manager) runUninstall(j *job, name string, record Record, deleteData bo
 	}
 	m.opts.Unpublish(name)
 	if !deleteData {
-		m.remember(record.Source, record.App, record.Answers)
+		m.remember(record.Source, record.App, record.Answers, volumes)
 		return nil
 	}
 	m.forget(record.Source, record.App)

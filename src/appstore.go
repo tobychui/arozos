@@ -221,6 +221,10 @@ func (appStoreEngine) Containers() ([]appstore.Container, error) {
 	return results, err
 }
 
+func (appStoreEngine) Volumes() ([]string, error) {
+	return dockerManager.VolumeNames()
+}
+
 func (appStoreEngine) Stacks() ([]string, error) {
 	return dockerManager.StackNames()
 }
