@@ -15,26 +15,32 @@ import (
 	The Endpoint record an administrator publishes, and its validation.
 
 	An endpoint maps a slug to a web server reachable from this host (usually
-	a Docker container's published port) and is served in one of two modes:
+	a Docker container's published port) and is opened in one of three modes:
 
 	- path mode:      https://<arozos host>/app/<slug>/  (same origin as the
 	                  desktop, so it requires the "trusted" flag)
 	- subdomain mode: https://<hostname>/                (its own origin)
+	- direct mode:    http(s)://<arozos host>:<port>/    (not proxied at all: the
+	                  browser needs to reach the port, and the login of ArozOS
+	                  does not protect the app there)
 
 	The canonical entry point is always /app/<slug>/ on the ArozOS host; in
-	subdomain mode it hands the login over and redirects to the hostname, so a
-	desktop shortcut keeps working when an admin switches the mode.
+	subdomain mode it hands the login over and redirects to the hostname, in
+	direct mode it redirects to the port, so a desktop shortcut keeps working
+	when an admin switches the mode.
 */
 
 const (
 	ModePath      = "path"
 	ModeSubdomain = "subdomain"
+	ModeDirect    = "direct"
 
 	OpenInFloat = "float"
 	OpenInTab   = "tab"
 
 	minWindowSize = 100
 	maxWindowSize = 10000
+	maxStartPath  = 1000
 )
 
 // Endpoint is one published container web app
@@ -44,12 +50,15 @@ type Endpoint struct {
 	Icon      string //Icon web path or URL
 	Container string //Docker container name it was published from, informational
 	Image     string //Docker image, used by the probe for known-app hints
+	Stack     string //Compose stack of the app store it belongs to, set by the core only
 
 	Target        string //host:port of the upstream web server
 	TargetTLS     bool   //Upstream speaks https
 	SkipTLSVerify bool   //Accept self-signed upstream certificates
 
-	Mode         string //ModePath or ModeSubdomain
+	StartPath string //Where the app's page starts, "" for /
+
+	Mode         string //ModePath, ModeSubdomain or ModeDirect
 	Hostname     string //Subdomain mode: the host name this app answers on
 	PortalOrigin string //Subdomain mode: origin of the ArozOS desktop, for the login hand-off
 
@@ -61,7 +70,7 @@ type Endpoint struct {
 	RequireLogin  bool     //Only logged in ArozOS users may open it
 	AllowedGroups []string //Permission groups allowed to open it, empty = every user
 
-	OpenIn string //OpenInFloat or OpenInTab
+	OpenIn string //OpenInFloat or OpenInTab, always a tab in direct mode
 	Width  int    //Initial float window width, 0 = default
 	Height int    //Initial float window height, 0 = default
 
@@ -140,6 +149,26 @@ func validateTarget(target string) error {
 	return nil
 }
 
+// normalizeStartPath checks the path an app's page starts at. A path such as
+// //example.com would lead a browser to another host
+func normalizeStartPath(start string) (string, error) {
+	start = strings.TrimSpace(start)
+	if start == "" || start == "/" {
+		return "", nil
+	}
+	if !strings.HasPrefix(start, "/") {
+		start = "/" + start
+	}
+	if len(start) > maxStartPath || strings.HasPrefix(start, "//") || strings.ContainsAny(start, "\\\"'<>` ") ||
+		strings.IndexFunc(start, func(c rune) bool { return c < 0x20 || c == 0x7f }) >= 0 {
+		return "", errors.New("Invalid start path")
+	}
+	if _, err := url.ParseRequestURI(start); err != nil {
+		return "", errors.New("Invalid start path")
+	}
+	return start, nil
+}
+
 // isLoopbackHost reports whether host points back at this machine
 func isLoopbackHost(host string) bool {
 	host = strings.ToLower(host)
@@ -196,7 +225,23 @@ func (e *Endpoint) Normalize(selfPort int) error {
 		}
 	}
 
+	startPath, err := normalizeStartPath(e.StartPath)
+	if err != nil {
+		return err
+	}
+	e.StartPath = startPath
+
 	switch e.Mode {
+	case ModeDirect:
+		//None of these apply without the proxy. Trust is asked for again when
+		//the app moves to the desktop's origin
+		e.Hostname = ""
+		e.PortalOrigin = ""
+		e.Trusted = false
+		e.RootRedirect = false
+		e.RewriteRoot = false
+		e.AllowFraming = false
+		e.OpenIn = OpenInTab
 	case ModePath:
 		if !e.Trusted {
 			return errors.New("Path mode shares the desktop's origin and requires trusting this container. Use subdomain mode for untrusted containers")
@@ -219,7 +264,7 @@ func (e *Endpoint) Normalize(selfPort int) error {
 		e.RootRedirect = false
 		e.RewriteRoot = false
 	default:
-		return errors.New("Mode must be path or subdomain")
+		return errors.New("Mode must be path, subdomain or direct")
 	}
 
 	if e.OpenIn != OpenInTab {
@@ -245,6 +290,24 @@ func (e *Endpoint) Normalize(selfPort int) error {
 // PathPrefix is the path mode URL prefix of this endpoint, without a trailing slash
 func (e *Endpoint) PathPrefix() string {
 	return "/app/" + e.Slug
+}
+
+// EntryPath is where opening the app starts, on the ArozOS host
+func (e *Endpoint) EntryPath() string {
+	if e.StartPath == "" {
+		return e.PathPrefix() + "/"
+	}
+	return e.PathPrefix() + e.StartPath
+}
+
+// DirectOrigin is the origin of a direct mode app for a browser that reached
+// ArozOS as requestHost. A target on this machine has the same name
+func (e *Endpoint) DirectOrigin(requestHost string) string {
+	host, port, _ := net.SplitHostPort(e.Target)
+	if isLoopbackHost(host) {
+		host = (&url.URL{Host: requestHost}).Hostname()
+	}
+	return e.UpstreamURL().Scheme + "://" + net.JoinHostPort(host, port)
 }
 
 // UpstreamURL is the base URL requests are forwarded to

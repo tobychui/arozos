@@ -3,6 +3,7 @@ package appproxy
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"imuslab.com/arozos/mod/utils"
 )
@@ -22,6 +23,7 @@ import (
 	User (only what launching needs, only apps the user may open):
 		/system/appproxy/apps
 		/system/appproxy/launch          slug
+		/system/appproxy/icon            slug
 */
 
 // AppInfo is the simplified view of an app a normal user gets
@@ -29,7 +31,7 @@ type AppInfo struct {
 	Slug   string
 	Name   string
 	Icon   string
-	URL    string //Relative to the ArozOS root, always app/<slug>/
+	URL    string //Relative to the ArozOS root, always below app/<slug>/
 	OpenIn string
 	Width  int
 	Height int
@@ -47,7 +49,7 @@ func toAppInfo(ep Endpoint) AppInfo {
 		Slug:   ep.Slug,
 		Name:   ep.Name,
 		Icon:   ep.Icon,
-		URL:    "app/" + ep.Slug + "/",
+		URL:    strings.TrimPrefix(ep.EntryPath(), "/"),
 		OpenIn: ep.OpenIn,
 		Width:  ep.Width,
 		Height: ep.Height,
@@ -131,6 +133,7 @@ func (m *Manager) HandleAdminSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	create, _ := utils.PostBool(r, "create")
+	ep.Stack = "" //Only for the app store; Save keeps the one of an existing app
 
 	if ep.Mode == ModeSubdomain && ep.PortalOrigin == "" {
 		ep.PortalOrigin = requestScheme(r) + "://" + r.Host

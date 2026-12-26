@@ -379,6 +379,22 @@ func TestHTTPMock(t *testing.T) {
 	}
 }
 
+func TestHTTPReadPageMock(t *testing.T) {
+	mocks := Mocks{HTTP: HTTPMock{Rules: []HTTPRule{
+		{URL: "https://example.com/", Headers: map[string]string{"Content-Type": "text/html; charset=utf-8"},
+			Body: "<html><head><title>A &amp; B</title></head><body><nav>Menu</nav><p>One</p><p>Two</p></body></html>"},
+		{URL: "https://example.com/data", Body: `{"a":1}`},
+	}}}
+	code := `requirelib("http");
+	var p = http.readPage("https://example.com/"), d = http.readPage("https://example.com/data", {timeout: 5}), e;
+	try { http.readPage("https://nowhere.example.com/"); } catch(err) { e = err.name; }
+	sendJSONResp([p.title, p.text, p.format, p.ok, d.format, d.text, e]);`
+	res := runCode(t, code, nil, func(r *Request) { r.Mocks = mocks })
+	if want := `["A \u0026 B","One\n\nTwo","markdown",true,"text","{\"a\":1}","HTTPError"]`; res.Response != want && res.Response != strings.ReplaceAll(want, "\\u0026", "&") {
+		t.Errorf("readPage:\n got %s\nwant %s", res.Response, want)
+	}
+}
+
 func TestLLMMock(t *testing.T) {
 	mocks := Mocks{LLM: LLMMock{Mode: "rules", Reply: "fallback", Rules: []TextRule{{Match: "capital", Reply: "Paris"}}, ChunkSize: 2, ChunkDelayMs: 1}}
 	code := `requirelib("llm");
@@ -388,6 +404,11 @@ func TestLLMMock(t *testing.T) {
 	res := runCode(t, code, nil, func(r *Request) { r.Mocks = mocks })
 	if res.Response != `{"a":"Paris","b":"fallback","s":"fa|ll|ba|ck","u":3}` {
 		t.Errorf("llm: %s", res.Response)
+	}
+	res = runCode(t, `requirelib("llm"); var r = llm.streamRequest([{role:"user", content:"hello"}], {}, function(d){ return false; });
+		sendResp(r.choices[0].finish_reason + " " + r.choices[0].message.content);`, nil, func(r *Request) { r.Mocks = mocks })
+	if res.Response != "cancelled fa" {
+		t.Errorf("stopped stream: %q", res.Response)
 	}
 	mocks.LLM.Error = "quota exceeded"
 	res = runCode(t, `requirelib("llm"); try { llm.chat("x") } catch(e) { sendResp(e.name + ": " + e.message) }`, nil, func(r *Request) { r.Mocks = mocks })

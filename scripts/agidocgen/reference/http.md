@@ -56,6 +56,27 @@ Convenience helpers built on `http.request` (all return the response object):
 `http.postForm(url, formObject, headers)` and
 `http.postJSON(url, object, headers)`.
 
+## `http.readPage(url, options)`
+Reads a web page as text. HTML is turned into Markdown with its links, without
+menus, forms and hidden parts, and the character set is worked out. Scripts of
+the page do not run, so a page built in the browser may come out nearly empty.
+
+| Option | Description |
+|--------|-------------|
+| `timeout` | Seconds for the whole reply (default 20, at most 120) |
+| `maxBytes` | How much of the page is read (default 3 MB, at most 16 MB) |
+| `local` | `true` lets an administrator's script reach the local network, which this function otherwise refuses for everyone |
+
+Returns `{url, ok, status, contentType, title, description, format, text, size,
+truncated}`: `url` is the address after redirects, `format` is `"markdown"`,
+`"text"` (sent as it is, such as JSON) or `"binary"` (`text` is empty then) and
+`truncated` tells that the page was longer than `maxBytes`. A request without a
+reply throws `HTTPError`.
+```javascript
+var page = http.readPage("https://example.com");
+if (page.ok) sendResp(page.title + "\n\n" + page.text);
+```
+
 ## `http.get(url, headers)`
 `headers` is optional. Returns the response body string; throws `HTTPError`
 when the request gets no reply (bad URL, DNS, refused, timeout).

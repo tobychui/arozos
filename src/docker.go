@@ -34,6 +34,7 @@ func DockerServiceInit() {
 	dm, err := docker.NewDockerManager(docker.Options{
 		Logger:       systemWideLogger,
 		StackBaseDir: "./system/docker/stacks",
+		StackDeleted: unpublishStack,
 	})
 	//The "Containers" settings group tabs in display order:
 	//Docker Daemon -> Docker Engine -> Docker List.

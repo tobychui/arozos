@@ -764,11 +764,14 @@ single forwarded port) and can be pinned to the desktop by every user.
   `appProxyManager.HandleRequest` **before any other branch**
   ([`src/main.router.go`](src/main.router.go)); `app` is a reserved
   subservice path. Records live in the `appproxy` table of the system DB.
-- **Two modes:** *path* (`/app/<slug>/`, same origin as the desktop, so it
-  requires the admin's "I trust this container" flag) and *subdomain* (its own
+- **Three modes:** *path* (`/app/<slug>/`, same origin as the desktop, so it
+  requires the admin's "I trust this container" flag), *subdomain* (its own
   hostname; `/app/<slug>/` on the ArozOS host issues a one-time ticket and
   redirects to `https://<hostname>/__appproxy/claim`, which sets an HttpOnly
-  `ao_appsess` cookie). `/app/<slug>/` is always the canonical entry point.
+  `ao_appsess` cookie) and *direct* (not proxied: a redirect to the app's own
+  port after the login and group check, which does not protect the port
+  itself; what the app store uses). `/app/<slug>/` is always the canonical
+  entry point; `StartPath` is the page of the app that opens first.
 - **Root paths in path mode:** "catch root requests" 307-redirects requests
   whose Referer is an app page back under `/app/<slug>/` (so they never hit
   the ArozOS web root); "rewrite root paths" rewrites HTML/CSS and injects
@@ -780,6 +783,25 @@ single forwarded port) and can be pinned to the desktop by every user.
   `/system/appproxy/admin/probe`), a "Publish as app" action in Docker Manager,
   and the `app` desktop shortcut type, which asks `/system/appproxy/launch`
   how to open on every launch so admin changes apply to existing shortcuts.
+- **App store:** the Store tab (administrators, only on a host with Docker and
+  its compose plugin) lists the apps of CasaOS-compatible stores, zip files of
+  compose files with an `x-casaos` block. Backend
+  [`src/mod/appstore/`](src/mod/appstore/), wired in
+  [`src/appstore.go`](src/appstore.go), endpoints `/system/appstore/*`; tab in
+  [`js/store.js`](src/web/ContainerApps/js/store.js), install dialog, jobs and
+  uninstall in [`js/install.js`](src/web/ContainerApps/js/install.js). An
+  installed app is an ordinary compose stack of `mod/docker` with an
+  `appstore.json` beside it, published in direct mode (`Endpoint.Stack` links
+  the two; deleting the stack removes the entry). Updating apps is not built
+  yet: read [`PROPOSAL.md`](src/mod/appstore/PROPOSAL.md), section 10 for what
+  differs from the plan. Whatever an app gets outside its container must show
+  up in `risk.go`, where unknown compose settings count as dangerous, and an
+  uninstall may only delete folders `ownFolders` returns. Store files are untrusted
+  input, so keep the size limits, and keep store and picture downloads on the
+  guarded transports. App lists are only updated on request unless an
+  administrator turned on the nightly update (one setting, shown in the Store
+  tab and on the Docker Engine settings page). Write test fixtures yourself
+  rather than copying a real store's files: not every store has a licence.
 
 ## What the Cluster is
 
@@ -1098,6 +1120,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/email/`](src/mod/email/) — IMAP / SMTP backend of the `email` AGI library and the Mail WebApp ([`src/web/Mail/`](src/web/Mail/)).
 - [`src/mod/downloader/`](src/mod/downloader/) — download manager behind the `downloader` AGI library and the Web Downloader WebApp ([`src/web/Web Downloader/`](src/web/Web%20Downloader/)); state in `system/downloader/`, desktop endpoint `/system/downloader/tasks` in [`src/downloader.go`](src/downloader.go).
 - [`src/mod/netguard/`](src/mod/netguard/) — keeps connections that a non-admin causes off the local network (loopback, private, link local and other special purpose addresses, checked when dialling, so redirects and DNS rebinding are covered). The downloader and the AGI `http` library dial through `netguard.Dialer`; use it for any new feature that connects to a host a user typed in.
+- [`src/mod/webpage/`](src/mod/webpage/) — reads a web page as Markdown behind the AGI function `http.readPage`, which the Agents tool `web_fetch` uses; pages are untrusted, so keep the size limits and the hostile page test.
 - [`src/third_party/`](src/third_party/) — local modules that `go.mod` points at with `replace`: the Syncthing packages ArozOS embeds, and two empty pure Go stand-ins (`go-libutp`, `llsqlite-adapter`) for the C libraries anacrolix/torrent would otherwise compile when cgo is on, so cgo and non-cgo builds alike use its pure Go uTP and no SQLite. The downloader sets `utp.Default = utp.PureGo`; keep the replace lines when upgrading the torrent library.
 - [`src/mod/office/`](src/mod/office/) — converters behind the `office` AGI library and the Office suite ([`src/web/Office/`](src/web/Office/), read its `README.md` first): one package per format — `docx` / `xlsx` / `pptx` and `odf` import and export, import-only `doc` / `xls` / `ppt` for Office 97-2003 (converted to OOXML), `pdf`; the map is in [`doc.go`](src/mod/office/doc.go).
 - [`src/mod/filesystem/metadata/pdfrender/`](src/mod/filesystem/metadata/pdfrender/) — pure Go PDF page renderer behind the File Manager's PDF thumbnails (`mod/filesystem/metadata/pdf.go`); parses untrusted files, so read its `README.md` rules before changing it.
@@ -1107,7 +1130,10 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
 - [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
 - [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
+- [`src/mod/appstore/`](src/mod/appstore/) — app stores of Container Apps (see "What Container Apps are").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").
+- [`src/web/Agents/`](src/web/Agents/) — the Agents WebApp: chat plus tools on the AI Model, with memory, skills and private chats; read its `README.md`. Its `bash` tool is the Terminal's shell over MCP ([`src/web/Terminal/backend/mcp/`](src/web/Terminal/backend/mcp/)). A new library the shell loads must also be wrapped in `backend/lib/guard.js`, or private chats can reach the saved data through it. What the agent can read or change in System Settings is the list in `backend/lib/settings.js`; its test fails when an endpoint used there is renamed or removed. The skills that come with the app are in `skills/<name>/`; documents are converted by an Office editor in a hidden frame (`?job=convert`).
+- [`src/mod/aiservers/llm/`](src/mod/aiservers/llm/) — the AI server client behind the `llm` AGI library and System Settings > AI Integration > AI Model: OpenAI compatible servers, LM Studio, OpenAI's Responses API (GPT and Codex) and Anthropic, one file each. All take and give the same messages, tools and thinking; a new kind goes into `ValidFormat`, the settings page and its locale file.
 - [`src/web/script/desktop/`](src/web/script/desktop/) — scripts and styles of the web desktop; `desktop.html` holds only its markup. Read its `README.md` (load order, the `parent.` API WebApps call) before changing it, and `PROPOSAL.md` for the planned redesign.
 - [`src/system/`](src/system/) — runtime data and config (not shipped in release).
 - [`docs/`](docs/) — the os.aroz.org website (GitHub Pages). Its pages are generated by

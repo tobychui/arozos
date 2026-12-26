@@ -1,0 +1,50 @@
+/*
+    Writes photos as JPEG or PNG, upright and if wanted smaller
+
+    ARGS: {input: path, folder or list, output, format, maxSide, overwrite}
+*/
+(function () {
+    var READS = /\.(jpe?g|png|webp|gif|hei[cf]|dng|cr[23]|nef|arw|raf|orf|rw2)$/i, MOST = 200;
+    requirelib("imagelib");
+
+    function name(p) { return p.split("/").pop(); }
+    function folderOf(p) { return p.substring(0, p.lastIndexOf("/") + 1); }
+
+    var format = String(ARGS.format || "").toLowerCase().replace(/^\./, "").replace("jpeg", "jpg");
+    var output = String(ARGS.output || ""), single = /\.(jpe?g|png)$/i.exec(output);
+    if (single && !format) format = single[1].toLowerCase().replace("jpeg", "jpg");
+    if (!format) format = "jpg";
+    if (format !== "jpg" && format !== "png") throw new Error("format has to be jpg or png");
+    var side = ARGS.maxSide ? parseInt(ARGS.maxSide, 10) : 0;
+    if (ARGS.maxSide && !(side >= 16 && side <= 20000)) throw new Error("maxSide has to be between 16 and 20000 pixels");
+
+    var photos = [], failed = [];
+    [].concat(ARGS.input || []).forEach(function (p) {
+        p = String(p);
+        if (!filelib.fileExists(p)) failed.push(p + ": does not exist");
+        else if (filelib.isDir(p)) filelib.readdir(p, "default").forEach(function (f) { if (!f.IsDir && READS.test(f.Filename)) photos.push(f.Filepath); });
+        else photos.push(p);
+    });
+    if (!photos.length && !failed.length) throw new Error("no photos were found; input is a photo, a folder or a list");
+    if (single && photos.length > 1) throw new Error("output has to be a folder for more than one photo");
+    if (output && !single && !/\/$/.test(output)) output += "/";
+
+    var done = [], skipped = [], taken = {}, rest = photos.splice(MOST);
+    photos.forEach(function (p) {
+        var to = single ? output : (output || folderOf(p)) + name(p).replace(/\.[^.]*$/, "") + "." + format;
+        if (to === p || (taken[to] !== undefined)) to = to.replace(/(\.[^.]+)$/, (to === p ? " (converted)" : " (" + name(p).split(".").pop().toLowerCase() + ")") + "$1");
+        taken[to] = true;
+        try {
+            if (filelib.fileExists(to) && ARGS.overwrite !== true) { skipped.push(name(p) + ": " + to + " exists already"); return; }
+            var r = imagelib.renderPreview(p, to, side, side);
+            done.push(to + " (" + r.width + " x " + r.height + ")");
+            if (photos.length <= 5) provideOutputFile(to);
+        } catch (e) {
+            failed.push(name(p) + ": " + e.message);
+        }
+    });
+
+    function part(title, list) { return list.length ? title + " " + list.length + ":\n" + list.join("\n") + "\n" : ""; }
+    if (!done.length && !skipped.length) throw new Error(failed.join("\n"));
+    sendResp(part("Written", done) + part("Skipped", skipped) + part("Failed", failed) + part("Not done yet, call again with these:", rest));
+})();

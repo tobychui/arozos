@@ -104,7 +104,9 @@
                 "docker/list/status": "狀態",
                 "docker/list/none": "沒有執行中的容器。",
                 "docker/list/manage": "管理容器",
-                "docker/list/manage_note": "開啟完整的 Docker Manager 應用程式，以啟動／停止、編輯、檢視記錄、開啟主控台，以及管理映像檔、Compose 堆疊與登錄庫。"
+                "docker/list/manage_note": "開啟完整的 Docker Manager 應用程式，以啟動／停止、編輯、檢視記錄、開啟主控台，以及管理映像檔、Compose 堆疊與登錄庫。",
+                "docker/store/auto": "自動更新應用程式商店清單",
+                "docker/store/auto_desc": "每晚執行。關閉時，「容器應用程式」商店分頁中的清單只有在您於該處檢查更新時才會變更。您現有的容器不會變更。"
             },
             "titles": {},
             "placeholder": {}
@@ -211,7 +213,9 @@
                 "docker/list/status": "狀態",
                 "docker/list/none": "沒有運行中的容器。",
                 "docker/list/manage": "管理容器",
-                "docker/list/manage_note": "開啟完整的 Docker Manager 應用程式，以啟動／停止、編輯、檢視記錄、開啟主控台，以及管理映像檔、Compose 堆疊與登錄庫。"
+                "docker/list/manage_note": "開啟完整的 Docker Manager 應用程式，以啟動／停止、編輯、檢視記錄、開啟主控台，以及管理映像檔、Compose 堆疊與登錄庫。",
+                "docker/store/auto": "自動更新應用程式商店清單",
+                "docker/store/auto_desc": "每晚執行。關閉時，「容器應用程式」商店分頁中的清單只有在您於該處檢查更新時才會變更。您現有的容器不會變更。"
             },
             "titles": {},
             "placeholder": {}
@@ -318,7 +322,9 @@
                 "docker/list/status": "状态",
                 "docker/list/none": "没有运行中的容器。",
                 "docker/list/manage": "管理容器",
-                "docker/list/manage_note": "打开完整的 Docker Manager 应用，以启动/停止、编辑、查看日志、打开控制台，以及管理镜像、Compose 堆栈与镜像仓库。"
+                "docker/list/manage_note": "打开完整的 Docker Manager 应用，以启动/停止、编辑、查看日志、打开控制台，以及管理镜像、Compose 堆栈与镜像仓库。",
+                "docker/store/auto": "自动更新应用商店列表",
+                "docker/store/auto_desc": "每晚执行。关闭时，“容器应用”商店标签页中的列表只有在您在该处检查更新时才会变化。您现有的容器不会变化。"
             },
             "titles": {},
             "placeholder": {}
@@ -425,7 +431,9 @@
                 "docker/list/status": "Status",
                 "docker/list/none": "No running containers.",
                 "docker/list/manage": "Manage Containers",
-                "docker/list/manage_note": "Opens the full Docker Manager app to start/stop, edit, view logs, open a console and manage images, compose stacks and registries."
+                "docker/list/manage_note": "Opens the full Docker Manager app to start/stop, edit, view logs, open a console and manage images, compose stacks and registries.",
+                "docker/store/auto": "Update app store lists automatically",
+                "docker/store/auto_desc": "Every night. When this is off, the lists in the Store tab of Container Apps only change when you check for updates there. Containers you already have are not changed."
             },
             "titles": {},
             "placeholder": {}
@@ -532,7 +540,9 @@
                 "docker/list/status": "状態",
                 "docker/list/none": "実行中のコンテナはありません。",
                 "docker/list/manage": "コンテナを管理",
-                "docker/list/manage_note": "Docker Manager アプリを開き、開始／停止、編集、ログの表示、コンソールの起動、イメージ・Compose スタック・レジストリの管理を行います。"
+                "docker/list/manage_note": "Docker Manager アプリを開き、開始／停止、編集、ログの表示、コンソールの起動、イメージ・Compose スタック・レジストリの管理を行います。",
+                "docker/store/auto": "アプリストアの一覧を自動的に更新",
+                "docker/store/auto_desc": "毎晩実行します。オフの場合、「コンテナアプリ」のストアタブの一覧は、そこで更新を確認したときだけ変わります。既存のコンテナは変更されません。"
             },
             "titles": {},
             "placeholder": {}
@@ -639,7 +649,9 @@
                 "docker/list/status": "상태",
                 "docker/list/none": "실행 중인 컨테이너가 없습니다.",
                 "docker/list/manage": "컨테이너 관리",
-                "docker/list/manage_note": "Docker Manager 앱을 열어 시작/중지, 편집, 로그 보기, 콘솔 열기 및 이미지, Compose 스택, 레지스트리를 관리합니다."
+                "docker/list/manage_note": "Docker Manager 앱을 열어 시작/중지, 편집, 로그 보기, 콘솔 열기 및 이미지, Compose 스택, 레지스트리를 관리합니다.",
+                "docker/store/auto": "앱 스토어 목록 자동 업데이트",
+                "docker/store/auto_desc": "매일 밤 실행됩니다. 꺼져 있으면 컨테이너 앱의 스토어 탭에 있는 목록은 그곳에서 업데이트를 확인할 때만 바뀝니다. 기존 컨테이너는 바뀌지 않습니다."
             },
             "titles": {},
             "placeholder": {}

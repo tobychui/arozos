@@ -220,6 +220,14 @@ Clipboard group's dialog launcher, also Edit > Clipboard...),
 Storage: `getSetting(key, def)` / `setSetting(key, val)` (per-app localStorage),
 `getRecents()`.
 
+Conversion without a person: `convertTo(dest, done(notes), fail(msg))` writes
+the open document to a path, in the format its extension names. For a page of
+another app that loads the editor in a frame with
+`index.html?job=convert#[{"filepath": ..., "filename": ...}]`: the editor then
+makes no drafts, recents or autosaves, and a dialog or an error ends the job
+as failed instead of waiting for someone. The Agents app converts this way
+(`Agents/js/convert.js`).
+
 VFS: `vfsLoad(path, cb(text), errcb)` (GET `media?file=`),
 `vfsSave(path, content, cb, errcb(errmsg))` (AGI filesaver backend).
 For other backend needs write an `.agi` script under your app folder and call
@@ -647,6 +655,9 @@ What the framework then does:
   nags on every save.
 - **`oneWay: true`** marks a rendering (PDF): it is written, but the document
   keeps its own path and stays dirty, because you cannot reopen it.
+- **`loses()`** is the warning: the same kind of list, for a format that is
+  written all the same. Only `convertTo` asks for it, and hands it to the
+  page that ordered the conversion.
 - **Autosave** writes a foreign format only while `unsupported()` passes, and
   never writes one marked `noAutosave`; in either case it silently skips the
   file and falls back to the session snapshot rather than popping a dialog.

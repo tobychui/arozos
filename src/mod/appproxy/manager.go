@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,6 +60,9 @@ type Options struct {
 
 	//StripCookies are the ArozOS cookie names never forwarded to a container
 	StripCookies []string
+
+	//IconDir keeps the icons of apps that do not come from the web root
+	IconDir string
 
 	//Log receives operational messages
 	Log func(message string, err error)
@@ -302,6 +307,7 @@ func (m *Manager) Save(ep Endpoint, create bool, username string, currentHost st
 	} else {
 		ep.CreatedBy = existing.ep.CreatedBy
 		ep.CreatedAt = existing.ep.CreatedAt
+		ep.Stack = existing.ep.Stack
 	}
 	ep.UpdatedAt = now
 
@@ -332,7 +338,36 @@ func (m *Manager) Delete(slug string) error {
 		return errors.New("App not found")
 	}
 	m.sessions.dropEndpoint(slug)
+	m.removeIcon(slug)
 	return m.opts.Store.Delete(tableName, slug)
+}
+
+// FreeSlug returns a slug for a name that no other app has
+func (m *Manager) FreeSlug(name string) string {
+	slug := NormalizeSlug(name)
+	if slug == "" {
+		slug = "app"
+	}
+	if len(slug) > 58 {
+		slug = strings.Trim(slug[:58], "-")
+	}
+	for candidate, i := slug, 2; ; i++ {
+		if _, taken := m.Get(candidate); !taken {
+			return candidate
+		}
+		candidate = slug + "-" + strconv.Itoa(i)
+	}
+}
+
+// StackApps returns the slugs of the apps that belong to a compose stack
+func (m *Manager) StackApps(stack string) []string {
+	slugs := []string{}
+	for _, ep := range m.List() {
+		if stack != "" && ep.Stack == stack {
+			slugs = append(slugs, ep.Slug)
+		}
+	}
+	return slugs
 }
 
 // AccessibleBy returns the endpoints a user may open

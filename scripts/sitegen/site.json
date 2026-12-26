@@ -114,8 +114,7 @@
     "manga": { "name": "Manga", "icon": "Manga/img/module_icon.svg" },
     "paint": { "name": "Paint", "icon": "Paint/img/module_icon.svg" },
 
-    "aichat": { "name": "AI Chat", "icon": "AIChat/img/icon.svg" },
-    "agiforge": { "name": "AGI Forge", "icon": "AGIForge/img/icon.svg" },
+    "agents": { "name": "Agents", "icon": "Agents/img/icon.svg" },
 
     "modeler": { "name": "3D Modeler", "icon": "3D Modeler/img/module_icon.svg" },
     "viewer3d": { "name": "3D Viewer", "icon": "3D Viewer/img/module_icon.svg" },

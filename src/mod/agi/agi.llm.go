@@ -1,6 +1,7 @@
 package agi
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -62,6 +63,9 @@ const (
 	//reasoning / agentic models can legitimately take many minutes to reply,
 	//so this is set generously to 60 minutes to avoid cutting long calls short.
 	llmRequestTimeout = 60 * time.Minute
+
+	//llmMinTickMs is the shortest interval of the tick_ms option
+	llmMinTickMs = 50
 )
 
 // llmMetricsMux guards read-modify-write cycles on the metrics record so
@@ -73,9 +77,9 @@ var llmMetricsMux sync.Mutex
 // LLMConfig holds the global, admin-configured connection settings.
 type LLMConfig struct {
 	Endpoint     string `json:"endpoint"`     //Base URL, e.g. https://api.openai.com/v1 or https://api.anthropic.com
-	APIKey       string `json:"apikey"`       //API key (Bearer for OpenAI, x-api-key for Anthropic)
+	APIKey       string `json:"apikey"`       //API key (x-api-key for Anthropic, Bearer for the others)
 	DefaultModel string `json:"defaultModel"` //Model used when a script does not specify one
-	APIFormat    string `json:"apiFormat"`    //Wire format: "openai" (default) or "anthropic"
+	APIFormat    string `json:"apiFormat"`    //Kind of server: "openai" (default), "lmstudio", "openai-responses" or "anthropic"
 	Currency     string `json:"currency"`     //Currency label used by the metrics board (default USD)
 }
 
@@ -146,9 +150,26 @@ type llmCallOptions struct {
 	System      string   `json:"system"`      //Optional system prompt
 	Endpoint    string   `json:"endpoint"`    //Override the global endpoint
 	APIKey      string   `json:"apikey"`      //Override the global API key
-	APIFormat   string   `json:"apiFormat"`   //Override the wire format ("openai"/"anthropic")
+	APIFormat   string   `json:"apiFormat"`   //Override the kind of server, see LLMConfig
 	Temperature *float64 `json:"temperature"` //Sampling temperature
 	MaxTokens   *int     `json:"max_tokens"`  //Maximum tokens to generate
+
+	Tools           []llm.Tool `json:"tools"`            //Tools the model may call (OpenAI function format)
+	ToolChoice      string     `json:"tool_choice"`      //"auto" (default), "none" or "required"
+	ReasoningEffort string     `json:"reasoning_effort"` //"none", "low", "medium", "high", ... (empty = model default)
+	TickMs          int        `json:"tick_ms"`          //streamRequest: also call onDelta this often while nothing arrives
+}
+
+// chatOptions returns the part of the options the wire client needs
+func (o llmCallOptions) chatOptions(model string) llm.ChatOptions {
+	return llm.ChatOptions{
+		Model:           model,
+		Temperature:     o.Temperature,
+		MaxTokens:       o.MaxTokens,
+		Tools:           o.Tools,
+		ToolChoice:      o.ToolChoice,
+		ReasoningEffort: o.ReasoningEffort,
+	}
 }
 
 // ── Library registration ─────────────────────────────────────────────────────
@@ -254,6 +275,8 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 	//Streams the completion, invoking onDelta({content, reasoning}) for each
 	//incremental chunk (so a script can relay tokens to the browser over a
 	//WebSocket in real time), then returns the assembled response with usage.
+	//A callback that returns false stops the generation: the response then
+	//holds what had arrived, with finish_reason "cancelled".
 	vm.Set("_llm_streamRequest", func(call otto.FunctionCall) otto.Value {
 		messagesJSON := getOttoStringArg(call, 0)
 		opt := parseLLMCallOptions(getOttoStringArg(call, 1))
@@ -264,17 +287,31 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 			panic(g.scriptError(vm, "LLMError", "invalid messages array: "+err.Error()))
 		}
 
-		//The callback runs on this same (script) goroutine inside ChatStream,
-		//so touching the Otto VM from here is safe. Errors thrown by the JS
-		//callback are ignored so one bad frame cannot abort the stream.
-		cb := func(d llm.StreamDelta) {
+		//The callback runs on this same (script) goroutine inside
+		//llmDoStreamRequest, so touching the Otto VM from here is safe. Errors
+		//thrown by the JS callback are ignored so one bad frame cannot abort
+		//the stream.
+		cb := func(d llm.StreamDelta) bool {
 			if !onDelta.IsFunction() {
-				return
+				return true
 			}
-			onDelta.Call(otto.UndefinedValue(), map[string]interface{}{
+			delta := map[string]interface{}{
 				"content":   d.Content,
 				"reasoning": d.Reasoning,
-			})
+			}
+			if d.Tool != nil {
+				delta["tool"] = map[string]interface{}{
+					"index":     d.Tool.Index,
+					"name":      d.Tool.Name,
+					"arguments": d.Tool.Arguments,
+				}
+			}
+			answer, err := onDelta.Call(otto.UndefinedValue(), delta)
+			if err != nil || !answer.IsBoolean() {
+				return true
+			}
+			goOn, _ := answer.ToBoolean()
+			return goOn
 		}
 
 		resp, err := g.llmDoStreamRequest(opt.Model, messages, opt, cb)
@@ -400,7 +437,7 @@ func (g *Gateway) llmResolveConnection(model string, opt llmCallOptions) (*llm.C
 		format = strings.TrimSpace(opt.APIFormat)
 	}
 	if format == "" {
-		format = "openai"
+		format = llm.FormatOpenAI
 	}
 	if strings.TrimSpace(model) == "" {
 		model = cfg.DefaultModel
@@ -430,7 +467,7 @@ func (g *Gateway) llmDoRequest(model string, messages []llm.Message, opt llmCall
 		return nil, err
 	}
 
-	resp, err := client.Chat(messages, llm.ChatOptions{Model: model, Temperature: opt.Temperature, MaxTokens: opt.MaxTokens})
+	resp, err := client.Chat(messages, opt.chatOptions(model))
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +478,10 @@ func (g *Gateway) llmDoRequest(model string, messages []llm.Message, opt llmCall
 
 // llmDoStreamRequest is the streaming counterpart of llmDoRequest: it streams
 // the completion, forwarding each delta to cb, and records usage once done.
-func (g *Gateway) llmDoStreamRequest(model string, messages []llm.Message, opt llmCallOptions, cb llm.StreamCallback) (*llm.ChatResponse, error) {
+// The request runs on a goroutine of its own while cb is always called on the
+// caller's, so cb may use the VM and can stop a model that has not said
+// anything yet (with the tick_ms option).
+func (g *Gateway) llmDoStreamRequest(model string, messages []llm.Message, opt llmCallOptions, cb func(llm.StreamDelta) bool) (*llm.ChatResponse, error) {
 	client, model, err := g.llmResolveConnection(model, opt)
 	if err != nil {
 		return nil, err
@@ -451,13 +491,60 @@ func (g *Gateway) llmDoStreamRequest(model string, messages []llm.Message, opt l
 		return nil, err
 	}
 
-	resp, err := client.ChatStream(messages, llm.ChatOptions{Model: model, Temperature: opt.Temperature, MaxTokens: opt.MaxTokens}, cb)
-	if err != nil {
-		return nil, err
+	//Cancelled on every way out, also when the VM is force stopped inside cb
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	type result struct {
+		resp *llm.ChatResponse
+		err  error
+	}
+	deltas := make(chan llm.StreamDelta, 64)
+	done := make(chan result, 1)
+	go func() {
+		resp, err := client.ChatStreamContext(ctx, messages, opt.chatOptions(model), func(d llm.StreamDelta) {
+			select {
+			case deltas <- d:
+			case <-ctx.Done():
+			}
+		})
+		close(deltas)
+		done <- result{resp, err}
+	}()
+
+	var tick <-chan time.Time
+	if opt.TickMs > 0 {
+		if opt.TickMs < llmMinTickMs {
+			opt.TickMs = llmMinTickMs
+		}
+		ticker := time.NewTicker(time.Duration(opt.TickMs) * time.Millisecond)
+		defer ticker.Stop()
+		tick = ticker.C
+	}
+	for open := true; open; {
+		goOn := true
+		select {
+		case d, ok := <-deltas:
+			if !ok {
+				open = false
+				break
+			}
+			goOn = cb(d)
+		case <-tick:
+			goOn = cb(llm.StreamDelta{})
+		}
+		if !goOn {
+			cancel()
+			break
+		}
 	}
 
-	g.recordLLMUsageFromResponse(model, resp)
-	return resp, nil
+	r := <-done
+	if r.err != nil {
+		return nil, r.err
+	}
+	g.recordLLMUsageFromResponse(model, r.resp)
+	return r.resp, nil
 }
 
 // recordLLMUsageFromResponse records the token usage of a completed response,
@@ -717,7 +804,7 @@ func (g *Gateway) HandleAIModelConfig(w http.ResponseWriter, r *http.Request) {
 	cfg := g.getLLMConfig()
 	cfg.Endpoint = strings.TrimSpace(r.Form.Get("endpoint"))
 	cfg.DefaultModel = strings.TrimSpace(r.Form.Get("defaultModel"))
-	if format := strings.TrimSpace(r.Form.Get("apiFormat")); format == "anthropic" || format == "openai" {
+	if format := strings.TrimSpace(r.Form.Get("apiFormat")); llm.ValidFormat(format) {
 		cfg.APIFormat = format
 	}
 	if cfg.APIFormat == "" {
@@ -797,7 +884,8 @@ func (g *Gateway) HandleAIModelMetricsReset(w http.ResponseWriter, r *http.Reque
 
 // HandleAIModelTest performs a lightweight connectivity check by listing the
 // models exposed by the endpoint. It does not consume any tokens.
-// POST /system/aimodel/test  (optional: endpoint, apikey, apiFormat to test unsaved values)
+// POST /system/aimodel/test  (optional: endpoint, apikey, apiFormat to test unsaved
+// values, clearkey to leave the saved key out)
 func (g *Gateway) HandleAIModelTest(w http.ResponseWriter, r *http.Request) {
 	cfg := g.getLLMConfig()
 	endpoint := cfg.Endpoint
@@ -808,8 +896,10 @@ func (g *Gateway) HandleAIModelTest(w http.ResponseWriter, r *http.Request) {
 	}
 	if k := r.FormValue("apikey"); k != "" && k != llmKeyMask {
 		apikey = k
+	} else if clear, _ := utils.PostBool(r, "clearkey"); clear {
+		apikey = "" //it belongs to another server
 	}
-	if f := strings.TrimSpace(r.FormValue("apiFormat")); f == "openai" || f == "anthropic" {
+	if f := strings.TrimSpace(r.FormValue("apiFormat")); llm.ValidFormat(f) {
 		format = f
 	}
 

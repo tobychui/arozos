@@ -145,7 +145,18 @@ func (m *Manager) servePath(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if ep.Mode == ModeSubdomain {
-		m.handOff(w, r, ep, id, rest)
+		m.handOff(w, r, ep, id, escapedRest(r, rest))
+		return
+	}
+	if ep.Mode == ModeDirect {
+		target := escapedRest(r, rest)
+		if rest == "/" && r.URL.RawQuery == "" && ep.StartPath != "" {
+			target = ep.StartPath
+		} else if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, ep.DirectOrigin(r.Host)+safeReturnPath(target), http.StatusFound)
 		return
 	}
 
@@ -171,6 +182,18 @@ func (m *Manager) servePath(w http.ResponseWriter, r *http.Request) {
 	out.RequestURI = ""
 	rt.requests.Add(1)
 	rt.proxy.ServeHTTP(w, out)
+}
+
+// escapedRest is the path below /app/<slug> as the browser wrote it, for a
+// redirect: decoded, a %23 or %3F in a name would start a fragment or query.
+// rest is that path decoded
+func escapedRest(r *http.Request, rest string) string {
+	_, after, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/app/"), "/")
+	if decoded, err := url.PathUnescape("/" + after); err == nil && decoded == rest {
+		return "/" + after
+	}
+	//An escaped slash in the app's name part
+	return (&url.URL{Path: rest}).EscapedPath()
 }
 
 // handOff sends a user from /app/<slug>/ on the ArozOS host to the app hostname

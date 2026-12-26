@@ -144,7 +144,7 @@
           }
         },
         {
-          "accent": "ai", "link": "@ai", "image": "shots/ai-chat",
+          "accent": "ai", "link": "@ai", "image": "shots/agents",
           "eyebrow": { "en": "AI", "zh-tw": "AI", "zh-cn": "AI", "ja": "AI" },
           "title": { "en": "Bring your own model.", "zh-tw": "AI 模型，地端雲端皆可用", "zh-cn": "本地或云端模型皆可用", "ja": "使うモデルは、あなたが選ぶ。" },
           "text": {
@@ -199,7 +199,7 @@
       },
       "apps": ["docs", "sheets", "slides", "pdfviewer", "mail", "calendar", "reminders", "notes",
                "musicify", "movie", "photo", "camera", "audiostudio", "cinestudio", "pixelstudio", "paint",
-               "aichat", "agiforge", "codestudio", "gitapp", "terminal", "modeler", "gerber", "viewer3d",
+               "agents", "codestudio", "gitapp", "terminal", "modeler", "gerber", "viewer3d",
                "chatspace", "meetroom", "webbuilder", "clock", "calculator", "otp", "browser", "blocky"],
       "note": {
         "en": "And more. Add WebApps from System Settings whenever you like.",

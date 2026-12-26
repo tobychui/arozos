@@ -5529,7 +5529,9 @@
             importTxt(text);
             return;
         }
-        setImportedContent(sanitizeHtml(html, { keepClasses: false }));
+        // Markdown says nothing about how a table looks: give it the lines a
+        // table made here has
+        setImportedContent(sanitizeHtml(html, { keepClasses: false }).replace(/<table>/g, '<table class="of-table">'));
     }
     function importHtml(text) {
         setImportedContent(sanitizeHtml(text, { keepClasses: false }));

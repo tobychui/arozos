@@ -1,0 +1,37 @@
+/*
+    Reads the text in pictures
+
+    ARGS: {input: path or list, languages, output}
+*/
+(function () {
+    requirelib("ocr");
+    var list = [].concat(ARGS.input || []).map(String), output = String(ARGS.output || "");
+    if (!list.length) throw new Error("input is a picture or a list of pictures");
+    if (list.length > 20) throw new Error("at most 20 pictures at a time");
+    if (output && !/\.(txt|md)$/i.test(output)) throw new Error("output has to be a .txt file");
+    if (output && filelib.fileExists(output) && ARGS.overwrite !== true) throw new Error(output + " exists already");
+
+    var languages = [].concat(ARGS.languages || "eng").join("+").split(/[+,\s]+/).filter(Boolean);
+    var missing = languages.filter(function (l) { return !ocr.hasLanguage(l); });
+    if (missing.length) {
+        throw new Error("this server cannot read " + missing.join(", ") + "; it reads " + ocr.languages().map(function (l) { return l.code + " (" + l.name + ")"; }).join(", ") +
+            ". An administrator adds languages in System Settings > AI Integration > Text Recognition.");
+    }
+
+    var failed = 0, parts = list.map(function (p) {
+        var title = p.split("/").pop();
+        try {
+            var r = ocr.recognize(p, {languages: languages, lines: false});
+            return {title: title, text: String(r.text || "").trim(), note: Math.round(r.confidence) + "% sure" + (r.partial ? ", stopped early" : "")};
+        } catch (e) {
+            failed++;
+            return {title: title, text: "", note: "failed: " + e.message};
+        }
+    });
+    if (failed === list.length) throw new Error(parts.map(function (p) { return p.title + " " + p.note; }).join("\n"));
+    if (output) {
+        filelib.writeFile(output, parts.map(function (p) { return (list.length > 1 ? "== " + p.title + " ==\n" : "") + p.text; }).join("\n\n") + "\n");
+        provideOutputFile(output);
+    }
+    sendResp(parts.map(function (p) { return "== " + p.title + " (" + p.note + ") ==\n" + (p.text || "[no text]"); }).join("\n\n"));
+})();

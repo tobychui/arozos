@@ -546,6 +546,14 @@
           "example": "requirelib(\"http\");\nvar resp = http.request({url:\"https://example.com/api\", method:\"POST\", headers:{\"Authorization\":\"Bearer x\"}, json:{a:1}});\nif (resp.ok){ console.log(resp.status, resp.body); }"
         },
         {
+          "name": "http.readPage",
+          "sig": "http.readPage(url, options)",
+          "desc": "Read a web page as text. HTML is turned into Markdown with its links, without menus, forms and hidden parts; the character set is worked out. options: {timeout, maxBytes, local}: seconds for the whole reply (default 20, at most 120), how much is read (default 3 MB, at most 16 MB), and local: true to let an administrator's script reach the local network, which is otherwise refused for everyone. Returns {url, ok, status, contentType, title, description, format, text, size, truncated}; url is the address after redirects and format is 'markdown', 'text' or 'binary' (text is empty then). Scripts of the page do not run. No reply throws HTTPError, a host on the local network PermissionDenied.",
+          "ret": "object",
+          "since": "4.5",
+          "example": "requirelib(\"http\");\nvar page = http.readPage(\"https://example.com\");\nif (page.ok) sendResp(page.title + \"\\n\\n\" + page.text);"
+        },
+        {
           "name": "http.get",
           "sig": "http.get(url, headers)",
           "desc": "Perform an HTTP GET and return the response body as a string. headers is optional. Throws HTTPError when the request gets no reply.",
@@ -1166,7 +1174,7 @@
     {
       "id": "llm",
       "name": "llm",
-      "desc": "Call any OpenAI-compatible or Anthropic LLM endpoint. Endpoint, API key, default model, pricing, and usage quota are configured in System Settings > AI Integration > AI Model.",
+      "desc": "Call the configured AI server: anything OpenAI-compatible (such as Ollama), LM Studio, OpenAI or Anthropic. Kind of server, endpoint, API key, default model, pricing, and usage quota are configured in System Settings > AI Integration > AI Model.",
       "load": "requirelib(\"llm\");",
       "functions": [
         {
@@ -1188,17 +1196,29 @@
         {
           "name": "llm.request",
           "sig": "llm.request(messages, options)",
-          "desc": "Low-level call with a full OpenAI-style messages array. Returns the raw response object including choices and usage. When the model exposes chain-of-thought, choices[0].message.reasoning_content holds its thinking text (DeepSeek reasoning_content, OpenRouter reasoning, or Anthropic thinking blocks).",
+          "desc": "Low-level call with a full OpenAI-style messages array. Returns the raw response object including choices and usage. When the model exposes chain-of-thought, choices[0].message.reasoning_content holds its thinking text (DeepSeek reasoning_content, OpenRouter reasoning, Anthropic thinking blocks, or OpenAI reasoning summaries). options also takes tools (OpenAI function format) with tool_choice, answered as choices[0].message.tool_calls, and reasoning_effort (\"none\" to \"max\") for thinking models.",
           "ret": "object",
           "since": "3.4",
+          "changes": [
+            {
+              "version": "4.5",
+              "note": "Added the tools, tool_choice and reasoning_effort options, and the apiFormat values \"lmstudio\" and \"openai-responses\"."
+            }
+          ],
           "example": "requirelib(\"llm\");\nvar resp = llm.request([\n    { role: \"system\", content: \"You are helpful.\" },\n    { role: \"user\",   content: \"Hi!\" }\n]);\nsendResp(resp.choices[0].message.content);"
         },
         {
           "name": "llm.streamRequest",
           "sig": "llm.streamRequest(messages, options, onDelta)",
-          "desc": "Streaming version of llm.request(). onDelta({content, reasoning}) fires for each incremental chunk as the model generates it (content = new answer text, reasoning = new thinking text); the assembled response with usage is returned when the stream ends. Safe to relay chunks straight to a browser via websocket.send().",
+          "desc": "Streaming version of llm.request(). onDelta({content, reasoning}) fires for each incremental chunk as the model generates it (content = new answer text, reasoning = new thinking text); the assembled response with usage is returned when the stream ends. Safe to relay chunks straight to a browser via websocket.send(). Return false from onDelta to stop the generation (finish_reason \"cancelled\"); with the tick_ms option onDelta also runs while nothing arrives. Tool calls come as d.tool pieces and complete in the response.",
           "ret": "object",
           "since": "3.7",
+          "changes": [
+            {
+              "version": "4.5",
+              "note": "onDelta may return false to stop; added the tools, tool_choice, reasoning_effort and tick_ms options, and the apiFormat values \"lmstudio\" and \"openai-responses\"."
+            }
+          ],
           "example": "requirelib(\"llm\");\nrequirelib(\"websocket\");\nwebsocket.upgrade(300);\nvar resp = llm.streamRequest([{ role: \"user\", content: \"Explain gravity\" }], {}, function(d){\n    if (d.reasoning != \"\") websocket.send(JSON.stringify({ type: \"reasoning\", content: d.reasoning }));\n    if (d.content != \"\") websocket.send(JSON.stringify({ type: \"delta\", content: d.content }));\n});\nwebsocket.send(JSON.stringify({ type: \"done\", usage: resp.usage }));"
         },
         {

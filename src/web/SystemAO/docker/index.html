@@ -129,6 +129,18 @@
         </div>
     </div>
 
+    <div class="dk-card" id="dk-store" style="display:none;align-items:center;justify-content:space-between;gap:14px;">
+        <div>
+            <div class="dk-card-title" style="margin-bottom:2px;" locale="docker/store/auto">Update app store lists automatically</div>
+            <div class="dk-card-desc" style="margin-bottom:0;" locale="docker/store/auto_desc">Every night. When this is off, the lists in the Store tab of Container Apps only change when you check for updates there. Containers you already have are not changed.</div>
+            <span class="dk-result" id="dk-store-result" style="margin-left:0;"></span>
+        </div>
+        <label class="ss-switch">
+            <input type="checkbox" id="dk-store-auto">
+            <span class="ss-track"></span>
+        </label>
+    </div>
+
     <div class="dk-card" style="border-color:var(--dk-danger);">
         <div class="dk-card-title" style="color:var(--dk-danger);"><i class="exclamation triangle icon"></i> <span locale="docker/engine/danger">Danger Zone</span></div>
         <div class="dk-card-desc" locale="docker/engine/danger_desc">Reclaim disk space by deleting unused docker data. This is irreversible and requires re-entering your password.</div>
@@ -248,6 +260,29 @@
             .fail(function(){ el("dk-daemon-result").textContent = t("save_failed", "Save request failed."); });
     }
 
+    // The same setting as in the Store tab of Container Apps
+    function loadStoreSettings(){
+        $.get("../../system/appstore/info", function(d){
+            if (!d || !d.Available){ return; }
+            el("dk-store-auto").checked = !!d.Settings.AutoRefresh;
+            el("dk-store").style.display = "flex";
+        });
+    }
+
+    function saveStoreSettings(){
+        var box = el("dk-store-auto"), result = el("dk-store-result"), enabled = box.checked;
+        function failed(message){
+            box.checked = !enabled;
+            result.textContent = message || t("save_failed", "Save request failed.");
+        }
+        result.textContent = "";
+        $.get("../../system/csrf/new", function(token){
+            $.post("../../system/appstore/settings", {autorefresh: enabled, csrft: token}, function(d){
+                if (d && d.error){ failed(t("error", "Error: ") + d.error); }
+            }).fail(function(){ failed(); });
+        }).fail(function(){ failed(); });
+    }
+
     // Prune routes through the standard re-auth float window (same as RAID's
     // destructive actions). The settings page runs inside the System Setting
     // app, so parent.newFloatWindow / ao_module_windowID are available.
@@ -283,6 +318,7 @@
 
     el("dk-refresh").addEventListener("click", function(){ loadStatus(); loadDiskUsage(); });
     el("dk-daemon-save").addEventListener("click", saveDaemonConfig);
+    el("dk-store-auto").addEventListener("change", saveStoreSettings);
     el("dk-prune").addEventListener("click", function(){ confirmPrune(false); });
     el("dk-prune-vol").addEventListener("click", function(){ confirmPrune(true); });
 
@@ -290,6 +326,7 @@
         loadStatus();
         loadDiskUsage();
         loadDaemonConfig();
+        loadStoreSettings();
     }
 
     if (L) {

@@ -441,6 +441,18 @@ var SheetsIO = (function () {
             data: JSON.stringify(model)
         }, "data", function () { done(); }, fail, 180000);
     }
+    // the server draws this PDF with the core fonts, which are cp1252: any
+    // other letter comes out as a dot
+    function pdfLoses() {
+        var other = /[^\u0000-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178\u2002-\u200a\u202f]+/;
+        var found = null;
+        Core.buildPrintModel().sheets.forEach(function (s) {
+            [s.name].concat(s.rows.map(function (row) { return row.map(function (c) { return c.t; }).join(" "); })).forEach(function (t) {
+                if (!found) found = other.exec(t);
+            });
+        });
+        return found ? ["text that is not in a Western European alphabet, such as \"" + found[0].slice(0, 20) + "\", is dots in this PDF"] : [];
+    }
     /*
         The formats File > Save as offers besides .xlsx, and the ones a
         document opened from .ods/.csv/.tsv is saved back into.
@@ -462,7 +474,7 @@ var SheetsIO = (function () {
         {
             ext: ".pdf", label: "PDF document (.pdf)", icon: "file pdf outline",
             needsBackend: true,
-            oneWay: true, save: savePdf
+            oneWay: true, loses: pdfLoses, save: savePdf
         },
         {
             ext: ".csv", label: "CSV (.csv)", icon: "file alternate outline",

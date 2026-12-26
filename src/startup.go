@@ -152,6 +152,7 @@ func RunStartup() {
 	OCRSettingInit()          //Text recognition languages (download / upload) & test reading
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
+	AppStoreInit()            //App store of Container Apps, after Docker
 	AGIRuntimeManagerInit()   //AGI VM lifecycle monitor (Developer Options tab)
 	TaskManagerInit()         //Task Manager WebApp: host load, AGI scripts and host processes
 	DeviceManagerInit()       //Device Manager WebApp: hardware tree of the host (Windows, Linux and macOS)

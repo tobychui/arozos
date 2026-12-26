@@ -292,6 +292,14 @@ func TestSubdomainMode(t *testing.T) {
 		t.Errorf("reused ticket = %d, want 403", rec.Code)
 	}
 
+	//A # or ? in a name stays part of the path on the way there
+	rec = doRequest(m, "GET", "https://nas.example.com/app/media/files/a%23b%3Fc", map[string]string{"X-Test-User": "alice"})
+	other, _ := url.Parse(rec.Header().Get("Location"))
+	rec = doRequest(m, "GET", "https://media.example.com"+claimPath+"?t="+other.Query().Get("t"), nil)
+	if got := rec.Header().Get("Location"); got != "/files/a%23b%3Fc" {
+		t.Errorf("encoded path = %q", got)
+	}
+
 	//5. With the session the app is proxied, without the session cookie
 	rec = doRequest(m, "GET", "https://media.example.com/library", map[string]string{"Cookie": SessionCookie + "=" + session + "; theme=dark"})
 	if rec.Body.String() != "path=/library" {

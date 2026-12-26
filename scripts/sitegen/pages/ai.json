@@ -2,10 +2,10 @@
   "nav": { "en": "AI", "zh-tw": "AI", "zh-cn": "AI", "ja": "AI" },
   "title": { "en": "AI — ArozOS", "zh-tw": "AI — ArozOS", "zh-cn": "AI — ArozOS", "ja": "AI — ArozOS" },
   "description": {
-    "en": "Connect ArozOS to any OpenAI- or Anthropic-compatible model, local or in the cloud, and use it in AI Chat, AGI Forge and every app on your server.",
-    "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的模型，不論在本地或雲端，並在 AI Chat、AGI Forge 與伺服器上的每個應用程式中使用。",
-    "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的模型，不论在本地或云端，并在 AI Chat、AGI Forge 与服务器上的每个应用中使用。",
-    "ja": "ローカルでもクラウドでも、OpenAI や Anthropic 互換のモデルに ArozOS をつなぎ、AI Chat、AGI Forge、サーバー上のすべてのアプリで活用できます。"
+    "en": "Connect ArozOS to any OpenAI- or Anthropic-compatible model, local or in the cloud, and use it in Agents and every app on your server.",
+    "zh-tw": "把 ArozOS 連接到任何相容 OpenAI 或 Anthropic 的模型，不論在本地或雲端，並在 Agents 與伺服器上的每個應用程式中使用。",
+    "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的模型，不论在本地或云端，并在 Agents 与服务器上的每个应用中使用。",
+    "ja": "ローカルでもクラウドでも、OpenAI や Anthropic 互換のモデルに ArozOS をつなぎ、Agents やサーバー上のすべてのアプリで活用できます。"
   },
   "accent": "ai",
   "feature": true,
@@ -25,23 +25,23 @@
         "zh-cn": "把 ArozOS 连接到任何兼容 OpenAI 或 Anthropic 的服务，或在你自己硬件上运行的模型，让 AI 在整个系统中为你效劳。",
         "ja": "OpenAI や Anthropic 互換のサービス、または自分のハードウェアで動くモデルに ArozOS をつなげば、システム全体で AI が働きます。"
       },
-      "image": "shots/ai-chat"
+      "image": "shots/agents"
     },
     {
       "type": "feature",
-      "apps": ["aichat"],
-      "eyebrow": "AI Chat",
+      "apps": ["agents"],
+      "eyebrow": "Agents",
       "title": {
-        "en": "A chat app that stays home.",
-        "zh-tw": "留在家裡的 AI 聊天。",
-        "zh-cn": "留在家里的 AI 聊天。",
-        "ja": "家の中にとどまる AI チャット。"
+        "en": "An assistant that stays home.",
+        "zh-tw": "留在家裡的 AI 助理。",
+        "zh-cn": "留在家里的 AI 助理。",
+        "ja": "家の中にとどまる AI アシスタント。"
       },
       "text": {
-        "en": "AI Chat talks to every model you connect. Choose the model for each chat, attach images for vision models and documents for context, and keep your conversations on your own server.",
-        "zh-tw": "AI Chat 可以和您連接的每個模型對話。每段對話都能選擇模型，為視覺模型附加圖片、為對話附加文件，聊天紀錄則保存在您自己的伺服器上。",
-        "zh-cn": "AI Chat 可以和你连接的每个模型对话。每段对话都能选择模型，为视觉模型附加图片、为对话附加文档，聊天记录则保存在你自己的服务器上。",
-        "ja": "AI Chat は接続したすべてのモデルと会話できます。チャットごとにモデルを選び、ビジョンモデルには画像を、文脈にはドキュメントを添付。会話は自分のサーバーに残ります。"
+        "en": "Agents talks to every model you connect. Choose the model and how hard it thinks, attach pictures and documents, and keep your conversations, its memory and its skills on your own server. Private chats are never saved.",
+        "zh-tw": "Agents 可以和您連接的每個模型對話。您可以選擇模型與思考程度，附加圖片與文件；對話、記憶與技能都保存在您自己的伺服器上，私密對話則不會儲存。",
+        "zh-cn": "Agents 可以和你连接的每个模型对话。你可以选择模型与思考程度，附加图片与文档；对话、记忆与技能都保存在你自己的服务器上，私密对话则不会保存。",
+        "ja": "Agents は接続したすべてのモデルと会話できます。モデルと思考の深さを選び、画像やドキュメントを添付。会話も記憶もスキルも自分のサーバーに残り、プライベートチャットは保存されません。"
       }
     },
     {
@@ -66,16 +66,16 @@
       "type": "feature",
       "layout": "split",
       "flip": true,
-      "apps": ["agiforge"],
-      "eyebrow": "AGI Forge",
+      "apps": ["agents", "terminal"],
+      "eyebrow": { "en": "Agents at work", "zh-tw": "Agents 動手做", "zh-cn": "Agents 动手做", "ja": "Agents が動く" },
       "title": { "en": "Describe it. Done.", "zh-tw": "說出來，就完成。", "zh-cn": "说出来，就完成。", "ja": "言葉にすれば、できあがり。" },
       "text": {
-        "en": "Tell AGI Forge what you need in plain words: rename these photos by date, summarise this folder, convert these files. AI writes an AGI script, runs it with your permissions and hands you the result.",
-        "zh-tw": "用日常語言告訴 AGI Forge 您想做什麼：依日期重新命名相片、摘要整個資料夾、轉換這些檔案。AI 會寫出 AGI 腳本，以您的權限執行，再把結果交給您。",
-        "zh-cn": "用日常语言告诉 AGI Forge 你想做什么：按日期重命名照片、总结整个文件夹、转换这些文件。AI 会写出 AGI 脚本，以你的权限运行，再把结果交给你。",
-        "ja": "やりたいことを普段の言葉で AGI Forge に伝えるだけ。写真を日付でリネーム、フォルダの内容を要約、ファイルを変換。AI が AGI スクリプトを書き、あなたの権限で実行し、結果を返します。"
+        "en": "Tell it what you need in plain words: rename these photos by date, turn a folder of Word files into PDFs, look something up on the web, add an account for a guest. It uses a terminal, AGI scripts and the system settings with your permissions, and asks before it changes anything.",
+        "zh-tw": "用日常語言說出您想做什麼：依日期重新命名相片、把整個資料夾的 Word 檔轉成 PDF、上網查資料、為訪客新增帳號。它會以您的權限使用終端機、AGI 腳本與系統設定，並在變更任何內容前先詢問您。",
+        "zh-cn": "用日常语言说出你想做什么：按日期重命名照片、把整个文件夹的 Word 文件转成 PDF、上网查资料、为访客添加账户。它会以你的权限使用终端、AGI 脚本与系统设置，并在更改任何内容前先询问你。",
+        "ja": "やりたいことを普段の言葉で伝えるだけ。写真を日付でリネーム、フォルダ内の Word 文書をまとめて PDF に、ウェブで調べもの、ゲスト用アカウントを追加。あなたの権限でターミナル、AGI スクリプト、システム設定を使い、変更の前には必ず確認します。"
       },
-      "image": "shots/agi-forge"
+      "image": "shots/agents-work"
     },
     {
       "type": "feature",
@@ -123,10 +123,10 @@
           "icon": "cloud",
           "title": { "en": "Or use the cloud", "zh-tw": "或使用雲端", "zh-cn": "或使用云端", "ja": "クラウドも選べる" },
           "text": {
-            "en": "Use OpenAI, Anthropic or any compatible provider when you need a bigger model.",
-            "zh-tw": "需要更大的模型時，可使用 OpenAI、Anthropic 或任何相容的服務商。",
-            "zh-cn": "需要更大的模型时，可使用 OpenAI、Anthropic 或任何兼容的服务商。",
-            "ja": "より大きなモデルが必要なときは、OpenAI、Anthropic、互換プロバイダーを。"
+            "en": "Use OpenAI with its GPT and Codex models, Anthropic or any compatible provider when you need a bigger model.",
+            "zh-tw": "需要更大的模型時，可使用 OpenAI（含 GPT 與 Codex 模型）、Anthropic 或任何相容的服務商。",
+            "zh-cn": "需要更大的模型时，可使用 OpenAI（含 GPT 与 Codex 模型）、Anthropic 或任何兼容的服务商。",
+            "ja": "より大きなモデルが必要なときは、OpenAI（GPT や Codex のモデル）、Anthropic、互換プロバイダーを。"
           }
         },
         {

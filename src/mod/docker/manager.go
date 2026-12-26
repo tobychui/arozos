@@ -27,6 +27,9 @@ import (
 type Options struct {
 	Logger       *logger.Logger //System logger (kept for API symmetry with other managers)
 	StackBaseDir string         //Base directory for compose stack storage, e.g. "./system/docker/stacks"
+
+	//StackDeleted is called after a stack was deleted, from wherever that was
+	StackDeleted func(name string)
 }
 
 type DockerManager struct {
