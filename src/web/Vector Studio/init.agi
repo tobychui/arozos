@@ -1,0 +1,29 @@
+/*
+	Vector Studio - Vector drawing editor for ArozOS
+	Module registration script
+
+	Do not call any user / filepath functions in this script.
+*/
+
+//Create the database table used by backend/prefs.js to store per-user settings
+newDBTableIfNotExists("Vector Studio");
+
+//Register the module
+registerModule(JSON.stringify({
+	Name: "Vector Studio",
+	Desc: "Draw and edit vector artwork (SVG / AI / PDF)",
+	Group: "Media",
+	IconPath: "Vector Studio/img/module_icon.png",
+	Version: "1.0",
+	StartDir: "Vector Studio/index.html",
+	SupportFW: true,
+	LaunchFWDir: "Vector Studio/index.html",
+	SupportEmb: false,
+	InitFWSize: [1280, 820],
+	SupportedExt: [".svg", ".svgz", ".ai", ".eps", ".pdf"]
+}));
+
+//Icons of the files the file manager cannot make a thumbnail of
+registerExtensionIcon(".ai", "img/file_icon.png");
+registerExtensionIcon(".eps", "img/file_icon.png");
+registerExtensionIcon(".svgz", "img/file_icon.png");
