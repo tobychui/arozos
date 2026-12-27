@@ -33,7 +33,8 @@
               letterSpacing px after every character, optional
         ["leader", x, w, baseline, size, rgb, ch, font]
         ["ellipse", cx, cy, rx, ry, rgb, strokeW]      strokeW 0 = filled
-        ["poly", [x, y, ...], rgb, strokeW]
+        ["poly", [x, y, ...], rgb, strokeW]            closed; strokeW 0 = filled
+        ["line", [x, y, ...], rgb, strokeW]            open, with round corners
         ["frame", x, y, w, h, rgb, strokeW]
 
     A page may instead be a recording, { size: [w, h] (pt), calls: [...] },
@@ -299,6 +300,16 @@ var OfficePdfDraw = (function () {
                         for (var i = 2; i + 1 < pts.length; i += 2) list.push(PDFLib.lineTo(pts[i] * PX, y(pts[i + 1])));
                         list.push(PDFLib.closePath(), op[3] > 0 ? PDFLib.stroke() : PDFLib.fill(), PDFLib.popGraphicsState());
                         push(list);
+                        break;
+                    case "line":
+                        var at = op[1];
+                        if (at.length < 4) break;
+                        var way = [PDFLib.pushGraphicsState(), PDFLib.setStrokingColor(rgb(op[2])), PDFLib.setLineWidth(op[3] * PX),
+                            PDFLib.setLineCap(PDFLib.LineCapStyle.Round), PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round),
+                            PDFLib.moveTo(at[0] * PX, y(at[1]))];
+                        for (var j = 2; j + 1 < at.length; j += 2) way.push(PDFLib.lineTo(at[j] * PX, y(at[j + 1])));
+                        way.push(PDFLib.stroke(), PDFLib.popGraphicsState());
+                        push(way);
                         break;
                 }
             });

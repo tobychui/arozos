@@ -1358,68 +1358,123 @@ var SheetsApp = (function () {
     /* Print model for the PDF exporter (sheets_pdf.js): per sheet, the
        used-range grid of formatted display strings plus the
        print-relevant styles and the raw (unzoomed) column widths / row
-       heights in css px. Flips the active sheet so the per-sheet helpers
-       (styles, merges, conditional formats) read the right one; the
-       calculator is workbook-wide and needs no rebuild. */
+       heights in css px, the merged ranges
+           merges [{ r, c, rs, cs }]
+       and the charts
+           charts [{ x0, y0, x1, y1, spec }]
+       with their corners counted in columns and rows, so that 2.5 is the
+       middle of the third one: a chart stays on its cells when the PDF makes
+       those wider or higher. colW and rowH go on below and beside the cells
+       as far as a chart reaches. Row numbers count the rows that print:
+       those the user or a filter hides do not.
+       Flips the active sheet so the per-sheet helpers (styles, merges,
+       filter, conditional formats) read the right one; the calculator is
+       workbook-wide and needs no rebuild. */
     function buildPrintModel() {
         var saved = body.active;
         var out = { sheets: [] };
         try {
             for (var i = 0; i < body.sheets.length; i++) {
-                if (body.active !== i) body.active = i;
-                var s = sheet();
-                var ur = usedRange();
-                var colW = [], rowH = [], rows = [];
-                for (var c = ur.c1; c <= ur.c2; c++) {
-                    var w = s.colW[String(c)];
-                    colW.push(w !== undefined ? w : DEF_COLW);
-                }
-                for (var r = ur.r1; r <= ur.r2; r++) {
-                    if (s.hiddenRows.indexOf(r) >= 0) continue;     // hidden rows do not print
-                    var h = s.rowH[String(r)];
-                    rowH.push(h !== undefined ? h : DEF_ROWH);
-                    var row = [];
-                    for (var cc = ur.c1; cc <= ur.c2; cc++) {
-                        // effective style: conditional colours print too
-                        var st = effStyleAt(cc, r);
-                        var pv = valueAt(cc, r);
-                        var ph = calc.hintAt ? calc.hintAt(cc, r, i) : null;
-                        if (ph && ph.fmt && ph.fmt !== "general" && !st.fmt) {
-                            var pcopy = {}, pk;
-                            for (pk in st) if (Object.prototype.hasOwnProperty.call(st, pk)) pcopy[pk] = st[pk];
-                            pcopy.fmt = ph.fmt;
-                            st = pcopy;
-                        }
-                        var t, num = false;
-                        if ((st.fmt || "general") === "text") {
-                            var raw = rawAt(cc, r);
-                            t = raw === undefined ? "" : String(raw);
-                        } else {
-                            var fv = formatValue(pv, st);
-                            t = fv.text;
-                            num = !!fv.num;
-                        }
-                        var cell = { t: t };
-                        if (st.b) cell.b = true;
-                        if (st.i) cell.i = true;
-                        if (st.u) cell.u = true;
-                        if (st.fc) cell.fc = st.fc;
-                        if (st.bg) cell.bg = st.bg;
-                        // numbers right-align on screen when no explicit align
-                        var al = st.al || (num ? "r" : "");
-                        if (al) cell.al = al;
-                        if (st.wrap) cell.wrap = true;
-                        if (st.va) cell.va = st.va;
-                        row.push(cell);
-                    }
-                    rows.push(row);
-                }
-                out.sheets.push({ name: s.name, colW: colW, rowH: rowH, rows: rows });
+                body.active = i;
+                rebuildMerges();
+                rebuildFilter();
+                out.sheets.push(printSheet(i));
             }
         } finally {
             body.active = saved;
+            rebuildMerges();
+            rebuildFilter();
         }
         return out;
+    }
+    function printSheet(i) {
+        var s = sheet(), ur = usedRange();
+        var merges = Object.keys(mergeAnchor).map(function (k) { return mergeAnchor[k]; })
+            .filter(function (m) { return m.c <= ur.c2 && m.r <= ur.r2; });
+        merges.forEach(function (m) {
+            ur.c2 = Math.min(s.cols - 1, Math.max(ur.c2, m.c + m.cs - 1));
+            ur.r2 = Math.min(s.rows - 1, Math.max(ur.r2, m.r + m.rs - 1));
+        });
+        var colW = [], rowH = [], rows = [], shown = [];
+        var width = function (c) { var w = s.colW[String(c)]; return w !== undefined ? w : DEF_COLW; };
+        var height = function (r) { var h = s.rowH[String(r)]; return h !== undefined ? h : DEF_ROWH; };
+        for (var c = 0; c <= ur.c2; c++) colW.push(width(c));
+        for (var r = 0; r <= ur.r2; r++) {
+            if (hiddenRows[r]) continue;
+            shown.push(r);
+            rowH.push(height(r));
+            var row = [];
+            for (var cc = 0; cc <= ur.c2; cc++) row.push(mergeCover[key(cc, r)] ? { t: "" } : printCell(cc, r, i));
+            rows.push(row);
+        }
+        var out = { name: s.name, colW: colW, rowH: rowH, rows: rows, merges: [], charts: [] };
+        merges.forEach(function (m) {
+            var at = shown.filter(function (r) { return r >= m.r && r < m.r + m.rs; });
+            if (!at.length) return;
+            var first = shown.indexOf(at[0]);
+            // its first row may be hidden, the value still shows in the rest
+            if (at[0] !== m.r) rows[first][m.c] = printCell(m.c, m.r, i);
+            out.merges.push({ r: first, c: m.c, rs: at.length, cs: Math.min(m.cs, ur.c2 - m.c + 1) });
+        });
+        if (!window.SheetsIO || !s.charts.length) return out;
+        // px along the sheet as a column or row number with its fraction
+        function place(px, list, sizeAt, end) {
+            for (var n = 0, at = 0; ; n++) {
+                if (n >= list.length) {
+                    if (n + 1 >= end) return n;
+                    list.push(sizeAt(n));
+                }
+                if (px < at + list[n]) return n + Math.max(0, px - at) / list[n];
+                at += list[n];
+            }
+        }
+        // the rows after the last used one, without the hidden ones
+        var below = ur.r2 + 1;
+        function nextRow() {
+            while (hiddenRows[below]) below++;
+            return height(below++);
+        }
+        s.charts.forEach(function (ch) {
+            out.charts.push({
+                x0: place(ch.x, colW, width, s.cols + 200), x1: place(ch.x + ch.w, colW, width, s.cols + 200),
+                y0: place(ch.y, rowH, nextRow, s.rows + 200), y1: place(ch.y + ch.h, rowH, nextRow, s.rows + 200),
+                spec: SheetsIO.chartSpec(ch)
+            });
+        });
+        return out;
+    }
+    function printCell(c, r, si) {
+        // effective style: conditional colours print too
+        var st = effStyleAt(c, r);
+        var pv = valueAt(c, r);
+        var ph = calc.hintAt ? calc.hintAt(c, r, si) : null;
+        if (ph && ph.fmt && ph.fmt !== "general" && !st.fmt) {
+            var pcopy = {}, pk;
+            for (pk in st) if (Object.prototype.hasOwnProperty.call(st, pk)) pcopy[pk] = st[pk];
+            pcopy.fmt = ph.fmt;
+            st = pcopy;
+        }
+        var t, num = false;
+        if ((st.fmt || "general") === "text") {
+            var raw = rawAt(c, r);
+            t = raw === undefined ? "" : String(raw);
+        } else {
+            var fv = formatValue(pv, st);
+            t = fv.text;
+            num = !!fv.num;
+        }
+        var cell = { t: t };
+        if (st.b) cell.b = true;
+        if (st.i) cell.i = true;
+        if (st.u) cell.u = true;
+        if (st.fc) cell.fc = st.fc;
+        if (st.bg) cell.bg = st.bg;
+        // numbers right-align on screen when no explicit align
+        var al = st.al || (num ? "r" : "");
+        if (al) cell.al = al;
+        if (st.wrap) cell.wrap = true;
+        if (st.va) cell.va = st.va;
+        return cell;
     }
 
     // append a sheet (unique name derived from base) and make it active

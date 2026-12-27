@@ -983,6 +983,8 @@ thumbnails, present mode and print.
 ```js
 var svg = OfficeCharts.renderToString(spec, width, height); // svg string
 OfficeCharts.render(containerEl, spec);                     // fit container
+OfficeCharts.elements(spec, width, height); // the shapes, [[tag, attributes, text], ...]
+                                            // for drawing it elsewhere (the Sheets PDF)
 // spec: { type:"bar"|"line"|"pie", title, labels:[…],
 //         series:[{name, values:[…], color?}],
 //         options:{ legend, gridlines, stacked } }

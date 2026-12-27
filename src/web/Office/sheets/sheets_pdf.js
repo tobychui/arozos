@@ -10,9 +10,11 @@
 
     The page: the sheet's name, then its cells with a thin grid. Columns grow
     to show their values in full, up to a limit; a sheet wider than the page
-    is scaled down with its text, and rows go on to the next page. Every sheet
-    is a bookmark. mod/office/pdf/sheet.go draws the same page for AGI
-    scripts with fpdf's core fonts: keep the two sets of constants alike.
+    is scaled down with its text, and rows go on to the next page. Merged
+    cells are one cell, charts lie on the cells they cover on the sheet, and a
+    page ends early rather than cut one of them. Every sheet is a bookmark.
+    mod/office/pdf/sheet.go draws the plain cells for AGI scripts with fpdf's
+    core fonts: keep the two sets of constants alike.
 
     What a character is drawn in, first match wins:
       Helvetica       what a standard PDF font can encode (cp1252)
@@ -39,6 +41,7 @@ var SheetsPdf = (function () {
     var MARGIN = 12 * MM;
     var USABLE_W = PAGE_W - 2 * MARGIN;
     var BOTTOM = PAGE_H - MARGIN;
+    var ROOM = BOTTOM - MARGIN;
     var HEAD_SIZE = 16, HEAD_H = 6 * MM, HEAD_GAP = 2 * MM;
 
     var FONT = 12;               // cell text (9pt) before any scaling
@@ -50,6 +53,7 @@ var SheetsPdf = (function () {
     // page: one very long cell must not squeeze the others into slivers
     var GROW_MAX = 3, GROW_PAGE = 0.4;
     var DEF_COLW = 100, DEF_ROWH = 24;
+    var CHART_PAD = 5;           // between a chart and its frame, as on the sheet
 
     var INK = "#1f2328";
     var GRID = [190 / 255, 194 / 255, 200 / 255];
@@ -314,6 +318,11 @@ var SheetsPdf = (function () {
             s.rows.forEach(function (row) {
                 row.forEach(function (c) { if (c && c.t) add(c.t, !!c.b, !!c.i); });
             });
+            (s.charts || []).forEach(function (ch) {
+                add(ch.spec.title, true, false);
+                ch.spec.labels.forEach(function (t) { add(t, false, false); });
+                ch.spec.series.forEach(function (o) { add(o.name, false, false); });
+            });
         });
         return out;
     }
@@ -378,158 +387,399 @@ var SheetsPdf = (function () {
         this.ri = 0;
         this.rows = [];
         this.pictures = {};
+        this.pages = [];
         this.page = null;
         this.y = 0;
         this.gridTop = 0;
+        this.charts = [];       // of the sheet, not drawn yet, from the top down
+        this.spans = [];        // row -> the merged cells it is part of
+        this.open = [];         // merged cells that go on in the next row
     }
     Layout.prototype.step = function () {
         if (this.ri < this.rows.length) {
-            this.row(this.rows[this.ri], this.sheet.rowH ? this.sheet.rowH[this.ri] : 0);
+            this.row(this.ri);
             this.ri++;
             return true;
         }
+        this.chartsBelow();
         this.closePage();
         this.si++;
-        if (this.si >= this.sheets.length) return false;
-        this.open(this.sheets[this.si]);
-        return true;
+        if (this.si < this.sheets.length) {
+            this.begin(this.sheets[this.si]);
+            return true;
+        }
+        this.job.pages = this.pages.map(function (p) {
+            p.charts.sort(function (a, b) { return a.z - b.z; });
+            return p.fills.concat(p.grid, p.texts, [].concat.apply([], p.charts.map(function (c) { return c.ops; })));
+        });
+        return false;
     };
     Layout.prototype.newPage = function () {
         this.closePage();
-        this.page = { fills: [], grid: [], texts: [] };
+        this.page = { fills: [], grid: [], texts: [], charts: [] };
+        this.pages.push(this.page);
         this.y = MARGIN;
         this.gridTop = this.y;
+        this.gaps = {};         // column -> where its left line is left out
+        this.ruled = null;      // where the last line over the whole width is
+        var self = this;
+        this.open.forEach(function (m) { m.parts.push({ page: self.page, y: MARGIN, end: MARGIN }); });
     };
-    // the grid's upright lines run over all rows of the page
+    // the grid's upright lines run over all rows of the page, but not
+    // through a merged cell
     Layout.prototype.closePage = function () {
-        var p = this.page;
+        var p = this.page, end = this.y;
         if (!p) return;
-        if (this.y > this.gridTop && this.widths.length) {
-            var x = MARGIN, h = this.y - this.gridTop;
-            p.grid.push(["rect", x - LINE / 2, this.gridTop - LINE / 2, this.tableW + LINE, LINE, GRID, 1]);
+        if (end > this.gridTop && this.widths.length) {
+            var x = MARGIN;
+            this.across(p, this.gridTop);
+            if (this.ruled !== end) this.across(p, end);
             for (var c = 0; c <= this.widths.length; c++) {
-                p.grid.push(["rect", x - LINE / 2, this.gridTop, LINE, h, GRID, 1]);
+                var from = this.gridTop;
+                (this.gaps[c] || []).concat([[end, end]]).forEach(function (gap) {
+                    if (gap[0] > from) p.grid.push(["rect", x - LINE / 2, from, LINE, gap[0] - from, GRID, 1]);
+                    from = gap[1];
+                });
                 x += this.widths[c] || 0;
             }
         }
-        this.job.pages.push(p.fills.concat(p.grid, p.texts));
+        this.open.forEach(function (m) { m.parts[m.parts.length - 1].end = end; });
         this.page = null;
     };
-    Layout.prototype.open = function (sheet) {
+    // a line of the grid from left to right; row: leave out the merged
+    // cells that go on below it
+    Layout.prototype.across = function (p, y, row) {
+        var skip = {}, x = MARGIN, from = MARGIN;
+        (row === undefined ? [] : this.spans[row] || []).forEach(function (m) {
+            if (m.r1 > row) for (var c = m.c0; c <= m.c1; c++) skip[c] = true;
+        });
+        function put(to) {
+            if (to > from) p.grid.push(["rect", from - LINE / 2, y - LINE / 2, to - from + LINE, LINE, GRID, 1]);
+        }
+        this.widths.forEach(function (w, c) {
+            if (skip[c]) {
+                put(x);
+                from = x + w;
+            }
+            x += w;
+        });
+        put(x);
+        if (from === MARGIN) this.ruled = y;
+    };
+    Layout.prototype.begin = function (sheet) {
         this.sheet = sheet;
         this.widths = [];
         this.newPage();
         var name = linesIn(sheet.name).join(" ").replace(/\s+/g, " ").trim() || "Sheet " + (this.si + 1);
-        this.job.outline.push({ title: name, level: 1, page: this.job.pages.length, y: MARGIN });
-        this.text(this.type.fit(name, true, false, USABLE_W / HEAD_SIZE),
+        this.job.outline.push({ title: name, level: 1, page: this.pages.length - 1, y: MARGIN });
+        this.text(this.page.texts, this.type.fit(name, true, false, USABLE_W / HEAD_SIZE),
             { b: true }, HEAD_SIZE, MARGIN, MARGIN + HEAD_H / 2 + 0.3 * HEAD_SIZE);
         this.y = this.gridTop = MARGIN + HEAD_H + HEAD_GAP;
 
+        this.charts = (sheet.charts || []).map(function (ch, z) {
+            return { x0: ch.x0, y0: ch.y0, x1: ch.x1, y1: ch.y1, spec: ch.spec, z: z };
+        }).sort(function (a, b) { return a.y0 - b.y0 || a.z - b.z; });
         this.ri = 0;
         this.rows = sheet.rows || [];
+        // a sheet with nothing but charts has no table
+        if (this.charts.length && !this.rows.some(function (row) {
+            return row.some(function (c) { return c && (c.t || c.bg); });
+        })) this.rows = [];
+        this.heights = [];
+        this.ready = [];
+        this.keptTo = 0;
         this.columns();
     };
+
+    /* ---- merged cells ---- */
+
+    // join notes which merged cell covers what, in rows and columns
+    Layout.prototype.join = function () {
+        var spans = this.spans = [], rows = this.rows, lastC = this.widths.length - 1;
+        (this.sheet.merges || []).forEach(function (m) {
+            var s = {
+                r0: m.r, r1: Math.min(m.r + m.rs, rows.length) - 1,
+                c0: m.c, c1: Math.min(m.c + m.cs - 1, lastC), lines: [], parts: []
+            };
+            if (!(s.r0 >= 0 && s.c0 >= 0 && s.r1 >= s.r0 && s.c1 >= s.c0) || (s.r1 === s.r0 && s.c1 === s.c0)) return;
+            // two over each other are a damaged file: the first one counts
+            for (var r = s.r0; r <= s.r1; r++) {
+                if ((spans[r] || []).some(function (o) { return o.c0 <= s.c1 && s.c0 <= o.c1; })) return;
+            }
+            s.cell = rows[s.r0][s.c0] || { t: "" };
+            for (r = s.r0; r <= s.r1; r++) (spans[r] = spans[r] || []).push(s);
+        });
+    };
+    Layout.prototype.spanAt = function (r, c) {
+        var list = this.spans[r];
+        if (!list) return null;
+        for (var i = 0; i < list.length; i++) if (list[i].c0 <= c && c <= list[i].c1) return list[i];
+        return null;
+    };
+    /* put draws a merged cell that has come to its end: its colour on every
+       page it is on, and its text in the largest part, or in all of them one
+       after the other when it is too long for that. */
+    Layout.prototype.putMerged = function (m) {
+        var self = this;
+        var parts = m.parts.filter(function (p) { return p.end - p.y > 0.5; });
+        if (!parts.length) return;
+        var bg = m.cell.bg ? rgbOf(m.cell.bg) : null;
+        var big = parts[0];
+        parts.forEach(function (p) {
+            if (bg) p.page.fills.push(["rect", m.x, p.y, m.w, p.end - p.y, bg, 1]);
+            if (p.end - p.y > big.end - big.y + 0.5) big = p;
+        });
+        if (parts.length === 1 || this.heightOf(m.lines.length) <= big.end - big.y + 0.01) {
+            this.lines(big.page.texts, m.cell, m.lines, m.x, big.y, m.w, big.end - big.y, vaOf(m.cell));
+            return;
+        }
+        var from = 0;
+        parts.forEach(function (p) {
+            var n = self.linesFor(p.end - p.y);
+            if (n < 1) return;
+            self.lines(p.page.texts, m.cell, m.lines.slice(from, from + n), m.x, p.y, m.w, p.end - p.y, "t");
+            from += n;
+        });
+    };
+
+    /* ---- sizes ---- */
+
     /* columns: the widths the sheet has, wider where a value needs it, then
-       scaled down together with the text when they are too wide for the page.
-       A wrapped cell shows its text in the width it has. */
+       scaled down together with the text when they are too wide for the page
+       with the charts beside them. A wrapped cell shows its text in the width
+       it has, and one merged over several columns makes all of them wider. */
     Layout.prototype.columns = function () {
         var self = this;
-        var widths = this.widths;
+        var widths = this.widths, merged = [];
         var count = this.rows.reduce(function (n, row) { return Math.max(n, row.length); }, 0);
-        for (var i = 0; i < count; i++) widths.push(this.sheet.colW && this.sheet.colW[i] > 0 ? this.sheet.colW[i] : DEF_COLW);
+        this.scale = 1;
+        for (var i = 0; i < count; i++) widths.push(this.colAt(i));
+        this.join();
         var limits = widths.map(function (w) {
             return Math.max(w, Math.min(w * GROW_MAX, USABLE_W * GROW_PAGE));
         });
-        this.rows.forEach(function (row) {
+        function need(cell) {
+            return linesIn(cell.t).reduce(function (most, t) {
+                return Math.max(most, self.type.width(t, !!cell.b, !!cell.i) * FONT + PAD_X);
+            }, 0);
+        }
+        this.rows.forEach(function (row, r) {
             row.forEach(function (cell, c) {
-                if (!cell || !cell.t || cell.wrap || widths[c] >= limits[c]) return;
-                linesIn(cell.t).forEach(function (t) {
-                    var need = self.type.width(t, !!cell.b, !!cell.i) * FONT + PAD_X;
-                    if (need > widths[c]) widths[c] = Math.min(need, limits[c]);
-                });
+                if (!cell || !cell.t || cell.wrap) return;
+                var m = self.spanAt(r, c);
+                if (m && m.c1 > m.c0) {
+                    if (m.r0 === r && m.c0 === c) merged.push(m);
+                } else if (widths[c] < limits[c]) {
+                    widths[c] = Math.max(widths[c], Math.min(need(cell), limits[c]));
+                }
             });
         });
+        merged.forEach(function (m) {
+            var have = 0, room = 0, c;
+            for (c = m.c0; c <= m.c1; c++) {
+                have += widths[c];
+                room += limits[c] - widths[c];
+            }
+            var part = room > 0 ? Math.min(1, (need(m.cell) - have) / room) : 0;
+            for (c = m.c0; part > 0 && c <= m.c1; c++) widths[c] += (limits[c] - widths[c]) * part;
+        });
         var total = widths.reduce(function (a, b) { return a + b; }, 0);
-        this.scale = total > USABLE_W ? USABLE_W / total : 1;
+        var right = this.charts.reduce(function (most, ch) { return Math.max(most, self.xAt(ch.x1)); }, total);
+        this.scale = right > USABLE_W ? USABLE_W / right : 1;
         for (var k = 0; k < widths.length; k++) widths[k] *= this.scale;
         this.tableW = total * this.scale;
         this.padX = PAD_X * this.scale;
         this.padY = PAD_Y * this.scale;
         this.font = Math.max(FONT * this.scale, FONT_MIN);
     };
-    // the height n lines of text need
+    // the size of a column or row, also of those after the last used one
+    Layout.prototype.colAt = function (c) {
+        if (c < this.widths.length) return this.widths[c];
+        return (this.sheet.colW && this.sheet.colW[c] > 0 ? this.sheet.colW[c] : DEF_COLW) * this.scale;
+    };
+    Layout.prototype.rowAt = function (r) {
+        if (r < this.rows.length) return this.heightAt(r);
+        return (this.sheet.rowH && this.sheet.rowH[r] > 0 ? this.sheet.rowH[r] : DEF_ROWH) * this.scale;
+    };
+    // how far right of the table's edge a chart's corner is
+    Layout.prototype.xAt = function (pos) {
+        var c = Math.floor(pos), x = (pos - c) * this.colAt(c);
+        while (c-- > 0) x += this.colAt(c);
+        return x;
+    };
+    // how far below the top of a row it is
+    Layout.prototype.yFrom = function (row, pos) {
+        var r = Math.floor(pos), y = (pos - r) * this.rowAt(r);
+        while (r-- > row) y += this.rowAt(r);
+        return y;
+    };
+    // the height n lines of text need, and how many fit into a height
     Layout.prototype.heightOf = function (n) {
         return this.font * (1 + (n - 1) * LEADING) + this.padY;
     };
-    Layout.prototype.row = function (row, rowH) {
-        var self = this;
-        var count = 1;
-        var cells = this.widths.map(function (w, c) {
-            var cell = row[c];
-            if (!cell || !cell.t) return { cell: cell, lines: [] };
-            var max = (w - self.padX) / self.font;
-            var lines = linesIn(cell.t);
-            if (cell.wrap) {
-                lines = [].concat.apply([], lines.map(function (t) {
-                    return self.type.wrap(t, !!cell.b, !!cell.i, max);
-                }));
-            }
-            count = Math.max(count, lines.length);
-            return {
-                cell: cell,
-                lines: lines.map(function (t) { return self.type.fit(t, !!cell.b, !!cell.i, max); })
-            };
-        });
-        var room = BOTTOM - MARGIN;
-        var h = Math.max((rowH > 0 ? rowH : DEF_ROWH) * this.scale, this.heightOf(count));
-        if (this.heightOf(count) <= room) {
-            h = Math.min(h, room);
-            if (this.y + h > BOTTOM) this.newPage();
-            this.band(cells, 0, count, h, false);
-            return;
-        }
-        // more lines than a page holds: they go on over as many as it takes
-        for (var from = 0; from < count;) {
-            var n = Math.floor(((BOTTOM - this.y - this.padY) / this.font - 1) / LEADING) + 1;
-            if (n < 1) {
-                this.newPage();
-                continue;
-            }
-            n = Math.min(n, count - from);
-            this.band(cells, from, n, this.heightOf(n), true);
-            from += n;
-        }
+    Layout.prototype.linesFor = function (h) {
+        return Math.floor(((h - this.padY) / this.font - 1) / LEADING + 0.001) + 1;
     };
+    // a cell's text as the lines it has in a width
+    Layout.prototype.linesOf = function (cell, w) {
+        var type = this.type, b = !!cell.b, i = !!cell.i;
+        var max = (w - this.padX) / this.font;
+        var lines = linesIn(cell.t);
+        if (cell.wrap) lines = [].concat.apply([], lines.map(function (t) { return type.wrap(t, b, i, max); }));
+        return lines.map(function (t) { return type.fit(t, b, i, max); });
+    };
+    // prepare a row: its cells' lines, how many there are, and its height
+    Layout.prototype.prepare = function (r) {
+        if (this.ready[r]) return this.ready[r];
+        var self = this, row = this.rows[r], count = 1, x = MARGIN;
+        var cells = this.widths.map(function (w, c) {
+            var cell = row[c], m = self.spanAt(r, c), left = x;
+            x += w;
+            if (m) {
+                if (m.r0 !== r || m.c0 !== c) return { lines: [] };
+                for (var k = c + 1; k <= m.c1; k++) w += self.widths[k];
+                m.x = left;
+                m.w = w;
+                if (cell && cell.t) m.lines = self.linesOf(cell, w);
+                if (m.r1 > r) return { lines: [] };       // see putMerged
+            }
+            if (!cell || !cell.t) return { cell: cell, w: w, lines: [] };
+            var lines = m ? m.lines : self.linesOf(cell, w);
+            count = Math.max(count, lines.length);
+            return { cell: cell, w: w, lines: lines };
+        });
+        var rowH = this.sheet.rowH && this.sheet.rowH[r] > 0 ? this.sheet.rowH[r] : DEF_ROWH;
+        var text = this.heightOf(count);
+        var h = Math.max(rowH * this.scale, text);
+        if (text <= ROOM) h = Math.min(h, ROOM);
+        // the last row of a merged cell is higher when its text needs that;
+        // a text over several pages loses up to a line on each
+        (this.spans[r] || []).forEach(function (m) {
+            if (m.r1 !== r || m.r0 === r) return;
+            var above = self.sumOf(m.r0, r - 1);        // this also makes its lines
+            if (!m.lines.length) return;
+            var need = self.heightOf(m.lines.length);
+            if (need > ROOM / 2) need += (Math.ceil(need / ROOM) + 1) * (self.font * LEADING + self.padY);
+            h = Math.max(h, need - above);
+        });
+        this.heights[r] = h;
+        return this.ready[r] = { cells: cells, count: count, h: h };
+    };
+    Layout.prototype.heightAt = function (r) {
+        return this.heights[r] === undefined ? this.prepare(r).h : this.heights[r];
+    };
+    Layout.prototype.sumOf = function (from, to) {
+        var h = 0;
+        for (var r = from; r <= to; r++) h += this.heightAt(r);
+        return h;
+    };
+
+    /* ---- rows ---- */
+
+    /* keep starts a new page when what begins with this row would be cut by
+       the end of this one: charts, and merged cells up to half a page high
+       (higher ones may go over pages, as that would leave too much empty). */
+    Layout.prototype.keep = function (r) {
+        if (r < this.keptTo) return;
+        var self = this, end = r, h = 0, need = 0;
+        for (var k = r; k <= end; k++) {
+            (this.spans[k] || []).forEach(function (m) {
+                if (m.r0 === k && m.r1 > end && self.sumOf(k, m.r1) <= ROOM / 2) end = m.r1;
+            });
+            this.charts.forEach(function (ch) {
+                if (Math.floor(ch.y0) === k) need = Math.max(need, h + self.yFrom(k, ch.y1));
+            });
+            h += this.heightAt(k);
+        }
+        this.keptTo = end + 1;
+        need = end > r ? Math.max(need, h) : need;
+        if (this.y + need > BOTTOM + 0.01 && this.y > this.gridTop) this.newPage();
+    };
+    Layout.prototype.row = function (r) {
+        var self = this;
+        this.keep(r);
+        var it = this.prepare(r);
+        if (it.h <= ROOM && this.y + it.h > BOTTOM + 0.01 && this.y > MARGIN) this.newPage();
+        while (this.charts.length && Math.floor(this.charts[0].y0) <= r) {
+            var ch = this.charts.shift();
+            this.chart(ch, this.y + this.yFrom(r, ch.y0), this.yFrom(r, ch.y1) - this.yFrom(r, ch.y0));
+        }
+        (this.spans[r] || []).forEach(function (m) {
+            if (m.r0 !== r || m.r1 === r) return;
+            m.parts.push({ page: self.page, y: self.y, end: self.y });
+            self.open.push(m);
+        });
+        if (it.h <= ROOM) {
+            this.band(it.cells, r, 0, it.count, it.h, false);
+        } else {
+            // higher than a page: its lines go on over as many as it takes
+            for (var from = 0, left = it.h; from < it.count || left > 0.5;) {
+                var free = BOTTOM - this.y;
+                var n = Math.max(0, Math.min(this.linesFor(free), it.count - from));
+                if (n < 1 && (from < it.count || free < 1)) {
+                    this.newPage();
+                    continue;
+                }
+                // a merged cell that ends here may need more than the lines do
+                var h = Math.max(n > 0 ? this.heightOf(n) : 0, this.merged(r) ? Math.min(left, free) : 0);
+                this.band(it.cells, r, from, n, h, true);
+                from += n;
+                left = this.merged(r) ? left - h : 0;
+            }
+        }
+        this.across(this.page, this.y, r);
+        this.open = this.open.filter(function (m) {
+            if (m.r1 > r) return true;
+            m.parts[m.parts.length - 1].end = self.y;
+            self.putMerged(m);
+            return false;
+        });
+        this.ready[r] = null;       // only its height is asked for from here on
+    };
+    // does a merged cell of several rows end in this one?
+    Layout.prototype.merged = function (r) {
+        return (this.spans[r] || []).some(function (m) { return m.r1 === r && m.r0 < r; });
+    };
+    function vaOf(cell) { return cell.va || (cell.wrap ? "t" : "m"); }
     // band draws n lines of a row's cells, from line "from" on, h high
-    Layout.prototype.band = function (cells, from, n, h, cut) {
+    Layout.prototype.band = function (cells, r, from, n, h, cut) {
         var self = this;
         var x = MARGIN, y = this.y, p = this.page, last = null;
         cells.forEach(function (it, c) {
-            var w = self.widths[c], cell = it.cell;
+            var cell = it.cell;
             var bg = cell && cell.bg ? rgbOf(cell.bg) : null;
             if (!bg) last = null;
-            else if (last && last.bg === cell.bg) last.op[3] += w;
-            else {
-                last = { bg: cell.bg, op: ["rect", x, y, w, h, bg, 1] };
-                p.fills.push(last.op);
+            else if (last && last.bg === cell.bg) last.op[3] += it.w;
+            else p.fills.push((last = { bg: cell.bg, op: ["rect", x, y, it.w, h, bg, 1] }).op);
+            if (it.lines.length) self.lines(p.texts, cell, it.lines.slice(from, from + n), x, y, it.w, h, cut ? "t" : vaOf(cell));
+            x += self.widths[c];
+        });
+        (this.spans[r] || []).forEach(function (m) {
+            for (var c = m.c0 + 1; c <= m.c1; c++) {
+                var gaps = self.gaps[c] = self.gaps[c] || [], g = gaps[gaps.length - 1];
+                if (g && Math.abs(g[1] - y) < 0.01) g[1] = y + h;
+                else gaps.push([y, y + h]);
             }
-            var lines = it.lines.slice(from, from + n);
-            var va = cut ? "t" : (cell && cell.va) || (cell && cell.wrap ? "t" : "m");
-            var blockH = self.font * (1 + (lines.length - 1) * LEADING);
-            var top = va === "t" ? y + self.padY / 2 : va === "b" ? y + h - self.padY / 2 - blockH : y + (h - blockH) / 2;
-            lines.forEach(function (t, i) {
-                if (!t.trim()) return;
-                var free = w - self.padX - self.type.width(t, !!cell.b, !!cell.i) * self.font;
-                var dx = cell.al === "r" ? free : cell.al === "c" ? free / 2 : 0;
-                self.text(t, cell, self.font, x + self.padX / 2 + dx, top + (0.8 + i * LEADING) * self.font);
-            });
-            x += w;
         });
         this.y += h;
-        p.grid.push(["rect", MARGIN - LINE / 2, this.y - LINE / 2, this.tableW + LINE, LINE, GRID, 1]);
     };
-    // text puts one line on the page, from x on
-    Layout.prototype.text = function (text, cell, size, x, baseline) {
+
+    /* ---- text ---- */
+
+    // lines puts a cell's lines into its box
+    Layout.prototype.lines = function (out, cell, lines, x, y, w, h, va) {
+        var self = this;
+        var blockH = this.font * (1 + (lines.length - 1) * LEADING);
+        var top = va === "t" ? y + this.padY / 2 : va === "b" ? y + h - this.padY / 2 - blockH : y + (h - blockH) / 2;
+        lines.forEach(function (t, i) {
+            if (!t.trim()) return;
+            var free = w - self.padX - self.type.width(t, !!cell.b, !!cell.i) * self.font;
+            var dx = cell.al === "r" ? free : cell.al === "c" ? free / 2 : 0;
+            self.text(out, t, cell, self.font, x + self.padX / 2 + dx, top + (0.8 + i * LEADING) * self.font);
+        });
+    };
+    // text puts one line on a page, from x on
+    Layout.prototype.text = function (out, text, cell, size, x, baseline) {
         var self = this;
         var bold = !!cell.b, italic = !!cell.i;
         var css = C.parseColor(cell.fc) ? cell.fc : INK;
@@ -537,7 +787,7 @@ var SheetsPdf = (function () {
         var x0 = x;
         this.type.pieces(text, bold, italic).forEach(function (pc) {
             if (pc.face === null) {
-                self.picture(pc, bold, italic, css, size, x, baseline);
+                self.picture(out, pc, bold, italic, css, size, x, baseline);
             } else if (pc.text.trim()) {
                 var font = "s:Helvetica:" + (bold ? 1 : 0) + ":" + (italic ? 1 : 0), syn = null;
                 if (pc.face) {
@@ -547,14 +797,14 @@ var SheetsPdf = (function () {
                         syn = C.synthStyle(face.family, bold ? 700 : 400, italic, size, pc.text, face.synthBold, face.synthItalic);
                     }
                 }
-                self.page.texts.push(["text", x, baseline, size, col, 0,
+                out.push(["text", x, baseline, size, col, 0,
                     [[pc.text, font, syn ? syn.bold : 0, syn ? syn.skew : 0, 1]], null, 0]);
             }
             x += pc.w * size;
         });
-        if (cell.u) this.page.texts.push(["rect", x0, baseline + size * 0.11, x - x0, Math.max(0.7, size * 0.06), col, 1]);
+        if (cell.u) out.push(["rect", x0, baseline + size * 0.11, x - x0, Math.max(0.7, size * 0.06), col, 1]);
     };
-    Layout.prototype.picture = function (pc, bold, italic, css, size, x, baseline) {
+    Layout.prototype.picture = function (out, pc, bold, italic, css, size, x, baseline) {
         var key = [pc.text, bold, italic, css, size].join("|");
         var up = size * 1.1;
         if (this.pictures[key] === undefined) {
@@ -568,7 +818,100 @@ var SheetsPdf = (function () {
             this.pictures[key] = pic;
         }
         var p = this.pictures[key];
-        if (p) this.page.texts.push(["image", p.id, x + p.x, baseline - up + p.y, p.w, p.h, null]);
+        if (p) out.push(["image", p.id, x + p.x, baseline - up + p.y, p.w, p.h, null]);
+    };
+
+    /* ---- charts ---- */
+
+    // the charts that begin after the last row, as far apart as on the sheet
+    Layout.prototype.chartsBelow = function () {
+        var self = this, end = this.rows.length, top = this.y, from = 0;
+        this.charts.forEach(function (ch) {
+            var at = self.yFrom(end, ch.y0), h = self.yFrom(end, ch.y1) - at;
+            if (top + at - from + Math.min(h, ROOM) > BOTTOM + 0.01 && (self.y > self.gridTop || at > from || self.page.charts.length)) {
+                self.newPage();
+                top = MARGIN;
+                from = at;
+            }
+            self.chart(ch, top + at - from, h);
+        });
+        this.charts = [];
+    };
+    /* chart draws one as the sheet shows it (common/charts.js), y from the
+       top of the page and h high. Its text is text, in the fonts of the
+       cells. It is laid out again for its size here, so nothing is
+       stretched. */
+    Layout.prototype.chart = function (ch, y, h) {
+        var x = MARGIN + this.xAt(ch.x0), w = this.xAt(ch.x1) - this.xAt(ch.x0);
+        if (y + h > BOTTOM) {
+            if (BOTTOM - y < h / 2) y = Math.max(MARGIN, BOTTOM - h);
+            h = BOTTOM - y;
+        }
+        if (w < 1 || h < 1) return;
+        var s = this.scale, inset = CHART_PAD * s;
+        var W = Math.max(80, w / s - 2 * CHART_PAD), H = Math.max(60, h / s - 2 * CHART_PAD);
+        var k = Math.min((w - 2 * inset) / W, (h - 2 * inset) / H);
+        if (!(k > 0)) return;
+        var ops = [["rect", x, y, w, h, [1, 1, 1], 1], ["frame", x, y, w, h, GRID, LINE]];
+        this.shapes(ops, OfficeCharts.elements(ch.spec, W, H), x + (w - W * k) / 2, y + (h - H * k) / 2, k);
+        this.page.charts.push({ z: ch.z, ops: ops });
+    };
+    // a colour of a chart on white paper; the ink of its text is ours
+    function paint(css, alpha) {
+        var c = C.parseColor(css === "currentColor" ? INK : css) || C.parseColor(INK);
+        var a = alpha === undefined ? 1 : Number(alpha);
+        return [c.red, c.green, c.blue].map(function (v) { return 1 - (1 - v) * a; });
+    }
+    function hex(col) {
+        return "#" + col.map(function (v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2); }).join("");
+    }
+    Layout.prototype.shapes = function (ops, elements, x0, y0, k) {
+        var self = this;
+        function X(v) { return x0 + Number(v) * k; }
+        function Y(v) { return y0 + Number(v) * k; }
+        elements.forEach(function (e) {
+            var a = e[1], fill = a.fill && a.fill !== "none" ? paint(a.fill, a.opacity) : null;
+            var line = a.stroke ? paint(a.stroke, a["stroke-opacity"]) : null, lineW = (a["stroke-width"] || 1) * k;
+            var pts;
+            switch (e[0]) {
+                case "rect":
+                    ops.push(["rect", X(a.x), Y(a.y), a.width * k, a.height * k, fill, 1]);
+                    break;
+                case "line":
+                    ops.push(["line", [X(a.x1), Y(a.y1), X(a.x2), Y(a.y2)], line, lineW]);
+                    break;
+                case "polyline":
+                    pts = [];
+                    a.points.split(" ").forEach(function (p) {
+                        var xy = p.split(",");
+                        pts.push(X(xy[0]), Y(xy[1]));
+                    });
+                    ops.push(["line", pts, line, lineW]);
+                    break;
+                case "circle":
+                    ops.push(["ellipse", X(a.cx), Y(a.cy), a.r * k, a.r * k, fill || line, fill ? 0 : lineW]);
+                    break;
+                case "path":
+                    // a slice of a pie: "M cx cy L x y A r r 0 large 1 x y Z"
+                    var n = a.d.match(/-?[\d.]+(?:e[-+]?\d+)?/g).map(Number);
+                    var from = Math.atan2(n[3] - n[1], n[2] - n[0]), to = Math.atan2(n[10] - n[1], n[9] - n[0]);
+                    while (to <= from) to += 2 * Math.PI;
+                    pts = [X(n[0]), Y(n[1])];
+                    var steps = Math.max(1, Math.ceil((to - from) * 180 / Math.PI));     // a degree each
+                    for (var i = 0; i <= steps; i++) {
+                        var t = from + (to - from) * i / steps;
+                        pts.push(X(n[0] + n[4] * Math.cos(t)), Y(n[1] + n[4] * Math.sin(t)));
+                    }
+                    ops.push(["poly", pts, fill, 0], ["poly", pts, [1, 1, 1], lineW * 0.6]);
+                    break;
+                case "text":
+                    var str = linesIn(e[2]).join(" "), bold = a["font-weight"] >= 600, size = a["font-size"] * k;
+                    var w = self.type.width(str, bold, false) * size;
+                    var left = a["text-anchor"] === "middle" ? w / 2 : a["text-anchor"] === "end" ? w : 0;
+                    self.text(ops, str, { b: bold, fc: hex(fill) }, size, X(a.x) - left, Y(a.y));
+                    break;
+            }
+        });
     };
 
     // lay the pages out without holding the window for a long workbook

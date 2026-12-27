@@ -19,6 +19,6 @@ Use the tool convert_document, once per file. The Office apps of ArozOS do the w
 Good to know:
 - A PDF turned into a Word document is laid out again: the text and pictures are there, the page looks a little different. A scanned PDF holds pictures of text and gives no text.
 - csv and tsv keep one sheet and only values. What a format could not hold is listed under "Left out" in the result; pass that on.
-- A PDF of an Excel file shows the cells of every sheet, each on pages of its own. Charts are not in it; the result lists them under "Left out".
+- A PDF of an Excel file shows the cells and charts of every sheet, each on pages of its own. The text is all of one size, without the cells' own fonts and borders.
 - The Agents window has to stay open while it works. A long document can take a minute.
 - PowerPoint animations and videos do not exist in a PDF.

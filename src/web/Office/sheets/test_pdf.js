@@ -39,6 +39,7 @@ global.document = {
 load(path.join(COMMON, "fonts.js"), "OfficeFonts");
 load(path.join(COMMON, "pdfcore.js"), "OfficePdfCore");
 load(path.join(COMMON, "pdfdraw.js"), "OfficePdfDraw");
+load(path.join(COMMON, "charts.js"), "OfficeCharts");
 load(path.join(__dirname, "sheets_pdf.js"), "SheetsPdf");
 var pdfjs = require(path.join(COMMON, "lib/pdfjs/pdf.js"));
 pdfjs.GlobalWorkerOptions.workerSrc = path.join(COMMON, "lib/pdfjs/pdf.worker.js");
@@ -306,6 +307,196 @@ test("odd content", function (name) {
         eq(name + ": control characters", textOf(pdf.pages[1]), "Sheet 2\na b cd");
         // a decomposed kana is the one character it stands for
         eq(name + ": the rest", textOf(pdf.pages[2]), "e\n ok\n\u304c");
+    });
+});
+
+/* ---- merged cells and charts ---- */
+// what the display list has of a kind on a page
+function opsOf(pdf, page, kind) { return pdf.job.pages[page].filter(function (o) { return o[0] === kind; }); }
+// the thin lines of the grid: "v" upright, "h" level
+function grid(pdf, page, way) {
+    return opsOf(pdf, page, "rect").filter(function (o) { return (way === "v" ? o[3] : o[4]) < 1 && o[5][0] > 0.7; });
+}
+function near(a, b, d) { return Math.abs(a - b) <= (d || 0.6); }
+function itemOf(pdf, page, text) {
+    return pdf.pages[page].filter(function (i) { return i.text === text; })[0] || {};
+}
+// where a text is on the sheet: px from the page's corner
+function px(v) { return v / 0.75; }
+var MARGIN = 12 * 96 / 25.4, TOP = MARGIN + 8 * 96 / 25.4;
+
+test("merged cells", function (name) {
+    var s = sheet("S", [92, 92, 92, 92], [
+        [cell("Report 2026", { b: true, al: "c", bg: "#1e9e40" }), "", "", ""],
+        [cell("\u5317\u5340", { va: "m" }), "Q1", "10", "x"],
+        ["", "Q2", "20", "y"],
+        ["", "Q3", cell("both", { al: "c", va: "b" }), ""],
+        ["end", "a", "", ""]
+    ]);
+    s.merges = [{ r: 0, c: 0, rs: 1, cs: 4 }, { r: 1, c: 0, rs: 3, cs: 1 }, { r: 3, c: 2, rs: 2, cs: 2 }];
+    return make([s]).then(function (pdf) {
+        eq(name + ": pages", pdf.pages.length, 1);
+        var title = itemOf(pdf, 0, "Report 2026");
+        ok(name + ": centred over four columns", near((px(title.x) + px(title.end)) / 2, MARGIN + 184, 1), JSON.stringify(title));
+        var fill = opsOf(pdf, 0, "rect").filter(function (o) { return near(o[5][1], 0x9e / 255, 0.01); });
+        ok(name + ": one coloured area", fill.length === 1 && near(fill[0][3], 368) && near(fill[0][4], 24), JSON.stringify(fill));
+        var north = itemOf(pdf, 0, "\u5317\u5340"), q2 = itemOf(pdf, 0, "Q2"), q1 = itemOf(pdf, 0, "Q1");
+        ok(name + ": in the middle of three rows", near(north.y, q2.y, 0.1), north.y + " / " + q2.y);
+        ok(name + ": the cells beside it stay", near(px(q1.x), MARGIN + 92 + 6.8, 1), px(q1.x));
+        var both = itemOf(pdf, 0, "both"), end = itemOf(pdf, 0, "end");
+        ok(name + ": two by two, centred", near((px(both.x) + px(both.end)) / 2, MARGIN + 276, 1), JSON.stringify(both));
+        ok(name + ": two by two, at the bottom", px(end.y) - px(both.y) > 0 && px(end.y) - px(both.y) < 8, end.y + " / " + both.y);
+        // no line of the grid inside a merged cell
+        var inside = function (x, y) {
+            return grid(pdf, 0, "v").some(function (o) { return near(o[1], x) && o[2] < y && o[2] + o[4] > y; });
+        };
+        eq(name + ": upright lines", [
+            inside(MARGIN + 92, TOP + 12), inside(MARGIN + 184, TOP + 12), inside(MARGIN + 368, TOP + 12),
+            inside(MARGIN + 92, TOP + 36), inside(MARGIN + 276, TOP + 36), inside(MARGIN + 276, TOP + 84), inside(MARGIN + 276, TOP + 108)
+        ], [false, false, true, true, true, false, false]);
+        var above = function (x, y) {
+            return grid(pdf, 0, "h").some(function (o) { return near(o[2], y) && o[1] < x && o[1] + o[3] > x; });
+        };
+        eq(name + ": level lines", [
+            above(MARGIN + 40, TOP + 24), above(MARGIN + 40, TOP + 48), above(MARGIN + 40, TOP + 72), above(MARGIN + 40, TOP + 96),
+            above(MARGIN + 130, TOP + 48), above(MARGIN + 250, TOP + 96), above(MARGIN + 130, TOP + 96), above(MARGIN + 250, TOP + 120)
+        ], [true, false, false, true, true, false, true, true]);
+        noOverlap(name, pdf);
+    });
+});
+
+test("merged cells show their whole text", function (name) {
+    var title = "\u672c\u5e74\u5ea6\u7b2c\u4e09\u5b63\u5404\u5206\u5e97\u92b7\u552e\u696d\u7e3e\u8207\u5eab\u5b58\u7d71\u8a08\u7e3d\u8868 (preliminary)";
+    var note = "";
+    for (var i = 0; i < 30; i++) note += "\u8aaa\u660e" + i + "\u3002";
+    var a = sheet("wide", [92, 92], [[title, ""], ["a", "b"]]);
+    a.merges = [{ r: 0, c: 0, rs: 1, cs: 2 }];
+    var b = sheet("low", [92, 92], [[cell(note, { wrap: true }), "x"], ["", "y"], ["next", "z"]]);
+    b.merges = [{ r: 0, c: 0, rs: 2, cs: 1 }];
+    return make([a, b]).then(function (pdf) {
+        eq(name + ": the columns grow", textOf(pdf.pages[0]), "wide\n" + title + "\nab");
+        var note2 = [].concat.apply([], linesOf(pdf.pages[1])).filter(function (i) { return px(i.x) < MARGIN + 92 && !/^(low|next)$/.test(i.text); });
+        eq(name + ": the rows grow", note2.map(function (i) { return i.text; }).join(""), note);
+        ok(name + ": above the next row", itemOf(pdf, 1, "next").y < note2[note2.length - 1].y - 8);
+    });
+});
+
+test("merged cells and pages", function (name) {
+    // groups of eight rows with their name beside them: none is cut
+    var rows = [], merges = [];
+    for (var i = 0; i < 80; i++) {
+        rows.push([i % 8 ? "" : "group " + i / 8, "row " + i]);
+        if (i % 8 === 0) merges.push({ r: i, c: 0, rs: 8, cs: 1 });
+    }
+    var kept = sheet("kept", [92, 92], rows);
+    kept.merges = merges;
+    // one far higher than a page, with a text that needs all of it
+    var long = "";
+    for (i = 0; i < 900; i++) long += "\u6bb5" + i + "\u3002";
+    var tall = sheet("tall", [150, 92], rows.map(function (r, n) { return [n === 5 ? cell(long, { wrap: true }) : "", r[1]]; }));
+    tall.merges = [{ r: 5, c: 0, rs: 70, cs: 1 }];
+    var label = sheet("label", [92, 92], rows.map(function (r, n) { return [n ? "" : "one label", r[1]]; }));
+    label.merges = [{ r: 0, c: 0, rs: 80, cs: 1 }];
+    return make([kept, tall, label]).then(function (pdf) {
+        var from = pdf.job.outline.map(function (o) { return o.page; });
+        for (var g = 0; g < 10; g++) {
+            var on = [];
+            for (var p = from[0]; p < from[1]; p++) {
+                var here = pdf.pages[p].filter(function (i) { return /^row /.test(i.text) && Math.floor(i.text.substring(4) / 8) === g; });
+                if (here.length) on.push(here.length);
+                if (here.length) ok(name + ": its name is with group " + g, !!itemOf(pdf, p, "group " + g).text);
+            }
+            eq(name + ": group " + g + " is on one page", on, [8]);
+        }
+        eq(name + ": a text over several pages is whole", [].concat.apply([], pdf.pages.slice(from[1], from[2]).map(function (items) {
+            return [].concat.apply([], linesOf(items)).filter(function (i) { return i.x < 140 && i.text !== "tall"; });
+        })).map(function (i) { return i.text; }).join(""), long);
+        eq(name + ": every row once", pdf.pages.slice(from[1], from[2]).reduce(function (n, items) {
+            return n + items.filter(function (i) { return /^row /.test(i.text); }).length;
+        }, 0), 80);
+        eq(name + ": a label over pages once", pdf.pages.slice(from[2]).reduce(function (n, items) {
+            return n + items.filter(function (i) { return i.text === "one label"; }).length;
+        }, 0), 1);
+        noOverlap(name, pdf);
+        insidePage(name, pdf);
+    });
+});
+
+function chart(x0, y0, x1, y1, o) {
+    return { x0: x0, y0: y0, x1: x1, y1: y1, spec: Object.assign({
+        type: "bar", title: "\u92b7\u552e Sales", labels: ["\u6771\u4eac", "\u041c\u043e\u0441\u043a\u0432\u0430", "Paris"],
+        series: [{ name: "\u6578\u91cf", values: [12, 7, 3] }, { name: "Cost", values: [4, 5, 6] }], options: {}
+    }, o) };
+}
+function frames(pdf, page) { return opsOf(pdf, page, "frame").map(function (o) { return o.slice(1, 5).map(Math.round); }); }
+
+test("charts", function (name) {
+    var s = sheet("S", [92, 92], [["Item", "Cost"], ["a", "1"]]);
+    s.colW = [92, 92, 92, 92, 92, 92, 92];
+    s.charts = [chart(3, 1, 7, 11), chart(0, 4, 2.5, 12, { type: "pie" }), chart(3, 12.5, 7, 20, { type: "line", title: "" })];
+    return make([s]).then(function (pdf) {
+        eq(name + ": pages", pdf.pages.length, 1);
+        eq(name + ": where they are on the sheet", frames(pdf, 0), [
+            [MARGIN + 276, TOP + 24, 368, 240], [MARGIN, TOP + 96, 230, 192], [MARGIN + 276, TOP + 300, 368, 180]
+        ].map(function (f) { return f.map(Math.round); }));
+        var text = pdf.pages[0].map(function (i) { return i.text; });
+        ["\u6771\u4eac", "\u041c\u043e\u0441\u043a\u0432\u0430", "Paris", "\u6578\u91cf", "55%", "32%", "14%"].forEach(function (t) {
+            ok(name + ": " + t + " is text", text.indexOf(t) >= 0, JSON.stringify(text));
+        });
+        ok(name + ": three slices", opsOf(pdf, 0, "poly").filter(function (o) { return o[3] === 0; }).length === 3);
+        // the first slice is 12 of 22, clockwise from the top
+        var slice = opsOf(pdf, 0, "poly")[0][1], cx = slice[0], cy = slice[1], r = cy - slice[3];
+        var end = slice.slice(-2), turn = Math.atan2(end[0] - cx, cy - end[1]) / (2 * Math.PI);
+        ok(name + ": a slice's size", near(slice[2], cx) && near((turn + 1) % 1, 12 / 22, 0.002) && near(Math.hypot(end[0] - cx, end[1] - cy), r), turn);
+        ok(name + ": lines", opsOf(pdf, 0, "line").filter(function (o) { return o[1].length === 6; }).length === 2);
+        insidePage(name, pdf);
+        // wide charts make everything smaller, so that they fit
+        var wide = sheet("W", [92], [["x"]]);
+        wide.colW = [92, 1500];
+        wide.charts = [chart(1, 0, 2, 10)];
+        return make([wide]);
+    }).then(function (pdf) {
+        var f = opsOf(pdf, 0, "frame")[0];
+        ok(name + ": a wide one fits the page", near(f[1] + f[3], 297 * 96 / 25.4 - MARGIN), JSON.stringify(f));
+        insidePage(name + ": wide", pdf);
+    });
+});
+
+test("charts and pages", function (name) {
+    var rows = [];
+    for (var i = 0; i < 60; i++) rows.push(["row " + i, ""]);
+    var s = sheet("beside", [92, 92], rows);
+    s.charts = [chart(3, 20, 6, 32), chart(3, 40, 6, 45, { type: "pie" })];
+    var below = sheet("below", [92, 92], [["a", "b"]]);
+    below.charts = [chart(0, 3, 4, 20), chart(4.5, 4, 8, 21), chart(0, 22, 4, 39)];
+    var alone = sheet("alone", [92], [[""]]);
+    alone.charts = [chart(1, 1, 5, 10)];
+    var huge = sheet("huge", [92], [["a"]]);
+    huge.charts = [chart(1, 0, 5, 80)];
+    var widened = sheet("widened", [60, 92], [["a value that needs a wider column", "b"], [cell("one\ntwo\nthree\nfour"), ""], ["c", "d"]]);
+    widened.charts = [chart(1, 1, 2, 2)];
+    return make([s, below, alone, huge, widened]).then(function (pdf) {
+        var from = pdf.job.outline.map(function (o) { return o.page; });
+        for (var p = 0; p < pdf.pages.length; p++) {
+            opsOf(pdf, p, "frame").forEach(function (f) {
+                ok(name + ": whole on its page", f[2] >= MARGIN - 0.1 && f[2] + f[4] <= 210 * 96 / 25.4 - MARGIN + 0.1, p + ": " + JSON.stringify(f));
+            });
+        }
+        // the first one does not fit after row 20 and takes its row along
+        eq(name + ": moved with its row", [frames(pdf, 0).length, frames(pdf, 1).length], [0, 2]);
+        ok(name + ": the row it begins in", near(px(595.28 - itemOf(pdf, 1, "row 20").y), MARGIN + 16, 2), JSON.stringify(itemOf(pdf, 1, "row 20")));
+        eq(name + ": every row once", pdf.pages.slice(0, from[1]).reduce(function (n, items) {
+            return n + items.filter(function (i) { return /^row /.test(i.text); }).length;
+        }, 0), 60);
+        eq(name + ": below the table", [frames(pdf, from[1]), frames(pdf, from[1] + 1), from[2] - from[1]], [
+            [[MARGIN, TOP + 72, 384, 408].map(Math.round), [MARGIN + 434, TOP + 96, 350, 408].map(Math.round)],
+            [[MARGIN, MARGIN, 384, 408].map(Math.round)], 2]);
+        // a sheet of charts has no empty table
+        eq(name + ": alone", [frames(pdf, from[2]), grid(pdf, from[2], "v").filter(function (o) { return o[4] > 20; }).length], [[[MARGIN + 92, TOP + 24, 400, 216].map(Math.round)], 0]);
+        eq(name + ": higher than a page", from[4] - from[3], 1);
+        // it covers the same cell, which is wider and higher here
+        var w = opsOf(pdf, from[4], "frame")[0], b = itemOf(pdf, from[4], "b"), d = itemOf(pdf, from[4], "d");
+        ok(name + ": on its cell", near(w[1], px(b.x) - 6.8, 1) && w[4] > 50 && near(w[2] + w[4], px(595.28 - d.y) - 16, 2), JSON.stringify([w, b, d]));
     });
 });
 

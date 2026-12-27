@@ -422,12 +422,6 @@ var SheetsIO = (function () {
         return n ? [plural(n, "chart", "charts") +
             " - the OpenDocument spreadsheet writer cannot store charts"] : [];
     }
-    // the PDF is made of the cells (sheets_pdf.js)
-    function pdfLoses() {
-        var n = chartCount();
-        return n ? [plural(n, "chart", "charts") + " - the PDF shows the cells only"] : [];
-    }
-
     /* converter-backed writers, shared with the Export menu but reporting
        through the framework's save callbacks instead of a toast */
     function saveViaConverter(action, fp, done, fail) {
@@ -482,7 +476,7 @@ var SheetsIO = (function () {
         },
         {
             ext: ".pdf", label: "PDF document (.pdf)", icon: "file pdf outline",
-            oneWay: true, loses: pdfLoses,
+            oneWay: true,
             save: function (fp, fn, done, fail) { savePdfTo(fp, done, fail); }
         },
         {
@@ -777,6 +771,7 @@ var SheetsIO = (function () {
         pivotDialog: pivotDialog,
         refreshPivot: refreshPivot,
         chartToImageHtml: chartToImageHtml,
+        chartSpec: specFromChart,
         fillPrintArea: fillPrintArea
     };
 })();

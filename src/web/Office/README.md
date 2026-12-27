@@ -798,8 +798,16 @@ draws it.
 - **Wrapped cells** wrap in the column's width (between Chinese and Japanese
   characters, with no line starting with a comma or full stop) and their row
   grows; a row taller than a page goes on over the next ones.
-- Not drawn: charts (`loses()` says so), merged ranges as one cell, and the
-  cells' own font, size and borders.
+- **Merged cells** are one cell as wide and high as what they cover. Their
+  text wraps or shrinks in that width, and rows grow for it at the end of the
+  merge. A merge that a page break cuts goes on over the next page, with its
+  text on the part that has room for it.
+- **Charts** are drawn with lines, areas and text, not as pictures, from the
+  same list of shapes as on the screen (`OfficeCharts.elements`). They sit
+  where they are in the sheet, over the columns and rows they cover there; one
+  that would be cut by the end of a page starts the next one.
+- Hidden rows, also those a filter hides, are left out.
+- Not drawn: the cells' own font, size and borders.
 
 ### Matching the reference renderings
 
@@ -1812,8 +1820,7 @@ sh ../scripts/check-conventions.sh --diff origin/master
 - Docs: section breaks (one page setup per document; a document cannot mix
   column counts), and keep-with-next / widow control inside columns (a
   column cut goes exactly where the text reaches the last column).
-- Sheets PDF: merged cells, charts, and the cells' own fonts, sizes and
-  borders.
+- Sheets PDF: the cells' own fonts, sizes and borders.
 - Slides: shape text with per-run styling in pptx (currently
   object-level bold/italic/color only).
 
