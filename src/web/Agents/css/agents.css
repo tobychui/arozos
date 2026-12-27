@@ -233,8 +233,8 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
 
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
-summary .icon:last-child { width: 15px; height: 15px; color: var(--faint); transition: transform .12s; }
-details[open] > summary .icon:last-child { transform: rotate(90deg); }
+summary > .icon:last-child { width: 15px; height: 15px; color: var(--faint); transition: transform .12s; }
+details[open] > summary > .icon:last-child { transform: rotate(90deg); }
 .thinking summary { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--faint); border-radius: 6px; }
 .thinking summary:hover { color: var(--text); }
 .thinking summary .icon:first-child { width: 16px; height: 16px; }
