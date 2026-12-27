@@ -86,9 +86,10 @@ function launcherRefreshContainerApps(){
 }
 
 //Interface Modules (Desktop, Dashboard, ...) are what the user boots into, not apps
-//to launch, and modules without a StartDir can only be opened with a file
+//to launch, modules without a StartDir can only be opened with a file, and those
+//with HideInLauncher (input methods) are opened from somewhere else
 function isLaunchableModule(moduleInfo) {
-    return moduleInfo["StartDir"] != "" && moduleInfo["Group"] != "Interface Module";
+    return moduleInfo["StartDir"] != "" && moduleInfo["Group"] != "Interface Module" && moduleInfo["HideInLauncher"] !== true;
 }
 
 //Return the list menu category a module group is listed under

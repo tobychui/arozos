@@ -109,9 +109,58 @@ function type(session, text) {
     return out;
 }
 
+/*
+    A text field with a caret, for input methods that read or replace the text
+    before it: field(session) has press(text), pick(i), value and caret, and
+    does with an action what host.js does.
+*/
+function field(session, value) {
+    var self = { value: value || "", caret: (value || "").length };
+    function put(text, from) {
+        self.value = self.value.slice(0, from) + text + self.value.slice(self.caret);
+        self.caret = from + text.length;
+    }
+    function write(action) {
+        var old = action.replace || "";
+        if (!self.value.slice(0, self.caret).endsWith(old)) {
+            return;
+        }
+        put(action.commit || "", self.caret - old.length);
+    }
+    self.key = function (k) {
+        k.before = function () { return self.value.slice(0, self.caret); };
+        var action = session.key(k) || {};
+        write(action);
+        if (action.eat && !action.replay) {
+            return action;
+        }
+        if (k.kind === "backspace") {
+            self.value = self.value.slice(0, Math.max(0, self.caret - 1)) + self.value.slice(self.caret);
+            self.caret = Math.max(0, self.caret - 1);
+        } else if (k.kind === "left") {
+            self.caret = Math.max(0, self.caret - 1);
+        } else if (k.kind === "enter") {
+            put("\n", self.caret);
+        } else if (k.char && !k.combo) {
+            put(k.char, self.caret);
+        }
+        return action;
+    };
+    self.press = function (text) {
+        keys(text).forEach(self.key);
+        return self.value;
+    };
+    self.pick = function (i) {
+        var action = session.pick(i);
+        write(typeof action === "string" ? { commit: action } : action);
+        return self.value;
+    };
+    return self;
+}
+
 function preedit(session) {
     var view = session.view();
     return view ? view.preedit.map(function (p) { return p.text; }).join("") : "";
 }
 
-module.exports = { IME: IME, test: test, done: done, drain: drain, diskHost: diskHost, keys: keys, type: type, preedit: preedit };
+module.exports = { IME: IME, test: test, done: done, drain: drain, diskHost: diskHost, keys: keys, type: type, field: field, preedit: preedit };

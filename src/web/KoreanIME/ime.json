@@ -1,0 +1,97 @@
+{
+    "id": "korean",
+    "name": "Korean IME",
+    "nativeName": "한국어 입력기",
+    "language": "ko-KR",
+    "languageName": "한국어",
+    "label": "가",
+    "altLabel": "A",
+    "scripts": [
+        "js/hangul.js",
+        "js/ime.js"
+    ],
+    "options": [
+        {
+            "id": "rightKeys",
+            "type": "bool",
+            "default": true,
+            "label": {
+                "en-us": "Right Alt and right Ctrl keys",
+                "zh-tw": "右側 Alt 與 Ctrl 鍵",
+                "zh-hk": "右邊 Alt 和 Ctrl 鍵",
+                "zh-cn": "右侧 Alt 和 Ctrl 键",
+                "ja-jp": "右 Alt キーと右 Ctrl キー",
+                "ko-kr": "오른쪽 Alt 키와 Ctrl 키"
+            },
+            "desc": {
+                "en-us": "Pressed alone, they work as the 한/영 (English) and 한자 (Hanja) keys of a Korean keyboard.",
+                "zh-tw": "單獨按下時，相當於韓文鍵盤的 한/영（英文）與 한자（漢字）鍵。",
+                "zh-hk": "單獨按下時，等同韓文鍵盤的 한/영（英文）和 한자（漢字）鍵。",
+                "zh-cn": "单独按下时，相当于韩文键盘的 한/영（英文）和 한자（汉字）键。",
+                "ja-jp": "単独で押すと、韓国語キーボードの 한/영（英字）キーと 한자（漢字）キーとして働きます。",
+                "ko-kr": "단독으로 누르면 한국어 키보드의 한/영 키와 한자 키로 동작합니다."
+            }
+        },
+        {
+            "id": "hanjaForm",
+            "type": "select",
+            "default": "hanja",
+            "label": {
+                "en-us": "Hanja is written as",
+                "zh-tw": "漢字的寫法",
+                "zh-hk": "漢字的寫法",
+                "zh-cn": "汉字的写法",
+                "ja-jp": "漢字の表記",
+                "ko-kr": "한자 입력 형식"
+            },
+            "choices": [
+                {
+                    "value": "hanja",
+                    "label": {
+                        "en-us": "漢字",
+                        "zh-tw": "漢字",
+                        "zh-hk": "漢字",
+                        "zh-cn": "漢字",
+                        "ja-jp": "漢字",
+                        "ko-kr": "漢字"
+                    }
+                },
+                {
+                    "value": "reading",
+                    "label": {
+                        "en-us": "한자(漢字)",
+                        "zh-tw": "한자(漢字)",
+                        "zh-hk": "한자(漢字)",
+                        "zh-cn": "한자(漢字)",
+                        "ja-jp": "한자(漢字)",
+                        "ko-kr": "한자(漢字)"
+                    }
+                },
+                {
+                    "value": "both",
+                    "label": {
+                        "en-us": "漢字(한자)",
+                        "zh-tw": "漢字(한자)",
+                        "zh-hk": "漢字(한자)",
+                        "zh-cn": "漢字(한자)",
+                        "ja-jp": "漢字(한자)",
+                        "ko-kr": "漢字(한자)"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "shiftToggle",
+            "type": "bool",
+            "default": false,
+            "label": {
+                "en-us": "Tap Shift to switch between Korean and English",
+                "zh-tw": "按 Shift 切換韓文與英文",
+                "zh-hk": "按 Shift 切換韓文與英文",
+                "zh-cn": "按 Shift 切换韩文与英文",
+                "ja-jp": "Shift キーで韓国語と英字を切り替える",
+                "ko-kr": "Shift 키로 한국어와 영어 전환"
+            }
+        }
+    ]
+}

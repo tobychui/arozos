@@ -1,6 +1,7 @@
 package ime
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -55,6 +56,7 @@ type Module struct {
 	Folder  string // where it was registered from, "web/ZhuyinIME"
 	Version string
 	Icon    string
+	Page    string // its start page, "ZhuyinIME/index.html"
 }
 
 // Choice is one value of an option of the kind "select".
@@ -89,6 +91,7 @@ type Method struct {
 	Folder  string `json:"folder"`
 	Version string `json:"version"`
 	Icon    string `json:"icon,omitempty"`
+	Page    string `json:"page,omitempty"` // explains the keys and has a field to try them
 }
 
 // Preference is what a user set up.
@@ -158,17 +161,58 @@ func (m *Manager) readMethod(module Module) (*Method, error) {
 	if err != nil {
 		return nil, err
 	}
-	method, err := ParseMethod(content)
+	methods, err := ParseMethods(content)
 	if err != nil {
 		return nil, err
+	}
+	method := methods[0]
+	if len(methods) > 1 {
+		if method = methodNamed(methods, module.Name); method == nil {
+			return nil, errors.New(ManifestFile + " has no input method of that name")
+		}
 	}
 	method.Folder = folder
 	method.Version = module.Version
 	method.Icon = module.Icon
+	method.Page = module.Page
 	return method, nil
 }
 
-// ParseMethod reads and checks an ime.json.
+func methodNamed(methods []*Method, name string) *Method {
+	for _, method := range methods {
+		if method.Name == name {
+			return method
+		}
+	}
+	return nil
+}
+
+// ParseMethods reads and checks an ime.json. It holds one input method, or a
+// list of them when the folder registers several web apps, which are then told
+// apart by their names.
+func ParseMethods(content []byte) ([]*Method, error) {
+	entries := []json.RawMessage{content}
+	if bytes.HasPrefix(bytes.TrimSpace(content), []byte("[")) {
+		entries = nil
+		if err := json.Unmarshal(content, &entries); err != nil {
+			return nil, err
+		}
+	}
+	if len(entries) == 0 {
+		return nil, errors.New("no input method given")
+	}
+	methods := []*Method{}
+	for _, entry := range entries {
+		method, err := ParseMethod(entry)
+		if err != nil {
+			return nil, err
+		}
+		methods = append(methods, method)
+	}
+	return methods, nil
+}
+
+// ParseMethod reads and checks one input method of an ime.json.
 func ParseMethod(content []byte) (*Method, error) {
 	method := Method{}
 	if err := json.Unmarshal(content, &method); err != nil {

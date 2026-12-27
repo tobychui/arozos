@@ -137,7 +137,8 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   maps field-for-field to the `ModuleInfo` struct in
   [`src/mod/modules/module.go`](src/mod/modules/module.go): `Name`, `Desc`,
   `Group`, `IconPath`, `Version`, `StartDir`, `SupportFW`/`LaunchFWDir`,
-  `SupportEmb`/`LaunchEmb`, `InitFWSize`, `InitEmbSize`, `SupportedExt`. See
+  `SupportEmb`/`LaunchEmb`, `InitFWSize`, `InitEmbSize`, `SupportedExt`,
+  `OpenToAll`, `HideInLauncher`. See
   [`src/web/Photo/init.agi`](src/web/Photo/init.agi) for a minimal example.
 - **`Group` (start menu category):** use one of `Media`, `Office`, `Internet`
   (shown as *Network*), `Engineering` (e.g. Gerber Viewer, 3D Viewer),
@@ -151,6 +152,9 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
   modules are open to every user (`modules.IsUniversalGroup`);
   every other group needs a permission group grant, unless the module sets
   `OpenToAll`.
+- **`HideInLauncher`** leaves a module out of the launchers of the desktop and
+  the mobile home (`isLaunchableModule`, `mobileHomeIsApp`), for one that is
+  opened from somewhere else, like the input methods.
 - **`Internals`** is for tools that look into the system itself (Task Manager,
   Device Manager, Task Scheduler, Unit Tester). They are in the menu a right click on the dock's launcher
   button opens (`launcherBuildButtonMenu` in `launcher.js`), and in the app
@@ -191,8 +195,8 @@ front-end assets (HTML/JS/CSS) plus an optional `init.agi` and any backend
 
 ## What the input methods are
 
-Users can type Zhuyin (Taiwan), Jyutping (Hong Kong) and Japanese in every
-text field of the desktop and Drive, with nothing installed on their computer.
+Users can type Zhuyin (Taiwan), Jyutping (Hong Kong), Cangjie, Quick, Japanese
+and Korean in every text field of the desktop and Drive, with nothing installed on their computer.
 Each picks theirs in System Settings > Desktop & Themes > Input Methods, with
 the hotkey that switches between them (Ctrl+Space at first); the button in the
 desktop tray and Drive's top bar shows only when one besides English is on.
@@ -205,11 +209,14 @@ desktop tray and Drive's top bar shows only when one besides English is on.
   per user in [`src/mod/ime/`](src/mod/ime/) and [`src/ime.go`](src/ime.go)
   (`/system/ime/*`, table `ime`).
 - **An input method is a WebApp** of the group `IME` with an `ime.json`
-  (`ZhuyinIME`, `JyutpingIME`, `JapaneseIME`), open to all users. It runs in
+  (`ZhuyinIME`, `JyutpingIME`, `JapaneseIME`, `KoreanIME`, and `CangjieIME`, whose
+  `ime.json` lists two: Cangjie and Quick), open to all users. Its page is
+  opened from the settings page only (`HideInLauncher`). It runs in
   the browser only: no key is sent to the server, except the words a user
   picked, which are kept to rank them higher.
 - **Dictionaries** are compiled by [`scripts/imedict/`](scripts/imedict/) from
-  McBopomofo and Mozc; the Jyutping one and its engine are Alan Yeung's. The
+  McBopomofo, Mozc, the Cangjie3-Plus and Cangjie5 tables and the Hanja list
+  of libhangul; the Jyutping one and its engine are Alan Yeung's. The
   `dict/NOTICE.txt` next to each must ship with it.
 - **Tests** run in node (`node "web/ZhuyinIME/tests/ime.test.js"` from `src/`).
   A field that must see the raw keys, as in a game, gets `data-ime="off"`.

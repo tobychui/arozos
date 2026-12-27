@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Korean IME</title>
+    <link rel="icon" href="img/module_icon.svg">
+    <link rel="stylesheet" href="../script/ime/guide.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="../script/ime/core.js"></script>
+    <script src="../script/ime/host.js"></script>
+</head>
+<body data-ime="own">
+    <header>
+        <img src="img/module_icon.svg" alt="">
+        <div>
+            <h1 lang="ko-KR">한국어 입력기</h1>
+            <p locale="intro">Letters become syllables while you type, with the standard two set (두벌식) layout.</p>
+        </div>
+    </header>
+    <section>
+        <h2 locale="try">Try it</h2>
+        <textarea id="try" rows="3" spellcheck="false" placeholder="dkssudgktpdy"></textarea>
+    </section>
+    <section>
+        <h2 locale="letters">Letters</h2>
+        <div class="keyboard" lang="ko">
+            <div><span><b>ㅂ</b>Q</span><span><b>ㅈ</b>W</span><span><b>ㄷ</b>E</span><span><b>ㄱ</b>R</span><span><b>ㅅ</b>T</span><span><b>ㅛ</b>Y</span><span><b>ㅕ</b>U</span><span><b>ㅑ</b>I</span><span><b>ㅐ</b>O</span><span><b>ㅔ</b>P</span></div>
+            <div><span><b>ㅁ</b>A</span><span><b>ㄴ</b>S</span><span><b>ㅇ</b>D</span><span><b>ㄹ</b>F</span><span><b>ㅎ</b>G</span><span><b>ㅗ</b>H</span><span><b>ㅓ</b>J</span><span><b>ㅏ</b>K</span><span><b>ㅣ</b>L</span></div>
+            <div><span><b>ㅋ</b>Z</span><span><b>ㅌ</b>X</span><span><b>ㅊ</b>C</span><span><b>ㅍ</b>V</span><span><b>ㅠ</b>B</span><span><b>ㅜ</b>N</span><span><b>ㅡ</b>M</span></div>
+        </div>
+    </section>
+    <section>
+        <h2 locale="keys">Keys</h2>
+        <table>
+            <tr><td><kbd>Shift + Q W E R T O P</kbd></td><td lang="ko">ㅃ ㅉ ㄸ ㄲ ㅆ ㅒ ㅖ</td></tr>
+            <tr><td><kbd lang="ko">한/영</kbd> <kbd>Right Alt</kbd></td><td locale="key/mode">Switch between Hangul and English</td></tr>
+            <tr><td><kbd lang="ko">한자</kbd> <kbd>Right Ctrl</kbd> <kbd>F9</kbd></td><td locale="key/hanja">Write the word before the caret in Hanja</td></tr>
+            <tr><td><kbd lang="ko">ㅁ</kbd> <kbd lang="ko">한자</kbd></td><td locale="key/symbols">After a single consonant: symbols</td></tr>
+            <tr><td><kbd>Enter</kbd> <kbd>1 - 9</kbd></td><td locale="key/pick">Choose from the list</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td locale="key/close">Close the list</td></tr>
+        </table>
+    </section>
+    <footer>
+        <p locale="setup">To type with it everywhere on the desktop and in Drive, turn it on under Input Methods in System Settings.</p>
+        <button id="settings" locale="settings">Open settings</button>
+        <a href="dict/NOTICE.txt" target="_blank" locale="credits">Dictionary and licences</a>
+    </footer>
+    <script src="../script/ime/guide.js"></script>
+</body>
+</html>

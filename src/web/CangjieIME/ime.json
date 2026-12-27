@@ -1,0 +1,237 @@
+[
+    {
+        "id": "cangjie",
+        "name": "Cangjie IME",
+        "nativeName": "倉頡輸入法",
+        "language": "zh-Hant",
+        "languageName": "繁體中文",
+        "label": "倉",
+        "altLabel": "英",
+        "scripts": [
+            "js/engine.js",
+            "js/ime.js"
+        ],
+        "options": [
+            {
+                "id": "version",
+                "type": "select",
+                "default": "3",
+                "label": {
+                    "en-us": "Generation",
+                    "zh-tw": "倉頡版本",
+                    "zh-hk": "倉頡版本",
+                    "zh-cn": "仓颉版本",
+                    "ja-jp": "倉頡の世代",
+                    "ko-kr": "창힐 세대"
+                },
+                "desc": {
+                    "en-us": "The codes of a few hundred characters differ. Windows and most books use the third.",
+                    "zh-tw": "有數百個字的取碼不同。Windows 與多數教材採用第三代。",
+                    "zh-hk": "有數百個字的取碼不同。Windows 和大部分教材採用第三代。",
+                    "zh-cn": "有几百个字的取码不同。Windows 和多数教材采用第三代。",
+                    "ja-jp": "数百字でコードが異なります。Windows と多くの教本は第 3 世代です。",
+                    "ko-kr": "수백 글자의 코드가 다릅니다. Windows와 대부분의 교재는 3세대를 씁니다."
+                },
+                "choices": [
+                    {
+                        "value": "3",
+                        "label": {
+                            "en-us": "Third",
+                            "zh-tw": "第三代",
+                            "zh-hk": "第三代",
+                            "zh-cn": "第三代",
+                            "ja-jp": "第 3 世代",
+                            "ko-kr": "3세대"
+                        }
+                    },
+                    {
+                        "value": "5",
+                        "label": {
+                            "en-us": "Fifth",
+                            "zh-tw": "第五代",
+                            "zh-hk": "第五代",
+                            "zh-cn": "第五代",
+                            "ja-jp": "第 5 世代",
+                            "ko-kr": "5세대"
+                        }
+                    }
+                ]
+            },
+            {
+                "id": "learn",
+                "type": "bool",
+                "default": false,
+                "label": {
+                    "en-us": "Characters you pick move up",
+                    "zh-tw": "選過的字往前排",
+                    "zh-hk": "選過的字往前排",
+                    "zh-cn": "选过的字往前排",
+                    "ja-jp": "選んだ字を前に出す",
+                    "ko-kr": "고른 글자를 앞으로 이동"
+                },
+                "desc": {
+                    "en-us": "Off: every character keeps its place in the list.",
+                    "zh-tw": "關閉時，每個字在清單中的位置固定不變。",
+                    "zh-hk": "關閉時，每個字在清單中的位置固定不變。",
+                    "zh-cn": "关闭时，每个字在列表中的位置固定不变。",
+                    "ja-jp": "オフのときは候補の並びが変わりません。",
+                    "ko-kr": "끄면 목록에서 글자의 위치가 바뀌지 않습니다."
+                }
+            },
+            {
+                "id": "fullWidth",
+                "type": "bool",
+                "default": true,
+                "label": {
+                    "en-us": "Full width punctuation",
+                    "zh-tw": "全形標點",
+                    "zh-hk": "全形標點",
+                    "zh-cn": "全角标点",
+                    "ja-jp": "句読点と記号を全角で入力",
+                    "ko-kr": "전각 문장 부호"
+                }
+            },
+            {
+                "id": "shiftToggle",
+                "type": "bool",
+                "default": true,
+                "label": {
+                    "en-us": "Shift switches to English and back",
+                    "zh-tw": "按 Shift 切換中英文",
+                    "zh-hk": "按 Shift 切換中英文",
+                    "zh-cn": "按 Shift 切换中英文",
+                    "ja-jp": "Shift キーで英字入力と切り替える",
+                    "ko-kr": "Shift 키로 영문 전환"
+                }
+            }
+        ]
+    },
+    {
+        "id": "quick",
+        "name": "Quick IME",
+        "nativeName": "速成輸入法",
+        "language": "zh-Hant",
+        "languageName": "繁體中文",
+        "label": "速",
+        "altLabel": "英",
+        "scripts": [
+            "js/engine.js",
+            "js/ime.js"
+        ],
+        "options": [
+            {
+                "id": "version",
+                "type": "select",
+                "default": "3",
+                "label": {
+                    "en-us": "Generation",
+                    "zh-tw": "倉頡版本",
+                    "zh-hk": "倉頡版本",
+                    "zh-cn": "仓颉版本",
+                    "ja-jp": "倉頡の世代",
+                    "ko-kr": "창힐 세대"
+                },
+                "desc": {
+                    "en-us": "The codes of a few hundred characters differ. Windows and most books use the third.",
+                    "zh-tw": "有數百個字的取碼不同。Windows 與多數教材採用第三代。",
+                    "zh-hk": "有數百個字的取碼不同。Windows 和大部分教材採用第三代。",
+                    "zh-cn": "有几百个字的取码不同。Windows 和多数教材采用第三代。",
+                    "ja-jp": "数百字でコードが異なります。Windows と多くの教本は第 3 世代です。",
+                    "ko-kr": "수백 글자의 코드가 다릅니다. Windows와 대부분의 교재는 3세대를 씁니다."
+                },
+                "choices": [
+                    {
+                        "value": "3",
+                        "label": {
+                            "en-us": "Third",
+                            "zh-tw": "第三代",
+                            "zh-hk": "第三代",
+                            "zh-cn": "第三代",
+                            "ja-jp": "第 3 世代",
+                            "ko-kr": "3세대"
+                        }
+                    },
+                    {
+                        "value": "5",
+                        "label": {
+                            "en-us": "Fifth",
+                            "zh-tw": "第五代",
+                            "zh-hk": "第五代",
+                            "zh-cn": "第五代",
+                            "ja-jp": "第 5 世代",
+                            "ko-kr": "5세대"
+                        }
+                    }
+                ]
+            },
+            {
+                "id": "learn",
+                "type": "bool",
+                "default": true,
+                "label": {
+                    "en-us": "Characters you pick move up",
+                    "zh-tw": "選過的字往前排",
+                    "zh-hk": "選過的字往前排",
+                    "zh-cn": "选过的字往前排",
+                    "ja-jp": "選んだ字を前に出す",
+                    "ko-kr": "고른 글자를 앞으로 이동"
+                },
+                "desc": {
+                    "en-us": "Off: every character keeps its place in the list.",
+                    "zh-tw": "關閉時，每個字在清單中的位置固定不變。",
+                    "zh-hk": "關閉時，每個字在清單中的位置固定不變。",
+                    "zh-cn": "关闭时，每个字在列表中的位置固定不变。",
+                    "ja-jp": "オフのときは候補の並びが変わりません。",
+                    "ko-kr": "끄면 목록에서 글자의 위치가 바뀌지 않습니다."
+                }
+            },
+            {
+                "id": "spacePages",
+                "type": "bool",
+                "default": false,
+                "label": {
+                    "en-us": "Space turns the page",
+                    "zh-tw": "以空白鍵翻頁",
+                    "zh-hk": "以空白鍵翻頁",
+                    "zh-cn": "用空格键翻页",
+                    "ja-jp": "スペースキーで次のページへ",
+                    "ko-kr": "스페이스 키로 페이지 넘기기"
+                },
+                "desc": {
+                    "en-us": "Off: Space picks the highlighted character.",
+                    "zh-tw": "關閉時，空白鍵會選取標示的字。",
+                    "zh-hk": "關閉時，空白鍵會選取標示的字。",
+                    "zh-cn": "关闭时，空格键会选择高亮的字。",
+                    "ja-jp": "オフのときは選択中の字を確定します。",
+                    "ko-kr": "끄면 강조된 글자를 입력합니다."
+                }
+            },
+            {
+                "id": "fullWidth",
+                "type": "bool",
+                "default": true,
+                "label": {
+                    "en-us": "Full width punctuation",
+                    "zh-tw": "全形標點",
+                    "zh-hk": "全形標點",
+                    "zh-cn": "全角标点",
+                    "ja-jp": "句読点と記号を全角で入力",
+                    "ko-kr": "전각 문장 부호"
+                }
+            },
+            {
+                "id": "shiftToggle",
+                "type": "bool",
+                "default": true,
+                "label": {
+                    "en-us": "Shift switches to English and back",
+                    "zh-tw": "按 Shift 切換中英文",
+                    "zh-hk": "按 Shift 切換中英文",
+                    "zh-cn": "按 Shift 切换中英文",
+                    "ja-jp": "Shift キーで英字入力と切り替える",
+                    "ko-kr": "Shift 키로 영문 전환"
+                }
+            }
+        ]
+    }
+]

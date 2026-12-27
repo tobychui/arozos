@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cangjie IME</title>
+    <link rel="icon" href="img/cangjie.svg">
+    <link rel="stylesheet" href="../script/ime/guide.css">
+    <script src="../script/jquery.min.js"></script>
+    <script src="../script/ao_module.js"></script>
+    <script src="../script/applocale.js"></script>
+    <script src="../script/ime/core.js"></script>
+    <script src="../script/ime/host.js"></script>
+</head>
+<body data-ime="own" data-method="cangjie" data-locale="locale/cangjie.json">
+    <header>
+        <img src="img/cangjie.svg" alt="">
+        <div>
+            <h1 lang="zh-Hant">倉頡輸入法</h1>
+            <p locale="intro">Type a character by its parts, up to five letters. One code is nearly always one character.</p>
+        </div>
+    </header>
+    <section>
+        <h2 locale="try">Try it</h2>
+        <textarea id="try" rows="3" spellcheck="false" placeholder="hda etcu  /  onf vnd"></textarea>
+    </section>
+    <section>
+        <h2 locale="roots">Letters</h2>
+        <div class="keyboard" lang="zh-Hant">
+            <div><span><b>手</b>Q</span><span><b>田</b>W</span><span><b>水</b>E</span><span><b>口</b>R</span><span><b>廿</b>T</span><span><b>卜</b>Y</span><span><b>山</b>U</span><span><b>戈</b>I</span><span><b>人</b>O</span><span><b>心</b>P</span></div>
+            <div><span><b>日</b>A</span><span><b>尸</b>S</span><span><b>木</b>D</span><span><b>火</b>F</span><span><b>土</b>G</span><span><b>竹</b>H</span><span><b>十</b>J</span><span><b>大</b>K</span><span><b>中</b>L</span></div>
+            <div><span><b>重</b>Z</span><span><b>難</b>X</span><span><b>金</b>C</span><span><b>女</b>V</span><span><b>月</b>B</span><span><b>弓</b>N</span><span><b>一</b>M</span></div>
+        </div>
+    </section>
+    <section>
+        <h2 locale="keys">Keys</h2>
+        <table>
+            <tr><td><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>1 - 9</kbd></td><td locale="key/pick">Choose a candidate</td></tr>
+            <tr><td><kbd>*</kbd></td><td locale="key/wildcard">Stands for the letters you do not know</td></tr>
+            <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td locale="key/page">Previous and next page</td></tr>
+            <tr><td><kbd>Down</kbd></td><td locale="key/more">Show more candidates at once</td></tr>
+            <tr><td><kbd>Shift + Enter</kbd></td><td locale="key/raw">Keep the letters as typed</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td locale="key/esc">Drop what is being typed</td></tr>
+            <tr><td><kbd>Shift</kbd></td><td locale="key/shift">Switch to English and back</td></tr>
+        </table>
+    </section>
+    <footer>
+        <p locale="setup">To type with it everywhere on the desktop and in Drive, turn it on under Input Methods in System Settings.</p>
+        <button id="settings" locale="settings">Open settings</button>
+        <a href="dict/NOTICE.txt" target="_blank" locale="credits">Code tables and licences</a>
+    </footer>
+    <script src="../script/ime/guide.js"></script>
+</body>
+</html>

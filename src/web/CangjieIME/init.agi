@@ -1,0 +1,30 @@
+/*
+    Cangjie IME and Quick IME
+
+    Two input methods on the same code tables. ime.json makes them input
+    methods of the desktop and Drive, see web/script/ime/README.md; the names
+    here and there must match. Their pages explain the keys and have a field to
+    try them, and are opened from System Settings > Desktop & Themes > Input
+    Methods. Everybody may type, so no permission is needed.
+*/
+
+function registerInputMethod(name, desc, page, icon) {
+    registerModule(JSON.stringify({
+        Name: name,
+        Desc: desc,
+        Group: "IME",
+        IconPath: "CangjieIME/img/" + icon,
+        Version: "1.0.0",
+        StartDir: "CangjieIME/" + page,
+        SupportFW: true,
+        LaunchFWDir: "CangjieIME/" + page,
+        SupportEmb: false,
+        InitFWSize: [720, 740],
+        OpenToAll: true,
+        HideInLauncher: true,
+        SupportedExt: []
+    }));
+}
+
+registerInputMethod("Cangjie IME", "Type Traditional Chinese by the shape of the characters", "index.html", "cangjie.svg");
+registerInputMethod("Quick IME", "Type Traditional Chinese with the first and last Cangjie letter", "quick.html", "quick.svg");

@@ -108,7 +108,7 @@
                         var row = renderModuleRow(thisModule);
                         if (supportedExt != null && supportedExt.indexOf(targetExt) >= 0){
                             suggested += row;
-                        }else{
+                        }else if (thisModule.HideInLauncher !== true){
                             others += row;
                         }
                     }

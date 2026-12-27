@@ -160,6 +160,11 @@
         return node;
     }
 
+    //The page of an input method: its keys and a field to try it, on or off
+    function imOpenGuide(method) {
+        ao_module_newfw({ url: method.page, width: 720, height: 740, appicon: method.icon, title: method.nativeName });
+    }
+
     function imRow(label, title, desc) {
         var row = $('<div class="ss-row im-row"><div class="im-label"></div><div class="ss-row-text"><div class="ss-row-label"></div><div class="ss-row-desc"></div></div></div>');
         row.find(".im-label").text(label).toggleClass("word", label.length >= 3);
@@ -183,7 +188,14 @@
                     });
                 });
             });
-            card.append(imRow(method.label, method.nativeName, method.languageName + " \u00b7 " + method.name).append(toggle));
+            var row = imRow(method.label, method.nativeName, method.languageName + " \u00b7 " + method.name);
+            if (method.page) {
+                //The only place its page is opened from: launchers leave input methods out
+                row.append($('<button type="button" class="ss-btn"></button>').text(imStr("im/guide", "Try out"))
+                    .attr("aria-label", imStr("im/guide", "Try out") + " " + method.nativeName)
+                    .on("click", function () { imOpenGuide(method); }));
+            }
+            card.append(row.append(toggle));
         });
     }
 
@@ -194,6 +206,8 @@
             var section = $('<div class="ss-section"><div class="ss-section-title"><span></span></div><div class="ss-card"></div></div>');
             section.find(".ss-section-title span").text(method.nativeName);
             var card = section.find(".ss-card"), saved = imPref.options[method.id] || {};
+
+            var learned = $('<div class="ss-row im-wrap"><div class="ss-row-text"><div class="ss-row-label"></div><div class="ss-row-desc"></div></div></div>');
 
             (method.options || []).forEach(function (option) {
                 var label = imText(option.label), value = saved[option.id] === undefined ? option["default"] : saved[option.id];
@@ -216,13 +230,17 @@
                     row.append(select.val(value).on("change", function () { set($(this).val()); }));
                 } else {
                     var toggle = imSwitch(value === true, label);
-                    toggle.find("input").on("change", function () { set($(this).prop("checked")); });
+                    toggle.find("input").on("change", function () {
+                        set($(this).prop("checked"));
+                        //Nothing moves up in the list while learning is off
+                        if (option.id === "learn") learned.toggle($(this).prop("checked"));
+                    });
+                    if (option.id === "learn") learned.toggle(value === true);
                     row.append(toggle);
                 }
                 card.append(row);
             });
 
-            var learned = $('<div class="ss-row im-wrap"><div class="ss-row-text"><div class="ss-row-label"></div><div class="ss-row-desc"></div></div></div>');
             learned.find(".ss-row-label").text(imStr("im/learned", "Learned words"));
             learned.find(".ss-row-desc").text(imStr("im/learned/desc", "Words you pick move up in the list."));
             var clear = $('<button type="button" class="ss-btn"></button>').text(imStr("im/learned/clear", "Clear"));

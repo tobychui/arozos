@@ -25,7 +25,9 @@
                 "host/more": "Show more",
                 "host/english": "English",
                 "host/loading": "Loading ...",
-                "host/failed": "This input method could not be loaded"
+                "host/failed": "This input method could not be loaded",
+                "kana": "Kana typing",
+                "kana/desc": "The places of the kana, once it is turned on in the settings. On keyboards without the last keys, Shift and - types ー, and ` types ろ."
             },
             "titles": {},
             "placeholder": {}
@@ -53,7 +55,9 @@
                 "host/more": "顯示更多",
                 "host/english": "英文",
                 "host/loading": "載入中...",
-                "host/failed": "無法載入此輸入法"
+                "host/failed": "無法載入此輸入法",
+                "kana": "假名輸入",
+                "kana/desc": "在設定中開啟後，各假名的位置如下。鍵盤沒有最右側的按鍵時，按 Shift 與 - 輸入 ー，按 ` 輸入 ろ。"
             },
             "titles": {},
             "placeholder": {}
@@ -81,7 +85,9 @@
                 "host/more": "顯示更多",
                 "host/english": "英文",
                 "host/loading": "載入中...",
-                "host/failed": "無法載入此輸入法"
+                "host/failed": "無法載入此輸入法",
+                "kana": "假名輸入",
+                "kana/desc": "在設定中開啟後，各假名的位置如下。鍵盤沒有最右邊的按鍵時，按 Shift 和 - 輸入 ー，按 ` 輸入 ろ。"
             },
             "titles": {},
             "placeholder": {}
@@ -109,7 +115,9 @@
                 "host/more": "显示更多",
                 "host/english": "英文",
                 "host/loading": "正在加载...",
-                "host/failed": "无法加载此输入法"
+                "host/failed": "无法加载此输入法",
+                "kana": "假名输入",
+                "kana/desc": "在设置中开启后，各假名的位置如下。键盘没有最右侧的按键时，按 Shift 和 - 输入 ー，按 ` 输入 ろ。"
             },
             "titles": {},
             "placeholder": {}
@@ -137,7 +145,9 @@
                 "host/more": "もっと見る",
                 "host/english": "英語",
                 "host/loading": "読み込み中...",
-                "host/failed": "この入力方式を読み込めませんでした"
+                "host/failed": "この入力方式を読み込めませんでした",
+                "kana": "かな入力",
+                "kana/desc": "設定でオンにしたときの配列です。右端のキーがないキーボードでは、Shift と - で「ー」、` で「ろ」を入力します。"
             },
             "titles": {},
             "placeholder": {}
@@ -165,7 +175,9 @@
                 "host/more": "더 보기",
                 "host/english": "영어",
                 "host/loading": "불러오는 중...",
-                "host/failed": "이 입력기를 불러올 수 없습니다"
+                "host/failed": "이 입력기를 불러올 수 없습니다",
+                "kana": "가나 입력",
+                "kana/desc": "설정에서 켰을 때의 가나 위치입니다. 오른쪽 끝 키가 없는 키보드에서는 Shift와 -로 ー, `로 ろ를 입력합니다."
             },
             "titles": {},
             "placeholder": {}

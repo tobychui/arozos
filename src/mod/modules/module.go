@@ -27,6 +27,10 @@ type ModuleInfo struct {
 	SupportedExt []string //Supported File Extensions. e.g. ".mp3", ".flac", ".wav"
 	OpenToAll    bool     //Every user may open it, whatever its Group (see IsUniversalModule)
 
+	//Left out of the launchers of the desktop and the mobile home, for a module
+	//with another place to open it from, like the input methods in System Settings
+	HideInLauncher bool
+
 	//Folder this module was registered from, relative to the startup directory,
 	//e.g. "web/Office" or "subservice/demo". AGI scripts in this folder are
 	//accessible to users with permission to this module. Never read from or

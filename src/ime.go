@@ -67,7 +67,7 @@ func imeMethodsOf(userinfo *user.User) []ime.Method {
 	modules := []ime.Module{}
 	for _, module := range moduleHandler.LoadedModule {
 		if strings.EqualFold(module.Group, ime.Group) && userinfo.GetModuleAccessPermission(module.Name) {
-			modules = append(modules, ime.Module{Name: module.Name, Folder: module.SourceFolder, Version: module.Version, Icon: module.IconPath})
+			modules = append(modules, ime.Module{Name: module.Name, Folder: module.SourceFolder, Version: module.Version, Icon: module.IconPath, Page: module.StartDir})
 		}
 	}
 	return imeManager.Methods(modules)

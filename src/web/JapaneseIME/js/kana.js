@@ -2,6 +2,7 @@
     Japanese IME - kana
 
     Romaji       letters to kana while typing ("k", "ky", "kyo" -> きょ)
+    keyOf()      a key to the kana on it, for typing kana directly
     katakana(), halfKatakana(), fullWidth() ... the other ways to write a text
 */
 
@@ -107,6 +108,37 @@
         return pending === "nn" ? "ん" : pending;
     }
 
+    /*
+        Typing kana directly: the kana on the keys of Japanese keyboards
+        (JIS X 6002), by the place of the key. The keys next to Backspace and
+        the right Shift key are missing on others, so ー is also on the
+        underscore and ろ on the key left of the 1.
+    */
+    var ON_KEYS = {
+        Digit1: "ぬ", Digit2: "ふ", Digit3: "あぁ", Digit4: "うぅ", Digit5: "えぇ", Digit6: "おぉ", Digit7: "やゃ", Digit8: "ゆゅ",
+        Digit9: "よょ", Digit0: "わを", Minus: "ほ", Equal: "へ", IntlYen: "ー",
+        KeyQ: "た", KeyW: "て", KeyE: "いぃ", KeyR: "す", KeyT: "か", KeyY: "ん", KeyU: "な", KeyI: "に", KeyO: "ら", KeyP: "せ",
+        BracketLeft: "゛", BracketRight: "゜「",
+        KeyA: "ち", KeyS: "と", KeyD: "し", KeyF: "は", KeyG: "き", KeyH: "く", KeyJ: "ま", KeyK: "の", KeyL: "り",
+        Semicolon: "れ", Quote: "け", Backslash: "む」",
+        KeyZ: "つっ", KeyX: "さ", KeyC: "そ", KeyV: "ひ", KeyB: "こ", KeyN: "み", KeyM: "も", Comma: "ね、", Period: "る。",
+        Slash: "め・", IntlRo: "ろ", Backquote: "ろ"
+    };
+
+    function keyOf(k) {
+        var kana = ON_KEYS[k.code];
+        if (!kana || !k.char || k.combo || k.numpad) {
+            return "";
+        }
+        return k.char === "_" && k.code === "Minus" ? "ー" : (k.shift && kana[1]) || kana[0];
+    }
+
+    //か and ゛ make が, は and ゜ make ぱ. "" when they do not go together.
+    function voiced(kana, mark) {
+        var by = mark === "゛" ? (kana === "う" ? 0x4e : /[かきくけこさしすせそたちつてとはひふへほ]/.test(kana) ? 1 : 0) : /[はひふへほ]/.test(kana) ? 2 : 0;
+        return by ? String.fromCharCode(kana.charCodeAt(0) + by) : "";
+    }
+
     function shift(text, from, to, by) {
         return text.replace(/[\s\S]/g, function (c) {
             return c >= from && c <= to ? String.fromCharCode(c.charCodeAt(0) + by) : c;
@@ -174,7 +206,7 @@
     }
 
     var api = {
-        feed: feed, finish: finish, pendingText: pendingText, katakana: katakana, hiragana: hiragana,
+        keyOf: keyOf, voiced: voiced, feed: feed, finish: finish, pendingText: pendingText, katakana: katakana, hiragana: hiragana,
         halfKatakana: halfKatakana, fullWidth: fullWidth, halfWidth: halfWidth, kanjiNumber: kanjiNumber,
         romajiOf: function (kana) { return romajiOf[kana] || kana; }
     };

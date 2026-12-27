@@ -223,6 +223,63 @@ ime.load(h.diskHost(path.join(__dirname, ".."))).then(function (engine) {
         type(s, "ni");
         assert.strictEqual(preedit(s), "に");
     });
+    test("typing kana directly", function () {
+        var kana = { input: "kana", live: false, predictions: false };
+        function typed(keys, options) {
+            var s = session(options || kana);
+            type(s, keys);
+            return preedit(s);
+        }
+        //The words of the kana printed on the keys
+        assert.strictEqual(typed("1234567890-="), "ぬふあうえおやゆよわほへ");
+        assert.strictEqual(typed("qwertyuiopasdfghjkl;'"), "たていすかんなにらせちとしはきくまのりれけ");
+        assert.strictEqual(typed("zxcvbnm,./\\`"), "つさそひこみもねるめむろ");
+        assert.strictEqual(typed("#$%^&*()Z_"), "ぁぅぇぉゃゅょをっー");
+        assert.strictEqual(typed("a[t[2]4[r["), "ぢがぷゔず");
+        assert.strictEqual(typed("[y["), "゛ん゛");
+        assert.strictEqual(typed("t[["), "が゛");
+        assert.strictEqual(typed("tQ"), "かた");
+        //The keys only Japanese keyboards have
+        var s = session(kana);
+        [["IntlYen", "¥"], ["IntlRo", "ろ"]].forEach(function (k) { s.key(h.IME.normalizeKey({ key: k[1], code: k[0] })); });
+        s.key(h.IME.normalizeKey({ key: "=", code: "Minus", shiftKey: true }));
+        assert.strictEqual(preedit(s), "ーろほ");
+        assert.strictEqual(s.key(h.IME.normalizeKey({ key: "ZenkakuHankaku", code: "Backquote" })).mode, true);
+        assert.strictEqual(type(s, "abc"), "abc");
+        //が is one kana for Backspace
+        s = session(kana);
+        type(s, "nt[<backspace>");
+        assert.strictEqual(preedit(s), "み");
+    });
+    test("typing kana converts like romaji", function () {
+        var s = session({ input: "kana" });
+        //きょうはいいてんきですね
+        type(s, "g(4feewygw[r,");
+        assert.strictEqual(preedit(s), "今日はいい天気ですね");
+        assert.strictEqual(type(s, "<enter>"), "今日はいい天気ですね");
+        assert.strictEqual(type(s, ">"), "。");
+        assert.strictEqual(type(s, "}g(4|"), "「");
+        assert.strictEqual(preedit(s), "今日」");
+        s.reset();
+        //With the list open the digits choose, a kana begins the next sentence
+        type(s, "g(4 ");
+        var second = s.view().items[1].text;
+        assert.strictEqual(type(s, "2"), second);
+        type(s, "g(4 ");
+        assert.ok(type(s, "3").length === 0 || !s.composing());
+        s.reset();
+        type(s, "g(4 ");
+        assert.ok(type(s, "f").length > 0);
+        assert.strictEqual(preedit(s), "は");
+        //Digits of the number pad stay digits, and the option changes at once
+        s.reset();
+        assert.deepStrictEqual(s.key(h.IME.normalizeKey({ key: "1", code: "Numpad1" })), {});
+        s.setOptions({ input: "romaji" });
+        type(s, "ka");
+        assert.strictEqual(preedit(s), "か");
+        assert.strictEqual(type(s, "<f10>"), "");
+        assert.strictEqual(preedit(s), "ka");
+    });
     test("shortcuts wait, other keys finish", function () {
         var s = session();
         type(s, "nihon");

@@ -598,9 +598,10 @@ function initModules(){
     }});
 }
 
-// Interface Modules (Desktop, Dashboard, ...) are what the user boots into, not apps to launch
+// Not interfaces (Desktop, Dashboard, ...), which the user boots into, and no
+// input methods: the same rule as for the home screen (homelayout.js)
 function isLaunchableModule(m){
-    return !!m.StartDir && m.Group!=="Interface Module";
+    return mobileHomeIsApp(m);
 }
 
 function getOrderedModules(){

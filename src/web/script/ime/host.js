@@ -25,6 +25,8 @@
     var ROOT = new URL("../../", script || location.href).href;
     var VERSION = (/[?&]v=([^&]*)/.exec(script) || [])[1] || "";
     var SHIFT_TAP = 400;            //ms Shift may be held to count as a tap
+    var LOOK_BACK = 40;             //characters before the caret an input method can see
+    var SETTLE = 600;               //ms an editor may take to move its field after new text
     var SAVE_AFTER = 4000;          //ms after which picked words are saved
 
     var HOST_TEXT = {
@@ -120,6 +122,66 @@
         el.dispatchEvent(new target.win.InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
     }
 
+    //Editors like Monaco and xterm keep a tiny field where their caret is
+    function isTiny(box) {
+        return box.width < 24 || box.height < 8;
+    }
+
+    /*
+        The text in front of the caret, or of the end of a selection, and where
+        it is: {text, end, node}. Null where it cannot be replaced: in editors
+        whose field does not hold their text.
+    */
+    function textBefore(target) {
+        var el = target.el, end, text;
+        if (target.kind === "field") {
+            end = el.selectionEnd;
+            if (end === null || isTiny(el.getBoundingClientRect())) {
+                return null;
+            }
+            text = el.value;
+        } else {
+            var selection = target.doc.getSelection();
+            if (!selection || selection.rangeCount === 0) {
+                return null;
+            }
+            var range = selection.getRangeAt(0), node = range.endContainer;
+            end = range.endOffset;
+            if (node.nodeType === 1 && end > 0 && node.childNodes[end - 1].nodeType === 3) {
+                node = node.childNodes[end - 1];
+                end = node.data.length;
+            }
+            if (node.nodeType !== 3 || !el.contains(node) || isTiny(el.getBoundingClientRect())) {
+                return null;
+            }
+            text = node.data;
+        }
+        return { text: text.slice(Math.max(0, end - LOOK_BACK), end), end: end, node: node };
+    }
+
+    function hasSelection(target) {
+        return target.kind === "field" ? target.el.selectionStart !== target.el.selectionEnd : !target.doc.getSelection().isCollapsed;
+    }
+
+    //Puts text in the place of what is in front of the caret. False: that has changed.
+    function replaceBefore(target, old, text) {
+        var before = textBefore(target);
+        if (!before || !before.text.endsWith(old) || focused(target.doc) !== target.el) {
+            return false;
+        }
+        if (target.kind === "field") {
+            target.el.setSelectionRange(before.end - old.length, before.end);
+        } else {
+            var range = target.doc.createRange(), selection = target.doc.getSelection();
+            range.setStart(before.node, before.end - old.length);
+            range.setEnd(before.node, before.end);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+        insertText(target, text);
+        return true;
+    }
+
     //Takes back a character that is all there is in the field. False: there is more.
     function takeBack(target, char) {
         var el = target.el, doc = target.doc;
@@ -168,8 +230,7 @@
         } catch (e) {
             at = null;
         }
-        //Editors like Monaco and xterm keep a tiny field where their caret is
-        if (at === null || box.width < 24 || box.height < 8) {
+        if (at === null || isTiny(box)) {
             return { left: box.left, top: box.top, height: Math.max(box.height, parseFloat(style.lineHeight) || 8), style: style };
         }
         var mirror = target.doc.createElement("div"), mark = target.doc.createElement("span");
@@ -520,6 +581,8 @@
         this.queue = null;                  //keys typed while a dictionary loads
         this.eaten = {};                    //keys whose keyup is ours too
         this.shiftAt = 0;
+        this.settling = 0;
+        this.tap = null;                    //a key of session.taps that is held: {code, at}
         this.listening = false;
         this.popup = new Popup(this);
         this.hotkey = new IME.HotkeyWatcher("");
@@ -528,7 +591,7 @@
         var self = this;
         this.handlers = {
             keydown: function (event) { self.keydown(event, this); },
-            keyup: function (event) { self.keyup(event); },
+            keyup: function (event) { self.keyup(event, this); },
             pointerdown: function (event) { self.pointerdown(event); },
             focusin: function () { self.focusMoved(this); },
             blur: function () { self.windowBlurred(this); },
@@ -757,7 +820,7 @@
         });
     }
 
-    function folderHost(method) {
+    function folderHost(method, refresh) {
         var folder = ROOT + encodeURIComponent(method.folder) + "/";
         function bytes(file) {
             return fetch(folder + file + "?v=" + encodeURIComponent(method.version || "") + VERSION, { credentials: "same-origin" }).then(function (r) {
@@ -777,6 +840,7 @@
             });
         }
         return {
+            refresh: refresh,
             fetchBytes: bytes,
             fetchText: function (file) {
                 return bytes(file).then(function (data) { return new TextDecoder().decode(data); });
@@ -821,7 +885,12 @@
             if (!module) {
                 throw new Error("its scripts registered no input method " + id);
             }
-            return Promise.all([module.load(folderHost(method)), learned]).then(function (loaded) {
+            var refresh = function () {
+                if (self.current === id && self.session) {
+                    self.update();
+                }
+            };
+            return Promise.all([module.load(folderHost(method, refresh)), learned]).then(function (loaded) {
                 engine.learned = new IME.Learned(loaded[1] && !loaded[1].error ? loaded[1] : {});
                 engine.session = module.createSession(loaded[0], self.optionsOf(id), engine.learned);
                 return engine.session;
@@ -907,6 +976,7 @@
         if (el && el.tagName === "IFRAME") {
             this.hookFrame(el);
         }
+        this.tap = null;
         this.shiftAt = 0;
         this.hotkey.cancel();
     };
@@ -921,6 +991,7 @@
     };
 
     Host.prototype.pointerdown = function (event) {
+        this.tap = null;
         this.shiftAt = 0;
         this.hotkey.cancel();
         if (this.popup.root.contains(event.target)) {
@@ -945,6 +1016,8 @@
     }
 
     Host.prototype.keydown = function (event, win) {
+        var held = this.tap;
+        this.tap = null;
         if (hasOwnHost(event.target)) {
             return;
         }
@@ -974,6 +1047,15 @@
             this.shiftAt = event.timeStamp || performance.now();
         }
         if (!this.current) {
+            return;
+        }
+        if (this.session && this.session.taps && this.session.taps[k.code] && !k.shift && !k.meta) {
+            this.tap = event.repeat && held && held.code === k.code ? held : { code: k.code, at: event.timeStamp || performance.now() };
+            if (/^Alt/.test(k.code)) {
+                //Or the browser goes to its menu
+                this.eaten[k.code] = true;
+                eat(event);
+            }
             return;
         }
         this.adopt();
@@ -1037,10 +1119,14 @@
             this.session.reset();
         }
         this.target = target;
+        var typing = this.composing();
+        k.before = function () {
+            var before = textBefore(target);
+            //What is being typed goes in the place of a selection, not behind it
+            return before && (typing && hasSelection(target) ? "" : before.text);
+        };
         var action = this.session.key(k) || {};
-        if (action.commit) {
-            insertText(target, action.commit);
-        }
+        this.write(action, target);
         if (action.mode) {
             this.changed();
             this.announce();
@@ -1048,20 +1134,56 @@
         if (action.eat || action.commit) {
             this.update();
         }
+        if (action.commit && this.composing()) {
+            this.settle();
+        }
         return !!action.eat && !action.replay;
     };
 
-    Host.prototype.keyup = function (event) {
-        var code = event.code || event.key;
+    //Puts what an action of the session gives into the text
+    Host.prototype.write = function (action, target) {
+        if (action.replace) {
+            replaceBefore(target, action.replace, action.commit);
+        } else if (action.commit) {
+            insertText(target, action.commit);
+        }
+    };
+
+    //A key of session.taps was pressed alone, also outside of any text field
+    Host.prototype.tapped = function (code, win) {
+        var target = null;
+        var k = { kind: "tap", char: "", code: code, name: "", shift: false, ctrl: false, alt: false, meta: false, combo: false, numpad: false, caps: false };
+        try {
+            target = textTarget(win);
+        } catch (e) {
+            return;     //the window is gone
+        }
+        if (target) {
+            this.give(k, target);
+        } else if ((this.session.key(k) || {}).mode) {
+            this.changed();
+            this.announce();
+        }
+    };
+
+    Host.prototype.keyup = function (event, win) {
+        var code = event.code || event.key, tap = this.tap;
+        this.tap = null;
         if (this.hotkey.up()) {
             this.shiftAt = 0;
             eat(event);
             this.next();
             return;
         }
-        if (this.eaten[code]) {
+        var ours = this.eaten[code];
+        if (ours) {
             delete this.eaten[code];
             eat(event);
+        }
+        if (tap && tap.code === code && this.session && (event.timeStamp || performance.now()) - tap.at < SHIFT_TAP) {
+            this.tapped(code, win || event.view || global);
+        }
+        if (ours) {
             return;
         }
         if (event.key === "Shift" && this.shiftAt > 0) {
@@ -1137,6 +1259,30 @@
         }
     };
 
+    //A key can put text in and begin the next: Monaco then moves its tiny
+    //field in a later frame, and the Terminal when the server has answered
+    Host.prototype.settle = function () {
+        var self = this, el = this.target.el, last = el.getBoundingClientRect(), until = performance.now() + SETTLE;
+        if (this.target.kind !== "field" || !isTiny(last)) {
+            return;
+        }
+        cancelAnimationFrame(this.settling);
+        function look() {
+            if (!self.composing() || !self.target || self.target.el !== el || !connected(self.target)) {
+                return;
+            }
+            var box = el.getBoundingClientRect();
+            if (box.left !== last.left || box.top !== last.top) {
+                last = box;
+                self.update();
+            }
+            if (performance.now() < until) {
+                self.settling = requestAnimationFrame(look);
+            }
+        }
+        this.settling = requestAnimationFrame(look);
+    };
+
     //Ends what is being typed and leaves it in the text
     Host.prototype.flush = function () {
         if (!this.composing()) {
@@ -1166,7 +1312,8 @@
         if (!this.composing() || !this.target) {
             return;
         }
-        insertText(this.target, this.session.pick(index));
+        var action = this.session.pick(index);
+        this.write(typeof action === "string" ? { commit: action } : action, this.target);
         this.update();
     };
 

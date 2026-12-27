@@ -160,6 +160,8 @@ test("interface modules and input methods cannot be pinned", () => {
     assert.ok(L.mobileHomeIsApp({Name: "Photo", StartDir: "Photo/index.html", Group: "Media"}));
     assert.ok(!L.mobileHomeIsApp({Name: "Desktop", StartDir: "", Group: "Interface Module"}));
     assert.ok(!L.mobileHomeIsApp({Name: "IME", StartDir: "a.html", Group: "IME"}));
+    assert.ok(!L.mobileHomeIsApp({Name: "Quick IME", StartDir: "a.html", Group: "Other", HideInLauncher: true}));
+    assert.ok(L.mobileHomeIsApp({Name: "Photo", StartDir: "a.html", Group: "Media", HideInLauncher: false}));
 });
 
 if (failed > 0){

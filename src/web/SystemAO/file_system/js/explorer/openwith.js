@@ -124,7 +124,8 @@ function renderOpenWithModuleList(moduleList, selectedExts){
         var thisRow = renderOpenWithModuleRow(thisModule);
         if (moduleSupportsAnyExt(thisModule, selectedExts)){
             suggested += thisRow;
-        }else{
+        }else if (thisModule.HideInLauncher !== true){
+            //Input methods and the like open no files and are started elsewhere
             others += thisRow;
         }
     }

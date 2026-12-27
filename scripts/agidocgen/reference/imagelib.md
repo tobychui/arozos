@@ -49,6 +49,17 @@ Returns JSON string. JPEG, TIFF based RAW and HEIC / HEIF photos.
 var exif = JSON.parse(imagelib.getExif("user:/img.jpg"));
 ```
 
+## `imagelib.rawToJPEG(src, dest)`
+Turns a RAW photo (ARW, CR2, DNG, NEF, RAF, ORF) into a JPEG in full size.
+It takes the JPEG the camera put into the file, which is not compressed again;
+a DNG without a large one is developed. `dest` must end in `.jpg` or
+`.jpeg`. Returns `true`, and throws `ImageLibError` when `src` is not a
+supported RAW photo.
+
+```javascript
+imagelib.rawToJPEG("user:/Photo/DSC0001.arw", "user:/Photo/DSC0001.jpg");
+```
+
 ## `imagelib.renderPreview(src, dest, maxWidth, maxHeight)`
 Draws a photo upright and scaled down to fit `maxWidth` x `maxHeight`, keeping
 its shape (0 leaves a side free; smaller photos are not enlarged). Reads JPEG,

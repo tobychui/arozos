@@ -289,9 +289,10 @@ function mobileHomeMove(list, from, to){
     return copy;
 }
 
-//Modules that can be pinned: not interfaces (Desktop, ...) or input methods
+//Modules to launch or pin: not interfaces (Desktop, ...), input methods and
+//keyboards, as phones have their own, or what is opened from somewhere else
 function mobileHomeIsApp(mod){
-    return !!(mod && mod.Name && mod.StartDir) && mod.Group !== "Interface Module" && mod.Group !== "IME";
+    return !!(mod && mod.Name && mod.StartDir) && mod.Group !== "Interface Module" && mod.Group !== "IME" && mod.HideInLauncher !== true;
 }
 
 if (typeof module !== "undefined" && module.exports){

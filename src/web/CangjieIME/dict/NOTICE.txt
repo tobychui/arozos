@@ -1,0 +1,36 @@
+cangjie.txt.gz is compiled by scripts/imedict in the ArozOS repository from
+
+- the code tables of the third and the fifth generation of Cangjie by the
+  projects Cangjie3-Plus (https://github.com/Arthurmcarthur/Cangjie3-Plus,
+  cj3.txt) and Cangjie5 (https://github.com/Jackchows/Cangjie5,
+  Cangjie5_TC.txt and Cangjie5_special.txt), both revised from tables of the
+  "Friends of Cangjie, Malaysia" forum (https://www.chinesecj.com). Cangjie is
+  an invention of Chu Bong-Foo, who gave it to the public.
+- how often characters are used, counted by McBopomofo
+  (https://github.com/openvanilla/McBopomofo, folder Source/Data).
+
+All three are under the MIT License, with these copyright lines:
+
+Copyright (c) 2025 朱邦復（發明）/倉頡之友·馬來西亞（修訂）/倉頡三代補完計劃（修訂）
+Copyright (c) 2025 朱邦復（發明）/倉頡之友·馬來西亞（修訂）/倉頡五代補完計劃（修訂）
+Copyright (c) 2011-2026 Mengjuei Hsieh et al.
+
+The MIT License (MIT)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

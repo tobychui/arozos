@@ -191,7 +191,7 @@
                 }else{
                     for (var i = 0 ;i < data.length; i++){
                         var thisModule = data[i];
-                        if (thisModule.StartDir != ""){
+                        if (thisModule.StartDir != "" && thisModule.HideInLauncher !== true){
                             var moduleInfoEncoded = encodeURIComponent(JSON.stringify(thisModule));
                             $("#moduleList").append(`<option value="${moduleInfoEncoded}">${thisModule.Name}</option>`);
                         }

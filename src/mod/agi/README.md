@@ -284,7 +284,20 @@ of `Utilities` and `System Tools` are open to every user, the others only to
 permission groups that are granted them, unless the module sets
 `OpenToAll: true`. Modules of the group `Internals` (tools that look into the
 system itself, like the Task Manager) are in the menu of the desktop's start
-button and not in the app menu.
+button and not in the app menu. `HideInLauncher: true` leaves a module out of
+the launchers of the desktop and the mobile home, for one that is opened from
+somewhere else.
+
+#### `registerExtensionIcon(ext, iconPath)`
+Sets the icon the File Manager shows for files with this extension when it
+cannot draw a thumbnail of them, for example for the project files of your own
+app. Call it from `init.agi`, next to `registerModule`. `ext` may start with a
+dot, `iconPath` is relative to the folder of the module, and the last call for
+an extension counts. Throws `AGIError` when one of them is missing.
+
+```javascript
+registerExtensionIcon(".myproj", "img/file_icon.png");
+```
 
 #### `addNightlyTask(scriptPath)`
 Adds a valid AGI script to nightly task list.
@@ -666,6 +679,17 @@ Returns JSON string. JPEG, TIFF based RAW and HEIC / HEIF photos.
 
 ```javascript
 var exif = JSON.parse(imagelib.getExif("user:/img.jpg"));
+```
+
+### `imagelib.rawToJPEG(src, dest)`
+Turns a RAW photo (ARW, CR2, DNG, NEF, RAF, ORF) into a JPEG in full size.
+It takes the JPEG the camera put into the file, which is not compressed again;
+a DNG without a large one is developed. `dest` must end in `.jpg` or
+`.jpeg`. Returns `true`, and throws `ImageLibError` when `src` is not a
+supported RAW photo.
+
+```javascript
+imagelib.rawToJPEG("user:/Photo/DSC0001.arw", "user:/Photo/DSC0001.jpg");
 ```
 
 ### `imagelib.renderPreview(src, dest, maxWidth, maxHeight)`

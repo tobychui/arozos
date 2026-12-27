@@ -101,6 +101,7 @@ type serviecInfo struct{
     InitEmbSize []int        //Embedded mode init size. [0] => Width, [1] => Height
     SupportedExt []string     //Supported File Extensions. e.g. ".mp3", ".flac", ".wav"
     OpenToAll bool            //Every user may open it, whatever its Group
+    HideInLauncher bool       //Left out of the launchers, for a module opened from somewhere else
 }
 
 //Example Usage when reciving the -info flag

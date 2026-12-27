@@ -285,3 +285,109 @@ func TestCompileJapaneseRefusesBrokenSources(t *testing.T) {
 		}
 	}
 }
+
+func cangjieSources(t *testing.T) []string {
+	t.Helper()
+	return []string{writeSources(t, map[string]string{
+		"cj3.txt":              "encode=UTF-8\nlen=6\n\n[DATA]\na      日\na      曰\nhi     么\nhi     鬼\nxhi    鬼\nhkr    呑\nzxaa   　\nzcaa   あ\nqqqqq  𪚥\n",
+		"Cangjie5_TC.txt":      "標註：\n[O] 官方編碼\n漢字\t倉頡碼\t標註\n------\n日\ta\n曰\ta\n么\thi\n鬼\thui\t[O]\n𪚥\tqqqqq\n呑\thkr\n",
+		"Cangjie5_special.txt": "日\ta\n曰\ta\n么\thi\n鬼\thui\n呑\thkr\n吞\tmkr\n",
+	}), writeSources(t, map[string]string{
+		"phrase.occ":   "鬼 1093\n日 9000\n吞 300\n么 83\n鬼日 5\n曰 0\n",
+		"BPMFBase.txt": "曰 ㄩㄝ yue1 m, big5\n呑 ㄊㄨㄣ tun1 wjp utf8\n",
+	})}
+}
+
+func TestCompileCangjie(t *testing.T) {
+	data, summary, err := compileCangjie(cangjieSources(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seven of the tables, and the eight that get a code of Windows
+	if !strings.HasPrefix(summary, "cangjie: 15 characters") {
+		t.Errorf("summary %q", summary)
+	}
+	lines := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if code, rest, found := strings.Cut(line, "\t"); found {
+			lines[code] = rest
+		} else if strings.HasPrefix(line, "=") {
+			lines["="] = line[1:]
+		}
+	}
+	for code, want := range map[string]string{
+		"=":     "日鬼吞么曰", // by count, the ones of Big5 without one last
+		"a":     "日曰",    // the same in both generations
+		"hi":    "么鬼\t么", // as the table has them, not by count
+		"hui":   "\t鬼",   // only in the fifth
+		"xhi":   "鬼\t",
+		"hkr":   "吞呑\t呑", // the code of Windows, before the rarer character
+		"yhhqm": "產\t",
+		"zxaa":  "　\t",
+		"zcaa":  "あ\t",
+	} {
+		if lines[code] != want {
+			t.Errorf("%s: %q, want %q", code, lines[code], want)
+		}
+	}
+	if _, found := lines["qqqqq"]; found {
+		t.Error("a character computers cannot show was kept")
+	}
+}
+
+func TestCompileCangjieRefuses(t *testing.T) {
+	for name, change := range map[string]struct{ file, text string }{
+		"no data":            {"cj3.txt", "a      日\n"},
+		"no character":       {"cj3.txt", "[DATA]\na\n"},
+		"two characters":     {"cj3.txt", "[DATA]\na 日月\n"},
+		"long code":          {"cj3.txt", "[DATA]\nabcdef 日\n"},
+		"empty table":        {"Cangjie5_TC.txt", ""},
+		"code in uppercase":  {"Cangjie5_TC.txt", "日\tA\n"},
+		"no list of special": {"Cangjie5_special.txt", ""},
+	} {
+		folders := cangjieSources(t)
+		if err := os.WriteFile(filepath.Join(folders[0], change.file), []byte(change.text), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := compileCangjie(folders); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+	if _, _, err := compileCangjie([]string{t.TempDir(), t.TempDir()}); err == nil {
+		t.Error("expected an error without sources")
+	}
+}
+
+func TestCompileKorean(t *testing.T) {
+	folder := writeSources(t, map[string]string{"hanja.txt": "# Copyright\n\nㄷ자집:ㄷ字집:\n한:韓:나라 이름 한, 한나라 한\n한:漢:한수 한\n한:\U00020000:드문 한\n한:\uf9d6:\n" +
+		"한국:寒國:\n한국:韓國:대한민국\n한국:寒國:\n강한자리:强한자리:\n가격:價格:\n두글자:二字:\n"})
+	data, summary, err := compileKorean(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary != "korean: 3 readings, 5 ways to write them" {
+		t.Errorf("summary %q", summary)
+	}
+	_, lines, _ := strings.Cut(string(data), "\n")
+	want := "가격\t價格\n한\t韓나라 이름 한, 한나라 한\t漢한수 한\n한국\t韓國\t寒國\n"
+	if lines != want {
+		t.Errorf("got %q, want %q", lines, want)
+	}
+}
+
+func TestCompileKoreanRefuses(t *testing.T) {
+	for name, text := range map[string]string{
+		"no words":        "# nothing\n",
+		"too few fields":  "한:韓\n",
+		"too many fields": "한:韓:a:b\n",
+		"no reading":      ":韓:\n",
+		"a tab":           "한:韓:나라\t이름\n",
+	} {
+		if _, _, err := compileKorean(writeSources(t, map[string]string{"hanja.txt": text})); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+	if _, _, err := compileKorean(t.TempDir()); err == nil {
+		t.Error("expected an error without the source")
+	}
+}

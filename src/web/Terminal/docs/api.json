@@ -82,16 +82,28 @@
         {
           "name": "registerModule",
           "sig": "registerModule(jsonConfigString)",
-          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt, OpenToAll (open to every user without a permission group grant, whatever the Group). Relative paths are resolved against the module folder.",
+          "desc": "Register a WebApp on the desktop from its init.agi (system scope). The JSON maps to ModuleInfo: Name, Desc, Group, IconPath, Version, StartDir, SupportFW / LaunchFWDir, SupportEmb / LaunchEmb, InitFWSize, InitEmbSize, SupportedExt, OpenToAll (open to every user without a permission group grant, whatever the Group), HideInLauncher (left out of the launchers of the desktop and the mobile home). Relative paths are resolved against the module folder.",
           "ret": "bool",
           "since": "1.0",
           "changes": [
             {
               "version": "4.4",
               "note": "Added the OpenToAll field and the group Internals."
+            },
+            {
+              "version": "4.6",
+              "note": "Added the HideInLauncher field."
             }
           ],
           "example": "registerModule(JSON.stringify({\n    Name: \"MyApp\",\n    Desc: \"Example module\",\n    Group: \"Utilities\",\n    IconPath: \"icon.png\",\n    Version: \"1.0\",\n    StartDir: \"index.html\",\n    SupportFW: true,\n    LaunchFWDir: \"index.html\"\n}));"
+        },
+        {
+          "name": "registerExtensionIcon",
+          "sig": "registerExtensionIcon(ext, iconPath)",
+          "desc": "Set the icon the File Manager shows for files with an extension when it cannot draw a thumbnail of them, for example for the project files of a WebApp. Called from init.agi. ext may start with a dot; iconPath is relative to the module folder. The last call for an extension counts. Throws AGIError when one of them is missing.",
+          "ret": "bool",
+          "since": "3.2",
+          "example": "registerExtensionIcon(\".myproj\", \"img/file_icon.png\");"
         },
         {
           "name": "addNightlyTask",
@@ -520,6 +532,14 @@
           "ret": "string (JSON)",
           "since": "3.0",
           "example": "requirelib(\"imagelib\");\nvar exif = JSON.parse(imagelib.getExif(\"user:/img.jpg\"));"
+        },
+        {
+          "name": "imagelib.rawToJPEG",
+          "sig": "imagelib.rawToJPEG(src, dest)",
+          "desc": "Turn a RAW photo (ARW, CR2, DNG, NEF, RAF, ORF) into a full size JPEG. Takes the JPEG the camera put into the file, which is not compressed again; a DNG without a large one is developed. dest must end in .jpg or .jpeg. Throws ImageLibError when src is no supported RAW photo.",
+          "ret": "bool",
+          "since": "3.2",
+          "example": "requirelib(\"imagelib\");\nimagelib.rawToJPEG(\"user:/Photo/DSC0001.arw\", \"user:/Photo/DSC0001.jpg\");"
         },
         {
           "name": "imagelib.renderPreview",

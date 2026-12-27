@@ -1,7 +1,8 @@
 /*
     Japanese IME - keys in, text out
 
-    Types like the Japanese input method of a Mac: letters become kana, and the
+    Types like the Japanese input method of a Mac: letters become kana, or the
+    keys type kana directly as printed on Japanese keyboards, and the
     sentence turns into kanji while typing (live conversion). Space opens the
     choices of a clause, the arrows go to the next clause and with Shift make it
     longer or shorter, Enter finishes. Tab or Down go to the suggestions.
@@ -69,6 +70,7 @@
     Session.prototype.setOptions = function (options) {
         options = options || {};
         this.options = {
+            kana: options.input === "kana",
             live: options.live !== false,
             predictions: options.predictions !== false,
             fullWidth: options.fullWidth !== false,
@@ -171,6 +173,22 @@
     Session.prototype.typeLiteral = function (char, typed) {
         this.finishPending();
         this.insert([{ text: char, typed: typed || char, literal: char !== "ー" }]);
+        if (this.cursor === this.units.length) {
+            this.kanaView = false;
+        }
+        this.refresh();
+    };
+
+    //A key with a kana on it. ゛ and ゜ change the kana before them.
+    Session.prototype.typeKana = function (kana, k) {
+        this.finishPending();
+        var last = this.units[this.cursor - 1], typed = k.char.toLowerCase();
+        var changed = /[゛゜]/.test(kana) && last && !last.literal ? Kana.voiced(last.text, kana) : "";
+        if (changed) {
+            this.units[this.cursor - 1] = { text: changed, typed: last.typed + typed };
+        } else {
+            this.insert([{ text: kana, typed: typed, literal: /[゛゜「」、。・]/.test(kana) }]);
+        }
         if (this.cursor === this.units.length) {
             this.kanaView = false;
         }
@@ -385,6 +403,12 @@
         if (this.direct || k.kind === "shift" || k.kind === "modifier") {
             return {};
         }
+        //The digits choose while there is a list to choose from
+        var picking = this.focused || (this.clauses && this.list.items.length > 0);
+        var kana = this.options.kana && !(picking && k.kind === "digit") ? Kana.keyOf(k) : "";
+        if (kana) {
+            return this.kanaKey(kana, k);
+        }
         if (!this.composing()) {
             return this.idleKey(k);
         }
@@ -397,6 +421,16 @@
             return {};
         }
         return this.clauses ? this.clauseKey(k) : this.typingKey(k);
+    };
+
+    Session.prototype.kanaKey = function (kana, k) {
+        var text = this.clauses ? this.finish() : "";
+        if (!this.composing() && /[「」、。・]/.test(kana)) {
+            this.left = 0;
+            return { eat: true, commit: text + kana };
+        }
+        this.typeKana(kana, k);
+        return { eat: true, commit: text };
     };
 
     Session.prototype.idleKey = function (k) {

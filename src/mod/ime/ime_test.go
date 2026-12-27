@@ -92,41 +92,121 @@ func TestMethods(t *testing.T) {
 	write("Huge", `{"id": "`+strings.Repeat("x", maxManifestSize)+`"}`)
 	modules := []Module{}
 	for _, app := range []string{"B", "A", "Keyboard", "Broken", "Copy", "Huge", "Missing", "../B", "..", "B/..", ""} {
-		modules = append(modules, Module{Name: app, Folder: "web/" + app, Version: "1.0", Icon: app + ".svg"})
+		modules = append(modules, Module{Name: app, Folder: "web/" + app, Version: "1.0", Icon: app + ".svg", Page: app + "/index.html"})
 	}
 	modules = append(modules, Module{Name: "A subservice", Folder: "subservice/B"}, Module{Name: "Built in"})
 	got := []string{}
 	for _, method := range m.Methods(modules) {
-		got = append(got, method.ID+" "+method.Folder+" "+method.Version+" "+method.Icon)
+		got = append(got, method.ID+" "+method.Folder+" "+method.Version+" "+method.Icon+" "+method.Page)
 	}
-	if want := []string{"other A 1.0 A.svg", "test B 1.0 B.svg"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"other A 1.0 A.svg A/index.html", "test B 1.0 B.svg B/index.html"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Methods() = %v, want %v", got, want)
 	}
 }
 
-// The input methods that come with ArozOS must be complete.
+// A folder with several web apps lists their input methods in one ime.json.
+func TestMethodsOfOneFolder(t *testing.T) {
+	m, folder := newTestManager(t)
+	second := strings.Replace(strings.Replace(goodManifest, `"test"`, `"second"`, 1), "Test IME", "Second IME", 1)
+	if err := os.MkdirAll(filepath.Join(folder, "Two"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "Two", ManifestFile), []byte(" ["+goodManifest+","+second+"]"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	module := func(name, page string) Module {
+		return Module{Name: name, Folder: "web/Two", Page: "Two/" + page}
+	}
+	cases := []struct {
+		name    string
+		modules []Module
+		want    []string
+	}{
+		{"both", []Module{module("Test IME", "a.html"), module("Second IME", "b.html")}, []string{"second Two/b.html", "test Two/a.html"}},
+		{"one switched off", []Module{module("Second IME", "b.html")}, []string{"second Two/b.html"}},
+		{"not in the list", []Module{module("Third IME", "c.html")}, []string{}},
+	}
+	for _, c := range cases {
+		got := []string{}
+		for _, method := range m.Methods(c.modules) {
+			got = append(got, method.ID+" "+method.Page)
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: Methods() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestParseMethods(t *testing.T) {
+	cases := []struct {
+		name, content string
+		want          int // 0 for an error
+	}{
+		{"one", goodManifest, 1},
+		{"a list", "[" + goodManifest + "," + goodManifest + "]", 2},
+		{"empty list", "[]", 0},
+		{"one of them broken", "[" + goodManifest + ", {}]", 0},
+		{"unfinished list", "[" + goodManifest, 0},
+		{"nothing", "", 0},
+	}
+	for _, c := range cases {
+		methods, err := ParseMethods([]byte(c.content))
+		if (err == nil) != (c.want > 0) || len(methods) != c.want {
+			t.Errorf("%s: %d methods, err %v, want %d", c.name, len(methods), err, c.want)
+		}
+	}
+}
+
+// The input methods that come with ArozOS must be complete, and their web apps
+// open from System Settings only.
 func TestShippedMethods(t *testing.T) {
 	web := filepath.Join("..", "..", "web")
-	for _, folder := range []string{"JyutpingIME", "ZhuyinIME", "JapaneseIME"} {
+	ids := map[string]string{}
+	for _, folder := range []string{"JyutpingIME", "ZhuyinIME", "JapaneseIME", "CangjieIME", "KoreanIME"} {
 		content, err := os.ReadFile(filepath.Join(web, folder, ManifestFile))
 		if err != nil {
 			t.Errorf("%s: %v", folder, err)
 			continue
 		}
-		method, err := ParseMethod(content)
+		methods, err := ParseMethods(content)
 		if err != nil {
 			t.Errorf("%s: %v", folder, err)
 			continue
 		}
-		for _, script := range method.Scripts {
-			if _, err := os.Stat(filepath.Join(web, folder, filepath.FromSlash(script))); err != nil {
-				t.Errorf("%s: %v", folder, err)
-			}
+		register, err := os.ReadFile(filepath.Join(web, folder, "init.agi"))
+		if err != nil {
+			t.Errorf("%s: %v", folder, err)
 		}
-		for _, option := range method.Options {
-			for _, language := range []string{"en-us", "zh-tw", "zh-hk", "zh-cn", "ja-jp", "ko-kr"} {
-				if option.Label[language] == "" {
-					t.Errorf("%s: option %s has no %s label", folder, option.ID, language)
+		if !strings.Contains(string(register), "HideInLauncher: true") {
+			t.Errorf("%s: shows up in the launchers", folder)
+		}
+		for _, method := range methods {
+			if ids[method.ID] != "" {
+				t.Errorf("%s: %s has the id %s too", folder, ids[method.ID], method.ID)
+			}
+			ids[method.ID] = folder
+			if !strings.Contains(string(register), `"`+method.Name+`"`) {
+				t.Errorf("%s: init.agi registers no %q", folder, method.Name)
+			}
+			for _, script := range method.Scripts {
+				if _, err := os.Stat(filepath.Join(web, folder, filepath.FromSlash(script))); err != nil {
+					t.Errorf("%s: %v", folder, err)
+				}
+			}
+			for _, option := range method.Options {
+				texts := []map[string]string{option.Label}
+				if option.Desc != nil {
+					texts = append(texts, option.Desc)
+				}
+				for _, choice := range option.Choices {
+					texts = append(texts, choice.Label)
+				}
+				for _, language := range []string{"en-us", "zh-tw", "zh-hk", "zh-cn", "ja-jp", "ko-kr"} {
+					for _, text := range texts {
+						if text[language] == "" {
+							t.Errorf("%s: option %s of %s has a text without %s", folder, option.ID, method.ID, language)
+						}
+					}
 				}
 			}
 		}
