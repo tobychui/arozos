@@ -44,6 +44,7 @@ type agentsHost struct {
 	admin    bool
 	readPage func(url string, local bool) (*webpage.Page, error) // stands in for the web
 	fetch    func(options obj) (obj, error)                      // the same for http.request
+	models   string                                              // the endpoint's list of models, "" for none
 	mu       sync.Mutex
 	replies  []func(w http.ResponseWriter)
 	requests []map[string]interface{} // what the endpoint was asked
@@ -71,6 +72,14 @@ func newAgentsHost(t *testing.T, replies ...func(w http.ResponseWriter)) *agents
 		}},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // questions about the models
+			if h.models == "" || !strings.HasSuffix(r.URL.Path, "/models") {
+				http.NotFound(w, r)
+				return
+			}
+			io.WriteString(w, h.models)
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		req := map[string]interface{}{}
 		json.Unmarshal(body, &req)

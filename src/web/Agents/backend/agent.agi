@@ -32,6 +32,8 @@ includes("lib/web.js");
 includes("lib/search.js");
 includes("lib/convert.js");
 includes("lib/prompt.js");
+includes("lib/contexts.js");
+includes("lib/compact.js");
 includes("lib/access.js");
 includes("lib/agent.js");
 

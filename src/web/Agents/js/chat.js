@@ -4,7 +4,7 @@
     A Conversation owns its part of the page, its connection and its
     messages. Several can be open, one is shown; the others go on working.
 
-        new Conversation({session: meta | null, private, skills, messages, host})
+        new Conversation({session: meta | null, private, skills, messages, context, host})
 
     host is the app (js/app.js): {changed(conv), saved(conv, meta), terminal(conv, event)}
 */
@@ -17,7 +17,9 @@ function Conversation(o) {
     this.isPrivate = !!o["private"];
     this.skills = o.skills || [];
     this.messages = o.messages || [];
+    this.context = o.context || null;   // how full the model is: {used, size, limit} in tokens
     this.running = false;
+    this.compacting = false;        // the user asked for a summary, not for an answer
     this.asking = 0;                // open approvals
     this.lines = [];                // terminal panel: what was shown
     this.prompt = "~";
@@ -67,6 +69,18 @@ Conversation.prototype.ask = function (text, files, from) {
     this.scroll();
 };
 
+// Sums up the conversation now, instead of when it gets too long
+Conversation.prototype.compact = function () {
+    if (this.running) return false;
+    var options = this.host.options();
+    this.running = this.compacting = this.follow = true;
+    this.waitingNote(T("Summing up the older messages"));
+    this.link.send({type: "compact", model: options.model, effort: options.effort});
+    this.host.changed(this);
+    this.scroll();
+    return true;
+};
+
 Conversation.prototype.stop = function () {
     if (!this.running) return;
     if (this.link.ready) this.link.send({type: "stop"});
@@ -97,8 +111,19 @@ Conversation.prototype.receive = function (m) {
     case "tool-draft": this.live().tool(m); break;
     case "assistant":
         this.dropDraft();
-        this.messages.push(m.message);
+        // the server does not keep an answer that was stopped before it began
+        if (m.message.content || m.message.reasoning || m.message.tool_calls || !m.message.cancelled) this.messages.push(m.message);
         this.addAssistant(m.message, true);
+        break;
+    case "compacting": this.waitingNote(T("Summing up the older messages")); break;
+    case "compacted":
+        this.messages.splice(m.index, 0, m.message);
+        this.renderAll();
+        if (!this.compacting) this.waitingNote();
+        break;
+    case "context":
+        this.context = m.context;
+        this.host.context(this);
         break;
     case "tool-start": this.toolStart(m); break;
     case "approval": this.approval(m); break;
@@ -122,7 +147,7 @@ Conversation.prototype.receive = function (m) {
     case "convert": this.convert(m); break;
     case "convert-stop":
     case "run-stop": if (this.scripts[m.id]) this.scripts[m.id].stop(); break;
-    case "notice": this.notice(T(m.text)); break;
+    case "notice": this.notice(T.apply(null, [m.text].concat(m.args || []))); break;
     case "saved":
         this.id = m.session.id;
         this.title = m.session.title;
@@ -154,6 +179,14 @@ Conversation.prototype.finish = function (reason, m) {
     this.running = false;
     this.asking = 0;
     for (var id in this.tools) this.tools[id].abandon();
+    if (this.compacting) {
+        this.compacting = false;
+        this.renderAll();
+        if (reason === "error" || reason === "fatal") this.notice(T(m && m.error || T("Something went wrong")));
+        this.host.changed(this);
+        this.scroll();
+        return;
+    }
     if (reason === "error" || reason === "fatal") this.problem(T(m && m.error || T("Something went wrong")));
     else if (reason === "limit") this.notice(T("Paused after %1 steps. Say \"go on\" to continue.", m.steps));
     else if (reason === "stopped") this.notice(T("Stopped"));
@@ -170,12 +203,19 @@ Conversation.prototype.scroll = function () {
 };
 
 Conversation.prototype.renderAll = function () {
-    var self = this;
+    var self = this, top = this.node.scrollTop;
     clear(this.list);
-    this.block = null;
+    this.block = this.waiting = this.draftStep = null;
     this.tools = {};
     this.messages.forEach(function (m, i) {
-        if (m.role === "user") {
+        if (m.role === "summary") {
+            // between two turns, or in the middle of the agent's work
+            var next = self.messages[i + 1];
+            if (next ? next.role === "assistant" : self.running && !self.compacting) { self.add(summaryBox(m)); return; }
+            if (self.block) self.block.appendChild(self.footer(i));
+            self.block = null;
+            self.list.appendChild(summaryBox(m));
+        } else if (m.role === "user") {
             if (self.block) self.block.appendChild(self.footer(i));
             self.addUser(m, i);
         } else if (m.role === "assistant") {
@@ -191,7 +231,15 @@ Conversation.prototype.renderAll = function () {
     });
     if (this.block && !this.running) this.block.appendChild(this.footer());
     for (var id in this.tools) this.tools[id].abandon();
+    if (!this.follow) this.node.scrollTop = top;
 };
+
+function summaryBox(m) {
+    return el("details.summary", null, [
+        el("summary", null, [icon("compact"), el("span", null, m.before && m.after ? T("Older messages were summed up: %1 tokens became %2", formatCount(m.before), formatCount(m.after)) : T("Older messages were summed up")), icon("chevron")]),
+        el("div.summary-text", null, [el("p.hint", null, T("The model sees these notes in place of everything above.")), Markdown.render(m.content)])
+    ]);
+}
 
 // The agent's side of a turn: thinking, text and tool cards in order
 Conversation.prototype.agentBlock = function () {
@@ -208,9 +256,9 @@ Conversation.prototype.add = function (node) {
     return node;
 };
 
-Conversation.prototype.waitingNote = function () {
+Conversation.prototype.waitingNote = function (text) {
     this.dropWaiting();
-    this.waiting = el("div.waiting", {role: "status"}, [el("span.dots", null, [el("i"), el("i"), el("i")]), el("span", null, this.link.ready || this.block ? T("Thinking") : T("Starting"))]);
+    this.waiting = el("div.waiting", {role: "status"}, [el("span.dots", null, [el("i"), el("i"), el("i")]), el("span", null, text || (this.link.ready || this.block ? T("Thinking") : T("Starting")))]);
     this.agentBlock().appendChild(this.waiting);
 };
 

@@ -18,6 +18,9 @@ LM Studio, OpenAI with its Codex models, or Anthropic).
 - **Ready-made skills** (`skills/`): documents to PDF and other formats, video
   and audio with ffmpeg, photos, text in pictures, shortcuts to JSON, tidying a
   folder. `convert_document` and `skill_run` are the tools behind them.
+- **Long chats** are compacted: before a chat gets too long for the model, its
+  older messages are summed up. The ring beside the model name shows how full
+  the model is, and its menu compacts at once.
 - **System settings**: `settings_docs`, `settings_read`, `settings_change` and
   `settings_open` (a button to a page of System Settings), see below.
 - **Permission**: *Ask first* looks around freely and asks before a change
@@ -57,7 +60,8 @@ backend/lib/          agent (the loop), tools, mcp (client), prompt,
                       approval, guard (private chats), store, access,
                       settings (what the settings tools can do), web
                       (web_fetch), search (web_search), convert (which Office
-                      app reads and writes what)
+                      app reads and writes what), compact (summing up long
+                      chats), contexts (how much each model takes in)
 skills/<name>/        the skills that come with the app
 ```
 
@@ -94,6 +98,24 @@ to `user:/Desktop/Agents/`.
   equal ones answered from memory. A page a search has found may be opened
   without asking, unless it is in the user's own network. Settings can switch
   the search off.
+- **Compacting** (`lib/compact.js`, `makeRoom` in `lib/agent.js`) happens
+  before the model is asked, also in the middle of its work, once the messages
+  reach 80% of what the model takes in, or the size in Settings (at most 90%).
+  The model writes notes of the older messages, and the newest quarter is sent
+  as it is. The notes are a message with the role `summary` in the chat and
+  everything before it stays there, so the user can still read it all and edit
+  a message above a summary, which then no longer counts. A later summary
+  starts from the notes of the one before. If the model cannot write any,
+  old results of tools are left out instead. When a server refuses a request
+  as too long, the chat is compacted and sent again, and the size the error
+  names is remembered as long as the chat is open.
+- **Context sizes**: what the user entered in Settings, else what the AI server
+  says (`llm.contextSize`), else the table in `lib/contexts.js`, else 64,000.
+  The server comes before the table because it may load a model with less room
+  than the model has, as Ollama does; what it leaves out then is lost without
+  an error. The table is from models.dev: add new models by the beginning of
+  their name, without the vendor. A number there is what goes in, not the sum
+  with the answer.
 - **convert_document** runs in the user's browser, since the PDFs of Docs and
   Slides are drawn there: `js/convert.js` loads the editor with
   `?job=convert` (`Office/common/CONTRACT.md`) and stops after five minutes.
@@ -147,5 +169,5 @@ checks that the locale file is complete (`agi.agents_locale_test.go`) and that
 the settings tools ask when they should, keep what they do not change, and only
 use addresses the server has (`agi.agents_settings_test.go`), and that web_fetch
 asks about the right sites (`agi.agents_web_test.go`), that the search follows
-its limits (`agi.agents_search_test.go`), and what the ready-made skills do
-(`agi.agents_skills_test.go`).
+its limits (`agi.agents_search_test.go`), what the ready-made skills do
+(`agi.agents_skills_test.go`), and that long chats are compacted without losing anything (`agi.agents_compact_test.go`).

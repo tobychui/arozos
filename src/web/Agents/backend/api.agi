@@ -46,6 +46,12 @@ includes("lib/store.js");
             };
         },
         models: function () { return {models: models()}; },
+        // how much a model takes in, and who says so
+        context: function () {
+            requirelib("llm");
+            includes("lib/contexts.js");
+            return {context: AgentContexts.ask(llm, AgentStore.line(req.model, 200) || llm.models()["default"] || "")};
+        },
         ticket: function () { return {ticket: AgentAccess.newTicket()}; },
         "upload-folder": function () { return {folder: store.uploadFolder(req["private"] === true)}; },
 

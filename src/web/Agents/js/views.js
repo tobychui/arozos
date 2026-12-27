@@ -142,11 +142,43 @@ var Views = (function () {
     function settings() {
         var s = App.settings, body = page(T("Settings"));
         function save(change) {
-            return api("save-settings", {settings: change}).then(function (r) { App.setSettings(r.settings); s = r.settings; });
+            return api("save-settings", {settings: change}).then(function (r) { App.setSettings(r.settings); s = r.settings; if ("model" in change) sizes(); });
+        }
+        // a number that may be left out
+        function amount(value, least, step, hint, change) {
+            var box = el("input", {type: "number", min: least, step: step, value: value || "", placeholder: hint, onchange: function () {
+                var n = parseInt(box.value, 10);
+                save(change(n > 0 ? n : null)).then(function () { toast(T("Saved")); sizes(); }).catch(failed);
+            }});
+            return box;
         }
         function choice(key, options, get) {
             return el("select", {onchange: function () { var c = {}; c[key] = get ? get(this.value) : this.value; save(c).catch(failed); }},
                 options.map(function (o) { return el("option", {value: o[0], selected: String(s[key] === null ? "" : s[key]) === String(o[0])}, o[1]); }));
+        }
+        // how much the chosen model takes in, and who says so
+        function modelName() { return s.model || App.models.fallback; }
+        var known = el("small", null, " ");
+        var compactAt = amount(s.compactAt, 4000, 1000, T("Automatic"), function (n) { return {compactAt: n}; });
+        var contextSize = amount(null, 1000, 1000, "", function (n) {
+            var all = Object.assign({}, s.contextSizes);
+            if (n) all[modelName()] = n; else delete all[modelName()];
+            return {contextSizes: all};
+        });
+        function sizes() {
+            var name = modelName();
+            compactAt.value = s.compactAt || "";
+            contextSize.value = s.contextSizes[name] || "";
+            contextSize.disabled = !name;
+            if (!name) return;
+            api("context", {model: name}).then(function (r) {
+                if (name !== modelName()) return;
+                var n = Number(r.context.tokens).toLocaleString();
+                contextSize.placeholder = String(r.context.tokens);
+                known.textContent = r.context.source === "server" ? T("The AI server says %1 has room for %2 tokens. Enter a number to use another one.", name, n) :
+                    r.context.source === "list" ? T("%1 has room for %2 tokens, by the list of the app. Enter a number to use another one.", name, n) :
+                    T("Nobody says how much room %1 has, so %2 tokens are assumed. Enter the number if you know it.", name, n);
+            }).catch(function () { /* the field works without */ });
         }
         var instructions = el("textarea", {value: s.instructions, rows: 6, maxlength: 20000, placeholder: T("For example: answer in Traditional Chinese, and keep photos in user:/Photo by year."),
             onchange: function () { save({instructions: this.value}).then(function () { toast(T("Saved")); }).catch(failed); }});
@@ -165,6 +197,11 @@ var Views = (function () {
             field(T("Theme"), el("select", {onchange: function () { App.setTheme(this.value); }}, [["", T("Same as the desktop")], ["light", T("Light")], ["dark", T("Dark")]].map(function (o) {
                 return el("option", {value: o[0], selected: App.theme === o[0]}, o[1]);
             }))),
+            el("h2", null, T("Long chats")),
+            el("div.field.line", null, [el("span", null, [T("Compact long chats"), el("small", null, T("Before a chat gets too long for the model, its older messages are summed up. You still see all of them."))]),
+                toggle(s.autoCompact, T("Compact long chats"), function (on) { return save({autoCompact: on}); })]),
+            field(T("Compact at (tokens)"), compactAt, T("Empty: at 80% of what the model has room for. Smaller is cheaper and faster, larger remembers more word for word.")),
+            el("label.field", null, [el("span", null, T("Room of the model (tokens)")), contextSize, known]),
             el("h2", null, T("Limits")),
             field(T("Steps before it pauses"), el("input", {type: "number", min: 1, max: 200, value: s.maxSteps, onchange: function () {
                 var box = this;
@@ -176,6 +213,7 @@ var Views = (function () {
             App.admin ? el("h2", null, T("AI server")) : null,
             App.admin ? el("p", null, [T("The address, key and prices are set for the whole server."), " ", el("button.link", {type: "button", onclick: function () { ao_module_openSetting("AInteg", "AI Model"); }}, T("Open AI Model settings"))]) : null
         ].concat(oldChats())));
+        sizes();
     }
 
     // The AI Chat app kept its conversations in this browser
