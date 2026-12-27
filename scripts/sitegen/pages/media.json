@@ -140,13 +140,13 @@
           }
         },
         {
-          "apps": ["pixelstudio"],
-          "title": "Pixel Studio",
+          "apps": ["photostudio"],
+          "title": "Photo Studio",
           "text": {
-            "en": "A layered image editor for PSD and OpenRaster, with a RAW editor for camera files.",
-            "zh-tw": "支援 PSD 與 OpenRaster 的圖層式影像編輯器，另附處理相機檔案的 RAW 編輯器。",
-            "zh-cn": "支持 PSD 与 OpenRaster 的图层式图像编辑器，另附处理相机文件的 RAW 编辑器。",
-            "ja": "PSD と OpenRaster に対応したレイヤー画像エディタ。カメラの RAW ファイル用エディタも。"
+            "en": "A full photo editor for layered PSD files, with a developer for the raw files of cameras.",
+            "zh-tw": "功能完整的相片編輯器，直接處理 PSD 圖層檔案，並可沖洗相機的 RAW 檔。",
+            "zh-cn": "功能完整的照片编辑器，直接处理 PSD 图层文件，并可冲洗相机的 RAW 文件。",
+            "ja": "PSD のレイヤーをそのまま扱える本格的な写真エディタ。カメラの RAW ファイルの現像もできます。"
           }
         },
         {

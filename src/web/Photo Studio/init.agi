@@ -1,0 +1,30 @@
+/*
+	Photo Studio - Layered photo editor with a raw developer for ArozOS
+	Module registration script
+
+	Do not call any user / filepath functions in this script.
+*/
+
+//Create the database table used by backend/prefs.js to store per-user settings
+newDBTableIfNotExists("Photo Studio");
+
+//Register the module. Raw files open in the raw window of the editor first.
+registerModule(JSON.stringify({
+	Name: "Photo Studio",
+	Desc: "Edit layered photos (PSD) and develop raw files",
+	Group: "Media",
+	IconPath: "Photo Studio/img/module_icon.png",
+	Version: "1.0",
+	StartDir: "Photo Studio/index.html",
+	SupportFW: true,
+	LaunchFWDir: "Photo Studio/index.html",
+	SupportEmb: false,
+	InitFWSize: [1280, 820],
+	SupportedExt: [".psd", ".psb", ".ora", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".tga",
+		".arw", ".dng", ".nef", ".nrw", ".cr2", ".cr3", ".orf", ".raf", ".rw2", ".pef", ".srw", ".sr2", ".srf", ".3fr", ".iiq", ".rwl", ".erf", ".mrw"]
+}));
+
+//Icons of the documents the file manager cannot make a thumbnail of
+registerExtensionIcon(".psd", "img/file_icon.png");
+registerExtensionIcon(".psb", "img/file_icon.png");
+registerExtensionIcon(".ora", "img/file_icon.png");

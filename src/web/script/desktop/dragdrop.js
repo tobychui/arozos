@@ -102,8 +102,9 @@ function drop(ev) {
             data:   { stype: _dragType, stext: _mName, spath: _mPath, sicon: _mIcon },
             success: function(data) {
                 if (data.error) { console.log(data.error); return; }
-                // Set position then refresh; filename is <name>.shortcut
-                setIconDesktopLocation(_mName + ".shortcut", _gx, _gy, function() {
+                // Set position then refresh. Use the filename the server wrote:
+                // <name>.shortcut may be an older shortcut to the same app
+                setIconDesktopLocation(data.filename, _gx, _gy, function() {
                     refresh(undefined, false);
                 });
             }

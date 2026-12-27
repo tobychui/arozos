@@ -108,7 +108,7 @@
     "arozcast": { "name": "Arozcast", "icon": "Arozcast/img/module_icon.png" },
     "audiostudio": { "name": "Audio Studio", "icon": "Audio Studio/img/icon.svg" },
     "cinestudio": { "name": "Cine Studio", "icon": "Cine Studio/img/module_icon.png" },
-    "pixelstudio": { "name": "Pixel Studio", "icon": "Pixel Studio/img/module_icon.png" },
+    "photostudio": { "name": "Photo Studio", "icon": "Photo Studio/img/module_icon.png" },
     "camera": { "name": "Camera", "icon": "Camera/img/module_icon.png" },
     "ffmpeg": { "name": "FFmpeg Factory", "icon": "FFmpeg Factory/img/module_icon.svg" },
     "manga": { "name": "Manga", "icon": "Manga/img/module_icon.svg" },

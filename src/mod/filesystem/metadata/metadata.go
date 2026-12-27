@@ -232,7 +232,7 @@ func renderThumbnail(fsh *filesystem.FileSystemHandler, cacheFolder string, rpat
 		//Photoshop file (and its large document format)
 		return generateThumbnailForPSD(fsh, cacheFolder, rpath, generateOnly)
 	case ext == ".ora":
-		//OpenRaster layered image (Pixel Studio, Krita, GIMP, MyPaint)
+		//OpenRaster layered image (Photo Studio, Krita, GIMP, MyPaint)
 		return generateThumbnailForORA(fsh, cacheFolder, rpath, generateOnly)
 	case ext == ".svg":
 		return generateThumbnailForSVG(fsh, cacheFolder, rpath, generateOnly)

@@ -1,7 +1,8 @@
 # Vector Studio
 
-A vector drawing editor for ArozOS. SVG is its own document format; it also
-opens and saves AI and PDF files. Everything runs in the browser. The ArozOS
+A vector drawing editor for ArozOS that opens and saves AI, SVG and PDF
+files. New drawings are saved as AI unless another format is picked
+(`NEW_KIND` in `js/io/formats.js`). Everything runs in the browser. The ArozOS
 backend is only used to read and write files, for preferences
 (`backend/prefs.js`) and for the fonts of the system font library.
 

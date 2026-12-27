@@ -19,6 +19,7 @@
 
 import { newDoc, History, addLayer, walk, find, usable, isWithin, layerOf, make, insert, detach, touch, boundsOf, byOrder, leaves, restore, snapshot } from "../core/model.js";
 import { solid } from "../core/color.js";
+import { NEW_KIND } from "../io/formats.js";
 
 const listeners = {};
 export function on(names, fn) { names.split(" ").forEach(function (n) { (listeners[n] = listeners[n] || []).push(fn); }); }
@@ -58,7 +59,7 @@ let tabId = 1;
 export function addTab(d, file) {
     const t = {
         id: tabId++, doc: d, hist: new History(d), sel: [], pts: new Map(), view: { z: 1, x: 0, y: 0, fresh: true }, iso: null, board: 0, outline: false,
-        layer: d.root.children[d.root.children.length - 1], file: Object.assign({ path: "", name: d.name, kind: "svg", native: true }, file)
+        layer: d.root.children[d.root.children.length - 1], file: Object.assign({ path: "", name: d.name, kind: NEW_KIND, native: true }, file)
     };
     app.tabs.push(t);
     setTab(t);

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,8 +13,10 @@ import (
 
 	"imuslab.com/arozos/mod/database"
 	"imuslab.com/arozos/mod/filesystem"
+	"imuslab.com/arozos/mod/filesystem/abstractions/localfs"
 	"imuslab.com/arozos/mod/filesystem/arozfs"
 	"imuslab.com/arozos/mod/modules"
+	"imuslab.com/arozos/mod/storage"
 	"imuslab.com/arozos/mod/user"
 )
 
@@ -461,5 +464,57 @@ func TestShortcutEndpointsRejectNonShortcutFiles(t *testing.T) {
 				t.Errorf("response = %s, want it to contain %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// homeUsers resolves every request to one user with a home drive
+type homeUsers struct {
+	fakeUsers
+	home *storage.StoragePool
+}
+
+func (f homeUsers) GetUserInfoFromRequest(w http.ResponseWriter, r *http.Request) (*user.User, error) {
+	return &user.User{Username: f.username, HomeDirectories: f.home}, nil
+}
+
+// A second shortcut to the same app gets a numbered file name. The client places
+// it by the returned name, which must leave the first shortcut where it is.
+func TestShortcutCreateReturnsPlaceableFilename(t *testing.T) {
+	s := newTestService(t, "alice", Options{})
+	fsh := &filesystem.FileSystemHandler{
+		UUID:                  "user",
+		Hierarchy:             "user",
+		FileSystemAbstraction: localfs.NewLocalFileSystemAbstraction("user", filepath.ToSlash(t.TempDir())+"/", "user", false),
+	}
+	s.opts.Users = homeUsers{fakeUsers{"alice"}, &storage.StoragePool{Owner: "system", Storages: []*filesystem.FileSystemHandler{fsh}}}
+	s.opts.ResolveVirtualPath = func(vpath string) (*filesystem.FileSystemHandler, string, error) {
+		return fsh, strings.TrimPrefix(vpath, "user:"), nil
+	}
+
+	steps := []struct {
+		name string
+		text string
+		want string
+		x, y string
+	}{
+		{"first", "Vector Studio", "Vector Studio.shortcut", "12", "1"},
+		{"same app again", "Vector Studio", "Vector Studio(1).shortcut", "5", "3"},
+		{"filtered name", "What?", arozfs.FilterIllegalCharInFilename("What?", " ") + ".shortcut", "7", "2"},
+	}
+	for _, step := range steps {
+		body := post(s.handleShortcutCreate, url.Values{"stype": {"app"}, "stext": {step.text}, "spath": {"vector"}, "sicon": {"i.png"}})
+		var created struct{ Filename string }
+		if err := json.Unmarshal([]byte(body), &created); err != nil || created.Filename != step.want {
+			t.Fatalf("%s: response = %s, want filename %q", step.name, body, step.want)
+		}
+		if got := post(s.handleIconLocation, url.Values{"set": {created.Filename}, "x": {step.x}, "y": {step.y}}); got != `"OK"` {
+			t.Fatalf("%s: placing the icon = %s, want OK", step.name, got)
+		}
+	}
+	for _, step := range steps {
+		want := "[" + step.x + "," + step.y + "]"
+		if got := post(s.handleIconLocation, url.Values{"get": {step.want}}); got != want {
+			t.Errorf("%s: position of %q = %s, want %s", step.name, step.want, got, want)
+		}
 	}
 }

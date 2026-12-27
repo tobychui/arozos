@@ -28,7 +28,7 @@ CS.media = {
     },
 
     typeFromExt: function (ext) {
-        if (CS.media.LAYERED_EXTS.indexOf(ext) >= 0) { return "image"; }   //Pixel Studio / Photoshop
+        if (CS.media.LAYERED_EXTS.indexOf(ext) >= 0) { return "image"; }   //Photo Studio
         if (ext === "asproj") { return "audio"; }  //Audio Studio project
         if (CS.VIDEO_EXTS.indexOf(ext) >= 0) { return "video"; }
         if (CS.AUDIO_EXTS.indexOf(ext) >= 0) { return "audio"; }
@@ -42,7 +42,7 @@ CS.media = {
         return "";
     },
 
-    //Layered image documents Pixel Studio writes (imported as their flattened image)
+    //Layered image documents Photo Studio writes (imported as their flattened image)
     LAYERED_EXTS: ["psd", "psb", "ora"],
 
     acceptedExts: function () {
@@ -185,8 +185,8 @@ CS.media = {
 
     /* ---------- layered images (.psd / .psb / .ora) ---------- */
 
-    //Pixel Studio's document worker reads just the flattened image a
-    //Photoshop or OpenRaster file carries (no layer decoding)
+    //layered.worker.js reads just the flattened image a PSD or OpenRaster
+    //file carries (no layer decoding)
     layeredWorker: null,
     layeredSeq: 0,
     layeredPending: {},
@@ -194,7 +194,7 @@ CS.media = {
     readLayeredComposite: function (buffer, format) {
         var m = CS.media;
         if (!m.layeredWorker) {
-            m.layeredWorker = new Worker("../Pixel Studio/js/docio.worker.js");
+            m.layeredWorker = new Worker("js/layered.worker.js");
             m.layeredWorker.onmessage = function (e) {
                 var msg = e.data;
                 var p = m.layeredPending[msg.id];
@@ -206,7 +206,7 @@ CS.media = {
         return new Promise(function (resolve, reject) {
             var id = ++m.layeredSeq;
             m.layeredPending[id] = { resolve: resolve, reject: reject };
-            m.layeredWorker.postMessage({ id: id, op: "readComposite", format: format, buffer: buffer }, [buffer]);
+            m.layeredWorker.postMessage({ id: id, format: format, buffer: buffer }, [buffer]);
         });
     },
 

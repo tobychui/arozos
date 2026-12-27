@@ -11,7 +11,7 @@
 import { app, emit, addTab, setTab, dropTab, blank, T, keepPrefs, add, setSel, commit, create, doc, sel, sorted } from "./state.js";
 import { el, form, dialog, message, toast, busy, select, numField, fmt } from "./ui.js";
 import { toDoc, stage, fitBoard, fitAll } from "./stage.js";
-import { openBytes, saveBytes, kindOf, extOf, baseOf, FORMATS, OPEN_EXT, PLACE_EXT } from "../io/formats.js";
+import { openBytes, saveBytes, kindOf, extOf, baseOf, FORMATS, NEW_KIND, OPEN_EXT, PLACE_EXT } from "../io/formats.js";
 import { writeSvg } from "../io/svgout.js";
 import { readSvg, MISSING } from "../io/svgin.js";
 import { openEnv, saveEnv, readyFonts, toDataUrl, drawSvg, canvasBlob, loadImage, outlines } from "./env.js";
@@ -123,7 +123,7 @@ export async function openPath(path, name) {
 // a picture opened directly becomes a new document of its size
 async function openPicture(bytes, name) {
     const href = await pictureUrl(bytes), i = await loadImage(href), w = i.naturalWidth, h = i.naturalHeight;
-    const t = addTab(blank({ name: baseOf(name), width: w, height: h }), { name: baseOf(name) + ".svg" });
+    const t = addTab(blank({ name: baseOf(name), width: w, height: h }), { name: baseOf(name) + FORMATS[NEW_KIND].ext });
     add(create("image", { href: href, w: w, h: h, m: [1, 0, 0, 1, 0, 0] }));
     commit(T("Open"));
     fitBoard(0);
@@ -267,16 +267,16 @@ export async function save() {
     return write(t, { path: t.file.path, name: t.file.name, kind: kind, reason: "save" });
 }
 async function nameFor(t, copy) {
-    const k = kindFor(t.file.name), base = baseOf(t.file.name), name = base + (copy ? " " + T("copy") : "") + (k ? extOf(t.file.name) : ".svg");
+    const k = kindFor(t.file.name), base = baseOf(t.file.name), name = base + (copy ? " " + T("copy") : "") + (k ? extOf(t.file.name) : FORMATS[NEW_KIND].ext);
     if (inAroz()) {
         const l = await pick("new", false, { defaultName: name, force_path_overwrite: !t.file.path });
         if (!l.length) { return null; }
         let f = l[0].filename, p = l[0].filepath;
-        if (!kindFor(f)) { f += ".svg"; p += ".svg"; }
+        if (!kindFor(f)) { f += FORMATS[NEW_KIND].ext; p += FORMATS[NEW_KIND].ext; }
         return { name: f, path: p, kind: kindFor(f) };
     }
     return new Promise(function (ok) {
-        form(T("Save As"), [{ key: "n", label: T("Name"), type: "text", value: base }, { key: "k", label: T("Format"), type: "select", value: k || "svg", options: ["svg", "svgz", "ai", "pdf"].map(function (q) { return [q, FORMATS[q].label + " (*" + FORMATS[q].ext + ")"]; }) }], function (v) { ok({ name: baseOf(v.n.replace(/[\\/:*?"<>|]/g, "_") + ".x") + FORMATS[v.k].ext, path: "", kind: v.k }); }, { cancel: function () { ok(null); }, ok: T("Save") });
+        form(T("Save As"), [{ key: "n", label: T("Name"), type: "text", value: base }, { key: "k", label: T("Format"), type: "select", value: k || NEW_KIND, options: ["ai", "svg", "svgz", "pdf"].map(function (q) { return [q, FORMATS[q].label + " (*" + FORMATS[q].ext + ")"]; }) }], function (v) { ok({ name: baseOf(v.n.replace(/[\\/:*?"<>|]/g, "_") + ".x") + FORMATS[v.k].ext, path: "", kind: v.k }); }, { cancel: function () { ok(null); }, ok: T("Save") });
     });
 }
 export async function saveAs() { const t = app.tab; if (!t) { return false; } stopTyping(); const f = await nameFor(t, false); return f ? write(t, Object.assign(f, { reason: "as" })) : false; }
@@ -518,7 +518,7 @@ export function newDialog() {
     dialog({ title: T("New Document"), body: box, buttons: [{ label: T("Cancel"), cancel: true }, { label: T("Create"), main: true, run: function () { app.prefs.newDoc = { size: v.size, w: v.w, h: v.h, units: v.units, n: v.n }; keepPrefs(); newDocument({ name: v.name.trim() || title(T("Untitled")), units: v.units, width: v.w, height: v.h, count: v.n }); } }] });
 }
 export function newDocument(o) {
-    const n = (o && o.name) || title(T("Untitled")), t = addTab(blank(Object.assign({ width: 210 * UNITS.mm, height: 297 * UNITS.mm, units: "mm" }, o, { name: n })), { name: n + ".svg" });
+    const n = (o && o.name) || title(T("Untitled")), t = addTab(blank(Object.assign({ width: 210 * UNITS.mm, height: 297 * UNITS.mm, units: "mm" }, o, { name: n })), { name: n + FORMATS[NEW_KIND].ext });
     if (o && o.count > 1) { fitAll(); } else { fitBoard(0); }
     return t;
 }

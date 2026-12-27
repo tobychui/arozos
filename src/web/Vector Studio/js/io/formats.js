@@ -21,6 +21,8 @@ export const FORMATS = {
     jpg: { label: "JPEG", ext: ".jpg", mime: "image/jpeg" },
     webp: { label: "WebP", ext: ".webp", mime: "image/webp" }
 };
+// what a drawing without a file is saved as
+export const NEW_KIND = "ai";
 export const OPEN_EXT = [".svg", ".svgz", ".ai", ".pdf", ".eps"];
 export const PLACE_EXT = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".svgz", ".ai", ".pdf", ".eps"];
 

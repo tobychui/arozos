@@ -198,7 +198,7 @@
         "ja": "毎日使うアプリが、<br>最初からそろっています。"
       },
       "apps": ["docs", "sheets", "slides", "pdfviewer", "mail", "calendar", "reminders", "notes",
-               "musicify", "movie", "photo", "camera", "audiostudio", "cinestudio", "pixelstudio", "paint",
+               "musicify", "movie", "photo", "camera", "audiostudio", "cinestudio", "photostudio", "paint",
                "agents", "codestudio", "gitapp", "terminal", "modeler", "gerber", "viewer3d",
                "chatspace", "meetroom", "webbuilder", "clock", "calculator", "otp", "browser", "blocky"],
       "note": {

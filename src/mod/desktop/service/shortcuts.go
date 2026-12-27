@@ -137,7 +137,11 @@ func (s *Service) handleShortcutCreate(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
-	utils.SendOK(w)
+
+	//The name may differ from the requested one (filtered or numbered), so tell
+	//the client which file to place on the desktop
+	js, _ := json.Marshal(map[string]string{"filename": filepath.Base(shortcutFilename)})
+	utils.SendJSONResponse(w, string(js))
 }
 
 // resolveShortcutFile checks the vpath points to an existing .shortcut file the user may access
