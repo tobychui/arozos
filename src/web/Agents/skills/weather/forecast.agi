@@ -1,0 +1,139 @@
+/*
+    The weather of a place, from Open-Meteo (open-meteo.com, no key needed)
+
+    ARGS: {place | latitude + longitude, days, hours, units, air, language}
+*/
+(function () {
+    requirelib("http");
+    var CODES = {
+        0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fog", 48: "freezing fog",
+        51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "light freezing drizzle", 57: "freezing drizzle",
+        61: "light rain", 63: "rain", 65: "heavy rain", 66: "light freezing rain", 67: "freezing rain",
+        71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains", 80: "light showers", 81: "showers", 82: "violent showers",
+        85: "light snow showers", 86: "snow showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with heavy hail"
+    };
+    var WINDS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var imperial = /^imp/i.test(ARGS.units || "");
+    var U = imperial ? {t: "\u00b0F", wind: " mph", rain: " in"} : {t: "\u00b0C", wind: " km/h", rain: " mm"};
+
+    function number(v, from, to, otherwise) {
+        v = v === undefined || v === null || v === "" ? NaN : Number(v);
+        return isFinite(v) ? Math.max(from, Math.min(to, Math.floor(v))) : otherwise;
+    }
+
+    function get(url) {
+        var r = http.request({url: url, method: "GET", headers: {"Accept": "application/json"}, timeout: 20}), body = null;
+        try { body = JSON.parse(r.body); } catch (e) { /* reported below */ }
+        if (!r.ok || !body) throw new Error("Open-Meteo answered with status " + r.status + (body && body.reason ? ": " + body.reason : ""));
+        return body;
+    }
+
+    function plain(s) { return String(s || "").split(" or ")[0].trim(); }
+
+    // Short names must match as a whole there, and the towns of East Asia are
+    // listed with what they are: "Tokyo" in kanji only as the metropolis, the
+    // Taiwanese Kaohsiung as a city next to a village that has the bare name
+    function spellings(name) {
+        var plainName = name.replace(/\u81fa/g, "\u53f0"), out = [name], ends = [];
+        if (/^[\u4e00-\u9fff]{2,4}$/.test(name) && !/[\u5e02\u90fd\u7e23\u53bf]$/.test(name)) ends = ["\u5e02"].concat(name === "\u6771\u4eac" ? ["\u90fd"] : []);
+        else if (/^[\uac00-\ud7a3]{2,3}$/.test(name) && !/[\uc2dc\uad70]$/.test(name)) ends = ["\uc2dc", "\ud2b9\ubcc4\uc2dc", "\uad11\uc5ed\uc2dc"];
+        if (plainName !== name) out.push(plainName);
+        return out.concat(ends.map(function (s) { return plainName + s; }));
+    }
+
+    function search(name, language) {
+        var seen = {}, all = [], names = spellings(name);
+        names.forEach(function (n) {
+            (get("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(n) + "&count=10&language=" + language + "&format=json").results || []).forEach(function (r) {
+                if (!seen["#" + r.id]) { seen["#" + r.id] = true; all.push(r); }
+            });
+        });
+        return names.length < 2 ? all : all.sort(function (a, b) { return (b.population || 0) - (a.population || 0); });
+    }
+
+    // "Taipei, Taiwan": the service searches for the name only
+    function find(text) {
+        var parts = String(text).split(/[,\uff0c\u3001]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!parts.length) throw new Error("place is the name of a town, or give latitude and longitude");
+        var language = /^[a-z]{2}/i.test(ARGS.language || "") ? String(ARGS.language).substring(0, 2).toLowerCase() : "en";
+        var list = search(parts[0].substring(0, 80), language);
+        var rest = parts.slice(1).map(function (s) { return s.toLowerCase(); });
+        var fits = list.filter(function (r) {
+            var all = [r.admin1, r.admin2, r.admin3, r.country].join("\n").toLowerCase(), code = String(r.country_code || "").toLowerCase();
+            return rest.every(function (s) { return all.indexOf(s) >= 0 || code === s; });
+        });
+        if (!list.length) throw new Error("no place named \"" + parts[0] + "\" was found. Try its English name, or a larger town nearby.");
+        if (!fits.length) throw new Error("none of the places named \"" + parts[0] + "\" is in " + parts.slice(1).join(", ") + ". There is: " + list.map(label).join("; "));
+        return fits;
+    }
+
+    function label(r) {
+        var out = [plain(r.name)];
+        [r.admin1, r.country].forEach(function (s) { s = plain(s); if (s && out.indexOf(s) < 0) out.push(s); });
+        return out.join(", ");
+    }
+
+    function show(v, unit, digits) { return typeof v === "number" ? v.toFixed(digits || 0).replace(/^-(0(\.0+)?)$/, "$1") + (unit || "") : "-"; }
+    function sky(code) { return CODES[code] || "-"; }
+    function wind(speed, gusts, from) { return show(speed, U.wind) + (typeof from === "number" ? " from " + WINDS[Math.round(from / 45) % 8] : "") + (typeof gusts === "number" ? ", gusts " + show(gusts) : ""); }
+    function rain(sum, chance) { return show(sum, U.rain, imperial ? 2 : 1) + (typeof chance === "number" ? " (" + chance + "%)" : ""); }
+    function weekday(date) { return WEEK[new Date(date + "T00:00:00Z").getUTCDay()] + " " + date; }
+    function clock(time) { return String(time || "-").replace(/^.*T/, ""); }
+
+    var lat = Number(ARGS.latitude), lon = Number(ARGS.longitude), found = [], name;
+    if (ARGS.latitude !== undefined && ARGS.longitude !== undefined && ARGS.latitude !== "" && ARGS.longitude !== "") {
+        if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error("latitude goes from -90 to 90 and longitude from -180 to 180");
+        name = "At " + lat.toFixed(2) + ", " + lon.toFixed(2);
+    } else {
+        found = find(ARGS.place || "");
+        lat = found[0].latitude;
+        lon = found[0].longitude;
+        name = label(found[0]);
+    }
+
+    // two decimals are about a kilometre, and all the service gets to know
+    var at = "?latitude=" + lat.toFixed(2) + "&longitude=" + lon.toFixed(2), days = number(ARGS.days, 1, 16, 3), hours = number(ARGS.hours, 0, 72, 0);
+    var w = get("https://api.open-meteo.com/v1/forecast" + at +
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m" +
+        (hours ? "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m" : "") +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset" +
+        "&timezone=auto&forecast_days=" + Math.max(days, Math.min(16, Math.ceil(hours / 24) + 1)) +
+        (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch" : ""));
+    if (!w.current || !w.daily || !w.daily.time) throw new Error("Open-Meteo sent no forecast for this place");
+
+    var c = w.current, d = w.daily, out = [], i;
+    out.push(name + " (time zone " + (w.timezone || "unknown") + ")");
+    // towns only, not the airport or the station of the same one
+    var others = found.slice(1).filter(function (r) { return !r.feature_code || /^(PPL|PCL|ADM)/.test(r.feature_code); }).map(label).filter(function (s, i, all) { return s !== name && all.indexOf(s) === i; });
+    if (others.length) out.push("Other places of this name: " + others.slice(0, 5).join("; "));
+    out.push("", "Now, " + weekday(String(c.time).split("T")[0]) + " " + clock(c.time) + ": " + sky(c.weather_code) + ", " + show(c.temperature_2m, U.t) + ", feels like " + show(c.apparent_temperature, U.t) +
+        ", humidity " + show(c.relative_humidity_2m, "%") + ", wind " + wind(c.wind_speed_10m, c.wind_gusts_10m, c.wind_direction_10m) + ", rain " + show(c.precipitation, U.rain, imperial ? 2 : 1));
+
+    if (ARGS.air === true || ARGS.air === "true") {
+        try {
+            var a = get("https://air-quality-api.open-meteo.com/v1/air-quality" + at + "&current=us_aqi,pm2_5,pm10&timezone=auto").current, q = a.us_aqi;
+            out.push("Air quality: US AQI " + show(q) + (typeof q !== "number" ? "" : q <= 50 ? " (good)" : q <= 100 ? " (moderate)" : q <= 150 ? " (unhealthy for sensitive groups)" : q <= 200 ? " (unhealthy)" : q <= 300 ? " (very unhealthy)" : " (hazardous)") +
+                ", PM2.5 " + show(a.pm2_5, "", 1) + ", PM10 " + show(a.pm10, "", 1) + " ug/m3");
+        } catch (e) { out.push("Air quality: not available (" + e.message + ")"); }
+    }
+
+    if (hours && w.hourly && w.hourly.time) {
+        var h = w.hourly, now = String(c.time).substring(0, 13), left = hours;
+        out.push("", "| Hour | Sky | Temp. | Rain (chance) | Wind |", "|---|---|---|---|---|");
+        for (i = 0; i < h.time.length && left > 0; i++) {
+            if (h.time[i].substring(0, 13) < now) continue;
+            left--;
+            out.push("| " + weekday(h.time[i].split("T")[0]) + " " + clock(h.time[i]) + " | " + sky(h.weather_code[i]) + " | " + show(h.temperature_2m[i], U.t) + " | " +
+                rain(h.precipitation[i], h.precipitation_probability[i]) + " | " + wind(h.wind_speed_10m[i], null, h.wind_direction_10m[i]) + " |");
+        }
+    }
+
+    out.push("", "| Day | Sky | Low / high | Rain (chance) | Wind | UV | Sun |", "|---|---|---|---|---|---|---|");
+    for (i = 0; i < d.time.length && i < days; i++) {
+        out.push("| " + weekday(d.time[i]) + " | " + sky(d.weather_code[i]) + " | " + show(d.temperature_2m_min[i]) + " / " + show(d.temperature_2m_max[i], U.t) + " | " +
+            rain(d.precipitation_sum[i], d.precipitation_probability_max[i]) + " | " + wind(d.wind_speed_10m_max[i], d.wind_gusts_10m_max[i], d.wind_direction_10m_dominant[i]) + " | " +
+            show(d.uv_index_max[i]) + " | " + clock(d.sunrise[i]) + " - " + clock(d.sunset[i]) + " |");
+    }
+    out.push("", "Weather data by Open-Meteo.com");
+    sendResp(out.join("\n"));
+})();

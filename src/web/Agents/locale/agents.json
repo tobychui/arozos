@@ -346,8 +346,10 @@
                 "The model sees these notes in place of everything above.": "模型看到的是這份筆記，而不是以上所有內容。",
                 "The model wrote no summary": "模型沒有寫出摘要",
                 "The older messages could not be summed up. Old results of tools are left out instead.": "無法整理較早的訊息，改為略去舊的工具結果。",
+                "The weather now and the forecast for any place, by day or hour, with rain, wind, sunrise and air quality.": "任何地點目前的天氣與預報，可依日或依小時查詢，包含降雨、風、日出和空氣品質。",
                 "There is nothing to sum up yet": "目前還沒有可整理的內容",
-                "Wait until the answer is finished": "請等回答完成"
+                "Wait until the answer is finished": "請等回答完成",
+                "Weather": "天氣"
             }
         },
         "zh-hk": {
@@ -694,8 +696,10 @@
                 "The model sees these notes in place of everything above.": "模型看到的是這份筆記，而不是以上所有內容。",
                 "The model wrote no summary": "模型沒有寫出摘要",
                 "The older messages could not be summed up. Old results of tools are left out instead.": "無法整理較早的訊息，改為略去舊的工具結果。",
+                "The weather now and the forecast for any place, by day or hour, with rain, wind, sunrise and air quality.": "任何地點現時的天氣與預報，可按日或按小時查詢，包括降雨、風、日出和空氣質素。",
                 "There is nothing to sum up yet": "目前未有可整理的內容",
-                "Wait until the answer is finished": "請等回答完成"
+                "Wait until the answer is finished": "請等回答完成",
+                "Weather": "天氣"
             }
         },
         "zh-cn": {
@@ -1042,8 +1046,10 @@
                 "The model sees these notes in place of everything above.": "模型看到的是这份笔记，而不是以上所有内容。",
                 "The model wrote no summary": "模型没有写出摘要",
                 "The older messages could not be summed up. Old results of tools are left out instead.": "无法整理较早的消息，改为略去旧的工具结果。",
+                "The weather now and the forecast for any place, by day or hour, with rain, wind, sunrise and air quality.": "任何地点当前的天气与预报，可按日或按小时查询，包括降雨、风、日出和空气质量。",
                 "There is nothing to sum up yet": "目前还没有可整理的内容",
-                "Wait until the answer is finished": "请等回答完成"
+                "Wait until the answer is finished": "请等回答完成",
+                "Weather": "天气"
             }
         },
         "en-us": {
@@ -1395,8 +1401,10 @@
                 "The model sees these notes in place of everything above.": "モデルには、これより上の内容の代わりにこのメモが渡されます。",
                 "The model wrote no summary": "モデルが要約を書きませんでした",
                 "The older messages could not be summed up. Old results of tools are left out instead.": "古いメッセージを要約できませんでした。代わりに古いツールの結果を省きます。",
+                "The weather now and the forecast for any place, by day or hour, with rain, wind, sunrise and air quality.": "どこでも、今の天気と予報を日ごと・時間ごとに。雨、風、日の出、大気の状態も分かります。",
                 "There is nothing to sum up yet": "まだ要約するものがありません",
-                "Wait until the answer is finished": "回答が終わるまでお待ちください"
+                "Wait until the answer is finished": "回答が終わるまでお待ちください",
+                "Weather": "天気"
             }
         },
         "ko-kr": {
@@ -1743,8 +1751,10 @@
                 "The model sees these notes in place of everything above.": "모델은 위의 모든 내용 대신 이 메모를 봅니다.",
                 "The model wrote no summary": "모델이 요약을 작성하지 않았습니다",
                 "The older messages could not be summed up. Old results of tools are left out instead.": "오래된 메시지를 요약하지 못했습니다. 대신 오래된 도구 결과를 생략합니다.",
+                "The weather now and the forecast for any place, by day or hour, with rain, wind, sunrise and air quality.": "어느 곳이든 현재 날씨와 예보를 일별 또는 시간별로 알려 줍니다. 비, 바람, 일출, 대기질도 포함됩니다.",
                 "There is nothing to sum up yet": "아직 요약할 내용이 없습니다",
-                "Wait until the answer is finished": "답변이 끝날 때까지 기다려 주세요"
+                "Wait until the answer is finished": "답변이 끝날 때까지 기다려 주세요",
+                "Weather": "날씨"
             }
         }
     }

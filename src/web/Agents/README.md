@@ -17,7 +17,8 @@ LM Studio, OpenAI with its Codex models, or Anthropic).
   (`http.readPage`). There is no browser: scripts of a page do not run.
 - **Ready-made skills** (`skills/`): documents to PDF and other formats, video
   and audio with ffmpeg, photos, text in pictures, shortcuts to JSON, tidying a
-  folder. `convert_document` and `skill_run` are the tools behind them.
+  folder, the weather. `convert_document` and `skill_run` are the tools behind
+  them.
 - **Long chats** are compacted: before a chat gets too long for the model, its
   older messages are summed up. The ring beside the model name shows how full
   the model is, and its menu compacts at once.
@@ -116,6 +117,9 @@ to `user:/Desktop/Agents/`.
   an error. The table is from models.dev: add new models by the beginning of
   their name, without the vendor. A number there is what goes in, not the sum
   with the answer.
+- **The Weather skill** asks Open-Meteo, like the Weather app, which needs no
+  key. It sends the name of the place or its coordinates to two decimals, and
+  nothing about the user.
 - **convert_document** runs in the user's browser, since the PDFs of Docs and
   Slides are drawn there: `js/convert.js` loads the editor with
   `?job=convert` (`Office/common/CONTRACT.md`) and stops after five minutes.
@@ -170,4 +174,5 @@ the settings tools ask when they should, keep what they do not change, and only
 use addresses the server has (`agi.agents_settings_test.go`), and that web_fetch
 asks about the right sites (`agi.agents_web_test.go`), that the search follows
 its limits (`agi.agents_search_test.go`), what the ready-made skills do
-(`agi.agents_skills_test.go`), and that long chats are compacted without losing anything (`agi.agents_compact_test.go`).
+(`agi.agents_skills_test.go`, `agi.agents_weather_test.go`), and that long chats
+are compacted without losing anything (`agi.agents_compact_test.go`).
