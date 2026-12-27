@@ -1246,6 +1246,14 @@
           "example": "requirelib(\"llm\");\nvar m = llm.listModels();\nsendJSONResp(m.models);"
         },
         {
+          "name": "llm.contextSize",
+          "sig": "llm.contextSize(model)",
+          "desc": "Ask the AI server how many tokens a model can take in (no tokens consumed); without a model it is about the default one. Returns { tokens, inUse }: tokens is 0 when the server does not say (OpenAI), inUse is false when it is only the size the model was made for, because it is not loaded yet. error holds the reason when the server could not be asked.",
+          "ret": "object",
+          "since": "4.6",
+          "example": "requirelib(\"llm\");\nvar size = llm.contextSize(\"claude-opus-5-6\");\nsendJSONResp(size); // { tokens: 1000000, inUse: true }"
+        },
+        {
           "name": "llm.fileParts",
           "sig": "llm.fileParts(files)",
           "desc": "Convert virtual-path file(s) into OpenAI-style content parts for use in llm.request(). Images → image_url data URIs; text files → text parts.",

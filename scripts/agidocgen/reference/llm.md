@@ -161,6 +161,24 @@ var m = llm.listModels();
 sendJSONResp(m.models);
 ```
 
+## `llm.contextSize(model)` → object
+Asks the AI server how many tokens a model can take in (does not consume
+tokens). Without a model it is about the default one.
+
+```javascript
+requirelib("llm");
+var size = llm.contextSize("claude-opus-5-6");
+sendJSONResp(size);
+// { tokens: 1000000, inUse: true }
+```
+
+- `tokens` is `0` when the server does not say: OpenAI does not, while
+  Anthropic, LM Studio, Ollama, OpenRouter, vLLM, llama.cpp, Groq and Mistral do.
+- `inUse` is `false` when this is only the size the model was made for. A server
+  that runs models itself often loads them with less, which it can tell once the
+  model is loaded, so ask again after the first answer.
+- `error` holds the reason when the server could not be asked.
+
 ## `llm.fileParts(files)` → object[]
 Converts virtual-path file(s) into OpenAI-style content parts that can be
 embedded in a `messages` array for `llm.request()`.

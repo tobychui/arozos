@@ -222,7 +222,15 @@ func (c *Client) getJSON(address string, v interface{}) error {
 	if err != nil {
 		return err
 	}
-	if c.APIKey != "" {
+	return c.doJSON(req, v)
+}
+
+// doJSON sends a request with the key and reads its JSON answer into v.
+func (c *Client) doJSON(req *http.Request, v interface{}) error {
+	if c.APIKey != "" && c.APIFormat == FormatAnthropic {
+		req.Header.Set("x-api-key", c.APIKey)
+		req.Header.Set("anthropic-version", anthropicVersion)
+	} else if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
 	resp, err := c.httpClient().Do(req)
