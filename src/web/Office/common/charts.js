@@ -7,6 +7,8 @@
     Usage:
         var svgString = OfficeCharts.renderToString(spec, width, height);
         OfficeCharts.render(containerElement, spec);   // sizes to container
+        OfficeCharts.elements(spec, width, height);    // the same drawing as
+            // data, [[tag, attributes, text], ...], for the PDF of Sheets
 
     Chart spec:
         {
@@ -53,6 +55,16 @@ var OfficeCharts = (function () {
 
     function renderToString(spec, W, H) {
         W = W || 640; H = H || 400;
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H +
+            '" width="100%" height="100%" style="font-family:Segoe UI,Arial,sans-serif;">' +
+            elements(spec, W, H).map(function (e) {
+                var a = Object.keys(e[1]).map(function (k) { return " " + k + '="' + esc(e[1][k]) + '"'; }).join("");
+                return "<" + e[0] + a + (e[2] === undefined ? "/>" : ">" + esc(e[2]) + "</" + e[0] + ">");
+            }).join("") + "</svg>";
+    }
+
+    function elements(spec, W, H) {
+        W = W || 640; H = H || 400;
         spec = spec || {};
         var type = spec.type || "bar";
         var labels = spec.labels || [];
@@ -61,12 +73,10 @@ var OfficeCharts = (function () {
         if (series.length === 0) series = [{ name: "", values: [] }];
 
         var out = [];
-        out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H +
-            '" width="100%" height="100%" style="font-family:Segoe UI,Arial,sans-serif;">');
 
         var top = 14;
         if (spec.title) {
-            out.push('<text x="' + (W / 2) + '" y="24" text-anchor="middle" font-size="17" font-weight="600" fill="currentColor">' + esc(spec.title) + "</text>");
+            out.push(["text", { x: W / 2, y: 24, "text-anchor": "middle", "font-size": 17, "font-weight": 600, fill: "currentColor" }, spec.title]);
             top = 40;
         }
 
@@ -74,9 +84,9 @@ var OfficeCharts = (function () {
         var legendH = showLegend ? 26 : 0;
 
         if (type === "pie") {
-            out.push(renderPie(spec, labels, series, W, H, top, legendH));
+            out = out.concat(renderPie(spec, labels, series, W, H, top, legendH));
         } else {
-            out.push(renderXY(type, labels, series, opts, W, H, top, legendH));
+            out = out.concat(renderXY(type, labels, series, opts, W, H, top, legendH));
         }
 
         if (showLegend) {
@@ -89,13 +99,12 @@ var OfficeCharts = (function () {
             var ly = H - 12;
             names.forEach(function (e, i) {
                 var x = lx + i * perW;
-                out.push('<rect x="' + x + '" y="' + (ly - 9) + '" width="10" height="10" rx="2" fill="' + esc(e.c) + '"/>');
-                out.push('<text x="' + (x + 15) + '" y="' + ly + '" font-size="12" fill="currentColor" opacity="0.8">' + esc(String(e.n).substring(0, 18)) + "</text>");
+                out.push(["rect", { x: x, y: ly - 9, width: 10, height: 10, rx: 2, fill: e.c }]);
+                out.push(["text", { x: x + 15, y: ly, "font-size": 12, fill: "currentColor", opacity: 0.8 }, String(e.n).substring(0, 18)]);
             });
         }
 
-        out.push("</svg>");
-        return out.join("");
+        return out;
     }
 
     function renderXY(type, labels, series, opts, W, H, top, legendH) {
@@ -130,10 +139,9 @@ var OfficeCharts = (function () {
             var val = minV + (range * t) / ticks;
             var y = yOf(val);
             if (opts.gridlines !== false) {
-                out.push('<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y +
-                    '" stroke="currentColor" stroke-opacity="0.15" stroke-width="1"/>');
+                out.push(["line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "currentColor", "stroke-opacity": 0.15, "stroke-width": 1 }]);
             }
-            out.push('<text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="currentColor" opacity="0.7">' + esc(fmtNum(val)) + "</text>");
+            out.push(["text", { x: padL - 6, y: y + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor", opacity: 0.7 }, fmtNum(val)]);
         }
 
         var slotW = plotW / n;
@@ -143,8 +151,8 @@ var OfficeCharts = (function () {
         for (var li = 0; li < n; li++) {
             if (li % skip !== 0) continue;
             var lx = padL + slotW * li + slotW / 2;
-            out.push('<text x="' + lx + '" y="' + (top + plotH + 16) + '" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.75">' +
-                esc(String(labels[li] === undefined ? li + 1 : labels[li]).substring(0, 12)) + "</text>");
+            out.push(["text", { x: lx, y: top + plotH + 16, "text-anchor": "middle", "font-size": 11, fill: "currentColor", opacity: 0.75 },
+                String(labels[li] === undefined ? li + 1 : labels[li]).substring(0, 12)]);
         }
 
         if (type === "bar") {
@@ -169,8 +177,7 @@ var OfficeCharts = (function () {
                     var bh = yBottom - yTop;
                     if (bh < 1 && v !== 0) bh = 1;
                     if (bh <= 0) return;
-                    out.push('<rect x="' + x + '" y="' + yTop + '" width="' + Math.max(1, barW - 2) +
-                        '" height="' + bh + '" rx="1.5" fill="' + esc(colorOf(s, si)) + '"/>');
+                    out.push(["rect", { x: x, y: yTop, width: Math.max(1, barW - 2), height: bh, rx: 1.5, fill: colorOf(s, si) }]);
                 });
             }
         } else { // line
@@ -181,20 +188,18 @@ var OfficeCharts = (function () {
                     var x = padL + slotW * pi + slotW / 2;
                     pts.push(x + "," + yOf(v));
                 }
-                out.push('<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + esc(colorOf(s, si)) +
-                    '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>');
+                out.push(["polyline", { points: pts.join(" "), fill: "none", stroke: colorOf(s, si), "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }]);
                 for (var di = 0; di < n; di++) {
                     var dv = Number(s.values[di]) || 0;
-                    out.push('<circle cx="' + (padL + slotW * di + slotW / 2) + '" cy="' + yOf(dv) +
-                        '" r="3" fill="' + esc(colorOf(s, si)) + '"/>');
+                    out.push(["circle", { cx: padL + slotW * di + slotW / 2, cy: yOf(dv), r: 3, fill: colorOf(s, si) }]);
                 }
             });
         }
 
         // axis line
-        out.push('<line x1="' + padL + '" y1="' + yOf(Math.max(0, minV)) + '" x2="' + (W - padR) + '" y2="' + yOf(Math.max(0, minV)) +
-            '" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>');
-        return out.join("");
+        var y0 = yOf(Math.max(0, minV));
+        out.push(["line", { x1: padL, y1: y0, x2: W - padR, y2: y0, stroke: "currentColor", "stroke-opacity": 0.4, "stroke-width": 1 }]);
+        return out;
     }
 
     function renderPie(spec, labels, series, W, H, top, legendH) {
@@ -206,9 +211,9 @@ var OfficeCharts = (function () {
         var r = Math.min(W / 2 - 30, (H - top - legendH - 24) / 2);
         if (r < 10) r = 10;
         if (total <= 0) {
-            out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity="0.3"/>');
-            out.push('<text x="' + cx + '" y="' + cy + '" text-anchor="middle" font-size="13" fill="currentColor" opacity="0.6">No data</text>');
-            return out.join("");
+            out.push(["circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "currentColor", "stroke-opacity": 0.3 }]);
+            out.push(["text", { x: cx, y: cy, "text-anchor": "middle", "font-size": 13, fill: "currentColor", opacity: 0.6 }, "No data"]);
+            return out;
         }
         var a0 = -Math.PI / 2;
         values.forEach(function (v, i) {
@@ -221,22 +226,23 @@ var OfficeCharts = (function () {
             var x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
             var color = PALETTE[i % PALETTE.length];
             if (frac >= 0.99999) {
-                out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + esc(color) + '"/>');
+                out.push(["circle", { cx: cx, cy: cy, r: r, fill: color }]);
             } else {
-                out.push('<path d="M' + cx + " " + cy + " L" + x0 + " " + y0 + " A" + r + " " + r +
-                    " 0 " + large + " 1 " + x1 + " " + y1 + ' Z" fill="' + esc(color) + '" stroke="#fff" stroke-width="1" stroke-opacity="0.6"/>');
+                out.push(["path", {
+                    d: "M" + cx + " " + cy + " L" + x0 + " " + y0 + " A" + r + " " + r + " 0 " + large + " 1 " + x1 + " " + y1 + " Z",
+                    fill: color, stroke: "#fff", "stroke-width": 1, "stroke-opacity": 0.6
+                }]);
             }
             // percentage label
             if (frac > 0.04) {
                 var am = (a0 + a1) / 2;
                 var lx = cx + r * 0.62 * Math.cos(am);
                 var ly = cy + r * 0.62 * Math.sin(am);
-                out.push('<text x="' + lx + '" y="' + (ly + 4) + '" text-anchor="middle" font-size="12" font-weight="600" fill="#fff">' +
-                    Math.round(frac * 100) + "%</text>");
+                out.push(["text", { x: lx, y: ly + 4, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#fff" }, Math.round(frac * 100) + "%"]);
             }
             a0 = a1;
         });
-        return out.join("");
+        return out;
     }
 
     function render(container, spec) {
@@ -248,6 +254,7 @@ var OfficeCharts = (function () {
     return {
         render: render,
         renderToString: renderToString,
+        elements: elements,
         palette: PALETTE.slice()
     };
 })();

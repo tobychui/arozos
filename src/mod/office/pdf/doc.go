@@ -8,6 +8,8 @@ text (github.com/go-pdf/fpdf, MIT):
 	            display strings and styles, since formulas are evaluated
 	            in the browser (sheet.go)
 
-Slides renders its PDF in the browser, where the text layout is known.
+The editors themselves draw their PDFs in the browser, where the text layout
+is known and fonts for every script are at hand; this package serves AGI
+scripts and writes Western letters only.
 */
 package pdf

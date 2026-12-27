@@ -13,6 +13,7 @@
         {type: "send", text, files, model, effort, mode, from}
                       from: replace the conversation from this message on
         {type: "stop"}
+        {type: "compact", model, effort}      sum up the conversation now
         {type: "approve", id, choice: "once"|"session"|"deny"}
         {type: "run-result", id, result}      a script finished (run.agi)
         {type: "setting-result", id, result}  the answer to a "setting" request
@@ -24,17 +25,19 @@
     Messages to the browser
         ready, step, reasoning, delta, tool-draft, assistant, tool-start, tool-run,
         tool-output, tool-end, approval, run, run-stop, setting, convert, convert-stop,
-        notice, saved, state, turn-end, shell-output, shell-end, complete, pong
+        notice, saved, state, turn-end, shell-output, shell-end, complete, pong,
+        compacting, compacted (index and message of a summary), context (how full
+        the model is: used, size, limit in tokens)
 
     Stored messages (session.body.messages)
         {role: "user", content, files: [{path, name}], time}
         {role: "assistant", content, reasoning, tool_calls, provider_content,
          model, asked (the model in the request), usage, ms, time}
         {role: "tool", tool_call_id, name, content, ok, extra}
+        {role: "summary", ...}   stands for all messages before it, see compact.js
 */
 
 var AgentCore = (function () {
-    var MAX_CONTEXT = 300000;       // characters of the conversation sent along
     var MAX_ATTACHED = 60000;       // characters of an attached text file
     var STOPPED = "Stopped by the user.";
 
@@ -105,7 +108,7 @@ var AgentCore = (function () {
                 // a private conversation lives in the browser, which hands it
                 // back after the connection was lost
                 if (Array.isArray(start.messages)) {
-                    session.body.messages = start.messages.filter(function (m) { return m && /^(user|assistant|tool)$/.test(m.role); });
+                    session.body.messages = start.messages.filter(function (m) { return m && /^(user|assistant|tool|summary)$/.test(m.role); });
                 }
             } else if (start.session) {
                 session = store.loadSession(start.session);
@@ -220,45 +223,205 @@ var AgentCore = (function () {
             return images[f.path];
         }
 
-        function buildMessages(model) {
-            var list = session.body.messages, out = [{role: "system", content: prompt}], size = 0, i;
-            var lastUser = 0;
-            for (i = 0; i < list.length; i++) if (list[i].role === "user") lastUser = i;
+        // A stored message as it is sent, or null
+        function wire(m, model, current) {
+            if (m.role === "summary") return {role: "user", content: AgentCompact.frame(m)};
+            if (m.role === "user") {
+                var content = m.content;
+                if (m.files && m.files.length) {
+                    content = content ? [{type: "text", text: content}] : [];
+                    m.files.forEach(function (f) { content = content.concat(attachment(f)); });
+                }
+                return {role: "user", content: content};
+            }
+            if (m.role === "tool") return {role: "tool", tool_call_id: m.tool_call_id, content: m.content || "[no output]"};
+            var a = {role: "assistant", content: m.content || ""};
+            if (m.tool_calls) a.tool_calls = m.tool_calls;
+            // thinking belongs to the work in progress, not to the history
+            if (m.reasoning && current) a.reasoning_content = m.reasoning;
+            if (m.provider_content && keepProvider && m.asked === model) a.provider_content = m.provider_content;
+            return a.content || a.tool_calls || a.provider_content ? a : null;
+        }
 
-            // Old tool results go first when the conversation gets too long
-            var drop = {};
-            for (i = 0; i < list.length; i++) size += String(list[i].content || "").length;
-            for (i = 0; i < lastUser && size > MAX_CONTEXT; i++) {
-                if (list[i].role === "tool" && list[i].content.length > 200) { drop[i] = true; size -= list[i].content.length; }
+        function buildMessages(model) {
+            var list = session.body.messages, out = [{role: "system", content: prompt}], now = measure(model), i;
+
+            // Without a summary, old results of tools go when it gets too long
+            var drop = {}, over = now.conversation < AgentCompact.LEAST ? 0 : now.total - Math.floor(contextOf(model).tokens * 0.95);
+            for (i = now.from; i < now.lastUser && over > 0; i++) {
+                if (list[i].role === "tool" && now.weights[i] > 60) { drop[i] = true; over -= now.weights[i]; }
             }
 
-            for (i = 0; i < list.length; i++) {
-                var m = list[i];
-                if (m.role === "user") {
-                    var content = m.content;
-                    if (m.files && m.files.length) {
-                        content = content ? [{type: "text", text: content}] : [];
-                        m.files.forEach(function (f) { content = content.concat(attachment(f)); });
-                    }
-                    out.push({role: "user", content: content});
-                } else if (m.role === "assistant") {
-                    var a = {role: "assistant", content: m.content || ""};
-                    if (m.tool_calls) a.tool_calls = m.tool_calls;
-                    // thinking belongs to the work in progress, not to the history
-                    if (m.reasoning && i > lastUser) a.reasoning_content = m.reasoning;
-                    if (m.provider_content && keepProvider && m.asked === model) a.provider_content = m.provider_content;
-                    if (a.content || a.tool_calls || a.provider_content) out.push(a);
-                } else {
-                    out.push({role: "tool", tool_call_id: m.tool_call_id, content: drop[i] ? "[old output left out]" : m.content || "[no output]"});
+            for (i = now.from; i < list.length; i++) {
+                var m = wire(list[i], model, i > now.lastUser), before = out[out.length - 1];
+                if (!m) continue;
+                if (drop[i]) m.content = "[old output left out]";
+                if (m.role === "user" && before.role === "user") {
+                    // the summary and what the user wrote next: many models want turns to alternate
+                    before.content = Array.isArray(m.content) ? [{type: "text", text: before.content}].concat(m.content) : before.content + "\n\n" + m.content;
+                    continue;
                 }
+                out.push(m);
             }
             return out;
+        }
+
+        // ── Long conversations, see lib/compact.js
+
+        var sizes = {};             // model -> what it takes in: {tokens, source, tries, learned}
+        var fallback = null, overhead = 0, cramped = false;
+
+        function nameOf(model) {
+            if (model) return model;
+            if (fallback === null) fallback = llm.models()["default"] || "";
+            return fallback;
+        }
+
+        function modelOf(req) { return req.model || settings.model || ""; }
+
+        function contextOf(model) {
+            var name = nameOf(model), s = sizes[name];
+            if (settings.contextSizes[name] && !(s && s.learned)) return {tokens: settings.contextSizes[name], source: "settings"};
+            // a server knows the size in use only after it has loaded the model
+            if (!s || s.tries > 0) {
+                var said = AgentContexts.ask(llm, name);
+                s = sizes[name] = {tokens: said.tokens, source: said.source, tries: said.inUse ? 0 : s ? s.tries - 1 : 2};
+            }
+            return s;
+        }
+
+        function toolList() {
+            return (terminal ? terminal.tools : []).concat(tools.definitions, search ? [search.definition] : [], [web.definition], settingTools.definitions);
+        }
+
+        // How large the next request is, in tokens. The server counted the
+        // last one; what came after it is estimated.
+        function measure(model) {
+            var list = session.body.messages, from = Math.max(0, AgentCompact.lastSummary(list)), weights = [], i;
+            var lastUser = 0, counted = 0, conversation = 0, after = 0;
+            for (i = 0; i < list.length; i++) if (list[i].role === "user") lastUser = i;
+            for (i = 0; i < list.length; i++) {
+                var m = i < from ? null : wire(list[i], model, i > lastUser);
+                weights[i] = m ? AgentCompact.weigh(m) : 0;
+                conversation += weights[i];
+            }
+            // counts from before a summary are about a longer conversation
+            var fresh = list.length && list[from].role === "summary" ? from + 1 + list[from].kept : 0;
+            for (i = list.length - 1; i >= fresh && !counted; i--) {
+                if (list[i].role === "assistant" && list[i].usage && list[i].usage.total_tokens > 0 && !list[i].cancelled) counted = list[i].usage.total_tokens;
+                else after += weights[i];
+            }
+            if (!overhead) overhead = AgentCompact.tokens(prompt) + (turnMode === "chat" ? 0 : AgentCompact.tokens(JSON.stringify(toolList())));
+            var guess = overhead + conversation;
+            return {
+                from: from, lastUser: lastUser, weights: weights, conversation: conversation,
+                // some servers count only what they had not seen before
+                total: counted ? Math.max(counted + after, Math.floor(guess * 0.6)) : guess
+            };
+        }
+
+        function sumUp(req, old, notes, limit) {
+            var model = modelOf(req), room = Math.max(1000, Math.floor(contextOf(model).tokens / 2));
+            var options = {tick_ms: 200, reasoning_effort: req.effort === "none" ? "none" : "low"};
+            if (model) options.model = model;
+            var words = Math.max(150, Math.min(1500, Math.floor(limit / 10))), most = Math.floor(limit / 5);
+            for (var attempt = 0; ; attempt++) {
+                try {
+                    var text = notes;
+                    AgentCompact.pieces(old, room).forEach(function (piece) {
+                        var res = llm.streamRequest(AgentCompact.question(text, piece, words), options, function () { return !poll(); });
+                        if (stopped || closed) throw new Stop();
+                        var m = res.choices && res.choices[0] && res.choices[0].message || {}, said = String(m.content || "").trim();
+                        if (!said) throw new Error("The model wrote no summary");
+                        var n = AgentCompact.tokens(said);
+                        text = n > most ? AgentCompact.clip(said, Math.floor(said.length * most / n)) : said;
+                    });
+                    return text;
+                } catch (e) {
+                    if (e && e.agentStop || attempt >= 2 || !AgentCompact.tooLong(AgentStore.errText(e))) throw e;
+                    room = Math.floor(room / 2);
+                }
+            }
+        }
+
+        // Puts a summary before the message with the index at
+        function compact(req, at, before, limit) {
+            var list = session.body.messages, last = AgentCompact.lastSummary(list), began = Date.now();
+            send({type: "compacting"});
+            var m = {role: "summary", content: sumUp(req, list.slice(last + 1, at), last < 0 ? "" : list[last].content, limit), kept: list.length - at};
+            var request = AgentCompact.request(list, at);
+            if (request) m.request = request;
+            m.model = nameOf(modelOf(req));
+            list.splice(at, 0, m);
+            m.before = before;
+            m.after = measure(modelOf(req)).total;
+            m.time = Date.now();
+            m.ms = m.time - began;
+            send({type: "compacted", index: at, message: m});
+            save();
+        }
+
+        function makeRoom(req) {
+            var model = modelOf(req), now = measure(model);
+            if (!settings.autoCompact || now.conversation < AgentCompact.LEAST) return;
+            var limit = AgentCompact.limit(settings, contextOf(model).tokens);
+            if (now.total < limit) return;
+            var at = AgentCompact.cut(session.body.messages, now.weights, Math.floor(limit * AgentCompact.KEEP));
+            if (at >= 0) compact(req, at, now.total, limit);
+        }
+
+        // The server found the request too long: its size was not known, or wrong
+        function makeMoreRoom(req, error) {
+            var model = modelOf(req), now = measure(model), size = contextOf(model).tokens, said = AgentCompact.named(error);
+            size = said >= 1000 && said < size ? said : Math.floor(Math.min(size, now.total) * 0.8);
+            sizes[nameOf(model)] = {tokens: size, source: "server", tries: 0, learned: true};
+            var limit = AgentCompact.limit(settings, size);
+            var at = AgentCompact.cut(session.body.messages, now.weights, Math.floor(limit * 0.15), 500);
+            if (at < 0) return false;
+            compact(req, at, now.total, limit);
+            return true;
+        }
+
+        function tellSize(req) {
+            var model = modelOf(req), now = measure(model), context = contextOf(model);
+            session.body.context = {used: now.total, size: context.tokens, limit: settings.autoCompact ? AgentCompact.limit(settings, context.tokens) : 0};
+            send({type: "context", context: session.body.context});
+            if (!cramped && context.source === "server" && overhead > context.tokens * 0.7) {
+                cramped = true;
+                send({type: "notice", text: "The AI server gives this model room for %1 tokens. The agent's instructions and tools alone need about %2, so it forgets what was said. Give it more there, such as 16384.", args: [context.tokens, overhead]});
+            }
+        }
+
+        function compactNow(req) {
+            var reason = "compacted", error = "", list = session.body.messages;
+            stopped = false;
+            refresh();
+            try {
+                if (list.length - AgentCompact.lastSummary(list) - 1 < 2) throw new Error("There is nothing to sum up yet");
+                var model = modelOf(req);
+                compact(req, list.length, measure(model).total, AgentCompact.limit(settings, contextOf(model).tokens));
+                tellSize(req);
+                save();
+            } catch (e) {
+                if (e && e.agentStop) reason = "stopped";
+                else { reason = "error"; error = AgentStore.errText(e); }
+            }
+            stopped = false;
+            send({type: "turn-end", reason: reason, error: error, count: list.length});
+        }
+
+        // These may be changed while the conversation is open
+        function refresh() {
+            var now = store.settings();
+            settings.autoCompact = now.autoCompact;
+            settings.compactAt = now.compactAt;
+            settings.contextSizes = now.contextSizes;
         }
 
         // ── Asking the model
 
         function ask(req) {
-            var model = req.model || settings.model || "", options = {tick_ms: 200};
+            var model = modelOf(req), options = {tick_ms: 200}, shortened = false;
             if (model) options.model = model;
             if (req.effort) options.reasoning_effort = req.effort;
             if (settings.temperature !== null) options.temperature = settings.temperature;
@@ -268,7 +431,7 @@ var AgentCore = (function () {
                 delete options.tool_choice;
                 var used = session.body.messages.some(function (m) { return m.tool_calls; });
                 if (!noTools[model] && (turnMode !== "chat" || used)) {
-                    options.tools = (terminal ? terminal.tools : []).concat(tools.definitions, search ? [search.definition] : [], [web.definition], settingTools.definitions);
+                    options.tools = toolList();
                     if (turnMode === "chat") options.tool_choice = "none";
                 }
                 var began = Date.now();
@@ -291,6 +454,10 @@ var AgentCore = (function () {
                     if (attempt < 3 && keepProvider && /signature|bound to|thinking.{0,60}(block|modif)|encrypted.content|of type .reasoning/i.test(text)) {
                         keepProvider = false;
                         continue;
+                    }
+                    if (!shortened && settings.autoCompact && AgentCompact.tooLong(text)) {
+                        shortened = true;
+                        if (makeMoreRoom(req, text)) continue;
                     }
                     throw e;
                 }
@@ -451,9 +618,11 @@ var AgentCore = (function () {
         // ── A turn: from the user's message to the final answer
 
         function turn(req) {
-            var messages = session.body.messages, reason = "done", error = "", usage = {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0};
+            var messages = session.body.messages, reason = "done", error = "", full = false, usage = {prompt_tokens: 0, completion_tokens: 0, total_tokens: 0};
             stopped = false;
             turnMode = req.mode === "auto" || req.mode === "chat" ? req.mode : "ask";
+            overhead = 0;
+            refresh();
             if (typeof req.from === "number" && req.from >= 0 && req.from < messages.length && messages[req.from].role === "user") {
                 messages.length = Math.floor(req.from);
             }
@@ -469,6 +638,14 @@ var AgentCore = (function () {
             try {
                 save();
                 for (var step = 1; ; step++) {
+                    if (!full) {
+                        try { makeRoom(req); }
+                        catch (e) {
+                            if (e && e.agentStop) throw e;
+                            full = true;        // once is enough for a turn
+                            send({type: "notice", text: "The older messages could not be summed up. Old results of tools are left out instead."});
+                        }
+                    }
                     var m = ask(req);
                     if (m.usage) {
                         for (var k in usage) usage[k] += m.usage[k] || 0;
@@ -476,6 +653,7 @@ var AgentCore = (function () {
                     if (m.content || m.reasoning || m.tool_calls || !m.cancelled) messages.push(m);
                     send({type: "assistant", message: m});
                     if (m.tool_calls) runTools(m.tool_calls);
+                    if (!closed) tellSize(req);
                     save();
                     if (stopped || closed) { reason = "stopped"; break; }
                     if (!m.tool_calls) break;
@@ -535,6 +713,7 @@ var AgentCore = (function () {
             }
             if (msg.type === "ping") send({type: "pong"});
             else if (msg.type === "send") turn(msg);
+            else if (msg.type === "compact") compactNow(msg);
             else if (msg.type === "shell" && typeof msg.line === "string") shellLine(msg.line);
             else if (msg.type === "complete") complete(msg.line);
         }

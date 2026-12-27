@@ -747,6 +747,12 @@ func (r *run) injectLLM(vm *otto.Otto, script string) {
 		v, _ := vm.ToValue(string(b))
 		return v
 	})
+	vm.Set("_llm_contextSize", func(call otto.FunctionCall) otto.Value {
+		b, _ := json.Marshal(map[string]interface{}{"tokens": 128000, "inUse": true})
+		r.call("llm", "contextSize", optString(call, 0), string(b), "LLM window")
+		v, _ := vm.ToValue(string(b))
+		return v
+	})
 	vm.Set("_llm_fileParts", func(call otto.FunctionCall) otto.Value {
 		b, _ := json.Marshal(r.llmFileParts(vm, script, strList(call, 0)))
 		v, _ := vm.ToValue(string(b))
@@ -770,6 +776,7 @@ func (r *run) injectLLM(vm *otto.Otto, script string) {
 		llm.usage = function(){ return JSON.parse(_llm_usage()); };
 		llm.models = function(){ return JSON.parse(_llm_models()); };
 		llm.listModels = function(){ return JSON.parse(_llm_listModels()); };
+		llm.contextSize = function(model){ return JSON.parse(_llm_contextSize(String(model || ""))); };
 		llm.fileParts = function(files){
 			if (typeof files === "string"){ files = [files]; }
 			return JSON.parse(_llm_fileParts(JSON.stringify(files || [])));

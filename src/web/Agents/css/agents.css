@@ -197,6 +197,10 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
 .pick-button.strong { color: var(--ask); }
 .pick-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-button.model { flex: 0 1 auto; max-width: 240px; }
+.meter svg { width: 17px; height: 17px; flex: none; transform: rotate(-90deg); fill: none; stroke-width: 2.5; }
+.meter .rest { stroke: var(--line-strong); }
+.meter .used { stroke: var(--accent); stroke-linecap: round; }
+.meter.full .used { stroke: var(--ask); }
 #send { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--fill); color: #fff; }
 #send:disabled { background: var(--soft); color: var(--faint); opacity: 1; }
 #send.stop { background: var(--text); color: var(--bg); }
@@ -233,12 +237,20 @@ h1, h2, h3, h4, h5, h6, p { margin: 0; }
 
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
-summary .icon:last-child { width: 15px; height: 15px; color: var(--faint); transition: transform .12s; }
-details[open] > summary .icon:last-child { transform: rotate(90deg); }
+summary > .icon:last-child { width: 15px; height: 15px; color: var(--faint); transition: transform .12s; }
+details[open] > summary > .icon:last-child { transform: rotate(90deg); }
 .thinking summary { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--faint); border-radius: 6px; }
 .thinking summary:hover { color: var(--text); }
 .thinking summary .icon:first-child { width: 16px; height: 16px; }
 .thinking-text { margin: 6px 0 4px 7px; padding-left: 15px; border-left: 2px solid var(--line); max-height: 320px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; color: var(--dim); }
+
+.summary { margin: 16px 0; font-size: 14px; }
+.summary > summary { display: flex; align-items: center; gap: 8px; color: var(--faint); }
+.summary > summary::before, .summary > summary::after { content: ""; flex: 1; min-width: 12px; border-top: 1px solid var(--line); }
+.summary > summary:hover { color: var(--text); }
+.summary > summary .icon { flex: none; width: 16px; height: 16px; }
+.summary-text { margin-top: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.summary-text .hint { margin: 0 0 8px; color: var(--faint); font-size: 13.5px; }
 
 .card { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); font-size: 14px; }
 .card > summary { display: flex; align-items: center; gap: 9px; padding: 7px 11px; border-radius: 10px; }

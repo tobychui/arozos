@@ -30,7 +30,10 @@ var AgentStore = (function () {
         webSearch: true,        // offer web_search, which tells DuckDuckGo the words
         disabledSkills: [],
         temperature: null,      // null = not sent
-        maxSteps: 40
+        maxSteps: 40,
+        autoCompact: true,      // sum up the older messages of long chats
+        compactAt: null,        // at this many tokens; null = 80% of what the model takes in
+        contextSizes: {}        // model -> tokens, where the server and the list are wrong
     };
 
     function errText(e) { return e && e.message !== undefined ? String(e.message) : String(e); }
@@ -138,11 +141,14 @@ var AgentStore = (function () {
             var out = {}, saved = {}, k;
             for (k in DEFAULTS) out[k] = DEFAULTS[k];
             out.disabledSkills = [];
+            out.contextSizes = {};
             try {
                 if (fs.fileExists(ROOT + "settings.json")) saved = JSON.parse(fs.readFile(ROOT + "settings.json")) || {};
             } catch (e) { saved = {}; }
             return cleanSettings(out, saved);
         };
+
+        function tokens(n, least) { return Math.max(least, Math.min(20000000, Math.floor(n))); }
 
         function cleanSettings(out, v) {
             if (typeof v.instructions === "string") out.instructions = v.instructions.substring(0, 20000);
@@ -154,6 +160,16 @@ var AgentStore = (function () {
             if (Array.isArray(v.disabledSkills)) out.disabledSkills = v.disabledSkills.filter(isSlug);
             if (v.temperature === null || (typeof v.temperature === "number" && v.temperature >= 0 && v.temperature <= 2)) out.temperature = v.temperature;
             if (typeof v.maxSteps === "number" && v.maxSteps >= 1) out.maxSteps = Math.min(200, Math.floor(v.maxSteps));
+            if (typeof v.autoCompact === "boolean") out.autoCompact = v.autoCompact;
+            if (v.compactAt === null) out.compactAt = null;
+            else if (typeof v.compactAt === "number" && v.compactAt >= 1) out.compactAt = tokens(v.compactAt, 4000);
+            if (v.contextSizes && typeof v.contextSizes === "object" && !Array.isArray(v.contextSizes)) {
+                out.contextSizes = {};
+                Object.keys(v.contextSizes).slice(0, 100).forEach(function (m) {
+                    var n = v.contextSizes[m];
+                    if (line(m, 200) && typeof n === "number" && n >= 1) out.contextSizes[line(m, 200)] = tokens(n, 1000);
+                });
+            }
             return out;
         }
 

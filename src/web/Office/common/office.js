@@ -933,7 +933,7 @@ var OfficeApp = (function () {
           needsConvert  goes through the Office format converters (.xlsx,
                         .ods, ...) - present in ArozOS, and in a standalone
                         build shipped with the WebAssembly module
-          needsBackend  needs a server outright (the real-text PDF renderer)
+          needsBackend  needs a server outright (an AGI script, an account)
 
         Filtering here rather than in each app keeps Save As, the
         save-back-into-a-foreign-format path and autosave consistent.

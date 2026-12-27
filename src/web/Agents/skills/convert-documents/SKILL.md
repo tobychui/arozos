@@ -19,6 +19,6 @@ Use the tool convert_document, once per file. The Office apps of ArozOS do the w
 Good to know:
 - A PDF turned into a Word document is laid out again: the text and pictures are there, the page looks a little different. A scanned PDF holds pictures of text and gives no text.
 - csv and tsv keep one sheet and only values. What a format could not hold is listed under "Left out" in the result; pass that on.
-- An Excel file with Chinese, Japanese, Korean, Cyrillic or other non-Western text gives a PDF with dots instead of that text; the result says so under "Left out". Then convert it to csv, write the table as Markdown and convert that to PDF, or tell the user to print the sheet to PDF from the Sheets app.
+- A PDF of an Excel file shows the cells and charts of every sheet, each on pages of its own. The text is all of one size, without the cells' own fonts and borders.
 - The Agents window has to stay open while it works. A long document can take a minute.
 - PowerPoint animations and videos do not exist in a PDF.

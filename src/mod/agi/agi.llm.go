@@ -64,6 +64,10 @@ const (
 	//so this is set generously to 60 minutes to avoid cutting long calls short.
 	llmRequestTimeout = 60 * time.Minute
 
+	//llmContextSizeTimeout is the same for the question how much a model can
+	//take in, which scripts ask while somebody waits for an answer.
+	llmContextSizeTimeout = 10 * time.Second
+
 	//llmMinTickMs is the shortest interval of the tick_ms option
 	llmMinTickMs = 50
 )
@@ -362,6 +366,24 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		return reply
 	})
 
+	//llm.contextSize(model) => { tokens, inUse } as the server says it (JSON
+	//string); tokens is 0 when it does not. No model asks for the default one.
+	vm.Set("_llm_contextSize", func(call otto.FunctionCall) otto.Value {
+		cfg := g.getLLMConfig()
+		model := strings.TrimSpace(getOttoStringArg(call, 0))
+		if model == "" {
+			model = cfg.DefaultModel
+		}
+		size, err := llm.NewClient(cfg.Endpoint, cfg.APIKey, cfg.APIFormat, llmContextSizeTimeout).ContextSize(model)
+		result := map[string]interface{}{"tokens": size.Tokens, "inUse": size.InUse}
+		if err != nil {
+			result["error"] = err.Error()
+		}
+		out, _ := json.Marshal(result)
+		reply, _ := vm.ToValue(string(out))
+		return reply
+	})
+
 	//llm.fileParts(files) => JSON array of OpenAI-style content parts for
 	//the given virtual file path(s). Images become image_url data URIs, text
 	//documents are inlined. Scripts can embed these into a message's content.
@@ -408,6 +430,9 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		};
 		llm.listModels = function(){
 			return JSON.parse(_llm_listModels());
+		};
+		llm.contextSize = function(model){
+			return JSON.parse(_llm_contextSize(String(model || "")));
 		};
 		llm.fileParts = function(files){
 			if (typeof files === "string"){ files = [files]; }

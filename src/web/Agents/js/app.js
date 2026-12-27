@@ -227,7 +227,7 @@ var App = {
         api("session", {id: s.id}).then(function (r) {
             var conv = find(s.id);
             if (!conv) {
-                conv = new Conversation({session: r.session.meta, messages: r.session.body.messages, host: host});
+                conv = new Conversation({session: r.session.meta, messages: r.session.body.messages, context: r.session.body.context, host: host});
                 open.push(conv);
             }
             showChat(conv);
@@ -260,6 +260,7 @@ var App = {
         conv.scroll();
         drawChips();
         drawSend();
+        drawTools();
         TerminalPanel.show(conv);
         if (!narrow()) ui.box.focus();
     }
@@ -331,6 +332,7 @@ var App = {
         },
         terminal: function (c, chunks) { TerminalPanel.update(c, chunks); },
         completed: function (c, m) { TerminalPanel.completed(c, m); },
+        context: function (c) { if (c === current) drawTools(); },
         scrolled: function (c) { ui.down.hidden = c !== current || c.follow; }
     };
 
@@ -397,12 +399,36 @@ var App = {
             }));
         }, picked.mode === "auto" ? ".strong" : "");
         ui.tools.appendChild(el("span.grow"));
+        if (current && current.context && current.messages.length) ui.tools.appendChild(meter(current.context));
         button("model", model ? model.replace(/^.*\//, "") : T("Default model"), T("Model"), modelMenu, ".model");
         button("think", picked.effort ? T(Views.efforts[picked.effort]) : T("Default"), T("Thinking"), function (b) {
             openMenu(b, Object.keys(Views.efforts).map(function (k) {
                 return {label: T(Views.efforts[k]), on: picked.effort === k, action: function () { picked.effort = k; drawTools(); }};
             }), T("Thinking"));
         });
+    }
+
+    // How full the model is: a ring that fills up to where the chat is summed up
+    function meter(c) {
+        var most = c.limit || c.size, part = Math.max(0.03, Math.min(1, c.used / most)), around = 2 * Math.PI * 7;
+        var label = T("The chat takes %1 of the %2 tokens this model has room for.", formatCount(c.used), formatCount(c.size)), node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        node.setAttribute("viewBox", "0 0 18 18");
+        node.setAttribute("aria-hidden", "true");
+        [["rest", ""], ["used", around * part + " " + around]].forEach(function (r) {
+            var ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            ring.setAttribute("class", r[0]);
+            ["cx", "cy", "r"].forEach(function (a, i) { ring.setAttribute(a, i < 2 ? 9 : 7); });
+            if (r[1]) ring.setAttribute("stroke-dasharray", r[1]);
+            node.appendChild(ring);
+        });
+        return el("button.pick-button.meter" + (part > 0.85 ? ".full" : ""), {type: "button", title: label, "aria-label": label, "aria-haspopup": "menu", onclick: function (e) {
+            openMenu(e.currentTarget, [
+                {icon: "compact", label: T("Compact now"), text: T("The model goes on with a summary of this chat. You still see all of it."), action: function () {
+                    if (!current.compact()) toast(T("Wait until the answer is finished"));
+                }},
+                {icon: "settings", label: T("Settings"), text: c.limit ? T("Older messages are summed up at %1 tokens.", formatCount(c.limit)) : T("Older messages are not summed up on their own."), action: function () { show("settings"); }}
+            ], label);
+        }}, node);
     }
 
     function serverDefault() { return App.models.fallback ? T("Server default (%1)", App.models.fallback) : T("Server default"); }

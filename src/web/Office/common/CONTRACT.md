@@ -63,7 +63,7 @@ Apps are registered in `Office/init.agi` (already done — do not edit it).
     <script src="../common/clipboard.js"></script>
     <!-- optional: ../common/sketch.js (Draw tab), ../common/charts.js, ../common/textedit.js,
          ../common/lib/marked.min.js, ../common/lib/pdf-lib.min.js +
-         ../common/pdfcore.js,
+         ../common/pdfcore.js + ../common/pdfdraw.js,
          ../common/lib/html2canvas.min.js -->
     <!-- with fonts.js: ../common/fonts/fonts.css declares the shipped
          document faces; an app that lets the user pick a font needs it -->
@@ -276,8 +276,8 @@ answers (`OfficeNative.available()`). Never test those flags — ask
 
 ```js
 OfficePlatform.hasBackend()   // is there an ArozOS server?
-                              // gate storage, AGI scripts, accounts,
-                              // and the real-text PDF renderer on this
+                              // gate storage, AGI scripts and accounts
+                              // on this
 OfficePlatform.canConvert()   // does this build carry mod/office - the code
                               // that opens and saves every document and
                               // converts ODF? True in ArozOS and in the
@@ -285,7 +285,7 @@ OfficePlatform.canConvert()   // does this build carry mod/office - the code
 ```
 
 They are not the same question and must not be conflated: the standalone
-build can write a .docx but still cannot render a server PDF.
+build can write a .docx but has no AGI scripts and no accounts.
 
 ```js
 OfficePlatform.mode()               // "arozos" | "standalone" | "native"
@@ -339,8 +339,8 @@ openDocument     // open a document in a second window of this app;
 rendered itself. In ArozOS it base64s the payload down the same
 oversized-payload path as every export and lands in
 `common/backend/binsaver.agi` -> `office.writeBinaryFile`; in the
-standalone edition it is a download. The Slides PDF export is the reason
-it exists (see the Office README).
+standalone edition it is a download. The PDF exports are the reason it
+exists (see the Office README).
 
 **Adding a foreign format conversion:** add the converter to
 [`src/wasm/office/convert.go`](../../../wasm/office/convert.go) (and its
@@ -983,6 +983,8 @@ thumbnails, present mode and print.
 ```js
 var svg = OfficeCharts.renderToString(spec, width, height); // svg string
 OfficeCharts.render(containerEl, spec);                     // fit container
+OfficeCharts.elements(spec, width, height); // the shapes, [[tag, attributes, text], ...]
+                                            // for drawing it elsewhere (the Sheets PDF)
 // spec: { type:"bar"|"line"|"pie", title, labels:[…],
 //         series:[{name, values:[…], color?}],
 //         options:{ legend, gridlines, stacked } }
