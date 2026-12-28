@@ -36,13 +36,19 @@ includes("lib/store.js");
         return out;
     }
 
+    // The MCP servers the user may use, null when this server has none of it
+    function servers() {
+        try { return requirelib("mcp") === true ? mcp.servers() : null; }
+        catch (e) { return null; }
+    }
+
     var actions = {
         // what the page needs to start; the models come later, since asking
         // the AI server for them can take a while
         init: function () {
             return {
                 user: USERNAME, admin: userIsAdmin(), terminal: AgentAccess.canUseTerminal(),
-                settings: store.settings(), sessions: store.sessions(), skills: skills()
+                settings: store.settings(), sessions: store.sessions(), skills: skills(), servers: servers()
             };
         },
         models: function () { return {models: models()}; },
@@ -125,6 +131,14 @@ includes("lib/store.js");
             return {skill: store.saveSkill({id: req.id, name: req.name, description: req.description, content: req.content, files: req.files})};
         },
         "delete-skill": function () { store.deleteSkill(req.id); return {}; },
+        servers: function () { return {servers: servers()}; },
+        // for new chats; a chat can choose others
+        "enable-server": function () {
+            requirelib("mcp");
+            if (req.enabled === true) mcp.enable(String(req.id)); else mcp.disable(String(req.id));
+            return {servers: servers()};
+        },
+
         "enable-skill": function () { store.enableSkill(req.id, req.enabled === true); return {skills: skills()}; }
     };
 

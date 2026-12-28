@@ -1200,9 +1200,15 @@
         {
           "name": "llm.chat",
           "sig": "llm.chat(prompt, options)",
-          "desc": "Send a single-turn text prompt and return the assistant reply string. options is optional (see llm options).",
+          "desc": "Send a single-turn text prompt and return the assistant reply string. options is optional (see llm options). With the mcp option (true for the servers the user switched on, an id or a list of ids) the model may use the tools of MCP servers before it answers, at most max_steps times (default 10).",
           "ret": "string",
           "since": "3.4",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "Added the mcp and max_steps options: the model may use the tools of MCP servers."
+            }
+          ],
           "example": "requirelib(\"llm\");\nvar reply = llm.chat(\"What is 2 + 2?\");\nsendResp(reply);"
         },
         {
@@ -1211,6 +1217,12 @@
           "desc": "Like llm.chat() but attaches virtual-path files. Images become vision parts; text files are inlined. files may be a single vpath string or an array.",
           "ret": "string",
           "since": "3.4",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "Added the mcp and max_steps options: the model may use the tools of MCP servers."
+            }
+          ],
           "example": "requirelib(\"llm\");\nvar reply = llm.chatWithFile(\n    \"Describe this image.\",\n    \"user:/Photos/holiday.jpg\"\n);\nsendResp(reply);"
         },
         {
@@ -1284,9 +1296,65 @@
       ]
     },
     {
+      "id": "mcp",
+      "name": "mcp",
+      "desc": "The MCP (Model Context Protocol) servers of the user, whose tools an AI model or a script can call: global ones an administrator added for everybody and the user's own. They are set up in System Settings > AI Integration > MCP Servers; a script never sees their addresses or keys. Every call acts as the calling user, and failures throw MCPError. For one call that lets the model use the tools, see the mcp option of llm.chat.",
+      "load": "requirelib(\"mcp\");",
+      "functions": [
+        {
+          "name": "mcp.servers",
+          "sig": "mcp.servers()",
+          "desc": "The servers the user can use: id, name, description, scope (\"global\" or \"private\") and enabled, which is what the user switched on.",
+          "ret": "array",
+          "since": "4.7",
+          "example": "requirelib(\"mcp\");\nvar on = mcp.servers().filter(function (s) { return s.enabled; });\nsendJSONResp(on);"
+        },
+        {
+          "name": "mcp.enable",
+          "sig": "mcp.enable(id)",
+          "desc": "Switch a server on for the user, as the switch in System Settings does. It changes nothing for other users.",
+          "ret": "true",
+          "since": "4.7",
+          "example": "requirelib(\"mcp\");\nmcp.enable(\"docs\");\nsendOK();"
+        },
+        {
+          "name": "mcp.disable",
+          "sig": "mcp.disable(id)",
+          "desc": "Switch a server off for the user.",
+          "ret": "true",
+          "since": "4.7",
+          "example": "requirelib(\"mcp\");\nmcp.disable(\"docs\");\nsendOK();"
+        },
+        {
+          "name": "mcp.tools",
+          "sig": "mcp.tools(id)",
+          "desc": "The tools of one server: name, title, description, inputSchema (JSON Schema of the arguments) and annotations. All of it is written by the server, so its hints are no promise.",
+          "ret": "array",
+          "since": "4.7",
+          "example": "requirelib(\"mcp\");\nsendJSONResp(mcp.tools(\"docs\").map(function (t) { return t.name; }));"
+        },
+        {
+          "name": "mcp.call",
+          "sig": "mcp.call(id, tool, args, options, onTick)",
+          "desc": "Run a tool and wait for the result: { ok, text, content, structured, stopped }. ok is false when the tool reports an error; text is the result in words, content its parts (pictures in base64), structured its data or null. options: timeout in seconds (default 120, at most 3600), data: false to leave out pictures and files, tick_ms (default 500). onTick({progress, total, message, ms}) runs that often and ends the call by returning false.",
+          "ret": "object",
+          "since": "4.7",
+          "example": "requirelib(\"mcp\");\nvar r = mcp.call(\"docs\", \"search\", { query: \"backup\" }, { timeout: 60 });\nsendResp(r.ok ? r.text : \"It did not work: \" + r.text);"
+        },
+        {
+          "name": "mcp.toolset",
+          "sig": "mcp.toolset(ids)",
+          "desc": "The tools of several servers in one list for llm.request: { definitions, tools, failed, hints }. ids is an id or a list of them; without it, the servers the user switched on. definitions goes into the tools option; tools maps each of its names to { server, serverName, tool, title } for mcp.call; failed lists the servers that did not answer ({server, name, code, error}); hints is what servers say about how to use them.",
+          "ret": "object",
+          "since": "4.7",
+          "example": "requirelib(\"llm\");\nrequirelib(\"mcp\");\nvar set = mcp.toolset();\nvar reply = llm.request([{ role: \"user\", content: \"What is new in the docs?\" }], { tools: set.definitions }).choices[0].message;\nvar call = (reply.tool_calls || [])[0];\nif (call) {\n    var it = set.tools[call.function.name];\n    sendResp(mcp.call(it.server, it.tool, JSON.parse(call.function.arguments || \"{}\")).text);\n} else {\n    sendResp(reply.content);\n}"
+        }
+      ]
+    },
+    {
       "id": "cnn",
       "name": "cnn",
-      "desc": "Run image/face vision inference (classification, detection, segmentation, pose, oriented detection, face analysis) against an external CXNNAIO server. Endpoint, token and timeout are configured in System Settings > AI Integration > CNN Inference.",
+      "desc": "Run image/face vision inference (classification, detection, segmentation, pose, oriented detection, face analysis) against an external cnnaio server. Endpoint, token and timeout are configured in System Settings > AI Integration > CNN Inference.",
       "load": "requirelib(\"cnn\");",
       "functions": [
         {

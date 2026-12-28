@@ -31,6 +31,7 @@ includes("lib/settings.js");
 includes("lib/web.js");
 includes("lib/search.js");
 includes("lib/convert.js");
+includes("lib/servers.js");
 includes("lib/prompt.js");
 includes("lib/contexts.js");
 includes("lib/compact.js");
@@ -58,6 +59,7 @@ includes("lib/agent.js");
 
     var env = {
         llm: llm,
+        mcp: requirelib("mcp") === true ? mcp : null,
         fs: files,
         store: AgentStore.create(files, AgentStore.shipped(docs)),
         start: start,

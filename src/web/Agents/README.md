@@ -15,6 +15,9 @@ LM Studio, OpenAI with its Codex models, or Anthropic).
   the memory and skill tools. They run with the permissions of the user.
 - **Web**: `web_search` asks DuckDuckGo, `web_fetch` reads a page as Markdown
   (`http.readPage`). There is no browser: scripts of a page do not run.
+- **MCP servers**: the tools of servers added in System Settings > AI
+  Integration > MCP Servers. The plug button of the composer picks the ones a
+  chat uses; Settings has the ones new chats begin with.
 - **Ready-made skills** (`skills/`): documents to PDF and other formats, video
   and audio with ffmpeg, photos, text in pictures, shortcuts to JSON, tidying a
   folder, the weather. `convert_document` and `skill_run` are the tools behind
@@ -30,8 +33,8 @@ LM Studio, OpenAI with its Codex models, or Anthropic).
 - **Terminal panel**: the same shell the agent uses, so `cd` is shared.
 - **Memory** (notes) and **skills** (instructions with files) that later chats
   use; the user can edit both.
-- **Private chats** are never saved. They have no memory, only the skills the
-  user picked (read only), no `run_agi`, and can look at settings but not
+- **Private chats** are never saved. They have no memory, only the skills (read
+  only) and MCP servers the user picked, no `run_agi`, and can look at settings but not
   change them.
 
 Whoever has no access to the Terminal module gets the file, memory and skill
@@ -58,7 +61,8 @@ backend/agent.agi     WebSocket: a conversation (protocol: lib/agent.js)
 backend/api.agi       everything else the page asks for, JSON
 backend/run.agi       runs the script of run_agi and skill_run
 backend/lib/          agent (the loop), tools, mcp (client), prompt,
-                      approval, guard (private chats), store, access,
+                      servers (tools of MCP servers), approval, guard
+                      (private chats), store, access,
                       settings (what the settings tools can do), web
                       (web_fetch), search (web_search), convert (which Office
                       app reads and writes what), compact (summing up long
@@ -86,8 +90,16 @@ to `user:/Desktop/Agents/`.
 
 ## Things to know
 
-- **MCP**: `Terminal/backend/mcp/server.js` is the server, `lib/mcp.js` the
-  client; inside a conversation they talk within one VM, so the shell keeps its
+- **MCP servers** (`lib/servers.js`): the AGI library `mcp` connects to them,
+  so neither the page nor the model sees an address or key. The choice comes
+  with every message (`mcp`, null for the servers switched on in the settings)
+  and is kept in the saved chat. A server that does not answer costs only its
+  own tools: the user and the model are told. What a server says about its
+  tools is not trusted, so *Ask first* asks about every tool, or once per tool
+  and chat; *Auto run* does not ask. Many tools fill a small model quickly, so
+  the notice about too little room also says how much of it they take.
+- **The shell over MCP**: `Terminal/backend/mcp/server.js` is the server,
+  `lib/mcp.js` the client; inside a conversation they talk within one VM, so the shell keeps its
   state. Other MCP clients can reach the same server at
   `/system/ajgi/interface?script=Terminal/backend/mcp.agi` (JSON-RPC over
   POST with a login session, a new shell per request).

@@ -6,11 +6,13 @@
     feeds the results back and repeats until the model has its answer.
 
     io    {send(object), read(ms), available(), isClosed()}, the connection
-    env   {llm, fs, store, start, user, admin, terminal, connectTerminal(options),
+    env   {llm, mcp, fs, store, start, user, admin, terminal, connectTerminal(options),
            readDocs(), readPage(url, options), request(options), guard(folders)}
 
     Messages from the browser (after the first, see agent.agi)
-        {type: "send", text, files, model, effort, mode, from}
+        {type: "send", text, files, model, effort, mode, mcp, from}
+                      mcp: ids of the MCP servers to use, null for those the
+                      user switched on in the settings (none in a private chat)
                       from: replace the conversation from this message on
         {type: "stop"}
         {type: "compact", model, effort}      sum up the conversation now
@@ -24,7 +26,7 @@
 
     Messages to the browser
         ready, step, reasoning, delta, tool-draft, assistant, tool-start, tool-run,
-        tool-output, tool-end, approval, run, run-stop, setting, convert, convert-stop,
+        tool-output, tool-progress, tool-end, approval, run, run-stop, setting, convert, convert-stop,
         notice, saved, state, turn-end, shell-output, shell-end, complete, pong,
         compacting, compacted (index and message of a summary), context (how full
         the model is: used, size, limit in tokens)
@@ -34,7 +36,9 @@
         {role: "assistant", content, reasoning, tool_calls, provider_content,
          model, asked (the model in the request), usage, ms, time}
         {role: "tool", tool_call_id, name, content, ok, extra}
+                 extra.mcp: {server, title} of a tool of an MCP server
         {role: "summary", ...}   stands for all messages before it, see compact.js
+    session.body.mcp is the user's choice of MCP servers, when there is one
 */
 
 var AgentCore = (function () {
@@ -52,8 +56,9 @@ var AgentCore = (function () {
         var allowed = {};           // tools and web sites the user allowed for the conversation
         var noTools = {};           // models whose server refuses tools
         var keepProvider = true;
+        var servers = AgentServers.create(env.mcp);
         var outputTo = null, outBuf = [], outSize = 0, outTime = 0;
-        var session, saved = false, terminal = null, tools, settingTools, web, search = null, calling = "", skills, prompt, turnMode = settings.mode;
+        var session, saved = false, terminal = null, tools, settingTools, web, search = null, calling = "", skills, base, prompt, turnMode = settings.mode;
 
         // ── Connection
 
@@ -144,7 +149,7 @@ var AgentCore = (function () {
             settingTools = AgentSettings.create({admin: env.admin === true, readOnly: priv, request: askBrowser});
             web = AgentWeb.create({readPage: env.readPage, admin: env.admin === true});
             if (settings.webSearch) search = AgentSearch.create({request: env.request, now: Date.now, wait: delay});
-            prompt = AgentPrompt.build({
+            base = prompt = AgentPrompt.build({
                 user: env.user, admin: env.admin === true, date: new Date().toDateString(), terminal: !!terminal, privateSession: priv, search: !!search,
                 memories: !priv && settings.useMemory ? store.memories() : null,
                 skills: skills, instructions: settings.instructions
@@ -291,7 +296,7 @@ var AgentCore = (function () {
         }
 
         function toolList() {
-            return (terminal ? terminal.tools : []).concat(tools.definitions, search ? [search.definition] : [], [web.definition], settingTools.definitions);
+            return (terminal ? terminal.tools : []).concat(tools.definitions, search ? [search.definition] : [], [web.definition], settingTools.definitions, servers.definitions);
         }
 
         // How large the next request is, in tokens. The server counted the
@@ -389,6 +394,8 @@ var AgentCore = (function () {
             if (!cramped && context.source === "server" && overhead > context.tokens * 0.7) {
                 cramped = true;
                 send({type: "notice", text: "The AI server gives this model room for %1 tokens. The agent's instructions and tools alone need about %2, so it forgets what was said. Give it more there, such as 16384.", args: [context.tokens, overhead]});
+                var theirs = servers.definitions.length && turnMode !== "chat" ? AgentCompact.tokens(JSON.stringify(servers.definitions)) : 0;
+                if (theirs > overhead * 0.2) send({type: "notice", text: "The tools of the MCP servers need about %1 of these tokens. Switching off the servers this conversation does not need also helps.", args: [theirs]});
             }
         }
 
@@ -517,6 +524,19 @@ var AgentCore = (function () {
             return msg.choice === "session" || msg.choice === "once";
         }
 
+        // The servers the user wants for this message. Their lists of tools are
+        // remembered for a while, so this costs nothing most of the time.
+        function useServers(req) {
+            var ids = AgentServers.ids(req.mcp);
+            if (turnMode === "chat") ids = [];
+            servers.use(ids || (priv ? [] : null)).forEach(function (f) {
+                if (f.code === "auth") send({type: "notice", text: "The MCP server %1 did not accept the key, so its tools are missing.", args: [f.name]});
+                else send({type: "notice", text: "The MCP server %1 cannot be used right now, so its tools are missing. %2", args: [f.name, f.error]});
+            });
+            prompt = base + servers.prompt();
+            if (poll()) throw new Stop();
+        }
+
         function approved(id, name, args) {
             if (name === "web_fetch") return approvedSite(id, args);
             // settings of the server are asked about every time, see lib/settings.js
@@ -562,6 +582,20 @@ var AgentCore = (function () {
             }
         }
 
+        function callServer(id, name, args) {
+            var shown = -1;
+            var r = servers.call(name, args, function (p) {
+                var percent = p.total > 0 ? Math.min(100, Math.floor(100 * p.progress / p.total)) : -1;
+                if (percent > shown) {
+                    shown = percent;
+                    send({type: "tool-progress", id: id, percent: percent});
+                }
+                return !poll();
+            });
+            if (r.stopped) throw new Stop();
+            return r;
+        }
+
         function runTool(call) {
             var name = call["function"].name, args, r;
             try { args = parseArgs(call); }
@@ -570,17 +604,19 @@ var AgentCore = (function () {
                 send({type: "tool-start", id: call.id, name: name, args: {}});
                 return {text: "Error: the arguments are not a valid JSON object", ok: false};
             }
-            send({type: "tool-start", id: call.id, name: name, args: args});
+            var remote = servers.look(name);
+            send({type: "tool-start", id: call.id, name: name, args: args, mcp: remote || undefined});
             var isShell = terminal && terminal.has(name), isSetting = settingTools.has(name);
             var online = name === "web_fetch" ? web : name === "web_search" ? search : null;
-            if (!isShell && !isSetting && !online && !tools.has(name)) return {text: "Error: there is no tool named " + name, ok: false};
+            if (!isShell && !isSetting && !online && !remote && !tools.has(name)) return {text: "Error: there is no tool named " + name, ok: false};
             // no question about something that cannot work
-            var wrong = isShell ? "" : online ? online.check(args) : isSetting ? settingTools.check(name, args) : tools.check(name, args);
+            var wrong = isShell || remote ? "" : online ? online.check(args) : isSetting ? settingTools.check(name, args) : tools.check(name, args);
             if (wrong) return {text: "Error: " + wrong, ok: false};
             if (!approved(call.id, name, args)) return {text: "The user did not allow this. Ask what to do instead, or go on without it.", ok: false, denied: true};
             calling = call.id;
             if (isSetting) return settingTools.call(name, args);
             if (online) return online.call(args);
+            if (remote) return callServer(call.id, name, args);
             if (!isShell) return tools.call(name, args);
             send({type: "tool-run", id: call.id});
             outputTo = {type: "tool-output", id: call.id};
@@ -609,6 +645,8 @@ var AgentCore = (function () {
                 }
                 var m = {role: "tool", tool_call_id: call.id, name: call["function"].name, content: r.text, ok: !!r.ok};
                 if (r.extra) m.extra = r.extra;
+                var remote = servers.look(m.name);
+                if (remote) m.extra = {mcp: remote};
                 if (r.denied) m.denied = true;
                 session.body.messages.push(m);
                 send({type: "tool-end", id: call.id, message: m, prompt: shellPrompt()});
@@ -635,8 +673,10 @@ var AgentCore = (function () {
             if (!session.meta.title) {
                 session.meta.title = AgentStore.line(user.content || user.files[0].name, 70);
             }
+            session.body.mcp = AgentServers.ids(req.mcp) || undefined;
             try {
                 save();
+                useServers(req);
                 for (var step = 1; ; step++) {
                     if (!full) {
                         try { makeRoom(req); }

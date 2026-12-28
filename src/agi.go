@@ -61,7 +61,7 @@ func AGIInit() {
 		BuildVersion:          build_version,
 		InternalVersion:       internal_version,
 		LoadedModule:          moduleHandler.GetModuleNameList(),
-		ReservedTables:        []string{"auth", "permisson", "register", "desktop"},
+		ReservedTables:        []string{"auth", "permisson", "register", "desktop", "mcp"},
 		ModuleRegisterParser:  moduleHandler.RegisterModuleFromAGI,
 		ModuleFolderResolver:  moduleHandler.GetModulesFromSourceFolder,
 		ScriptFolderDisabled:  moduleHandler.IsSourceFolderDisabled,
@@ -85,6 +85,7 @@ func AGIInit() {
 		OCREngine:             ocrEngine,
 		DownloadManager:       downloadManager,
 		BackupProvider:        backupAGI{},
+		MCPManager:            mcpManager,
 	})
 	if err != nil {
 		systemWideLogger.PrintAndLog("AGI", "AGI Gateway Initialization Failed", err)

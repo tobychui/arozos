@@ -4,13 +4,13 @@ section: cnn
 order: 190
 ---
 
-The `cnn` library connects to an external **CXNNAIO** vision-inference server
+The `cnn` library connects to an external **cnnaio** vision-inference server
 configured by an admin in **System Settings > AI Integration > CNN
 Inference** (endpoint, optional bearer token, request timeout). Every
 function reads its input image from a virtual file path (the calling user
 must have read access); the returned object is the server's own response
 envelope (`object`, `model`, `created`, `image`, `timing_ms`, `data`, ...),
-so it matches the CXNNAIO API documentation field-for-field.
+so it matches the cnnaio API documentation field-for-field.
 
 ## `cnn.classify(file, options)` → object
 Image classification (default model `mobilenet-v2`).
@@ -114,7 +114,7 @@ sendJSONResp(job.status === "succeeded" ? job.result : job.error);
 ## Options object
 
 All single-image functions accept the same `options` fields, using the
-server's own field names so they match the CXNNAIO API documentation
+server's own field names so they match the cnnaio API documentation
 directly (all optional):
 
 | Field | Type | Description |

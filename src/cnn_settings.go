@@ -11,7 +11,7 @@ import (
 	CNN Inference Settings Manager
 
 	Registers the "CNN Inference" tab in System Settings > AI Integration and
-	exposes the admin-only endpoints used to configure the external CXNNAIO
+	exposes the admin-only endpoints used to configure the external cnnaio
 	vision-inference server (endpoint, token, request timeout) and to test
 	connectivity against it.
 
@@ -30,7 +30,7 @@ func CNNInferenceSettingInit() {
 	//Register the settings tab in the "AI Integration" group.
 	registerSetting(settingModule{
 		Name:         "CNN Inference",
-		Desc:         "Configure an external CXNNAIO vision-inference server for image/face recognition",
+		Desc:         "Configure an external cnnaio vision-inference server for image/face recognition",
 		IconPath:     "SystemAO/system_setting/img/cnn.svg",
 		Group:        "AInteg",
 		StartDir:     "SystemAO/advance/cnninference.html",

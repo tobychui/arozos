@@ -368,6 +368,9 @@ textarea.source { width: 100%; padding: 9px 12px; border: 1px solid var(--line-s
 .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .12s; }
 .switch input:checked + i { background: var(--accent); }
 .switch input:checked + i::after { transform: translateX(16px); }
+.menu-item .switch { flex: none; }
+.menu-item[aria-checked="true"] .switch i { background: var(--accent); }
+.menu-item[aria-checked="true"] .switch i::after { transform: translateX(16px); }
 .switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
 .form { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .form h2 { font-size: 17px; font-weight: 600; margin-top: 10px; }

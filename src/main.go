@@ -57,6 +57,11 @@ func executeShutdownSequence() {
 		mailBackend.Close()
 	}
 
+	//End the sessions with MCP servers
+	if mcpManager != nil {
+		mcpManager.Close()
+	}
+
 	//Stop the text recognition engine (frees its WebAssembly workers)
 	OCRClose()
 

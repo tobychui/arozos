@@ -85,6 +85,9 @@ func (g *Gateway) LoadAllFunctionalModules() {
 	if g.Option.ClusterProvider != nil {
 		g.ClusterLibRegister()
 	}
+	if g.Option.MCPManager != nil {
+		g.MCPLibRegister()
+	}
 	if g.Option.OCREngine != nil {
 		g.OCRLibRegister()
 	}

@@ -33,6 +33,15 @@ var reply = llm.chat("Summarise this in one sentence.", {
 sendResp(reply);
 ```
 
+With the tools of MCP servers (see the [`mcp`](mcp.html) library). The model calls them on
+its own until it can answer; a server named by its id has to be reachable:
+
+```javascript
+requirelib("llm");
+var reply = llm.chat("Which of my tickets are open?", { mcp: true });
+sendResp(reply);
+```
+
 ## `llm.chatWithFile(prompt, files, options)` → string
 Like `llm.chat()` but attaches one or more virtual-path files to the message.
 Images are sent as base64 vision parts; text files are inlined as labelled text.
@@ -210,6 +219,8 @@ All functions that accept `options` support the following fields (all optional):
 | `tool_choice` | string | `"auto"` (default), `"none"` or `"required"` |
 | `reasoning_effort` | string | How much a thinking model thinks: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`; the model's default when left out |
 | `tick_ms` | number | `llm.streamRequest` only: also call `onDelta` with an empty delta this often (50 ms or more), so a script can stop a model that has not answered yet |
+| `mcp` | boolean, string or string[] | `llm.chat` and `llm.chatWithFile` only: MCP servers whose tools the model may use while it answers. `true` for those the user switched on, or ids from `mcp.servers()` |
+| `max_steps` | number | With `mcp`: how often the model may use tools before it has to answer (default 10, at most 50) |
 
 Kinds of servers (`apiFormat`):
 

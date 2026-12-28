@@ -44,6 +44,7 @@ const (
 	errNameOCR          = "OCRError"
 	errNameDownloader   = "DownloaderError"
 	errNameBackup       = "BackupError"
+	errNameMCP          = "MCPError"
 )
 
 // RaiseError logs err with the script, line and user it came from, then throws

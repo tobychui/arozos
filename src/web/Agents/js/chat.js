@@ -4,7 +4,7 @@
     A Conversation owns its part of the page, its connection and its
     messages. Several can be open, one is shown; the others go on working.
 
-        new Conversation({session: meta | null, private, skills, messages, context, host})
+        new Conversation({session: meta | null, private, skills, mcp, messages, context, host})
 
     host is the app (js/app.js): {changed(conv), saved(conv, meta), terminal(conv, event)}
 */
@@ -16,6 +16,9 @@ function Conversation(o) {
     this.title = o.session ? o.session.title : "";
     this.isPrivate = !!o["private"];
     this.skills = o.skills || [];
+    // ids of the MCP servers the user picked for this chat, null for those
+    // that are switched on in the settings. A private chat begins without any
+    this.mcp = o.mcp || (this.isPrivate ? [] : null);
     this.messages = o.messages || [];
     this.context = o.context || null;   // how full the model is: {used, size, limit} in tokens
     this.running = false;
@@ -64,7 +67,7 @@ Conversation.prototype.ask = function (text, files, from) {
     this.block = null;
     this.follow = true;
     this.waitingNote();
-    this.link.send({type: "send", text: text, files: files, model: options.model, effort: options.effort, mode: options.mode, from: from});
+    this.link.send({type: "send", text: text, files: files, model: options.model, effort: options.effort, mode: options.mode, mcp: this.host.servers(this), from: from});
     this.host.changed(this);
     this.scroll();
 };
@@ -134,6 +137,7 @@ Conversation.prototype.receive = function (m) {
         if (this.tools[m.id]) this.tools[m.id].output(m.chunks);
         this.print(m.chunks);
         break;
+    case "tool-progress": if (this.tools[m.id]) this.tools[m.id].progress(m.percent); break;
     case "tool-end":
         this.messages.push(m.message);
         if (this.tools[m.id]) this.tools[m.id].end(m.message);
@@ -223,7 +227,7 @@ Conversation.prototype.renderAll = function () {
             (m.tool_calls || []).forEach(function (c) {
                 var args = {};
                 try { args = JSON.parse(c["function"]["arguments"] || "{}"); } catch (e) { /* shown empty */ }
-                self.toolStart({id: c.id, name: c["function"].name, args: args});
+                self.toolStart({id: c.id, name: c["function"].name, args: args, mcp: serverOf(self.messages, i, c.id)});
             });
         } else if (self.tools[m.tool_call_id]) {
             self.tools[m.tool_call_id].end(m);
@@ -233,6 +237,13 @@ Conversation.prototype.renderAll = function () {
     for (var id in this.tools) this.tools[id].abandon();
     if (!this.follow) this.node.scrollTop = top;
 };
+
+// The MCP server whose tool the message at i calls, kept with the result
+function serverOf(messages, i, id) {
+    while (++i < messages.length && messages[i].role === "tool") {
+        if (messages[i].tool_call_id === id) return messages[i].extra && messages[i].extra.mcp;
+    }
+}
 
 function summaryBox(m) {
     return el("details.summary", null, [
@@ -493,8 +504,10 @@ var SESSION_LABELS = {
 };
 
 function ToolCard(conv, m) {
-    var look = TOOL_LOOKS[m.name] || {icon: "code", title: function () { return m.name; }};
+    var look = m.mcp ? {icon: "plug", title: function () { return m.mcp.server + ": " + m.mcp.title; }} :
+        TOOL_LOOKS[m.name] || {icon: "code", title: function () { return m.name; }};
     this.conv = conv;
+    this.mcp = m.mcp || null;       // {server, title} for a tool of an MCP server
     this.name = m.name;
     this.args = m.args || {};
     this.mark = el("span.mark.busy");
@@ -510,6 +523,7 @@ function ToolCard(conv, m) {
 ToolCard.prototype.input = function () {
     var a = this.args, b = this.body;
     function path() { b.appendChild(el("div.path", null, a.path || "")); }
+    if (this.mcp) { b.appendChild(argList(a)); return; }
     switch (this.name) {
     case "bash": b.appendChild(Markdown.codeBlock(String(a.command || ""), "sh")); break;
     case "run_agi": this.script(); break;
@@ -616,10 +630,10 @@ ToolCard.prototype.ask = function (m, answer) {
         }}, label);
     }
     this.question = el("div.question", {role: "group", "aria-label": T("Permission")}, [
-        el("div", null, m.local ? T("Read this page in your own network?") : T(QUESTIONS[this.name] || T("Allow this?"))),
+        el("div", null, m.local ? T("Read this page in your own network?") : this.mcp ? T("Let %1 do this?", this.mcp.server) : T(QUESTIONS[this.name] || T("Allow this?"))),
         el("div.row", null, [
             button("button.button", T("Don't allow"), "deny"),
-            m.always ? null : button("button.button", m.site ? T("Allow %1 here", m.site) : T(SESSION_LABELS[this.name] || T("Always allow here")), "session"),
+            m.always ? null : button("button.button", m.site ? T("Allow %1 here", m.site) : this.mcp ? T("Allow this tool here") : T(SESSION_LABELS[this.name] || T("Always allow here")), "session"),
             button("button.button.primary", T("Allow once"), "once")
         ])
     ]);
