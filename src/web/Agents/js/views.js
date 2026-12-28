@@ -182,6 +182,12 @@ var Views = (function () {
         }
         var instructions = el("textarea", {value: s.instructions, rows: 6, maxlength: 20000, placeholder: T("For example: answer in Traditional Chinese, and keep photos in user:/Photo by year."),
             onchange: function () { save({instructions: this.value}).then(function () { toast(T("Saved")); }).catch(failed); }});
+        var servers = App.servers ? el("div.form") : null;
+        if (servers) {
+            drawServers(servers);
+            // they may have been changed in System Settings since
+            api("servers").then(function (r) { App.setServers(r.servers); drawServers(servers); }).catch(function () { /* the known ones will do */ });
+        }
         body.appendChild(el("div.form", null, [
             el("h2", null, T("New chats")),
             field(T("Model"), choice("model", [["", App.serverDefault()]].concat(App.models.list.map(function (m) { return [m, m]; }))),
@@ -193,6 +199,7 @@ var Views = (function () {
             el("div.field.line", null, [el("span", null, [T("Search the web"), el("small", null, T("With DuckDuckGo, which then sees what the agent searches for."))]),
                 toggle(s.webSearch, T("Search the web"), function (on) { return save({webSearch: on}); })]),
             field(T("Instructions"), instructions, T("Added to every chat, private ones too.")),
+            servers,
             el("h2", null, T("Appearance")),
             field(T("Theme"), el("select", {onchange: function () { App.setTheme(this.value); }}, [["", T("Same as the desktop")], ["light", T("Light")], ["dark", T("Dark")]].map(function (o) {
                 return el("option", {value: o[0], selected: App.theme === o[0]}, o[1]);
@@ -214,6 +221,20 @@ var Views = (function () {
             App.admin ? el("p", null, [T("The address, key and prices are set for the whole server."), " ", el("button.link", {type: "button", onclick: function () { ao_module_openSetting("AInteg", "AI Model"); }}, T("Open AI Model settings"))]) : null
         ].concat(oldChats())));
         sizes();
+    }
+
+    // Which MCP servers a new chat uses. The same switches are in System Settings
+    function drawServers(into) {
+        clear(into).appendChild(el("h2", null, T("MCP servers")));
+        into.appendChild(el("p", null, [App.servers.length ? T("New chats use the servers that are on here. Each chat can choose others below its message box, and private chats begin without any.") :
+            T("MCP servers give the agent more tools, such as those of a ticket system or a smart home. There are none yet."), " ",
+            el("button.link", {type: "button", onclick: App.openServerSettings}, App.servers.length ? T("Manage MCP servers") : T("Add an MCP server"))]));
+        App.servers.forEach(function (s) {
+            into.appendChild(el("div.field.line", null, [el("span", null, [s.name, s.description ? el("small", null, s.description) : null]),
+                toggle(s.enabled, s.name, function (on) {
+                    return api("enable-server", {id: s.id, enabled: on}).then(function (r) { App.setServers(r.servers); });
+                })]));
+        });
     }
 
     // The AI Chat app kept its conversations in this browser

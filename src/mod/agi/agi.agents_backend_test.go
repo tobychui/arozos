@@ -219,6 +219,11 @@ func (h *agentsHost) newVM(script string) *otto.Otto {
 				readPage: function (url, o) { return JSON.parse(_readpage(url, o.local === true)); },
 				request: function (o) { return JSON.parse(_fetch(JSON.stringify(o))); }
 			};`)
+		case "mcp":
+			if h.g.Option.MCPManager == nil {
+				return otto.FalseValue()
+			}
+			h.g.injectMCPLibFunctions(payload)
 		case "imagelib":
 			h.g.injectImageLibFunctions(payload)
 		case "appdata":

@@ -9,6 +9,7 @@
 var App = {
     user: "", admin: false, canTerminal: false,
     settings: {}, sessions: [], skills: [],
+    servers: null,          // MCP servers, null when this ArozOS has none of it
     models: {fallback: "", list: [], error: ""}
 };
 
@@ -42,6 +43,7 @@ var App = {
             App.settings = r.settings;
             App.sessions = r.sessions;
             App.skills = r.skills;
+            App.servers = r.servers;
             usePreferences();
             newChat(false);
             drawSessions();
@@ -69,6 +71,7 @@ var App = {
 
     App.setSettings = function (s) { App.settings = s; if (!current || !current.messages.length) usePreferences(); };
     App.setSkills = function (k) { App.skills = k; };
+    App.setServers = function (list) { App.servers = list; drawTools(); };
     App.reload = function () { return api("sessions").then(function (r) { App.sessions = r.sessions; drawSessions(); }); };
 
     // ── Theme: "light", "dark", or "" for the one of the desktop. Kept per browser.
@@ -219,6 +222,7 @@ var App = {
             conv = new Conversation({"private": priv, skills: [], host: host});
             open.push(conv);
         }
+        if (!priv) conv.mcp = null;
         usePreferences();
         showChat(conv);
     }
@@ -227,7 +231,7 @@ var App = {
         api("session", {id: s.id}).then(function (r) {
             var conv = find(s.id);
             if (!conv) {
-                conv = new Conversation({session: r.session.meta, messages: r.session.body.messages, context: r.session.body.context, host: host});
+                conv = new Conversation({session: r.session.meta, messages: r.session.body.messages, mcp: r.session.body.mcp, context: r.session.body.context, host: host});
                 open.push(conv);
             }
             showChat(conv);
@@ -280,7 +284,7 @@ var App = {
         var priv = current.isPrivate, usable = App.skills.filter(function (k) { return k.enabled; });
         var parts = [el("h1", null, priv ? T("Private chat") : T("What can I do for you, %1?", App.user))];
         if (priv) {
-            parts.push(el("p", null, T("This chat is never saved. The agent cannot see your other chats or its memory, and uses only the skills you pick. Files it changes on your drive stay changed.")));
+            parts.push(el("p", null, T("This chat is never saved. The agent cannot see your other chats or its memory, and uses only the skills and MCP servers you pick. Files it changes on your drive stay changed.")));
             if (usable.length) parts.push(el("fieldset.pick", null, [el("legend", null, T("Skills for this chat"))].concat(usable.map(function (k) {
                 return el("label", null, [el("input", {type: "checkbox", checked: current.skills.indexOf(k.id) >= 0, disabled: current.link.ready, onchange: function () {
                     current.skills = current.skills.filter(function (x) { return x !== k.id; });
@@ -303,6 +307,10 @@ var App = {
 
     var host = {
         options: function () { return picked; },
+        // servers that were removed since the chat was saved are left out
+        servers: function (c) {
+            return c.mcp && App.servers ? c.mcp.filter(function (id) { return App.servers.some(function (s) { return s.id === id; }); }) : c.mcp;
+        },
         isShown: function (c) { return c === current; },
         changed: function (c) {
             if (c === current) {
@@ -398,6 +406,7 @@ var App = {
                 return {icon: MODES[k].icon, label: T(MODES[k].label), text: T(MODES[k].text), on: picked.mode === k, action: function () { picked.mode = k; drawTools(); drawHello(); }};
             }));
         }, picked.mode === "auto" ? ".strong" : "");
+        if (App.servers && current && picked.mode !== "chat") button("plug", serverCount(), T("MCP servers"), serverMenu, ".servers");
         ui.tools.appendChild(el("span.grow"));
         if (current && current.context && current.messages.length) ui.tools.appendChild(meter(current.context));
         button("model", model ? model.replace(/^.*\//, "") : T("Default model"), T("Model"), modelMenu, ".model");
@@ -405,6 +414,41 @@ var App = {
             openMenu(b, Object.keys(Views.efforts).map(function (k) {
                 return {label: T(Views.efforts[k]), on: picked.effort === k, action: function () { picked.effort = k; drawTools(); }};
             }), T("Thinking"));
+        });
+    }
+
+    // ── MCP servers of the chat
+
+    function usesServer(s) { return current.mcp ? current.mcp.indexOf(s.id) >= 0 : s.enabled; }
+
+    function serverCount() { return String(App.servers.filter(usesServer).length || ""); }
+
+    function openServerSettings() { ao_module_openSetting("AInteg", "MCP Servers"); }
+    App.openServerSettings = openServerSettings;
+
+    function useServer(s, on) {
+        // servers that were removed meanwhile are forgotten here
+        current.mcp = App.servers.filter(function (x) { return x === s ? on : usesServer(x); }).map(function (x) { return x.id; });
+        var b = ui.tools.querySelector(".servers"), count = serverCount();
+        if (!b) return;
+        // not drawn anew, since the open menu belongs to the button
+        clear(b).appendChild(icon("plug"));
+        if (count) b.appendChild(el("span", null, count));
+        b.setAttribute("aria-label", T("MCP servers") + ": " + count);
+    }
+
+    function serverMenu(b) {
+        if (menu && menu.anchor === b) { closeMenu(); return; }
+        // they may have been changed in System Settings since
+        api("servers").then(function (r) { App.setServers(r.servers); }, function () { /* the known ones will do */ }).then(function () {
+            b = ui.tools.querySelector(".servers");
+            if (!b) return;
+            var items = App.servers.map(function (s) {
+                return {icon: "plug", label: s.name, text: s.description, on: usesServer(s), toggle: function (on) { useServer(s, on); }};
+            });
+            items.push(items.length ? {icon: "settings", label: T("Manage MCP servers"), action: openServerSettings} :
+                {icon: "plus", label: T("Add an MCP server"), text: T("It gives the agent more tools, such as those of a ticket system or a smart home."), action: openServerSettings});
+            openMenu(b, items, items.length > 1 ? T("MCP servers for this chat") : "", items.length > 9);
         });
     }
 
@@ -547,11 +591,20 @@ var App = {
         if (m.anchor.isConnected) m.anchor.focus();
     }
 
-    // items: {label, text, icon, on, action}
+    // items: {label, text, icon, on, action}, or with toggle(on) instead of
+    // action for one that is switched on and off while the menu stays open
     function openMenu(anchor, items, title, search) {
         if (menu) { var same = menu.anchor === anchor; closeMenu(); if (same) return; }
         var list = el("div.menu-items"), node = el("div.menu", {role: "menu"}, [title ? el("div.menu-title", null, title) : null]);
         items.forEach(function (it) {
+            if (it.toggle) {
+                list.appendChild(el("button.menu-item", {type: "button", role: "menuitemcheckbox", "aria-checked": String(!!it.on), onclick: function () {
+                    it.on = !it.on;
+                    this.setAttribute("aria-checked", String(it.on));
+                    it.toggle(it.on);
+                }}, [icon(it.icon), el("span", null, [it.label, it.text ? el("small", null, it.text) : null]), el("span.switch", {"aria-hidden": "true"}, el("i"))]));
+                return;
+            }
             list.appendChild(el("button.menu-item", {type: "button", role: "menuitem", onclick: function () { closeMenu(); it.action(); }}, [
                 it.icon ? icon(it.icon) : null, el("span", null, [it.label, it.text ? el("small", null, it.text) : null]), it.on ? icon("check") : null
             ]));
