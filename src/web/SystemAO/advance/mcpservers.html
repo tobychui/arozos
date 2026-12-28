@@ -1,0 +1,409 @@
+<style>
+#mcp-root [hidden] { display: none !important; }
+#mcp-root code { padding: 1px 5px; border-radius: 4px; background: var(--ss-surface-2); font-family: var(--ss-mono); font-size: 11px; }
+#mcp-root .mcp-head { display: flex; align-items: center; gap: 10px; margin: 0 2px 7px; }
+#mcp-root .mcp-head .ss-section-title { margin: 0; flex: 1; }
+#mcp-root .mcp-address { font-family: var(--ss-mono); font-size: 11px; word-break: break-all; }
+#mcp-root .mcp-server { border-bottom: 1px solid var(--ss-border); }
+#mcp-root .mcp-server:last-child { border-bottom: none; }
+#mcp-root .mcp-server .ss-row { border-bottom: none; }
+
+/* Result of a test */
+#mcp-root .mcp-result { padding: 0 14px 12px; font-size: 12px; line-height: 17px; color: var(--ss-text-2); }
+#mcp-root .mcp-result.bad { color: var(--ss-danger); }
+#mcp-root .mcp-result.bad .mcp-tools { display: none; }
+#mcp-root .mcp-tools { max-height: 260px; margin: 8px 0 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--ss-border); border-radius: var(--ss-radius-sm); }
+#mcp-root .mcp-tools li { padding: 7px 10px; border-bottom: 1px solid var(--ss-border); }
+#mcp-root .mcp-tools li:last-child { border-bottom: none; }
+#mcp-root .mcp-tools b { font-weight: 600; color: var(--ss-text); }
+#mcp-root .mcp-tools span { display: block; color: var(--ss-text-3); font-size: 11.5px; }
+
+/* Form */
+#mcp-form { margin-bottom: 18px; padding: 14px 16px; }
+#mcp-form h3 { margin: 0 0 12px; font-size: 13.5px; font-weight: 600; font-family: inherit; color: var(--ss-text); }
+#mcp-form .mcp-field { margin-bottom: 12px; }
+#mcp-form .mcp-field > label, #mcp-form .mcp-label { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--ss-text-2); }
+#mcp-form .mcp-field .ss-input { width: 100%; }
+#mcp-form .mcp-hint { margin-top: 5px; font-size: 11.5px; line-height: 16px; color: var(--ss-text-3); }
+#mcp-form .mcp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+#mcp-form .mcp-header { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; margin-bottom: 6px; }
+#mcp-form .mcp-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ss-text); cursor: pointer; }
+#mcp-form .mcp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#mcp-form .mcp-result { padding: 10px 0 0; }
+@media (max-width: 720px) { #mcp-form .mcp-pair { grid-template-columns: 1fr; } }
+</style>
+
+<div id="mcp-root">
+    <div class="ss-page-desc"><span locale="mcp/subtitle">MCP servers give the AI model more tools, for example to search a knowledge base or to use another service. The Agents app and AGI scripts use the servers you switch on here.</span></div>
+
+    <!-- Add or change a server -->
+    <form class="ss-card" id="mcp-form" hidden novalidate>
+        <h3 id="mcp-form-title"></h3>
+        <div class="mcp-field" id="mcp-scope-field">
+            <span class="mcp-label" locale="mcp/form/scope">Who can use it</span>
+            <div class="ss-segmented" id="mcp-scope" role="group">
+                <button type="button" data-scope="global" locale="mcp/form/scope/global">Everyone</button>
+                <button type="button" data-scope="private" locale="mcp/form/scope/private">Only me</button>
+            </div>
+        </div>
+        <div class="mcp-pair">
+            <div class="mcp-field">
+                <label for="mcp-name" locale="mcp/form/name">Name</label>
+                <input type="text" class="ss-input" id="mcp-name" maxlength="80" autocomplete="off">
+            </div>
+            <div class="mcp-field">
+                <label for="mcp-desc" locale="mcp/form/desc">What it is for (optional)</label>
+                <input type="text" class="ss-input" id="mcp-desc" maxlength="400" autocomplete="off">
+            </div>
+        </div>
+        <div class="mcp-field">
+            <label for="mcp-url" locale="mcp/form/url">Address</label>
+            <input type="url" class="ss-input" id="mcp-url" placeholder="https://example.com/mcp" maxlength="2000" spellcheck="false" autocomplete="off">
+            <div class="mcp-hint"><span locale="mcp/form/url/hint">The address for MCP over HTTP (Streamable HTTP). A server that only runs as a local program (stdio) needs a bridge that offers it over HTTP.</span> <span id="mcp-lan" locale="mcp/form/url/lan" hidden>Only administrators can add a server on the local network.</span></div>
+        </div>
+        <div class="mcp-pair">
+            <div class="mcp-field">
+                <label for="mcp-auth" locale="mcp/form/auth">Sign in</label>
+                <select class="ss-select" id="mcp-auth" style="width:100%; height:30px;">
+                    <option value="none" locale="mcp/form/auth/none">Not needed</option>
+                    <option value="bearer" locale="mcp/form/auth/bearer">API key or token</option>
+                    <option value="headers" locale="mcp/form/auth/headers">Own HTTP headers</option>
+                </select>
+            </div>
+            <div class="mcp-field" id="mcp-token-field">
+                <label for="mcp-token" locale="mcp/form/token">API key or token</label>
+                <input type="password" class="ss-input" id="mcp-token" autocomplete="new-password">
+                <div class="mcp-hint" id="mcp-token-hint"></div>
+            </div>
+        </div>
+        <div class="mcp-field" id="mcp-headers-field">
+            <span class="mcp-label" locale="mcp/form/headers">HTTP headers</span>
+            <div id="mcp-headers"></div>
+            <button type="button" class="ss-btn" id="mcp-header-add" locale="mcp/form/headers/add">Add header</button>
+        </div>
+        <div class="mcp-field" id="mcp-default-field">
+            <label class="mcp-check"><input type="checkbox" id="mcp-default"> <span locale="mcp/form/default">On for everyone from the start</span></label>
+            <div class="mcp-hint" locale="mcp/form/default/hint">Everybody can still switch it on or off for themselves. All of them reach the server with the key entered here, without seeing it.</div>
+        </div>
+        <div class="mcp-actions">
+            <button type="submit" class="ss-btn primary" id="mcp-save" locale="mcp/form/save">Save</button>
+            <button type="button" class="ss-btn" id="mcp-try" locale="mcp/form/test">Test</button>
+            <button type="button" class="ss-btn plain" id="mcp-cancel" locale="mcp/form/cancel">Cancel</button>
+        </div>
+        <div class="mcp-result" id="mcp-form-result" role="status" hidden></div>
+    </form>
+
+    <div class="ss-section">
+        <div class="mcp-head">
+            <div class="ss-section-title" locale="mcp/global/title">For everyone</div>
+            <button type="button" class="ss-btn" id="mcp-add-global" locale="mcp/add" hidden>Add server</button>
+        </div>
+        <div class="ss-card" id="mcp-global"><div class="ss-empty" locale="mcp/loading">Loading...</div></div>
+    </div>
+
+    <div class="ss-section">
+        <div class="mcp-head">
+            <div class="ss-section-title" locale="mcp/private/title">Only for me</div>
+            <button type="button" class="ss-btn" id="mcp-add-private" locale="mcp/add">Add server</button>
+        </div>
+        <div class="ss-card" id="mcp-private"><div class="ss-empty" locale="mcp/loading">Loading...</div></div>
+    </div>
+
+    <div class="ss-note">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.7M8 4.9v.1"/></svg>
+        <span locale="mcp/trust">Add only servers you trust. Their tools get what the model sends them, and what they answer goes to the model.</span>
+    </div>
+</div>
+
+<script>
+(function () {
+    var API = "../../system/mcp/";
+    var loc = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+    var servers = [], admin = false;
+    var editing = null;     //the server in the form, null for a new one
+    var scope = "private";  //of the server in the form
+
+    /* What the server says about a setting, by its text */
+    var INPUT = {
+        "Give the server a name": "name",
+        "Enter the address of the server": "address",
+        "The address has to start with http:// or https://": "scheme",
+        "Enter the key in its own field, not in the address": "userinfo",
+        "Enter the key of the server": "key",
+        "Enter the key again, as the server has another address": "again",
+        "Add a header": "header",
+        "There are too many MCP servers, remove one first": "many"
+    };
+    var ERRORS = {
+        auth: "The server refuses access. Check the key.",
+        lan: "Only administrators may use a server on the local network.",
+        timeout: "The server did not answer in time.",
+        unreachable: "The server cannot be reached.",
+        certificate: "The certificate of the server is not trusted.",
+        moved: "The server moved to another address.",
+        notmcp: "There is no MCP server at this address.",
+        denied: "Only administrators may change this server.",
+        notfound: "This server is no longer there."
+    };
+
+    function el(id){ return document.getElementById(id); }
+    function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+    function tr(key, fallback, vars){
+        var s = (loc && loc.getString) ? loc.getString(key, fallback) : fallback;
+        Object.keys(vars || {}).forEach(function(k){ s = s.split("{" + k + "}").join(vars[k]); });
+        return s;
+    }
+    function make(tag, cls, text){
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    }
+    function button(label, cls, run){
+        var b = make("button", "ss-btn" + (cls ? " " + cls : ""), label);
+        b.type = "button";
+        b.addEventListener("click", run);
+        return b;
+    }
+    /* msgbox takes HTML */
+    function toast(text, ok){ msgbox(esc(text), ok); }
+
+    function failure(r){
+        var detail = r.error || "";
+        if (r.code === "input") {
+            return INPUT.hasOwnProperty(detail) ? tr("mcp/input/" + INPUT[detail], detail) : detail;
+        }
+        if (r.code === "moved" && detail.indexOf(": ") > 0) {
+            return tr("mcp/error/moved", ERRORS.moved) + " " + detail.slice(detail.indexOf(": ") + 2);
+        }
+        if (ERRORS.hasOwnProperty(r.code)) return tr("mcp/error/" + r.code, ERRORS[r.code]);
+        return tr("mcp/error/server", "The server reports: {error}", { error: detail });
+    }
+    /* done(answer) runs when it worked, failed(text) when it did not */
+    function send(action, body, done, failed){
+        $.ajax({ url: API + action, method: "POST", contentType: "application/json", data: JSON.stringify(body), dataType: "json" })
+            .done(function(r){ if (r && r.error) failed(failure(r)); else done(r); })
+            .fail(function(){ failed(tr("mcp/error/request", "The request failed.")); });
+    }
+
+    /* ── Lists ── */
+    function load(){
+        $.getJSON(API + "list", function(d){
+            if (d.error) { showLoadError(failure(d)); return; }
+            servers = d.servers || [];
+            admin = !!d.admin;
+            el("mcp-add-global").hidden = !admin;
+            el("mcp-lan").hidden = admin;
+            render();
+        }).fail(function(){ showLoadError(tr("mcp/error/request", "The request failed.")); });
+    }
+    function showLoadError(text){
+        ["mcp-global", "mcp-private"].forEach(function(id){ el(id).replaceChildren(make("div", "ss-empty", text)); });
+    }
+    function render(){
+        list("mcp-global", "global", admin
+            ? tr("mcp/global/none/admin", "No servers yet. A server you add here can be used by everybody.")
+            : tr("mcp/global/none", "The administrator has not added any servers."));
+        list("mcp-private", "private", tr("mcp/private/none", "No servers yet. Nobody else can see or use a server you add here."));
+    }
+    function list(id, kind, none){
+        var box = el(id), own = servers.filter(function(s){ return s.scope === kind; });
+        box.replaceChildren();
+        if (own.length === 0) { box.appendChild(make("div", "ss-empty", none)); return; }
+        own.forEach(function(s){ box.appendChild(row(s)); });
+    }
+    function row(s){
+        var wrap = make("div", "mcp-server"), r = make("div", "ss-row"), text = make("div", "ss-row-text"), label = make("div", "ss-row-label", s.name);
+        if (s.editable && s.scope === "global" && s.defaultOn) label.appendChild(make("span", "ss-badge", tr("mcp/badge/default", "On from the start")));
+        text.appendChild(label);
+        if (s.description) text.appendChild(make("div", "ss-row-desc", s.description));
+        if (s.url) text.appendChild(make("div", "ss-row-desc mcp-address", s.url));
+        r.appendChild(text);
+
+        var result = make("div", "mcp-result");
+        result.hidden = true;
+        result.setAttribute("role", "status");
+        var control = make("div", "ss-control");
+        control.appendChild(button(tr("mcp/form/test", "Test"), "", function(){
+            var b = this;
+            b.disabled = true;
+            test({ id: s.id }, result, function(){ b.disabled = false; });
+        }));
+        if (s.editable) {
+            control.appendChild(button(tr("mcp/edit", "Edit"), "", function(){ openForm(s, s.scope); }));
+            control.appendChild(button(tr("mcp/remove", "Remove"), "danger-outline", function(){ remove(s); }));
+        }
+        var sw = make("label", "ss-switch"), input = make("input");
+        input.type = "checkbox";
+        input.checked = s.enabled;
+        input.setAttribute("aria-label", tr("mcp/use", "Use {name}", { name: s.name }));
+        input.addEventListener("change", function(){
+            send("enable", { id: s.id, enabled: input.checked }, function(){ s.enabled = input.checked; }, function(why){
+                input.checked = s.enabled;
+                toast(why, false);
+            });
+        });
+        sw.appendChild(input);
+        sw.appendChild(make("span", "ss-track"));
+        control.appendChild(sw);
+        r.appendChild(control);
+        wrap.appendChild(r);
+        wrap.appendChild(result);
+        return wrap;
+    }
+    function remove(s){
+        ssConfirm({
+            title: tr("mcp/remove/title", "Remove this server?"),
+            text: s.scope === "global"
+                ? tr("mcp/remove/global", "\"{name}\" and its key are removed, and nobody can use its tools any more.", { name: s.name })
+                : tr("mcp/remove/private", "\"{name}\" and its key are removed.", { name: s.name }),
+            confirmLabel: tr("mcp/remove", "Remove"),
+            danger: true
+        }, function(){
+            send("remove", { id: s.id }, function(){
+                if (editing && editing.id === s.id) closeForm();
+                load();
+            }, function(why){ toast(why, false); });
+        });
+    }
+
+    /* ── Test ── */
+    function test(body, box, after){
+        box.hidden = false;
+        box.className = "mcp-result";
+        box.textContent = tr("mcp/testing", "Testing...");
+        send("test", body, function(r){
+            var name = (r.server.title || r.server.name || "").trim();
+            box.textContent = name
+                ? tr("mcp/test/ok/named", "Connected to {name}. Tools: {n}", { name: name, n: r.tools.length })
+                : tr("mcp/test/ok", "Connected. Tools: {n}", { n: r.tools.length });
+            if (r.skipped) box.textContent += " " + tr("mcp/test/skipped", "({n} more cannot be used)", { n: r.skipped });
+            if (r.tools.length) {
+                var ul = make("ul", "mcp-tools");
+                r.tools.forEach(function(t){
+                    var li = make("li");
+                    li.appendChild(make("b", "", t.title || t.name));
+                    if (t.description) li.appendChild(make("span", "", t.description));
+                    ul.appendChild(li);
+                });
+                box.appendChild(ul);
+            }
+            after();
+        }, function(why){
+            box.className = "mcp-result bad";
+            box.textContent = why;
+            after();
+        });
+    }
+
+    /* ── Form ── */
+    function setScope(value){
+        scope = value;
+        $("#mcp-scope button").each(function(){
+            var on = this.getAttribute("data-scope") === value;
+            this.classList.toggle("active", on);
+            this.setAttribute("aria-pressed", String(on));
+        });
+        el("mcp-default-field").hidden = value !== "global";
+    }
+    function setAuth(value){
+        el("mcp-auth").value = value;
+        el("mcp-token-field").hidden = value !== "bearer";
+        el("mcp-headers-field").hidden = value !== "headers";
+        if (value === "headers" && !el("mcp-headers").children.length) addHeader("", false);
+    }
+    function addHeader(name, saved){
+        var line = make("div", "mcp-header"), key = make("input", "ss-input"), value = make("input", "ss-input");
+        key.type = "text";
+        key.value = name;
+        key.placeholder = "X-Api-Key";
+        key.spellcheck = false;
+        key.setAttribute("aria-label", tr("mcp/form/headers/name", "Name of the header"));
+        value.type = "password";
+        value.autocomplete = "new-password";
+        value.placeholder = saved ? tr("mcp/form/keep", "Saved. Leave blank to keep it") : tr("mcp/form/headers/value", "Value");
+        value.setAttribute("aria-label", tr("mcp/form/headers/value", "Value"));
+        line.appendChild(key);
+        line.appendChild(value);
+        line.appendChild(button(tr("mcp/remove", "Remove"), "", function(){ line.remove(); }));
+        el("mcp-headers").appendChild(line);
+    }
+    function openForm(s, kind){
+        editing = s;
+        el("mcp-form-title").textContent = s ? tr("mcp/form/edit", "Change \"{name}\"", { name: s.name }) : tr("mcp/form/new", "Add an MCP server");
+        el("mcp-scope-field").hidden = !!s || !admin;
+        setScope(kind);
+        el("mcp-name").value = s ? s.name : "";
+        el("mcp-desc").value = s ? s.description : "";
+        el("mcp-url").value = s ? s.url : "";
+        el("mcp-token").value = "";
+        el("mcp-token-hint").textContent = s && s.auth === "bearer" && s.hasSecret ? tr("mcp/form/keep", "Saved. Leave blank to keep it") : "";
+        el("mcp-headers").replaceChildren();
+        (s && s.headers || []).forEach(function(name){ addHeader(name, true); });
+        el("mcp-default").checked = s ? !!s.defaultOn : true;
+        setAuth(s ? s.auth : "none");
+        el("mcp-form-result").hidden = true;
+        el("mcp-form").hidden = false;
+        el("mcp-form").scrollIntoView({ block: "nearest" });
+        el("mcp-name").focus();
+    }
+    function closeForm(){
+        editing = null;
+        el("mcp-form").hidden = true;
+        el("mcp-token").value = "";
+        el("mcp-headers").replaceChildren();
+    }
+    function entered(){
+        var headers = [];
+        $("#mcp-headers .mcp-header").each(function(){
+            var fields = this.querySelectorAll("input");
+            if (fields[0].value.trim() || fields[1].value) headers.push({ name: fields[0].value.trim(), value: fields[1].value });
+        });
+        return {
+            id: editing ? editing.id : "", scope: scope,
+            name: el("mcp-name").value.trim(), description: el("mcp-desc").value.trim(), url: el("mcp-url").value.trim(),
+            auth: el("mcp-auth").value, token: el("mcp-token").value, headers: headers, defaultOn: el("mcp-default").checked
+        };
+    }
+    function formError(why){
+        var box = el("mcp-form-result");
+        box.hidden = false;
+        box.className = "mcp-result bad";
+        box.textContent = why;
+    }
+    function save(){
+        el("mcp-save").disabled = true;
+        send("save", entered(), function(){
+            el("mcp-save").disabled = false;
+            closeForm();
+            load();
+            toast(tr("mcp/saved", "Server saved."), true);
+        }, function(why){
+            el("mcp-save").disabled = false;
+            formError(why);
+        });
+    }
+
+    /* ── Bind ── */
+    el("mcp-form").addEventListener("submit", function(e){ e.preventDefault(); save(); });
+    el("mcp-try").addEventListener("click", function(){
+        var body = entered(), b = this;
+        //An empty address would test the saved server instead
+        if (!body.url) { formError(tr("mcp/input/address", "Enter the address of the server")); return; }
+        b.disabled = true;
+        test(body, el("mcp-form-result"), function(){ b.disabled = false; });
+    });
+    el("mcp-cancel").addEventListener("click", closeForm);
+    el("mcp-auth").addEventListener("change", function(){ setAuth(this.value); });
+    el("mcp-header-add").addEventListener("click", function(){ addHeader("", false); });
+    el("mcp-add-global").addEventListener("click", function(){ openForm(null, "global"); });
+    el("mcp-add-private").addEventListener("click", function(){ openForm(null, "private"); });
+    $("#mcp-scope").on("click", "button", function(){ setScope(this.getAttribute("data-scope")); });
+
+    function start(){
+        if (loc) loc.translate();
+        load();
+    }
+    if (loc) loc.init("../locale/system_settings/mcp.json", start, start); else start();
+})();
+</script>

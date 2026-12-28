@@ -22,6 +22,7 @@ Registered library IDs:
 - `ziplib` (includes 7z support via `ziplib.extract7zFile`, `ziplib.list7zFileContents`, etc.)
 - `sqlite` (SQLite database access — not available on linux/mipsle or windows/arm/386)
 - `llm` (LLM chat with Ollama, LM Studio, OpenAI, Anthropic ...: text & file based, with pricing & quota)
+- `mcp` (MCP servers of the user: list, switch on or off, read and call their tools; servers are added in System Settings > AI Integration > MCP Servers)
 - `cnn` (cnnaio vision inference: classification, detection, segmentation, pose, oriented detection, face analysis)
 - `ocr` (read the text in pictures with the embedded Tesseract engine: no install on the host, languages managed by administrators)
 - `sharedspace` (multi-user collaboration spaces: texts / images / files / documents, ACLs, persistence)

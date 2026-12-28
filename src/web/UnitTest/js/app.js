@@ -329,6 +329,7 @@
         admin: ["needs/admin", "Needs an administrator"],
         ffmpeg: ["needs/ffmpeg", "Needs ffmpeg on the server"],
         cnn: ["needs/cnn", "Needs an image recognition server"],
+        mcp: ["needs/mcp", "Needs an MCP server"],
         notification: ["needs/notification", "Sends you a notification"]
     };
 

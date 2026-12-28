@@ -133,6 +133,7 @@ func RunStartup() {
 	OCREngineInit()    //Text recognition engine, before AGI so the ocr lib can bind
 	DownloaderInit()   //Download manager (Web Downloader), before AGI so the downloader lib can bind
 	BackupCenterInit() //Backup Center jobs and scheduler (mod/backup/manager), after the drives are mounted
+	MCPInit()          //MCP servers for the AI model, before AGI so the mcp and llm libs can bind
 	AGIInit()          //ArOZ Javascript Gateway Interface, must start after fs
 	SchedulerInit()    //Start System Scheudler
 	SubserviceInit()   //Subservice Handler
@@ -148,6 +149,7 @@ func RunStartup() {
 	AuthSettingsInit()        //Authentication Settings Handler, must be start after user Handler
 	AdvanceSettingInit()      //System Advance Settings
 	AIModelSettingInit()      //AI Model (OpenAI / Anthropic) config, pricing, quota & usage metrics
+	MCPSettingInit()          //MCP servers page, for every user
 	CNNInferenceSettingInit() //cnnaio vision-inference server config & connectivity test
 	OCRSettingInit()          //Text recognition languages (download / upload) & test reading
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host

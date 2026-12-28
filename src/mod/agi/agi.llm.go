@@ -162,6 +162,9 @@ type llmCallOptions struct {
 	ToolChoice      string     `json:"tool_choice"`      //"auto" (default), "none" or "required"
 	ReasoningEffort string     `json:"reasoning_effort"` //"none", "low", "medium", "high", ... (empty = model default)
 	TickMs          int        `json:"tick_ms"`          //streamRequest: also call onDelta this often while nothing arrives
+
+	MCP      json.RawMessage `json:"mcp"`       //chat, chatWithFile: MCP servers the model may use: true (those the user switched on), an id or a list of ids
+	MaxSteps int             `json:"max_steps"` //chat, chatWithFile with mcp: how often the model may use tools before it has to answer
 }
 
 // chatOptions returns the part of the options the wire client needs
@@ -208,7 +211,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		}
 		messages = append(messages, llm.Message{Role: "user", Content: prompt})
 
-		resp, err := g.llmDoRequest(opt.Model, messages, opt)
+		resp, err := g.llmChat(g.scriptContext(vm), u, messages, opt)
 		if err != nil {
 			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}
@@ -247,7 +250,7 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		}
 		messages = append(messages, llm.Message{Role: "user", Content: parts})
 
-		resp, err := g.llmDoRequest(opt.Model, messages, opt)
+		resp, err := g.llmChat(g.scriptContext(vm), u, messages, opt)
 		if err != nil {
 			panic(g.scriptError(vm, "LLMError", err.Error()))
 		}

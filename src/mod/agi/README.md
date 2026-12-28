@@ -18,7 +18,9 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 
 ## AGI Version
 
-- Runtime version: `4.5` (`AgiVersion` in `agi.go`)
+- Runtime version: `4.7` (`AgiVersion` in `agi.go`)
+- 4.7 added the `mcp` library (see [mcp API](#mcp-api)) and the `mcp` option of `llm.chat` and `llm.chatWithFile`.
+- 4.6 added `llm.contextSize`.
 - 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`).
 - 4.4 added the `backup` library (see [backup API](#backup-api)).
 - 4.3 added `changeUserPassword`, `sysinfo.getHostInfo`, `sysinfo.getSystemLoad` and `sysinfo.getProcesses`, and made the group of `createUser` optional.
@@ -126,7 +128,7 @@ once closed), `ffmpeg.cancel` and `git.isRepo` / `git.repoRoot`.
 | `FileLibError`, `ImageLibError`, `ZipLibError`, `HTTPError`, `AppdataError`, `ShareError` | `filelib`, `imagelib`, `ziplib` (7z included), `http`, `appdata`, `share` |
 | `SQLiteError`, `OfficeError`, `FFmpegError`, `AudioError`, `DownloaderError`, `BackupError` | `sqlite`, `office`, `ffmpeg`, `audio`, `downloader`, `backup` |
 | `SharedSpaceError`, `MeetRoomError`, `NotificationError`, `SchedulerError`, `WebSocketError` | `sharedspace`, `meetroom`, `notification`, `scheduler`, `websocket` |
-| `LLMError`, `CNNError`, `OCRError`, `ClusterError` | `llm`, `cnn`, `ocr`, `cluster` |
+| `LLMError`, `MCPError`, `CNNError`, `OCRError`, `ClusterError` | `llm`, `mcp`, `cnn`, `ocr`, `cluster` |
 
 `git` and `email` keep their result objects (`{success: false, error}`), which
 the GitApp and Mail apps read; a failure there is logged as `GitError` or
@@ -416,6 +418,7 @@ Registered library IDs:
 - `ziplib` (includes 7z support via `ziplib.extract7zFile`, `ziplib.list7zFileContents`, etc., and reads RAR archives)
 - `sqlite` (SQLite database access — not available on linux/mipsle or windows/arm/386)
 - `llm` (LLM chat with Ollama, LM Studio, OpenAI, Anthropic ...: text & file based, with pricing & quota)
+- `mcp` (MCP servers of the user: list, switch on or off, read and call their tools; servers are added in System Settings > AI Integration > MCP Servers)
 - `cnn` (cnnaio vision inference: classification, detection, segmentation, pose, oriented detection, face analysis)
 - `ocr` (read the text in pictures with the embedded Tesseract engine: no install on the host, languages managed by administrators)
 - `sharedspace` (multi-user collaboration spaces: texts / images / files / documents, ACLs, persistence)
@@ -1364,6 +1367,15 @@ var reply = llm.chat("Summarise this in one sentence.", {
 sendResp(reply);
 ```
 
+With the tools of MCP servers (see the `mcp` library). The model calls them on
+its own until it can answer; a server named by its id has to be reachable:
+
+```javascript
+requirelib("llm");
+var reply = llm.chat("Which of my tickets are open?", { mcp: true });
+sendResp(reply);
+```
+
 ### `llm.chatWithFile(prompt, files, options)` → string
 Like `llm.chat()` but attaches one or more virtual-path files to the message.
 Images are sent as base64 vision parts; text files are inlined as labelled text.
@@ -1541,6 +1553,8 @@ All functions that accept `options` support the following fields (all optional):
 | `tool_choice` | string | `"auto"` (default), `"none"` or `"required"` |
 | `reasoning_effort` | string | How much a thinking model thinks: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`; the model's default when left out |
 | `tick_ms` | number | `llm.streamRequest` only: also call `onDelta` with an empty delta this often (50 ms or more), so a script can stop a model that has not answered yet |
+| `mcp` | boolean, string or string[] | `llm.chat` and `llm.chatWithFile` only: MCP servers whose tools the model may use while it answers. `true` for those the user switched on, or ids from `mcp.servers()` |
+| `max_steps` | number | With `mcp`: how often the model may use tools before it has to answer (default 10, at most 50) |
 
 Kinds of servers (`apiFormat`):
 
@@ -1552,6 +1566,103 @@ Kinds of servers (`apiFormat`):
 | `"anthropic"` | Anthropic (Claude), `https://api.anthropic.com` |
 
 Messages, tools and replies look the same for all of them.
+
+## mcp API
+
+Load:
+
+```javascript
+requirelib("mcp");
+```
+
+The MCP (Model Context Protocol) servers of the user, whose tools an AI model
+or a script can call. There are two kinds: global servers, which an
+administrator adds for everybody, and private ones, which a user adds for
+themselves. Both are set up in **System Settings > AI Integration > MCP
+Servers**, as that needs addresses and keys; a script never sees either.
+
+Every call acts as the user running the script. A failure throws `MCPError`;
+scripts without a user, such as `init.agi`, cannot use the library.
+
+To let a model use the tools with one call, use the `mcp` option of
+`llm.chat`. The functions here are for scripts that show or pick
+the servers, or run the conversation with the model themselves.
+
+### `mcp.servers()` → array
+
+The servers the user can use: `id`, `name`, `description`, `scope` (`"global"`
+or `"private"`) and `enabled`, which is what the user switched on. A script
+may still use a server that is switched off when the user picks it there.
+
+```javascript
+requirelib("mcp");
+var on = mcp.servers().filter(function (s) { return s.enabled; });
+sendJSONResp(on);
+```
+
+### `mcp.enable(id)` / `mcp.disable(id)` → `true`
+
+Switches a server on or off for the user, as the switch in System Settings
+does. It changes nothing for other users.
+
+### `mcp.tools(id)` → array
+
+The tools of one server: `name`, `title`, `description`, `inputSchema` (JSON
+Schema of the arguments) and `annotations`. All of it is written by the
+server, so do not take a hint like `readOnlyHint` for a promise.
+
+### `mcp.call(id, tool, args, options, onTick)` → object
+
+Runs a tool and waits for the result:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ok` | boolean | `false` when the tool reports an error, which is then in `text` |
+| `text` | string | The result in words: its texts, and a note for each picture or file |
+| `content` | object[] | The parts as the server sent them: `{type: "text", text}`, `{type: "image", mimeType, data}` (base64) and others |
+| `structured` | any | The result as data, when the tool gives one, else `null` |
+| `stopped` | boolean | `true` when `onTick` ended the call |
+
+Options: `timeout` in seconds (default 120, at most 3600), `data: false` to
+leave out the pictures and files, and `tick_ms`, how often `onTick` runs
+(default 500). `onTick({progress, total, message, ms})` gets the progress the
+server reports and the time that passed; it ends the call by returning `false`.
+
+```javascript
+requirelib("mcp");
+var r = mcp.call("docs", "search", { query: "backup" }, { timeout: 60 });
+sendResp(r.ok ? r.text : "It did not work: " + r.text);
+```
+
+### `mcp.toolset(ids)` → object
+
+The tools of several servers in one list, ready for `llm.request`. `ids` is an
+id or a list of them; without it, the servers the user switched on.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `definitions` | object[] | The tools for the `tools` option of `llm.request`. The names are unique, `<server id>__<tool>` |
+| `tools` | object | What is behind each of these names: `{server, serverName, tool, title}` |
+| `failed` | object[] | Servers that did not answer: `{server, name, code, error}`. They do not keep the others from being used |
+| `hints` | object[] | What servers say about how to use them: `{server, name, instructions}` |
+
+```javascript
+requirelib("llm");
+requirelib("mcp");
+var set = mcp.toolset();
+var messages = [{ role: "user", content: "What is new in the docs?" }];
+for (var step = 0; step < 10; step++) {
+    var reply = llm.request(messages, { tools: set.definitions }).choices[0].message;
+    if (!reply.tool_calls) break;
+    messages.push(reply);
+    reply.tool_calls.forEach(function (call) {
+        var it = set.tools[call.function.name];
+        var r = mcp.call(it.server, it.tool, JSON.parse(call.function.arguments || "{}"));
+        messages.push({ role: "tool", tool_call_id: call.id, content: r.text });
+    });
+}
+sendResp(reply.content);
+```
 
 ## cnn API
 

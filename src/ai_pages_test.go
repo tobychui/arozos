@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// Every text of the CNN Inference page needs a translation
+// Every text of the CNN Inference and MCP Servers pages needs a translation
 // in every language, and none may be left over.
 func TestAIPagesAreTranslated(t *testing.T) {
-	used := regexp.MustCompile(`"((?:cnn)/[a-z_/]*[a-z])"`)
+	used := regexp.MustCompile(`"((?:cnn|mcp)/[a-z_/]*[a-z])"`)
 	placeholder := regexp.MustCompile(`\{[a-z]+\}`)
-	for page, locale := range map[string]string{"cnninference.html": "cnninference.json"} {
+	for page, locale := range map[string]string{"cnninference.html": "cnninference.json", "mcpservers.html": "mcp.json"} {
 		html, err := os.ReadFile(filepath.Join("web", "SystemAO", "advance", page))
 		if err != nil {
 			t.Fatal(err)

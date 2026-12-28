@@ -16,6 +16,7 @@ import (
 	uuid "github.com/satori/go.uuid"
 
 	"imuslab.com/arozos/mod/agi/static"
+	"imuslab.com/arozos/mod/aiservers/mcp"
 	apt "imuslab.com/arozos/mod/apt"
 	"imuslab.com/arozos/mod/downloader"
 	"imuslab.com/arozos/mod/email"
@@ -43,7 +44,7 @@ import (
 */
 
 var (
-	AgiVersion string = "4.6" //Defination of the agi runtime version. Update this when new function is added
+	AgiVersion string = "4.7" //Defination of the agi runtime version. Update this when new function is added
 
 	//AGI Internal Error Standard
 	errExitcall = errors.New("errExit")
@@ -86,6 +87,7 @@ type AgiSysInfo struct {
 	OCREngine             *ocr.Engine          //Text recognition engine for the ocr lib (nil disables the lib)
 	DownloadManager       *downloader.Manager  //Server side download manager for the downloader lib (nil disables the lib)
 	BackupProvider        BackupProvider       //Backup Center for the backup lib (nil disables the lib)
+	MCPManager            *mcp.Manager         //MCP servers for the mcp and llm libs (nil disables the lib)
 
 	//NotificationSender routes a notification raised by an AGI script into the
 	//ArozOS core notification system (nil disables the notification lib).
