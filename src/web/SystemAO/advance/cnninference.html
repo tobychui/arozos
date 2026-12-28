@@ -90,6 +90,23 @@
 .cnn-table th { text-align:left; font-size:11px; color:var(--cnn-dim); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--cnn-border); }
 .cnn-table td { padding:6px 8px; border-bottom:1px solid var(--cnn-border); }
 
+/* Install guide */
+#cnn-install > summary { cursor:pointer; list-style:none; outline-offset:4px; }
+#cnn-install > summary::-webkit-details-marker { display:none; }
+#cnn-install > summary .cnn-card-title { margin-bottom:0; }
+#cnn-install > summary svg { width:12px; height:12px; margin-left:auto; color:var(--cnn-dim); transition:transform .15s; }
+#cnn-install[open] > summary svg { transform:rotate(90deg); }
+#cnn-install[open] > summary { margin-bottom:4px; }
+#cnn-root a { color:var(--ss-link); text-decoration:none; }
+#cnn-root a:hover { text-decoration:underline; }
+.cnn-steps { margin:12px 0 0; padding-left:20px; font-size:12.5px; line-height:1.6; }
+.cnn-steps li { margin-bottom:10px; }
+.cnn-steps li:last-child { margin-bottom:0; }
+.cnn-cmd { display:flex; align-items:center; gap:10px; margin-top:6px; padding:4px 4px 4px 10px; border:1px solid var(--cnn-border); border-radius:8px; background:var(--cnn-soft2); }
+#cnn-root .cnn-cmd code { flex:1; min-width:0; padding:0; background:none; font-family:var(--ss-mono); word-break:break-all; user-select:all; }
+.cnn-cmd .cnn-btn { padding:4px 10px; font-size:11.5px; flex-shrink:0; }
+.cnn-links { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; }
+
 #cnn-toast {
     display:none; position:fixed; bottom:24px; right:24px; z-index:99999;
     padding:11px 16px; border-radius:9px; font-size:12.5px; font-weight:600;
@@ -101,52 +118,94 @@
     <div class="cnn-head">
         <div>
             <div class="cnn-title">CNN Inference</div>
-            <div class="cnn-sub">Connect AGI scripts to an external CXNNAIO vision-inference server for classification, detection, segmentation, pose, oriented detection and face analysis.</div>
+            <div class="cnn-sub"><span locale="cnn/subtitle">Connect ArozOS to a cnnaio server, which recognises what is in a picture: classification, detection, segmentation, poses, rotated objects and faces. AGI scripts call it with</span> <code>requirelib("cnn")</code></div>
         </div>
-        <div class="cnn-badge"><span class="cnn-dot" id="cnn-conn-dot"></span><span id="cnn-conn-text">Checking…</span></div>
+        <div class="cnn-badge"><span class="cnn-dot" id="cnn-conn-dot"></span><span id="cnn-conn-text" locale="cnn/checking">Checking...</span></div>
     </div>
 
     <!-- Connection -->
     <div class="cnn-card">
-        <div class="cnn-card-title">Connection</div>
-        <div class="cnn-card-desc">The CXNNAIO server endpoint and (optional) API token used by every <code>requirelib("cnn")</code> call on this system.</div>
+        <div class="cnn-card-title" locale="cnn/conn/title">Connection</div>
+        <div class="cnn-card-desc" locale="cnn/conn/desc">The server and token every script of this ArozOS uses.</div>
         <div class="cnn-row">
             <div class="cnn-field">
-                <label>Endpoint Base URL</label>
-                <input type="text" id="cnn-endpoint" placeholder="http://localhost:8080">
-                <div class="hint">No trailing slash needed; request paths (<code>/v1/...</code>) are appended automatically.</div>
+                <label for="cnn-endpoint" locale="cnn/endpoint">Address</label>
+                <input type="text" id="cnn-endpoint" placeholder="http://192.168.0.10:8999" spellcheck="false">
+                <div class="hint" locale="cnn/endpoint/hint">Without a slash at the end. <code>/v1/...</code> is added to it.</div>
             </div>
             <div class="cnn-field" style="max-width:160px;">
-                <label>Request Timeout (s)</label>
+                <label for="cnn-timeout" locale="cnn/timeout">Longest wait (seconds)</label>
                 <input type="number" id="cnn-timeout" min="1" step="1" placeholder="60">
             </div>
         </div>
         <div class="cnn-field">
-            <label>API Token</label>
-            <input type="password" id="cnn-token" placeholder="cxn-...">
-            <div class="hint"><span id="cnn-token-hint"></span> Leave blank to keep the saved token, or leave empty entirely for a server running with <code>no_auth</code>.</div>
-            <label class="cnn-checkbox" style="margin-top:7px;"><input type="checkbox" id="cnn-cleartoken"> Remove saved token</label>
+            <label for="cnn-token" locale="cnn/token">API token</label>
+            <input type="password" id="cnn-token" placeholder="cxn-..." autocomplete="new-password">
+            <div class="hint"><span id="cnn-token-hint"></span> <span locale="cnn/token/hint">A server with <code>no_auth</code> switched on needs none.</span></div>
+            <label class="cnn-checkbox" id="cnn-cleartoken-row" style="margin-top:7px;"><input type="checkbox" id="cnn-cleartoken"> <span locale="cnn/token/remove">Remove the saved token</span></label>
         </div>
         <div class="cnn-actions">
-            <button class="cnn-btn primary" id="cnn-save-conn">Save Connection</button>
-            <button class="cnn-btn" id="cnn-test">Test Connection</button>
-            <span class="cnn-result" id="cnn-test-result"></span>
+            <button class="cnn-btn primary" id="cnn-save-conn" locale="cnn/conn/save">Save connection</button>
+            <button class="cnn-btn" id="cnn-test" locale="cnn/conn/test">Test connection</button>
+            <span class="cnn-result" id="cnn-test-result" role="status"></span>
         </div>
     </div>
 
+    <!-- Install guide: folded once a server is set up -->
+    <details class="cnn-card" id="cnn-install">
+        <summary><div class="cnn-card-title"><span locale="cnn/install/title">Install your own cnnaio server</span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 2.500L8 6l-3.500 3.500"/></svg></div></summary>
+        <div class="cnn-card-desc" locale="cnn/install/desc">cnnaio is free, open source software (BSD 3-Clause). It is a single program with all its models inside, runs on the processor and needs no Python, no graphics card and no other packages. It can run on this computer or on another one in your network.</div>
+        <div class="cnn-links" style="margin-bottom:12px;">
+            <a href="https://github.com/tobychui/cnnaio" target="_blank" rel="noopener noreferrer" locale="cnn/link/repo">Project on GitHub</a>
+            <a href="https://github.com/tobychui/cnnaio/releases/latest" target="_blank" rel="noopener noreferrer" locale="cnn/link/releases">Downloads</a>
+            <a href="https://github.com/tobychui/cnnaio/blob/main/docs/API.md" target="_blank" rel="noopener noreferrer" locale="cnn/link/docs">Documentation</a>
+        </div>
+        <div class="ss-segmented" id="cnn-os" role="group">
+            <button type="button" data-os="unix" class="active" aria-pressed="true">Linux / macOS</button>
+            <button type="button" data-os="windows" aria-pressed="false">Windows</button>
+            <button type="button" data-os="source" aria-pressed="false" locale="cnn/install/source">From source</button>
+        </div>
+        <ol class="cnn-steps" data-steps="unix">
+            <li><span locale="cnn/install/unix/run">In a terminal on the computer that will run the server, download the installer and start it:</span>
+                <div class="cnn-cmd"><code>curl -fLO https://raw.githubusercontent.com/tobychui/cnnaio/main/installer/install.sh &amp;&amp; bash install.sh</code></div></li>
+            <li locale="cnn/install/unix/answer">Answer its questions: whether to ask for a token, how many pictures to work on at once, the port, and on Linux whether to start it with the system. Note the token it shows.</li>
+            <li locale="cnn/install/port">ArozOS itself usually uses port 8080. On the same computer give cnnaio another one, such as 8999.</li>
+            <li locale="cnn/install/connect">Enter the address above, for example <code>http://192.168.0.10:8999</code>, with the token, and test the connection.</li>
+        </ol>
+        <ol class="cnn-steps" data-steps="windows" hidden>
+            <li locale="cnn/install/windows/download">Get <code>cnnaio-windows-amd64.tar.gz</code> from Downloads (<code>arm64</code> for a computer with an ARM processor) and unpack it.</li>
+            <li><span locale="cnn/install/token">In that folder, make a token and note it. It is shown only once:</span>
+                <div class="cnn-cmd"><code>.\cnnaio.exe -nt</code></div></li>
+            <li><span locale="cnn/install/start">Start the server on a port that is free. ArozOS itself usually uses 8080:</span>
+                <div class="cnn-cmd"><code>.\cnnaio.exe -addr :8999</code></div></li>
+            <li locale="cnn/install/connect">Enter the address above, for example <code>http://192.168.0.10:8999</code>, with the token, and test the connection.</li>
+        </ol>
+        <ol class="cnn-steps" data-steps="source" hidden>
+            <li><span locale="cnn/install/source/build">With Git and Go 1.25 or later, get the source and build it:</span>
+                <div class="cnn-cmd"><code>git clone https://github.com/tobychui/cnnaio</code></div>
+                <div class="cnn-cmd"><code>cd cnnaio</code></div>
+                <div class="cnn-cmd"><code>go build -o cnnaio .</code></div></li>
+            <li><span locale="cnn/install/token">In that folder, make a token and note it. It is shown only once:</span>
+                <div class="cnn-cmd"><code>./cnnaio -nt</code></div></li>
+            <li><span locale="cnn/install/start">Start the server on a port that is free. ArozOS itself usually uses 8080:</span>
+                <div class="cnn-cmd"><code>./cnnaio -addr :8999</code></div></li>
+            <li locale="cnn/install/connect">Enter the address above, for example <code>http://192.168.0.10:8999</code>, with the token, and test the connection.</li>
+        </ol>
+    </details>
+
     <!-- Server info -->
     <div class="cnn-card">
-        <div class="cnn-card-title">Server Info</div>
-        <div class="cnn-card-desc">Populated by Test Connection. Shows the live status and model registry reported by the configured server.</div>
+        <div class="cnn-card-title" locale="cnn/info/title">Server</div>
+        <div class="cnn-card-desc" locale="cnn/info/desc">What the server said at the last test: how it is doing and which models it has.</div>
         <div class="cnn-grid">
-            <div class="cnn-metric status"><div class="lab">Status</div><div class="val" id="cnn-i-status">—</div></div>
-            <div class="cnn-metric"><div class="lab">Version</div><div class="val" id="cnn-i-version">—</div></div>
-            <div class="cnn-metric"><div class="lab">Uptime</div><div class="val" id="cnn-i-uptime">—</div></div>
-            <div class="cnn-metric"><div class="lab">Sessions</div><div class="val" id="cnn-i-sessions">—</div></div>
+            <div class="cnn-metric status"><div class="lab" locale="cnn/info/status">Status</div><div class="val" id="cnn-i-status">-</div></div>
+            <div class="cnn-metric"><div class="lab" locale="cnn/info/version">Version</div><div class="val" id="cnn-i-version">-</div></div>
+            <div class="cnn-metric"><div class="lab" locale="cnn/info/uptime">Running for</div><div class="val" id="cnn-i-uptime">-</div></div>
+            <div class="cnn-metric"><div class="lab" locale="cnn/info/sessions">Pictures at once</div><div class="val" id="cnn-i-sessions">-</div></div>
         </div>
         <table class="cnn-table">
-            <thead><tr><th>Model</th><th>Task</th><th style="width:90px;">Classes</th><th style="width:80px;">Input</th></tr></thead>
-            <tbody id="cnn-models-body"><tr><td colspan="4" style="text-align:center; color:var(--cnn-dim);">Run Test Connection to list models.</td></tr></tbody>
+            <thead><tr><th locale="cnn/col/model">Model</th><th locale="cnn/col/task">Task</th><th style="width:90px;" locale="cnn/col/classes">Classes</th><th style="width:100px;" locale="cnn/col/input">Input (px)</th></tr></thead>
+            <tbody id="cnn-models-body"><tr><td colspan="4" style="text-align:center; color:var(--cnn-dim);" locale="cnn/models/untested">Test the connection to see the models.</td></tr></tbody>
         </table>
     </div>
 </div>
@@ -156,6 +215,14 @@
 (function () {
     var API = "../../system/cnn/";
     var $root = $("#cnn-root");
+    var loc = (typeof NewAppLocale === "function") ? NewAppLocale() : null;
+
+    /* The tasks a model can have; a new one is shown as the server names it */
+    var TASKS = {
+        classification: "Classification", detection: "Detection", segmentation: "Segmentation", pose: "Pose",
+        oriented: "Rotated objects", face_detection: "Face detection", landmarks: "Face landmarks",
+        face_embedding: "Face recognition", gender: "Gender"
+    };
 
     /* ── theme (match overview.html) ── */
     (function applyTheme() {
@@ -172,6 +239,15 @@
 
     function el(id){ return document.getElementById(id); }
     function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+    function tr(key, fallback, vars){
+        var s = (loc && loc.getString) ? loc.getString(key, fallback) : fallback;
+        Object.keys(vars || {}).forEach(function(k){ s = s.split("{" + k + "}").join(vars[k]); });
+        return s;
+    }
+    function failure(e){
+        if (e === "endpoint not configured") return tr("cnn/conn/noaddress", "Enter the address of the server first.");
+        return tr("cnn/error", "Error: {error}", { error: e });
+    }
     function toast(msg, ok){
         var t = el("cnn-toast"); t.textContent = msg;
         t.style.background = ok === false ? "#c42b1c" : (ok === true ? "#107c10" : "#4d6bff");
@@ -183,11 +259,14 @@
     }
     function fmtUptime(s){
         s = Number(s||0);
-        if (s <= 0) return "—";
+        if (s <= 0) return "-";
         var d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
-        if (d > 0) return d + "d " + h + "h";
-        if (h > 0) return h + "h " + m + "m";
-        return m + "m";
+        if (d > 0) return tr("cnn/uptime/days", "{d} d {h} h", { d: d, h: h });
+        if (h > 0) return tr("cnn/uptime/hours", "{h} h {m} min", { h: h, m: m });
+        return tr("cnn/uptime/minutes", "{m} min", { m: m });
+    }
+    function modelsNote(text){
+        el("cnn-models-body").innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--cnn-dim);">' + esc(text) + '</td></tr>';
     }
 
     /* ── Connection ── */
@@ -195,13 +274,15 @@
         $.get(API + "config", function(d){
             el("cnn-endpoint").value = d.endpoint || "";
             el("cnn-timeout").value = d.timeoutSeconds || 60;
-            el("cnn-token-hint").textContent = d.hasToken ? ("Saved token: " + (d.tokenHint||"")) : "No token saved.";
+            el("cnn-token-hint").textContent = d.hasToken ? tr("cnn/token/saved", "Saved token: {hint}. Leave the field blank to keep it.", { hint: d.tokenHint || "" }) : tr("cnn/token/none", "No token is saved.");
+            el("cnn-cleartoken-row").style.display = d.hasToken ? "" : "none";
+            el("cnn-install").open = !d.endpoint;
             if (d.endpoint) {
                 testConnection();
             } else {
-                setConn(null, "Not configured");
+                setConn(null, tr("cnn/conn/notset", "Not set up"));
             }
-        }).fail(function(){ setConn(false, "Admin only"); toast("Failed to load configuration (admin only).", false); });
+        }).fail(function(){ setConn(false, tr("cnn/conn/admin", "Administrators only")); toast(tr("cnn/conn/loadfail", "The settings could not be loaded (administrators only)."), false); });
     }
     function saveConfig(){
         var data = {
@@ -212,39 +293,84 @@
         var token = el("cnn-token").value;
         if (token) data.token = token;
         $.post(API + "config", data, function(r){
-            if (r && r.error){ toast("Error: " + r.error, false); return; }
-            toast("Connection saved.", true);
+            if (r && r.error){ toast(failure(r.error), false); return; }
+            toast(tr("cnn/conn/saved", "Connection saved."), true);
             el("cnn-token").value = ""; el("cnn-cleartoken").checked = false;
             loadConfig();
-        }).fail(function(){ toast("Failed to save connection.", false); });
+        }).fail(function(){ toast(tr("cnn/conn/savefail", "The connection could not be saved."), false); });
     }
     function testConnection(){
-        el("cnn-test-result").textContent = "Testing…";
+        var result = el("cnn-test-result");
+        result.textContent = tr("cnn/conn/testing", "Testing...");
         $.post(API + "test", { endpoint: el("cnn-endpoint").value.trim(), token: el("cnn-token").value }, function(r){
-            if (r && r.error){ el("cnn-test-result").textContent = "✗ " + r.error; setConn(false, "Error"); return; }
-            el("cnn-test-result").textContent = "✓ Connected — " + r.modelCount + " model(s)";
-            setConn(true, r.modelCount + " model(s)");
+            if (r && r.error){ result.textContent = failure(r.error); setConn(false, tr("cnn/conn/unreachable", "Unreachable")); return; }
+            result.textContent = tr("cnn/conn/ok", "Connected, {n} models.", { n: r.modelCount });
+            setConn(true, tr("cnn/conn/models", "{n} models", { n: r.modelCount }));
             renderServerInfo(r);
-        }).fail(function(){ el("cnn-test-result").textContent = "✗ Request failed"; setConn(false, "Unreachable"); });
+        }).fail(function(){ result.textContent = tr("cnn/error/request", "The request failed."); setConn(false, tr("cnn/conn/unreachable", "Unreachable")); });
     }
     function renderServerInfo(r){
-        el("cnn-i-status").textContent = r.status || "—";
-        el("cnn-i-version").textContent = r.version || "—";
+        el("cnn-i-status").textContent = r.status === "ok" ? tr("cnn/status/ok", "Ready") : (r.status || "-");
+        el("cnn-i-version").textContent = r.version || "-";
         el("cnn-i-uptime").textContent = fmtUptime(r.uptimeS);
-        el("cnn-i-sessions").textContent = (r.sessions != null) ? r.sessions : "—";
+        el("cnn-i-sessions").textContent = (r.sessions != null) ? r.sessions : "-";
 
         var models = r.models || [];
-        if (models.length === 0){ el("cnn-models-body").innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--cnn-dim);">No models reported.</td></tr>'; return; }
+        if (models.length === 0){ modelsNote(tr("cnn/models/none", "The server lists no models.")); return; }
         models.sort(function(a,b){ return (a.id||"").localeCompare(b.id||""); });
         el("cnn-models-body").innerHTML = models.map(function(m){
-            return '<tr><td>'+esc(m.id)+'</td><td>'+esc(m.task)+'</td><td>'+esc(m.classes||"")+'</td><td>'+esc(m.input||"")+'</td></tr>';
+            var task = TASKS.hasOwnProperty(m.task) ? tr("cnn/task/" + m.task, TASKS[m.task]) : m.task;
+            return '<tr><td>'+esc(m.id)+'</td><td>'+esc(task)+'</td><td>'+esc(m.classes||"")+'</td><td>'+esc(m.input||"")+'</td></tr>';
         }).join("");
+    }
+
+    /* ── Install guide ── */
+    function chooseSystem(os){
+        $("#cnn-os button").each(function(){
+            var on = this.getAttribute("data-os") === os;
+            this.classList.toggle("active", on);
+            this.setAttribute("aria-pressed", String(on));
+        });
+        $root.find("[data-steps]").each(function(){ this.hidden = this.getAttribute("data-steps") !== os; });
+    }
+    /* navigator.clipboard is only there over HTTPS */
+    function copyText(text, done){
+        function byHand(){
+            var box = document.createElement("textarea");
+            box.value = text; box.style.position = "fixed"; box.style.opacity = "0";
+            document.body.appendChild(box); box.select();
+            var ok = false;
+            try { ok = document.execCommand("copy"); } catch (e) {}
+            box.remove();
+            if (ok) done();
+        }
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, byHand); else byHand();
+    }
+    function addCopyButtons(){
+        $root.find(".cnn-cmd").each(function(){
+            var code = this.querySelector("code"), b = document.createElement("button");
+            b.type = "button"; b.className = "cnn-btn"; b.textContent = tr("cnn/copy", "Copy");
+            b.addEventListener("click", function(){
+                copyText(code.textContent, function(){
+                    b.textContent = tr("cnn/copied", "Copied");
+                    setTimeout(function(){ b.textContent = tr("cnn/copy", "Copy"); }, 1600);
+                });
+            });
+            this.appendChild(b);
+        });
     }
 
     /* ── Bind ── */
     el("cnn-save-conn").addEventListener("click", saveConfig);
     el("cnn-test").addEventListener("click", testConnection);
+    $("#cnn-os").on("click", "button", function(){ chooseSystem(this.getAttribute("data-os")); });
 
-    loadConfig();
+    function start(){
+        if (loc) loc.translate();
+        if (/Windows/.test(navigator.userAgent)) chooseSystem("windows");
+        addCopyButtons();
+        loadConfig();
+    }
+    if (loc) loc.init("../locale/system_settings/cnninference.json", start, start); else start();
 })();
 </script>

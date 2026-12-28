@@ -1286,7 +1286,7 @@
     {
       "id": "cnn",
       "name": "cnn",
-      "desc": "Run image/face vision inference (classification, detection, segmentation, pose, oriented detection, face analysis) against an external CXNNAIO server. Endpoint, token and timeout are configured in System Settings > AI Integration > CNN Inference.",
+      "desc": "Run image/face vision inference (classification, detection, segmentation, pose, oriented detection, face analysis) against an external cnnaio server. Endpoint, token and timeout are configured in System Settings > AI Integration > CNN Inference.",
       "load": "requirelib(\"cnn\");",
       "functions": [
         {

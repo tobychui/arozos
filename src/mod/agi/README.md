@@ -416,7 +416,7 @@ Registered library IDs:
 - `ziplib` (includes 7z support via `ziplib.extract7zFile`, `ziplib.list7zFileContents`, etc., and reads RAR archives)
 - `sqlite` (SQLite database access — not available on linux/mipsle or windows/arm/386)
 - `llm` (LLM chat with Ollama, LM Studio, OpenAI, Anthropic ...: text & file based, with pricing & quota)
-- `cnn` (CXNNAIO vision inference: classification, detection, segmentation, pose, oriented detection, face analysis)
+- `cnn` (cnnaio vision inference: classification, detection, segmentation, pose, oriented detection, face analysis)
 - `ocr` (read the text in pictures with the embedded Tesseract engine: no install on the host, languages managed by administrators)
 - `sharedspace` (multi-user collaboration spaces: texts / images / files / documents, ACLs, persistence)
 - `meetroom` (MeetRoom control: create / end meetings, attendance - requires MeetRoom module access)
@@ -1561,13 +1561,13 @@ Load:
 requirelib("cnn");
 ```
 
-The `cnn` library connects to an external **CXNNAIO** vision-inference server
+The `cnn` library connects to an external **cnnaio** vision-inference server
 configured by an admin in **System Settings > AI Integration > CNN
 Inference** (endpoint, optional bearer token, request timeout). Every
 function reads its input image from a virtual file path (the calling user
 must have read access); the returned object is the server's own response
 envelope (`object`, `model`, `created`, `image`, `timing_ms`, `data`, ...),
-so it matches the CXNNAIO API documentation field-for-field.
+so it matches the cnnaio API documentation field-for-field.
 
 ### `cnn.classify(file, options)` → object
 Image classification (default model `mobilenet-v2`).
@@ -1671,7 +1671,7 @@ sendJSONResp(job.status === "succeeded" ? job.result : job.error);
 ### Options object
 
 All single-image functions accept the same `options` fields, using the
-server's own field names so they match the CXNNAIO API documentation
+server's own field names so they match the cnnaio API documentation
 directly (all optional):
 
 | Field | Type | Description |

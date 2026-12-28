@@ -148,7 +148,7 @@ func RunStartup() {
 	AuthSettingsInit()        //Authentication Settings Handler, must be start after user Handler
 	AdvanceSettingInit()      //System Advance Settings
 	AIModelSettingInit()      //AI Model (OpenAI / Anthropic) config, pricing, quota & usage metrics
-	CNNInferenceSettingInit() //CXNNAIO vision-inference server config & connectivity test
+	CNNInferenceSettingInit() //cnnaio vision-inference server config & connectivity test
 	OCRSettingInit()          //Text recognition languages (download / upload) & test reading
 	DockerServiceInit()       //Docker container/image/compose management, only if Docker detected on host
 	AppProxyInit()            //Container apps reverse proxy (/app/<slug>/ and app hostnames), after Docker
