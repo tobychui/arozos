@@ -20,19 +20,18 @@
                                               row, for a download the browser
                                               may have blocked
 
+    A task is not the same as a row: past uploadRowLimit the tasks still waiting
+    have none (see state.js), and the header, the total and the rows are brought
+    up to date together a moment after a change. With thousands of files, doing
+    either per file is what makes the browser lag.
+
     Part of the ArozOS File Manager. Loaded as a plain script from
     file_explorer.html - see the <script> block at the end of that file.
 */
 
 function getUploadTaskByID(taskUUID){
-    var task = undefined;
-    $("#uploadTab").find(".uploadTask").each(function(){
-        if ($(this).attr("taskid") == taskUUID){
-            task = $(this);
-        }
-    });
-
-    return task;
+    let row = uploadTaskRows.get(taskUUID);
+    return row === undefined ? undefined : $(row);
 }
 
 /*
@@ -61,7 +60,16 @@ function appendUploadFileItem(filename, filesize){
         doneLink: null
     });
 
-    $("#uploadProgressList").append(`<div class="uploadTask pending" taskID="${newuuid}">
+    //A new task brings the panel back, unless a dialog is holding that corner
+    if (uploadPanelCollapsed && !$(".popup").is(":visible")){
+        uploadPanelCollapsed = false;
+    }
+    updateUploadFileCount();
+    return newuuid;
+}
+
+function createUploadRow(newuuid, filename){
+    let row = $(`<div class="uploadTask pending" taskID="${newuuid}">
         <div class="uploadTaskName"></div>
         <div class="uploadTaskMeta">
             <span class="uploadTaskSize"></span>
@@ -77,19 +85,58 @@ function appendUploadFileItem(filename, filesize){
     </div>`);
 
     //Set as text, not html: a filename may legitimately contain angle brackets
-    let row = getUploadTaskByID(newuuid);
     row.find(".uploadTaskName").text(filename).attr("title", filename);
     //Visibility is driven purely by the row's state class in CSS, so this
     //button never needs touching again - no per-tick DOM writes on it
     row.find(".uploadTaskCancel").attr("title", applocale.getString("upload/cancel", "Cancel"));
 
-    //A new task brings the panel back, unless a dialog is holding that corner
-    if (!$(".popup").is(":visible")){
-        uploadPanelCollapsed = false;
+    document.getElementById("uploadProgressList").insertBefore(row[0], document.getElementById("uploadListMore"));
+    uploadTaskRows.set(newuuid, row[0]);
+    return row;
+}
+
+/*
+    Draw the tasks next in the queue until uploadRowLimit unfinished ones are on
+    screen, and sum up the others in the "more items" line below them.
+*/
+function drawWaitingUploadTasks(){
+    let unfinished = 0;
+    let drawn = 0;
+    uploadTaskInfo.forEach(function(info, uuid){
+        if (info.state != "done" && info.state != "failed"){
+            unfinished++;
+            if (uploadTaskRows.has(uuid)){
+                drawn++;
+            }
+        }
+    });
+    if (drawn < uploadRowLimit && drawn < unfinished){
+        for (let [uuid, info] of uploadTaskInfo){
+            if (drawn >= uploadRowLimit){
+                break;
+            }
+            if (info.state == "pending" && !uploadTaskRows.has(uuid)){
+                createUploadRow(uuid, info.name);
+                renderUploadTask(uuid);
+                drawn++;
+            }
+        }
     }
-    renderUploadTask(newuuid);
-    updateUploadFileCount();
-    return newuuid;
+
+    let waiting = unfinished - drawn;
+    let more = $("#uploadListMore");
+    if (waiting > 0){
+        more.text(applocale.getString("upload/more", "%d more items...").replace("%d", waiting));
+    }
+    more.toggle(waiting > 0);
+}
+
+//The "more items" line: draw the next part of the queue
+function showMoreUploadTasks(){
+    uploadRowLimit += UPLOAD_ROWS_PER_EXPAND;
+    //Leave the list where the user is reading it
+    uploadListUserScrolledAt = Date.now();
+    drawWaitingUploadTasks();
 }
 
 /*
@@ -143,7 +190,7 @@ function setUploadTaskProgress(taskUUID, loaded, total){
     }
 
     renderUploadTask(taskUUID);
-    updateUploadSummary();
+    scheduleUploadRefresh();
 }
 
 function setUploadTaskState(taskUUID, state){
@@ -188,7 +235,7 @@ function setUploadTaskPercentage(taskUUID, percent){
     }
     info.percent = Math.max(0, Math.min(100, percent));
     renderUploadTask(taskUUID);
-    updateUploadSummary();
+    scheduleUploadRefresh();
 }
 
 /*
@@ -293,9 +340,16 @@ function uploadTaskPercentage(info){
 
 function renderUploadTask(taskUUID){
     let info = uploadTaskInfo.get(taskUUID);
-    let row = getUploadTaskByID(taskUUID);
-    if (info === undefined || row === undefined){
+    if (info === undefined){
         return;
+    }
+    let row = getUploadTaskByID(taskUUID);
+    if (row === undefined){
+        if (info.state == "pending"){
+            //drawWaitingUploadTasks() gives it a row when there is room
+            return;
+        }
+        row = createUploadRow(taskUUID, info.name);
     }
 
     let knownSize = info.size > 0;
@@ -427,21 +481,17 @@ function placeUploadRow(rowEl, rank){
     if (list == null || rowEl.parentNode !== list){
         return;
     }
-    //Insert before the first row of a later group
-    let before = null;
+    //Insert before the first row of a later group, or at the end of the rows
+    let before = document.getElementById("uploadListMore");
     if (rank < 2){
-        for (var el = list.firstElementChild; el !== null; el = el.nextElementSibling){
+        for (var el = list.firstElementChild; el !== before; el = el.nextElementSibling){
             if (el !== rowEl && Number(el.getAttribute("data-rank")) > rank){
                 before = el;
                 break;
             }
         }
     }
-    if (before === null){
-        if (list.lastElementChild !== rowEl){
-            list.appendChild(rowEl);
-        }
-    }else if (before !== rowEl.nextElementSibling){
+    if (before !== rowEl.nextElementSibling){
         list.insertBefore(rowEl, before);
     }
 }
@@ -451,14 +501,14 @@ function placeUploadRow(rowEl, rank){
 */
 
 function updateUploadSummary(){
-    let loaded = 0;
-    let total = 0;
-    let hasUnknown = false;
-    let percentSum = 0;
-    let taskCount = 0;
+    let loaded = uploadTrimmed.bytes;
+    let total = uploadTrimmed.bytes;
+    let hasUnknown = uploadTrimmed.unknownSize;
+    let percentSum = uploadTrimmed.count * 100;
+    let taskCount = uploadTrimmed.count;
     uploadTaskInfo.forEach(function(info){
         loaded += info.loaded;
-        if (info.size > 0){
+        if (info.size >= 0){
             total += info.size;
         }else{
             hasUnknown = true;
@@ -520,7 +570,28 @@ function setUploadSummaryRing(percent){
     arc.setAttribute("stroke-dasharray", filled.toFixed(1) + " " + circumference);
 }
 
+//Something about the list changed: a task was added, moved on or went away
 function updateUploadFileCount(){
+    uploadRefreshList = true;
+    scheduleUploadRefresh();
+}
+
+function scheduleUploadRefresh(){
+    if (uploadRefreshTimer !== null){
+        return;
+    }
+    uploadRefreshTimer = setTimeout(function(){
+        uploadRefreshTimer = null;
+        if (uploadRefreshList){
+            uploadRefreshList = false;
+            refreshUploadPanel();
+        }else{
+            updateUploadSummary();
+        }
+    }, UPLOAD_REFRESH_MS);
+}
+
+function refreshUploadPanel(){
     let active = 0;
     uploadTaskInfo.forEach(function(info){
         if (info.state != "done" && info.state != "failed"){
@@ -534,12 +605,13 @@ function updateUploadFileCount(){
     if (active > 0){
         title = applocale.getString("upload/title", "%d tasks in progress").replace("%d", active);
     }else{
-        title = applocale.getString("upload/titleDone", "%d tasks completed").replace("%d", $(".uploadTask").length);
+        title = applocale.getString("upload/titleDone", "%d tasks completed").replace("%d", uploadTaskInfo.size + uploadTrimmed.count);
     }
     $("#uploadHeaderTitle").text(title);
 
-    updateUploadSummary();
     trimFinishedUploadRows();
+    updateUploadSummary();
+    drawWaitingUploadTasks();
     applyUploadPanelVisibility();
     scheduleUploadAutoClose();
 
@@ -558,7 +630,7 @@ function updateUploadFileCount(){
     while a transfer is still moving so background progress stays noticeable.
 */
 function applyUploadPanelVisibility(){
-    let taskCount = $(".uploadTask").length;
+    let taskCount = uploadTaskInfo.size;
     /*
         Paused counts as unfinished, not as idle: the tray button is the only
         reminder that a transfer is still open once the panel is collapsed, and
@@ -579,6 +651,8 @@ function applyUploadPanelVisibility(){
         $("#fmUploadListBtn").hide();
         uploadPanelCollapsed = false;
         uploadPanelCompact = false;
+        uploadRowLimit = UPLOAD_ROW_LIMIT;
+        resetTrimmedUploads();
         $("#uploadTab").removeClass("compact");
         return;
     }
@@ -605,9 +679,19 @@ function trimFinishedUploadRows(){
     let excess = finished.length - MAX_FINISHED_UPLOAD_ROWS;
     for (var i = 0; i < excess; i++){
         let row = $(finished[i]);
+        let info = uploadTaskInfo.get(row.attr("taskid"));
+        if (info !== undefined){
+            uploadTrimmed.count++;
+            uploadTrimmed.bytes += info.loaded;
+            uploadTrimmed.unknownSize = uploadTrimmed.unknownSize || info.size < 0;
+        }
         forgetUploadTask(row.attr("taskid"));
         row.remove();
     }
+}
+
+function resetTrimmedUploads(){
+    uploadTrimmed = {count: 0, bytes: 0, unknownSize: false};
 }
 
 function onUploadTaskButton(taskUUID){
@@ -650,8 +734,8 @@ function cancelUploadTask(taskUUID){
         }
     }
 
-    forgetUploadTask(taskUUID);
     let row = getUploadTaskByID(taskUUID);
+    forgetUploadTask(taskUUID);
     if (row !== undefined){
         row.fadeOut("fast", function(){
             $(this).remove();
@@ -699,6 +783,7 @@ function forgetUploadTask(taskUUID){
     uploadTaskInfo.delete(taskUUID);
     uploadTransferMap.delete(taskUUID);
     uploadRetryMap.delete(taskUUID);
+    uploadTaskRows.delete(taskUUID);
 }
 
 function clearCompletedUploads(){
@@ -706,6 +791,7 @@ function clearCompletedUploads(){
         forgetUploadTask($(this).attr("taskid"));
         $(this).remove();
     });
+    resetTrimmedUploads();
     updateUploadFileCount();
 }
 
@@ -751,9 +837,17 @@ function cancelAllUploads(){
         }
     });
     uploadPendingList = [];
+    uploadBatch++;
     ids.forEach(function(uuid){
-        cancelUploadTask(uuid);
+        let handle = uploadTransferMap.get(uuid);
+        if (handle && handle.abort){
+            handle.abort();
+        }
+        //At once rather than faded out one by one: these can be thousands
+        $(uploadTaskRows.get(uuid)).remove();
+        forgetUploadTask(uuid);
     });
+    updateUploadFileCount();
 }
 
 /*
@@ -830,7 +924,7 @@ function scrollActiveUploadIntoView(){
     status bar button keeps pulsing, so progress is still visible.
 */
 function collapseUploadPanelForDialog(){
-    if ($(".uploadTask").length == 0){
+    if (uploadTaskInfo.size == 0){
         return;
     }
     uploadPanelCollapsed = true;
@@ -915,6 +1009,7 @@ window.collapseUploadPanelForDialog = collapseUploadPanelForDialog;
 window.closeUploadTab = closeUploadTab;
 window.clearCompletedUploads = clearCompletedUploads;
 window.cancelAllUploads = cancelAllUploads;
+window.showMoreUploadTasks = showMoreUploadTasks;   // the "more items" line
 window.onUploadTaskButton = onUploadTaskButton;
 window.onUploadTaskDoneLink = onUploadTaskDoneLink;   // the "Download again" link
 window.cancelUploadTask = cancelUploadTask;   // the paused row's cancel button

@@ -42,7 +42,7 @@ func (a *AutoLoginHandler) HandleUserTokensListing(w http.ResponseWriter, r *htt
 
 // Handle User Token Creation, require username. Please use adminrouter to handle this function
 func (a *AutoLoginHandler) HandleUserTokenCreation(w http.ResponseWriter, r *http.Request) {
-	username, err := utils.GetPara(r, "username")
+	username, err := utils.PostPara(r, "username")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid username")
 		return
@@ -63,7 +63,7 @@ func (a *AutoLoginHandler) HandleUserTokenCreation(w http.ResponseWriter, r *htt
 
 // Remove the user token given the token
 func (a *AutoLoginHandler) HandleUserTokenRemoval(w http.ResponseWriter, r *http.Request) {
-	token, err := utils.GetPara(r, "token")
+	token, err := utils.PostPara(r, "token")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid username")
 		return

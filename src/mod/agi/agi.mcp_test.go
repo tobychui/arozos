@@ -16,8 +16,9 @@ import (
 	"imuslab.com/arozos/mod/aiservers/mcp"
 )
 
-// startMCPServer runs an MCP server with a few tools: echo, fail, picture
-// and slow, which reports progress and only ends when the caller leaves.
+// startMCPServer runs an MCP server with a few tools: echo, fail, picture,
+// the only one marked as read only, and slow, which reports progress and only
+// ends when the caller leaves.
 func startMCPServer(t *testing.T) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +38,7 @@ func startMCPServer(t *testing.T) string {
 		case "tools/list ":
 			result = `{"tools":[
 				{"name":"echo","title":"Echo","description":"Says it again","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}},
-				{"name":"fail"},{"name":"picture"},{"name":"slow"}]}`
+				{"name":"fail"},{"name":"picture","annotations":{"readOnlyHint":true}},{"name":"slow"}]}`
 		case "tools/call echo":
 			text, _ := json.Marshal("you said " + m.Params.Arguments["text"])
 			result = `{"content":[{"type":"text","text":` + string(text) + `}],"structuredContent":{"n":1}}`
@@ -204,7 +205,7 @@ func TestLLMChatWithMCP(t *testing.T) {
 		call("a", "tools__echo", `{"text":"hello"}`) + "," + call("b", "tools__fail", ""),
 		call("c", "nothing", `{}`) + "," + call("d", "tools__echo", `{"text":`),
 	}
-	if got := run(`llm.chat("Say hello", {mcp: true})`); got != "Done." {
+	if got := run(`llm.chat("Say hello", {mcp: true, approve: true})`); got != "Done." {
 		t.Fatalf("answer %q", got)
 	}
 	if len(bodies) != 3 || !strings.Contains(bodies[0], `"tools__echo"`) {
@@ -234,5 +235,48 @@ func TestLLMChatWithMCP(t *testing.T) {
 	run(`llm.chat("Loop", {mcp: "tools", max_steps: 3})`)
 	if len(bodies) != 4 || !strings.Contains(bodies[3], `"tool_choice":"none"`) {
 		t.Errorf("%d requests, the last: %s", len(bodies), bodies[len(bodies)-1])
+	}
+
+	//Which tools may run
+	const refused, echoed, pictured = "may not be used here", "you said hello", "[image image/png]"
+	for _, c := range []struct {
+		script string
+		answer string
+		sent   string //what the model has to get, " + " between the parts
+	}{
+		{`llm.chat("Go", {mcp: true})`, "Done.", refused + " + " + pictured},
+		{`llm.chat("Go", {mcp: true, approve: null})`, "Done.", refused + " + " + pictured},
+		{`llm.chat("Go", {mcp: true, approve: true})`, "Done.", echoed + " + " + pictured},
+		{`llm.chat("Go", {mcp: true, approve: function () { return false; }})`, "Done.", refused},
+		{`llm.chat("Go", {mcp: true, approve: function () { return "yes"; }})`, "Done.", refused},
+		{`llm.chat("Go", {mcp: true, approve: function () {}})`, "Done.", refused},
+		{`llm.chat("Go", {mcp: true, approve: function (c) { return c.tool === "echo"; }})`, "Done.", echoed + " + " + refused},
+		{`var asked = []; llm.chat("Go", {mcp: true, approve: function (c) { asked.push(c); return true; }}); JSON.stringify(asked)`,
+			`[{"args":{"text":"hello"},"readOnly":false,"server":"tools","serverName":"Tools","title":"Echo","tool":"echo"},` +
+				`{"args":{},"readOnly":true,"server":"tools","serverName":"Tools","title":"picture","tool":"picture"}]`, echoed + " + " + pictured},
+		{`llm.chat("Go", {mcp: true, approve: function () { throw new Error("cannot ask"); }})`, "LLMError: Error: cannot ask", ""},
+		{`llm.chat("Go", {mcp: true, approve: false})`, "LLMError: the approve option has to be a function, or true to run every tool", ""},
+		{`llm.chat("Go", {mcp: true, approve: "echo"})`, "LLMError: the approve option has to be a function, or true to run every tool", ""},
+	} {
+		//Two entries, as a single one is repeated for ever: after the tools the model answers
+		replies = []string{call("a", "tools__echo", `{"text":"hello"}`) + "," + call("b", "tools__picture", ""), call("c", "nothing", `{}`)}
+		if got := run(c.script); got != c.answer {
+			t.Errorf("%s = %q, want %q", c.script, got, c.answer)
+		}
+		if c.sent == "" {
+			if len(bodies) > 1 {
+				t.Errorf("%s went on after the error", c.script)
+			}
+			continue
+		}
+		if len(bodies) != 3 {
+			t.Errorf("%s made %d requests", c.script, len(bodies))
+			continue
+		}
+		for _, text := range []string{refused, echoed, pictured} {
+			if got, want := strings.Contains(bodies[1], text), strings.Contains(c.sent, text); got != want {
+				t.Errorf("%s: the model got %q: %v, want %v", c.script, text, got, want)
+			}
+		}
 	}
 }

@@ -278,7 +278,8 @@ func items(node *yaml.Node, key string) (*yaml.Node, []*yaml.Node) {
 }
 
 // substitute replaces the variables a store expects its app platform to set.
-// Others, and an escaped $$, stay as they are
+// Others, and an escaped $$, stay as they are: compose takes their default, as
+// mod/docker does not let it see the environment of ArozOS
 func substitute(text string, values map[string]string) string {
 	return composeVariable.ReplaceAllStringFunc(text, func(match string) string {
 		groups := composeVariable.FindStringSubmatch(match)

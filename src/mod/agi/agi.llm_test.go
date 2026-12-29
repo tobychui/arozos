@@ -447,6 +447,36 @@ func TestHandleAIModelConfigMaskingAndKeyRetention(t *testing.T) {
 	}
 }
 
+// A link must not send the saved keys to a server it names
+func TestAISettingsIgnoreTheAddress(t *testing.T) {
+	g := dbGateway(t)
+	sysdb := g.Option.UserHandler.GetDatabase()
+	sysdb.NewTable(cnnDBTable)
+	sysdb.Write(llmDBTable, "config", LLMConfig{Endpoint: "http://127.0.0.1:1", APIKey: "saved-key", APIFormat: "openai"})
+	sysdb.Write(cnnDBTable, "config", CNNServerConfig{Endpoint: "http://127.0.0.1:1", Token: "saved-token", TimeoutSeconds: 2})
+	asked := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	defer srv.Close()
+
+	for _, method := range []string{"GET", "HEAD", "POST"} {
+		for name, handler := range map[string]http.HandlerFunc{
+			"llm test": g.HandleAIModelTest, "llm config": g.HandleAIModelConfig,
+			"cnn test": g.HandleCNNTest, "cnn config": g.HandleCNNConfig,
+		} {
+			if method == "POST" && strings.HasSuffix(name, "config") {
+				continue //an empty form clears the server on purpose
+			}
+			handler(httptest.NewRecorder(), httptest.NewRequest(method, "/?token=x&apikey=x&endpoint="+url.QueryEscape(srv.URL), nil))
+			if asked {
+				t.Fatalf("%s %s asked the server of the address", method, name)
+			}
+			if g.getLLMConfig().APIKey != "saved-key" || g.getCNNConfig().Token != "saved-token" || g.getLLMConfig().Endpoint != "http://127.0.0.1:1" {
+				t.Fatalf("%s %s changed the settings", method, name)
+			}
+		}
+	}
+}
+
 // ─── JS object exposure ─────────────────────────────────────────────────────
 
 // The settings page offers four kinds of servers; anything else is refused,

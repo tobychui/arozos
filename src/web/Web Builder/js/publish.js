@@ -18,9 +18,9 @@
     Personal Site endpoints used (registered in src/network.go, only when the
     server runs with -allow_homepage):
         GET ../system/network/www/toggle          -> bool
-        GET ../system/network/www/toggle?set=     -> enable / disable
+        POST ../system/network/www/toggle  set=   -> enable / disable
         GET ../system/network/www/webRoot         -> virtual path
-        GET ../system/network/www/webRoot?set=    -> set the web root
+        POST ../system/network/www/webRoot set=   -> set the web root
 */
 
 var WBPublish = (function () {
@@ -30,8 +30,14 @@ var WBPublish = (function () {
 
     /* --------------------------------------------------------- helpers -- */
 
-    function getJSON(url) {
-        return fetch(url, { credentials: "same-origin" }).then(function (r) {
+    //With data it is a POST, which is what changes a setting
+    function getJSON(url, data) {
+        var options = { credentials: "same-origin" };
+        if (data) {
+            options.method = "POST";
+            options.body = new URLSearchParams(data);
+        }
+        return fetch(url, options).then(function (r) {
             if (r.status === 404) { return { __missing: true }; }
             return r.text().then(function (t) {
                 try { return JSON.parse(t); } catch (e) { return t; }
@@ -61,13 +67,13 @@ var WBPublish = (function () {
     }
 
     function setHomepageEnabled(v, cb) {
-        getJSON("../system/network/www/toggle?set=" + (v ? "true" : "false")).then(function (r) {
+        getJSON("../system/network/www/toggle", { set: v ? "true" : "false" }).then(function (r) {
             cb(!(r && r.error));
         }).catch(function () { cb(false); });
     }
 
     function setWebRoot(vpath, cb) {
-        getJSON("../system/network/www/webRoot?set=" + encodeURIComponent(vpath)).then(function (r) {
+        getJSON("../system/network/www/webRoot", { set: vpath }).then(function (r) {
             cb(!(r && r.error));
         }).catch(function () { cb(false); });
     }

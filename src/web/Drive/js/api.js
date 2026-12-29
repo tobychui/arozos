@@ -342,7 +342,7 @@
         },
 
         controlOperation: function (oprid, flag) {
-            return get("system/file_system/ongoing", { flag: flag, oprid: oprid });
+            return post("system/file_system/ongoing", { flag: flag, oprid: oprid });
         },
 
         zipForDownload: function (paths) {
@@ -462,7 +462,7 @@
             });
         },
         setDefaultOpener: function (ext, moduleName) {
-            return get("system/modules/getDefault", { opr: "set", ext: ext, module: moduleName });
+            return post("system/modules/getDefault", { opr: "set", ext: ext, module: moduleName });
         },
         launchInfo: function (moduleName) {
             return get("system/modules/getLaunchPara", { module: moduleName });

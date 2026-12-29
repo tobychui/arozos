@@ -16,6 +16,7 @@ import (
 
 	"imuslab.com/arozos/mod/info/logger"
 	"imuslab.com/arozos/mod/security/csrf"
+	"imuslab.com/arozos/mod/security/origin"
 	user "imuslab.com/arozos/mod/user"
 )
 
@@ -49,6 +50,28 @@ func NewModuleRouter(option RouterOption) *RouterDef {
 	}
 }
 
+// HandlePost registers an endpoint that changes something. It only answers POST
+// requests, as a link on another website can make a browser send a GET with the
+// login of the user.
+func (router *RouterDef) HandlePost(endpoint string, handler func(http.ResponseWriter, *http.Request)) error {
+	return router.HandleFunc(endpoint, postOnly(handler))
+}
+
+func postOnly(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "405 - Method Not Allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		handler(w, r)
+	}
+}
+
+// HandleFunc registers an endpoint for the users this router lets in. Requests
+// other than GET, and WebSockets, are refused when a page of another website
+// made them. An endpoint that changes something on a GET needs HandlePost, or
+// has to read what it changes with utils.PostPara.
 func (router *RouterDef) HandleFunc(endpoint string, handler func(http.ResponseWriter, *http.Request)) error {
 	//Check if the endpoint already registered
 	if _, exist := router.endpoints[endpoint]; exist {
@@ -62,6 +85,11 @@ func (router *RouterDef) HandleFunc(endpoint string, handler func(http.ResponseW
 	http.HandleFunc(endpoint, func(w http.ResponseWriter, r *http.Request) {
 		//Check authentication of the user
 		authAgent.HandleCheckAuth(w, r, func(w http.ResponseWriter, r *http.Request) {
+			//The login cookie also comes with what pages of other websites post
+			if !origin.RequireOwn(w, r) {
+				return
+			}
+
 			//Check if the user has permission to access this module
 			userinfo, err := router.userHandler.GetUserInfoFromRequest(w, r)
 			if err != nil {

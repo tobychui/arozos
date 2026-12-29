@@ -252,6 +252,12 @@ func TestRequestModes(t *testing.T) {
 	if res.Response != `x{"a":"x"}` {
 		t.Errorf("webapp json: %q", res.Response)
 	}
+	res = runCode(t, `sendResp(USERNAME + "/" + typeof POST_data + "/" + a)`, nil, func(r *Request) {
+		r.Form = map[string]string{"USERNAME": "somebody", "POST_data": "{}", "a": "x"}
+	})
+	if strings.Contains(res.Response, "somebody") || !strings.HasSuffix(res.Response, "/undefined/x") {
+		t.Errorf("webapp form with names of the gateway: %q", res.Response)
+	}
 	res = Run(Request{Script: "user:/s.agi", Code: `sendResp(REQ_METHOD + getPara("q") + postPara("p") + readBody())`,
 		Method: "POST", Query: map[string]string{"q": "1"}, Form: map[string]string{"p": "2"}, TimeoutSec: 5}, Hooks{})
 	if res.Response != "POST12p=2" {

@@ -98,6 +98,7 @@ function newfile(){
     requestCSRFToken(function(token){
         $.ajax({
             url: "../../system/file_system/newItem",
+            method: "POST",
             data: {csrft: token},
             success: function(data){
                 if (data.error !== undefined){
@@ -172,6 +173,7 @@ function newFolder(confirmed = false){
         requestCSRFToken(function(token){
             $.ajax({
                 url: "../../system/file_system/newItem",
+                method: "POST",
                 data: {type: "folder", src: currentPath, filename: newFoldername, csrft: token},
                 success: function(data){
                     if (data.error !== undefined){
@@ -213,6 +215,7 @@ function confirmNewFile(){
     requestCSRFToken(function(token){
         $.ajax({
             url: "../../system/file_system/newItem",
+            method: "POST",
             data: {type: "file", src: currentPath, filename:filename,csrft: token},
             success: function(data){
                 if (data.error !== undefined){

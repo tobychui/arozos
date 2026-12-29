@@ -128,9 +128,9 @@ func parseShareSettings(r *http.Request) (shareEntry.ShareSettings, error) {
 	settings := shareEntry.ShareSettings{}
 	r.ParseForm()
 
-	permission := strings.TrimSpace(r.Form.Get("permission"))
+	permission := strings.TrimSpace(r.PostForm.Get("permission"))
 	if permission == "" {
-		if mode := strings.TrimSpace(r.Form.Get("mode")); mode != "" {
+		if mode := strings.TrimSpace(r.PostForm.Get("mode")); mode != "" {
 			ok, sharetype, names := validateShareModes(mode)
 			if !ok {
 				return settings, errors.New("Invalid share setting")
@@ -139,13 +139,13 @@ func parseShareSettings(r *http.Request) (shareEntry.ShareSettings, error) {
 			settings.Accessibles = names
 		}
 	} else {
-		settings.Accessibles = splitNameList(r.Form.Get("accessibles"))
+		settings.Accessibles = splitNameList(r.PostForm.Get("accessibles"))
 	}
 	if permission != "" {
 		settings.Permission = &permission
 	}
 
-	if accessLevel := strings.TrimSpace(r.Form.Get("accessLevel")); accessLevel != "" {
+	if accessLevel := strings.TrimSpace(r.PostForm.Get("accessLevel")); accessLevel != "" {
 		settings.AccessLevel = &accessLevel
 	}
 
@@ -160,18 +160,18 @@ func parseShareSettings(r *http.Request) (shareEntry.ShareSettings, error) {
 	if clear, _ := utils.PostBool(r, "clearPassword"); clear {
 		empty := ""
 		settings.Password = &empty
-	} else if password := r.Form.Get("password"); password != "" {
+	} else if password := r.PostForm.Get("password"); password != "" {
 		settings.Password = &password
 	}
 
-	if expireIn := strings.TrimSpace(r.Form.Get("expireIn")); expireIn != "" {
+	if expireIn := strings.TrimSpace(r.PostForm.Get("expireIn")); expireIn != "" {
 		seconds, err := strconv.ParseInt(expireIn, 10, 64)
 		if err != nil || seconds <= 0 {
 			return settings, errors.New("Invalid expiry duration")
 		}
 		expireAt := time.Now().Unix() + seconds
 		settings.ExpireAt = &expireAt
-	} else if expireAtStr := strings.TrimSpace(r.Form.Get("expireAt")); expireAtStr != "" {
+	} else if expireAtStr := strings.TrimSpace(r.PostForm.Get("expireAt")); expireAtStr != "" {
 		expireAt, err := strconv.ParseInt(expireAtStr, 10, 64)
 		if err != nil {
 			return settings, errors.New("Invalid expiry date")

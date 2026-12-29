@@ -57,6 +57,6 @@ func AIModelSettingInit() {
 	adminRouter.HandleFunc("/system/aimodel/pricing", AGIGateway.HandleAIModelPricing)
 	adminRouter.HandleFunc("/system/aimodel/quota", AGIGateway.HandleAIModelQuota)
 	adminRouter.HandleFunc("/system/aimodel/metrics", AGIGateway.HandleAIModelMetrics)
-	adminRouter.HandleFunc("/system/aimodel/metrics/reset", AGIGateway.HandleAIModelMetricsReset)
-	adminRouter.HandleFunc("/system/aimodel/test", AGIGateway.HandleAIModelTest)
+	adminRouter.HandlePost("/system/aimodel/metrics/reset", AGIGateway.HandleAIModelMetricsReset)
+	adminRouter.HandlePost("/system/aimodel/test", AGIGateway.HandleAIModelTest)
 }

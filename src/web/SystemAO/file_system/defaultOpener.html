@@ -195,6 +195,7 @@
 
                 $.ajax({
                     url: "../../system/modules/getDefault",
+                    method: "POST",
                     data: {opr: "set", ext: targetExt, module: targetModuleName},
                     success: function(data){
                         if (data != undefined && data.error !== undefined){

@@ -38,7 +38,7 @@ func (m *Manager) HandleTFTPServerStatus(w http.ResponseWriter, r *http.Request)
 
 // Handle TFTP Server Port number change
 func (m *Manager) HandleTFTPPort(w http.ResponseWriter, r *http.Request) {
-	newport, _ := utils.GetPara(r, "port")
+	newport, _ := utils.PostPara(r, "port")
 	if newport == "" {
 		//Get current port
 		port := 69

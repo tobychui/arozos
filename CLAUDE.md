@@ -98,6 +98,15 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
     receive). Both run scripts scoped to the invoking user's permissions.
   - **Serverless / external endpoints**, plus nightly tasks and user-approved
     scheduled (cron) tasks.
+- **Request fields are globals, by design:** every POST field becomes a
+  variable of the script. It never replaces one the gateway set, such as
+  `USERNAME`, and only a JSON body sets `POST_data`
+  ([`src/mod/agi/agi.request.go`](src/mod/agi/agi.request.go)); a new global
+  that only some scripts get belongs in `reservedGlobals`, here and in the
+  playground's `engine.go`. POSTs of other origins, which include other ports
+  and subdomains of the same host, are refused by `origin.RequireOwn`
+  ([`src/mod/security/origin/`](src/mod/security/origin/)), as they are on
+  every endpoint of the permission router (rule 4).
 - **Running scripts and ending them:** every VM is registered while it runs
   ([`agi.vm_registry.go`](src/mod/agi/agi.vm_registry.go)): `ListRuntimes`
   and `StopRuntime` serve the Task Manager and the AGI Runtimes settings page.
@@ -147,7 +156,12 @@ for themselves, and each user switches the ones they want on or off.
 - **Network:** private servers of users who are not administrators go through
   `netguard`, so they cannot be on the local network.
 - **Everything a server sends is untrusted**, its descriptions and its word
-  that a tool only reads included. Keep the size limits.
+  that a tool only reads included. Keep the size limits. Agents quotes what a
+  server says about itself in the prompt; `llm.chat` with `mcp` has nobody to
+  ask, so it only runs tools marked as read only unless the script's `approve`
+  option decides (`mcpApproval`).
+- **Access:** `/system/mcp/*` is for users who may open Agents or System
+  Settings (`mayUseMCP`).
 
 ## What a WebApp is
 
@@ -1036,8 +1050,20 @@ router := prout.NewModuleRouter(prout.RouterOption{
         utils.SendErrorResponse(w, "Permission Denied")
     },
 })
-router.HandleFunc("/system/yourmodule/action", yourHandler)
+router.HandleFunc("/system/yourmodule/list", yourListHandler)
+router.HandlePost("/system/yourmodule/action", yourHandler) // changes something
 ```
+
+The login cookie also comes with a link on another website and with a form of
+another port or subdomain, such as a container app next to ArozOS. The router
+refuses the forms and WebSockets of others, but a link is a GET like any other:
+
+- **An endpoint that changes something is registered with `HandlePost`**, or
+  reads what it changes with `utils.PostPara` / `PostBool` / `PostInt`, which
+  read the body only, never the address.
+- `utils.FormPara` takes a value from the body or the address. Use it only in
+  handlers that look something up.
+- A raw endpoint that acts with the login cookie is wrapped in `origin.Guard`.
 
 Use raw `http.HandleFunc` **only** for deliberately public endpoints (e.g. the
 `/public/...` registration pages) and treat all request input as untrusted —
@@ -1160,7 +1186,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/info/`](src/mod/info/) — reading the host: `perfmon` (load samples), `procinfo` (processes), `hwdev` (device tree), `smbios` (mainboard and memory modules), `sysfs` (Linux `/sys` and `/proc`, replaceable in tests), `macinfo` (the IOKit registry, sound and network names of macOS through purego, without CGO; replaceable in tests too. Ask it only for the properties you need, some are huge), `threadtime` (CPU time of one thread); see "What the Task Manager and the Device Manager are".
 - [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
-- [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
+- [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. Compose calls get only known variables of ArozOS's environment (`composeEnvironment`), as a compose file can put any it sees into a container. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
 - [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
 - [`src/mod/appstore/`](src/mod/appstore/) — app stores of Container Apps (see "What Container Apps are").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").

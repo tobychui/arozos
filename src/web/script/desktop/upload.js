@@ -57,12 +57,13 @@ function initUploadMode(){
 }
 
 //Generate a loading icon for this upload task
+let uploadIconCount = 0;
 function generateUploadingIcon(filename, position){
     //Get position for appending
     var onScreenLocation = getLocationFromGridIndex(position[0], position[1]);
-    //Append to UI
-    var uploadIconUUID = Date.now();
-    $("#iconwrapper").append(`<div href="javascript:void(0);" class="${uploadIconUUID} launchIcon" type="dummy" filename="${filename}" filepath="user:/Desktop/${filename}"  style="width:70px; height:106px;left:${onScreenLocation[0]}px; top:${onScreenLocation[1]}px;">
+    //Append to UI. The time alone is the same for files dropped together.
+    var uploadIconUUID = Date.now() + "-" + (++uploadIconCount);
+    var icon = $(`<div href="javascript:void(0);" class="${uploadIconUUID} launchIcon" type="dummy" style="width:70px; height:106px;left:${onScreenLocation[0]}px; top:${onScreenLocation[1]}px;">
         <span class="launchIconWrapper">
             <img class="launchIconImage medium" src="img/desktop/files_icon/${desktopIconPack}/file upload.png" draggable="false">
             <p class="launchIconText ${desktopIconSize}" >${applocale.getString( "upload/message/uploading", "Uploading")}</p>
@@ -71,7 +72,30 @@ function generateUploadingIcon(filename, position){
             </div>
         </span>
     </div>`);
+    icon.attr({filename: filename, filepath: "user:/Desktop/" + filename});
+    $("#iconwrapper").append(icon);
     return uploadIconUUID;
+}
+
+function getUploadingIcon(uploadingIconUUID){
+    return $("." + uploadingIconUUID + ".launchIcon");
+}
+
+function setUploadingIconProgress(uploadingIconUUID, percent){
+    let icon = getUploadingIcon(uploadingIconUUID);
+    icon.find(".bar").css("width", percent + "%");
+    icon.find(".progress").toggleClass("indeterminate", percent >= 100);
+}
+
+//Tell the user what went wrong, and let the icon fade away
+function showUploadingIconFailed(uploadingIconUUID, message){
+    sendNotification(applocale.getString("upload/message/failed", "Upload Failed"), message, "remove");
+    let icon = getUploadingIcon(uploadingIconUUID);
+    icon.find(".progress").removeClass("primary indeterminate").addClass("error");
+    icon.find(".launchIconText").text(applocale.getString("upload/message/failed", "Failed!"));
+    setTimeout(function(){
+        icon.fadeOut(3000, function() { $(this).remove(); });
+    }, 2000);
 }
 
 function upload(){
@@ -90,16 +114,111 @@ function upload(){
     hideAllContextMenus();
 }
 
+//Upload one file to the desktop
 function uploadFile(file, callback=undefined, uploadingIconUUID = undefined) {
+    sendFileTo(file, "user:/Desktop/", function(loaded, total){
+        setUploadingIconProgress(uploadingIconUUID, total > 0 ? loaded / total * 100 : 100);
+    }, function(error){
+        if (error !== null){
+            showUploadingIconFailed(uploadingIconUUID, file.name + ": " + error);
+            return;
+        }
+        getUploadingIcon(uploadingIconUUID).remove();
+        if (callback !== undefined){
+            callback();
+        }
+    });
+}
+
+/*
+    Upload a dropped folder with everything in it to the desktop, as one icon.
+    A folder cannot be sent like a file: it is read first (script/dropentries.js)
+    and its files then follow, a few at a time.
+*/
+const MAX_FOLDER_UPLOADS = 2;
+async function uploadFolder(item, callback, uploadingIconUUID){
+    let queue = [];
+    let totalBytes = 0;
+    let failed = await DropEntries.read([item], function(file, path){
+        queue.push({file: file, path: path});
+        totalBytes += file.size;
+    });
+    let count = queue.length + failed;
+    let sentBytes = 0;
+    let uploaded = 0;
+    let lastError = "";
+
+    async function sendNext(){
+        while (queue.length > 0){
+            let next = queue.shift();
+            let counted = 0; //How much of this file is in sentBytes
+            await new Promise(function(resolve){
+                sendFileTo(next.file, "user:/Desktop/" + next.path, function(loaded){
+                    //The form around a small file counts as sent bytes too
+                    loaded = Math.min(loaded, next.file.size);
+                    sentBytes += loaded - counted;
+                    counted = loaded;
+                    setUploadingIconProgress(uploadingIconUUID, Math.min(99, sentBytes / (totalBytes || 1) * 100));
+                }, function(error){
+                    sentBytes += next.file.size - counted;
+                    if (error === null){
+                        uploaded++;
+                    }else{
+                        failed++;
+                        lastError = next.file.name + ": " + error;
+                        console.error("[Desktop Upload] " + next.path + lastError);
+                    }
+                    resolve();
+                });
+            });
+        }
+    }
+
+    let senders = [];
+    for (let i = 0; i < MAX_FOLDER_UPLOADS; i++){
+        senders.push(sendNext());
+    }
+    await Promise.all(senders);
+
+    if (count == 0){
+        //Nothing inside: there is no upload that would make the folder
+        requestCSRFToken(function(token){
+            $.post("system/file_system/newItem", {type: "folder", src: "user:/Desktop/", filename: item.name, csrft: token}, function(data){
+                if (data.error !== undefined){
+                    showUploadingIconFailed(uploadingIconUUID, item.name + ": " + data.error);
+                    return;
+                }
+                getUploadingIcon(uploadingIconUUID).remove();
+                callback();
+            }).fail(function(xhr){
+                showUploadingIconFailed(uploadingIconUUID, item.name + ": HTTP " + xhr.status);
+            });
+        });
+        return;
+    }
+    if (failed > 0){
+        showUploadingIconFailed(uploadingIconUUID, applocale.getString("upload/message/folderFailed",
+            "%s: %d of %t files could not be uploaded").replace("%d", failed).replace("%t", count).replace("%s", function(){ return item.name; }) +
+            (lastError != "" ? " (" + lastError + ")" : ""));
+    }else{
+        getUploadingIcon(uploadingIconUUID).remove();
+    }
+    if (uploaded > 0){
+        callback();
+    }
+}
+
+/*
+    Send one file into targetDir, which ends with a slash. The server makes the
+    folders that are missing. onProgress gets the bytes sent and in total, onEnd
+    null or the reason it failed, once.
+*/
+function sendFileTo(file, targetDir, onProgress, onEnd) {
     if (file.size > postUploadModeCutoff && lowMemoryMode){
         /*
             Low Memory Upload Mode
         */
-        var filename = encodeURIComponent(file.name);
-        var filesize = file.size;
-
         //Open the websocket
-        let path = "user:/Desktop";
         let protocol = "wss://";
         if (location.protocol !== 'https:') {
             protocol = "ws://";
@@ -114,117 +233,67 @@ function uploadFile(file, callback=undefined, uploadingIconUUID = undefined) {
             }
         }
 
-        let uploadDir = "user:/Desktop";
-
-        //Fixing Firefox path issues on or above FF48.0
-        if (isFirefox && file.webkitRelativePath != ""){
-            //Use the webkitRelativePath instead of the name, this is a folder upload
-            let pathinfo = file.webkitRelativePath.split("/");
-            pathinfo.pop();
-            let subpath = pathinfo.join("/");
-            uploadDir = uploadDir + subpath;
-        }
-
         let hugeFileMode = "";
         if (file.size > largeFileCutoffSize){
             //Filesize over cutoff line. Use huge file mode
             hugeFileMode = "&hugefile=true";
         }
 
-
         //Chunking, pipelining, checksums and retries live in
         //script/chunkupload.js, shared with the File Manager
-        let uploadIcon = function(){
-            return $("." + uploadingIconUUID + ".launchIcon");
-        };
-        let showUploadFailed = function(){
-            uploadIcon().find(".progress").removeClass("primary").addClass("error");
-            uploadIcon().find(".launchIconText").text(applocale.getString("upload/message/failed", "Failed!"));
-            setTimeout(function(){
-                uploadIcon().fadeOut(3000, function() { $(this).remove(); });
-            }, 2000);
-        };
-
+        let completed = false;
+        let failMessage = "Connection lost";
         ChunkUpload.start({
-            url: protocol + window.location.hostname + ":" + port + "/system/file_system/lowmemUpload?filename=" + filename + "&path=" + encodeURIComponent(uploadDir) + hugeFileMode,
+            url: protocol + window.location.hostname + ":" + port + "/system/file_system/lowmemUpload?filename=" + encodeURIComponent(file.name) + "&path=" + encodeURIComponent(targetDir) + hugeFileMode,
             file: file,
             chunkSize: uploadFileChunkSize,
             windowSize: uploadWindowSize,
             ackTimeout: CHUNK_TIMEOUT_MS,
             maxRetries: MAX_CHUNK_RETRIES,
-            onProgress: function(loaded, total){
-                //Cap at 95% to reserve room for the server side merge
-                if (uploadingIconUUID == undefined){
-                    return;
-                }
-                let progress = Math.min(95, loaded / total * 95.0);
-                uploadIcon().find(".bar").css("width", progress + "%");
-                if (progress >= 95){
-                    uploadIcon().find(".progress").addClass("indeterminate");
-                }
+            onProgress: onProgress,
+            onDone: function(){
+                completed = true;
             },
-            onMove: function(){
-                // Server is moving file from tmp to destination
-                if (uploadingIconUUID != undefined){
-                    uploadIcon().find(".bar").css("width", "100%");
-                }
-            },
-            onError: function(message, fromServer){
-                if (fromServer){
-                    sendNotification("Upload Failed", message, "remove");
-                    showUploadFailed();
-                }
+            onError: function(message){
+                failMessage = message;
             },
             onClose: function(){
-                //Merge completed or failed - either way the icon goes
-                $("." + uploadingIconUUID).remove();
-                if (callback != undefined){
-                    callback();
-                }
+                //Every upload ends here, whatever happened before
+                onEnd(completed ? null : failMessage);
             },
             onSocketError: function(error){
                 console.error("[Desktop Upload] WebSocket error:", error);
-                showUploadFailed();
             }
         });
     }else{
         let url = 'system/file_system/upload'
-        let uploadCurrentPath = "user:/Desktop/";
         let formData = new FormData();
         let xhr = new XMLHttpRequest();
         formData.append('file', file);
-        formData.append('path', uploadCurrentPath);
+        formData.append('path', targetDir);
 
         xhr.open('POST', url, true)
         xhr.upload.addEventListener("progress", function(e) {
-            console.log((e.loaded * 100.0 / e.total) || 100)
-            var progress = (e.loaded * 100.0 / e.total) || 100;
-            if (uploadingIconUUID != undefined){
-                //Update the progress on the object
-                $("." + uploadingIconUUID + ".launchIcon").find(".bar").css("width", progress + "%");
-                if (progress == 100){
-                    $("." + uploadingIconUUID + ".launchIcon").find(".progress").addClass("indeterminate");
-                }
-            }
+            onProgress(e.loaded, e.total);
         })
 
-        xhr.addEventListener('readystatechange', function(e) {
-            if (xhr.readyState == 4 && xhr.status == 200) {
-                //Upload Succ
-                $("." + uploadingIconUUID).remove();
-                if (callback !== undefined){
-                    callback(e.target.response);
+        xhr.addEventListener('loadend', function() {
+            let error = null;
+            if (xhr.status != 200){
+                console.log("Upload failed :" + xhr.status);
+                error = xhr.status == 0 ? "Connection lost" : "HTTP " + xhr.status;
+            }else{
+                try {
+                    let resp = JSON.parse(xhr.responseText);
+                    if (resp.error !== undefined){
+                        error = resp.error;
+                    }
+                } catch (ex) {
+                    //Not from the upload handler, such as the login page
+                    error = "Unexpected answer from the server";
                 }
             }
-            else if (xhr.readyState == 4 && xhr.status != 200) {
-                console.log("Upload failed :" + xhr.status);
-                //Set upload progress bar to error
-                $("." + uploadingIconUUID + ".launchIcon").find(".progress").removeClass("primary").addClass("error");
-                $("." + uploadingIconUUID + ".launchIcon").find(".launchIconText").text(applocale.getString("upload/message/failed", "Failed!"));
-                setTimeout(function(){
-                    $("." + uploadingIconUUID + ".launchIcon").fadeOut(3000,function() { $(this).remove(); });
-                }, 2000);
-            }
+            onEnd(error);
         })
         xhr.send(formData);
     }

@@ -177,7 +177,7 @@ var AgentSettings = (function () {
         }},
         {id: "apps.set_opener", area: "apps", title: "Change the app that opens a kind of file", desc: "Choose the app that opens files with an extension.",
             args: {extension: "For example .md", app: "Name of the app"}, run: function (a, net) {
-                net.get("system/modules/getDefault", {opr: "set", ext: "." + a.extension.replace(/^\./, "").toLowerCase(), module: appName(net, a.app)});
+                net.post("system/modules/getDefault", {opr: "set", ext: "." + a.extension.replace(/^\./, "").toLowerCase(), module: appName(net, a.app)});
                 return "Saved";
             }},
         {id: "apps.set_enabled", area: "apps", admin: true, ask: true, title: "Switch an app on or off", desc: "Switch an app on or off for everyone. Its files stay.",

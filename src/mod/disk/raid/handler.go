@@ -270,13 +270,13 @@ func (m *Manager) HandleLoadArrayDetail(w http.ResponseWriter, r *http.Request) 
 
 // Handle formating a device
 func (m *Manager) HandleFormatRaidDevice(w http.ResponseWriter, r *http.Request) {
-	devName, err := utils.GetPara(r, "devName")
+	devName, err := utils.PostPara(r, "devName")
 	if err != nil {
 		utils.SendErrorResponse(w, "invalid device name given")
 		return
 	}
 
-	format, err := utils.GetPara(r, "format")
+	format, err := utils.PostPara(r, "format")
 	if err != nil {
 		utils.SendErrorResponse(w, "invalid device name given")
 		return

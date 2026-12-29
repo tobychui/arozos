@@ -74,8 +74,9 @@ func MCPSettingInit() {
 		RequireAdmin: false,
 	})
 
-	//Open to every signed in user: the manager itself keeps global servers
-	//to administrators and private ones to their owner
+	//For users who have a use for the servers (mayUseMCP), as the test connects
+	//to an address they type in. The manager itself keeps global servers to
+	//administrators and private ones to their owner
 	router := prout.NewModuleRouter(prout.RouterOption{
 		ModuleName:  "",
 		AdminOnly:   false,
@@ -91,9 +92,27 @@ func MCPSettingInit() {
 		}
 		return userinfo.Username, nil
 	}
-	router.HandleFunc("/system/mcp/list", mcpManager.HandleList(username))
-	router.HandleFunc("/system/mcp/save", mcpManager.HandleSave(username))
-	router.HandleFunc("/system/mcp/remove", mcpManager.HandleRemove(username))
-	router.HandleFunc("/system/mcp/enable", mcpManager.HandleEnable(username))
-	router.HandleFunc("/system/mcp/test", mcpManager.HandleTest(username))
+	for endpoint, handler := range map[string]http.HandlerFunc{
+		"/system/mcp/list":   mcpManager.HandleList(username),
+		"/system/mcp/save":   mcpManager.HandleSave(username),
+		"/system/mcp/remove": mcpManager.HandleRemove(username),
+		"/system/mcp/enable": mcpManager.HandleEnable(username),
+		"/system/mcp/test":   mcpManager.HandleTest(username),
+	} {
+		router.HandleFunc(endpoint, func(w http.ResponseWriter, r *http.Request) {
+			userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
+			if err != nil || !mayUseMCP(userinfo.GetModuleAccessPermission) {
+				utils.SendErrorResponse(w, "Permission Denied")
+				return
+			}
+			handler(w, r)
+		})
+	}
+}
+
+// mayUseMCP reports whether a user has a use for MCP servers: they may open the
+// Agents app, which sends them to the settings page, or System Settings itself.
+// The page alone is no sign of it, every signed in user can load that
+func mayUseMCP(mayOpen func(module string) bool) bool {
+	return mayOpen("Agents") || mayOpen("System Setting")
 }

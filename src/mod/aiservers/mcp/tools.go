@@ -31,6 +31,15 @@ type Tool struct {
 	Annotations json.RawMessage `json:"annotations,omitempty"` //hints of the server, not to be trusted
 }
 
+// ReadOnly reports whether the server says that the tool changes nothing. It
+// is the word of the server, which nobody checked.
+func (t *Tool) ReadOnly() bool {
+	var hints struct {
+		ReadOnlyHint bool `json:"readOnlyHint"`
+	}
+	return json.Unmarshal(t.Annotations, &hints) == nil && hints.ReadOnlyHint
+}
+
 // Content is one part of what a tool returned.
 type Content struct {
 	Type        string           `json:"type"` //"text", "image", "audio", "resource_link" or "resource"

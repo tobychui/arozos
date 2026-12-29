@@ -152,7 +152,7 @@ func FileSystemInit() {
 	router.HandleFunc("/system/file_system/listTrash", system_fs_scanTrashBin)
 	router.HandleFunc("/system/file_system/ws/listTrash", system_fs_WebSocketScanTrashBin)
 	router.HandleFunc("/system/file_system/trashState", system_fs_handleTrashState)
-	router.HandleFunc("/system/file_system/clearTrash", system_fs_clearTrashBin)
+	router.HandlePost("/system/file_system/clearTrash", system_fs_clearTrashBin)
 	router.HandleFunc("/system/file_system/trashSettings", system_fs_handleTrashSettings)
 	router.HandleFunc("/system/file_system/restoreTrash", system_fs_restoreFile)
 	router.HandleFunc("/system/file_system/zipHandler", system_fs_zipHandler)
@@ -329,20 +329,20 @@ func system_fs_handleFileSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//Get the search target root path
-	vpath, err := utils.PostPara(r, "path")
+	vpath, err := utils.FormPara(r, "path")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid vpath given")
 		return
 	}
 
-	keyword, err := utils.PostPara(r, "keyword")
+	keyword, err := utils.FormPara(r, "keyword")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid keyword given")
 		return
 	}
 
 	//Check if case sensitive is enabled
-	casesensitve, _ := utils.PostPara(r, "casesensitive")
+	casesensitve, _ := utils.FormPara(r, "casesensitive")
 
 	if !userinfo.CanRead(vpath) {
 		utils.SendErrorResponse(w, "Permission denied")
@@ -3279,7 +3279,7 @@ func system_fs_getFileProperties(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vpath, err := utils.PostPara(r, "path")
+	vpath, err := utils.FormPara(r, "path")
 	if err != nil {
 		utils.SendErrorResponse(w, "path not defined")
 		return
@@ -3423,7 +3423,7 @@ func system_fs_getStorageInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vpath, err := utils.PostPara(r, "path")
+	vpath, err := utils.FormPara(r, "path")
 	if err != nil {
 		utils.SendErrorResponse(w, "path not defined")
 		return
@@ -3473,13 +3473,13 @@ func system_fs_getStorageInfo(w http.ResponseWriter, r *http.Request) {
 */
 
 func system_fs_handleList(w http.ResponseWriter, r *http.Request) {
-	currentDir, err := utils.PostPara(r, "dir")
+	currentDir, err := utils.FormPara(r, "dir")
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
 	}
-	sortMode, _ := utils.PostPara(r, "sort")
-	showHidden, _ := utils.PostPara(r, "showHidden")
+	sortMode, _ := utils.FormPara(r, "sort")
+	showHidden, _ := utils.FormPara(r, "showHidden")
 
 	userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
 	if err != nil {
@@ -4176,13 +4176,13 @@ func system_fs_handleFolderSortModePreference(w http.ResponseWriter, r *http.Req
 		utils.SendErrorResponse(w, "User not logged in")
 		return
 	}
-	folder, err := utils.PostPara(r, "folder")
+	folder, err := utils.FormPara(r, "folder")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid folder given")
 		return
 	}
 
-	opr, _ := utils.PostPara(r, "opr")
+	opr, _ := utils.FormPara(r, "opr")
 
 	folder = arozfs.Clean(folder)
 
@@ -4235,13 +4235,13 @@ func system_fs_handleFolderViewModePreference(w http.ResponseWriter, r *http.Req
 		utils.SendErrorResponse(w, "User not logged in")
 		return
 	}
-	folder, err := utils.PostPara(r, "folder")
+	folder, err := utils.FormPara(r, "folder")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid folder given")
 		return
 	}
 
-	opr, _ := utils.PostPara(r, "opr")
+	opr, _ := utils.FormPara(r, "opr")
 	key := userinfo.Username + "/" + arozfs.Clean(folder)
 
 	if opr == "" || opr == "get" {
@@ -4272,7 +4272,7 @@ func system_fs_handleFolderViewModePreference(w http.ResponseWriter, r *http.Req
 
 // Handle setting and loading of file permission on Linux
 func system_fs_handleFilePermission(w http.ResponseWriter, r *http.Request) {
-	file, err := utils.PostPara(r, "file")
+	file, err := utils.FormPara(r, "file")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid file")
 		return
@@ -4508,11 +4508,6 @@ func system_fs_HandleOnGoingTasks(w http.ResponseWriter, r *http.Request) {
 
 	statusFlag, _ := utils.PostPara(r, "flag")
 	oprid, _ := utils.PostPara(r, "oprid")
-	if statusFlag == "" {
-		//Also accept the flag as a GET parameter for easier polling
-		statusFlag, _ = utils.GetPara(r, "flag")
-		oprid, _ = utils.GetPara(r, "oprid")
-	}
 
 	if statusFlag == "" {
 		//No flag defined. Print all operations of this user

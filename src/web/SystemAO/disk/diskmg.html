@@ -851,8 +851,7 @@
                     /* diskutil handles mount points automatically — no dialog needed */
                     var isMounted = (diskInfo[3] === true || diskInfo[3] === "true");
                     $("#loaderUI").addClass("active");
-                    $.get(ao_root + "system/disk/diskmg/mount?dev=" + encodeURIComponent(diskInfo[0]) +
-                          "&umount=" + isMounted,
+                    $.post(ao_root + "system/disk/diskmg/mount", {dev: diskInfo[0], umount: isMounted},
                         function(data){
                             initData();
                             $("#loaderUI").removeClass("active");
@@ -866,8 +865,7 @@
                     $("#mountOptions").fadeIn("fast");
                 } else {
                     $("#loaderUI").addClass("active");
-                    $.get(ao_root + "system/disk/diskmg/mount?dev=" + diskInfo[0] +
-                          "&format=" + diskInfo[2] + "&mnt=" + diskInfo[1] + "&umount=true",
+                    $.post(ao_root + "system/disk/diskmg/mount", {dev: diskInfo[0], format: diskInfo[2], mnt: diskInfo[1], umount: true},
                         function(data){
                             initData();
                             $("#loaderUI").removeClass("active");
@@ -891,8 +889,7 @@
                 $(".functMenuDimmer").fadeOut("fast");
                 var diskInfo = $(".focusedPart").attr("metadata");
                 diskInfo = ao_module_utils.attrToObject(diskInfo);
-                $.get(ao_root + "system/disk/diskmg/mount?dev=" + diskInfo[0] +
-                      "&format=" + diskInfo[2] + "&mnt=" + mountPoint, function(data){
+                $.post(ao_root + "system/disk/diskmg/mount", {dev: diskInfo[0], format: diskInfo[2], mnt: mountPoint}, function(data){
                     if (data.error != null){
                         $("#loaderUI").removeClass("active");
                         ssAlert(data.error);

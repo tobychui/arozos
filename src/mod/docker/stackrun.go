@@ -184,11 +184,7 @@ func (d *DockerManager) runStack(ctx context.Context, name string, output func(l
 func (d *DockerManager) composeCommandContext(ctx context.Context, args ...string) *exec.Cmd {
 	plain := d.composeCommand(args...)
 	cmd := exec.CommandContext(ctx, plain.Path, plain.Args[1:]...)
-	cmd.Env = plain.Env
-	if cmd.Env == nil {
-		cmd.Env = os.Environ()
-	}
-	cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=plain", "COMPOSE_ANSI=never", "NO_COLOR=1")
+	cmd.Env = append(plain.Env, "COMPOSE_PROGRESS=plain", "COMPOSE_ANSI=never", "NO_COLOR=1")
 	cmd.Cancel = func() error {
 		if err := cmd.Process.Signal(os.Interrupt); err != nil {
 			return cmd.Process.Kill()

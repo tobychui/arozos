@@ -145,7 +145,7 @@
                     return
                 }
 
-                $.get("../../system/autologin/create?username=" + currentSelectedUsername, function(newToken){
+                $.post("../../system/autologin/create", {username: currentSelectedUsername}, function(newToken){
                     if (newToken.error !== undefined){
                         $("#newTokenDisplay").text(newToken.error);
                         $("#newTokenDisplay").parent().removeClass("green").addClass("red");
@@ -216,7 +216,7 @@
             function deleteToken(object){
                 ssConfirm({ text: alStr("autologin/delete_confirm", "This token will be removed permanently. Continue?"), danger: true }, function () {
                     var token = $(object).attr("token");
-                    $.get("../../system/autologin/delete?token=" + token, function(data){
+                    $.post("../../system/autologin/delete", {token: token}, function(data){
                         updateTokenList(currentSelectedUsername);
                     });
                 });

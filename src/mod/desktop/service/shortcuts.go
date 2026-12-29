@@ -194,12 +194,12 @@ func (s *Service) handleShortcutRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target, err := utils.GetPara(r, "src")
+	target, err := utils.PostPara(r, "src")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid shortcut file path given")
 		return
 	}
-	newName, err := utils.GetPara(r, "new")
+	newName, err := utils.PostPara(r, "new")
 	if err != nil || strings.TrimSpace(newName) == "" {
 		utils.SendErrorResponse(w, "Invalid new name given")
 		return

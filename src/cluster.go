@@ -746,7 +746,7 @@ func clusterStartNeighbourhood() {
 
 		router.HandleFunc("/system/cluster/scan", NeighbourDiscoverer.HandleScanningRequest)
 		router.HandleFunc("/system/cluster/record", NeighbourDiscoverer.HandleScanRecord)
-		router.HandleFunc("/system/cluster/wol", NeighbourDiscoverer.HandleWakeOnLan)
+		router.HandlePost("/system/cluster/wol", NeighbourDiscoverer.HandleWakeOnLan)
 	} else {
 		systemWideLogger.PrintAndLog("Cluster", "MDNS not enabled or startup failed. Skipping Cluster Scanner initiation.", nil)
 	}

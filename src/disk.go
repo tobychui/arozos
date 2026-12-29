@@ -172,14 +172,14 @@ func DiskServiceInit() {
 					}
 					raidManager.HandleRemoveRaideDevice(w, r)
 				})
-				adminRouter.HandleFunc("/system/disk/raid/assemble", func(w http.ResponseWriter, r *http.Request) {
+				adminRouter.HandlePost("/system/disk/raid/assemble", func(w http.ResponseWriter, r *http.Request) {
 					if !AuthValidateSecureRequest(w, r, true) {
 						return
 					}
 					raidManager.HandleForceAssembleReload(w, r)
 				})
 				adminRouter.HandleFunc("/system/disk/raid/grow", raidManager.HandleGrowRAIDArray)
-				adminRouter.HandleFunc("/system/disk/raid/format", raidManager.HandleFormatRaidDevice)
+				adminRouter.HandlePost("/system/disk/raid/format", raidManager.HandleFormatRaidDevice)
 				adminRouter.HandleFunc("/system/disk/raid/detail", raidManager.HandleLoadArrayDetail)
 				adminRouter.HandleFunc("/system/disk/raid/devinfo", raidManager.HandlListChildrenDeviceInfo)
 				adminRouter.HandleFunc("/system/disk/raid/addMemeber", raidManager.HandleAddDiskToRAIDVol)
@@ -190,8 +190,8 @@ func DiskServiceInit() {
 				adminRouter.HandleFunc("/system/disk/devices/model", raidManager.HandleResolveDiskModelLabel)
 
 				/* Advance functions*/
-				adminRouter.HandleFunc("/system/disk/raid/assemble", raidManager.HandleRaidDevicesAssemble)
-				adminRouter.HandleFunc("/system/disk/raid/reload", raidManager.HandleMdadmFlushReload)
+				adminRouter.HandlePost("/system/disk/raid/assemble", raidManager.HandleRaidDevicesAssemble)
+				adminRouter.HandlePost("/system/disk/raid/reload", raidManager.HandleMdadmFlushReload)
 			}
 		}
 
@@ -203,7 +203,7 @@ func DiskServiceInit() {
 
 		if *allow_hardware_management {
 			adminRouter.HandleFunc("/system/disk/diskmg/devices", diskmg.HandleListDevicesWithInfo)
-			adminRouter.HandleFunc("/system/disk/diskmg/mount", func(w http.ResponseWriter, r *http.Request) {
+			adminRouter.HandlePost("/system/disk/diskmg/mount", func(w http.ResponseWriter, r *http.Request) {
 				//Mount option require passing in all filesystem handlers
 				allFsh := GetAllLoadedFsh()
 				diskmg.HandleMount(w, r, allFsh)

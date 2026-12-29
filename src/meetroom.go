@@ -273,13 +273,13 @@ func MeetRoomInit() {
 	})
 
 	//Host ends the meeting for everyone.
-	router.HandleFunc("/system/meetroom/end", func(w http.ResponseWriter, r *http.Request) {
+	router.HandlePost("/system/meetroom/end", func(w http.ResponseWriter, r *http.Request) {
 		userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
 		if err != nil {
 			utils.SendErrorResponse(w, "Not logged in")
 			return
 		}
-		roomID, err := utils.GetPara(r, "roomid")
+		roomID, err := utils.PostPara(r, "roomid")
 		if err != nil {
 			utils.SendErrorResponse(w, "Missing room ID")
 			return

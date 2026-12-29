@@ -298,6 +298,7 @@ function switchAccount(object){
 
     $.ajax({
         url: "system/auth/u/switch",
+        method: "POST",
         data: {
             "username": targetUsername,
         },

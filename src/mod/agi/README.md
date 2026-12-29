@@ -19,7 +19,7 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 ## AGI Version
 
 - Runtime version: `4.7` (`AgiVersion` in `agi.go`)
-- 4.7 added the `mcp` library (see [mcp API](#mcp-api)) and the `mcp` option of `llm.chat` and `llm.chatWithFile`.
+- 4.7 added the `mcp` library (see [mcp API](#mcp-api)) and the `mcp` option of `llm.chat` and `llm.chatWithFile`. Request fields no longer replace globals of the gateway (see [Request parameters](#request-parameters)).
 - 4.6 added `llm.contextSize`.
 - 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`).
 - 4.4 added the `backup` library (see [backup API](#backup-api)).
@@ -63,6 +63,25 @@ if (requirelib("filelib")) {
 - `USERQUOTA_USED`
 - `USER_VROOTS`
 - `USER_MODULES`
+
+### Request parameters
+
+A script called through `/system/ajgi/interface` (`ao_module_agirun`) gets every
+form field of the request as a global variable of the same name. A JSON body
+(`Content-Type: application/json`, compared exactly) sets one global per top-level
+field instead, plus `POST_data` with the raw body.
+
+- A field never replaces something that exists already: the globals above, every
+  function of the gateway and the JavaScript built-ins keep their value, and so
+  do names only some scripts have (`POST_data`, `REQ_METHOD`, `PARENT_PAYLOAD`,
+  ...). Such a field is left out and noted in the system log. This is what makes
+  `USERNAME` trustworthy, so keep it when changing `agi.request.go`.
+- All other names are up to the request, so give your own variables a value
+  before you read them (`var isAllowed = false;`).
+- A POST made by a page of another website, port or subdomain is refused with
+  403 (`origin.RequireOwn` in `mod/security/origin`), because the browser adds the login
+  cookie to it. Calls with a token (`/api/ajgi/*`) and serverless endpoints use
+  no cookie and may come from anywhere.
 
 ### Detached-script globals (`execd` child)
 
@@ -1376,6 +1395,23 @@ var reply = llm.chat("Which of my tickets are open?", { mcp: true });
 sendResp(reply);
 ```
 
+Nobody watches the model while it works, and a text it reads may talk it into
+using a tool. So only tools run that their server marks as read only
+(`readOnlyHint`); the model is told that it may not use the others. Give
+`approve` to decide yourself: a function that is called before every tool and
+returns `true` to let it run, or `true` for all tools without a question. It
+gets `{server, serverName, tool, title, readOnly, args}`; an error it throws
+ends the chat.
+
+```javascript
+requirelib("llm");
+var reply = llm.chat("Close the tickets that are done.", {
+    mcp: "tickets",
+    approve: function (call) { return call.readOnly || call.tool === "close_ticket"; }
+});
+sendResp(reply);
+```
+
 ### `llm.chatWithFile(prompt, files, options)` → string
 Like `llm.chat()` but attaches one or more virtual-path files to the message.
 Images are sent as base64 vision parts; text files are inlined as labelled text.
@@ -1555,6 +1591,7 @@ All functions that accept `options` support the following fields (all optional):
 | `tick_ms` | number | `llm.streamRequest` only: also call `onDelta` with an empty delta this often (50 ms or more), so a script can stop a model that has not answered yet |
 | `mcp` | boolean, string or string[] | `llm.chat` and `llm.chatWithFile` only: MCP servers whose tools the model may use while it answers. `true` for those the user switched on, or ids from `mcp.servers()` |
 | `max_steps` | number | With `mcp`: how often the model may use tools before it has to answer (default 10, at most 50) |
+| `approve` | function or `true` | With `mcp`: which tools may run, see `llm.chat`. Left out, only those their server marks as read only |
 
 Kinds of servers (`apiFormat`):
 

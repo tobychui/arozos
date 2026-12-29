@@ -455,7 +455,7 @@ func TestShortcutEndpointsRejectNonShortcutFiles(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
-			if tc.name == "update" {
+			if tc.name != "get" {
 				got = post(tc.handler, tc.values)
 			} else {
 				got = get(tc.handler, tc.values)

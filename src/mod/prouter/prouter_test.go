@@ -4,7 +4,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
+
+	"imuslab.com/arozos/mod/auth"
+	db "imuslab.com/arozos/mod/database"
+	"imuslab.com/arozos/mod/permission"
+	"imuslab.com/arozos/mod/share/shareEntry"
+	"imuslab.com/arozos/mod/storage"
+	"imuslab.com/arozos/mod/user"
 )
 
 // ── inRange ────────────────────────────────────────────────────────────────────
@@ -236,5 +244,94 @@ func TestHandleFunc_DuplicateEndpoint(t *testing.T) {
 	}
 	if err.Error() != "Endpoint register duplicated" {
 		t.Errorf("unexpected error message: %q", err.Error())
+	}
+}
+
+// Requests that come with the login of a user, made by different pages
+func TestRequestsOfOtherWebsites(t *testing.T) {
+	t.Chdir(t.TempDir())
+	database, err := db.NewDatabase(filepath.Join(t.TempDir(), "test.db"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := auth.NewAuthenticationAgent("testsession", []byte("supersecretkey1234567890"), database, false, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	t.Cleanup(func() {
+		agent.Close()
+		database.Close()
+	})
+	if err := agent.CreateUserAccount("alice", "password", []string{"user"}); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := permission.NewPermissionHandler(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := storage.NewStoragePool(nil, "system")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shares := shareEntry.NewShareEntryTable(database)
+	users, err := user.NewUserHandler(database, agent, groups, pool, &shares)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	router := NewModuleRouter(RouterOption{UserHandler: users, DeniedHandler: func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}})
+	ran := false
+	handler := func(w http.ResponseWriter, r *http.Request) { ran = true }
+	router.HandleFunc("/test/origin/any", handler)
+	router.HandlePost("/test/origin/post", handler)
+
+	login := httptest.NewRecorder()
+	agent.LoginUserByRequest(login, httptest.NewRequest("POST", "/", nil), "alice", false)
+
+	const own, other = "http://nas:8080", "http://nas:9000"
+	tests := []struct {
+		name     string
+		method   string
+		path     string
+		origin   string
+		upgrade  bool
+		loggedIn bool
+		want     int
+	}{
+		{"own page reads", "GET", "/test/origin/any", "", false, true, 200},
+		{"own page posts", "POST", "/test/origin/any", own, false, true, 200},
+		{"own page opens a WebSocket", "GET", "/test/origin/any", own, true, true, 200},
+		{"other page posts", "POST", "/test/origin/any", other, false, true, 403},
+		{"other page opens a WebSocket", "GET", "/test/origin/any", other, true, true, 403},
+		{"link", "GET", "/test/origin/post", "", false, true, 405},
+		{"head", "HEAD", "/test/origin/post", "", false, true, 405},
+		{"own page posts a change", "POST", "/test/origin/post", own, false, true, 200},
+		{"program posts a change", "POST", "/test/origin/post", "", false, true, 200},
+		{"other page posts a change", "POST", "/test/origin/post", other, false, true, 403},
+		{"nobody posts a change", "POST", "/test/origin/post", own, false, false, 401},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			r := httptest.NewRequest(test.method, test.path, nil)
+			r.Host = "nas:8080"
+			if test.origin != "" {
+				r.Header.Set("Origin", test.origin)
+			}
+			if test.upgrade {
+				r.Header.Set("Upgrade", "websocket")
+			}
+			if test.loggedIn {
+				for _, cookie := range login.Result().Cookies() {
+					r.AddCookie(cookie)
+				}
+			}
+			ran = false
+			w := httptest.NewRecorder()
+			http.DefaultServeMux.ServeHTTP(w, r)
+			if w.Code != test.want || ran != (test.want == 200) {
+				t.Errorf("status %d, handler ran: %v, want status %d", w.Code, ran, test.want)
+			}
+		})
 	}
 }

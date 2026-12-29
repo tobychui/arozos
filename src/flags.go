@@ -68,6 +68,7 @@ var allow_ssdp = flag.Bool("allow_ssdp", true, "Enable SSDP service, disable thi
 var allow_mdns = flag.Bool("allow_mdns", true, "Enable MDNS service. Allow device to be scanned by nearby ArOZ Hosts")
 var force_mac = flag.String("force_mac", "", "Force MAC address to be used for discovery services. If not set, it will use the first NIC")
 var disable_ip_resolve_services = flag.Bool("disable_ip_resolver", false, "Disable IP resolving if the system is running under reverse proxy environment")
+var trusted_origins = flag.String("trusted_origins", "", "Addresses ArozOS is opened at that it cannot see itself, separated by commas, e.g. http://nas.example.com. Only needed behind a reverse proxy without HTTPS that passes neither Host nor X-Forwarded-Host")
 var enable_gzip = flag.Bool("gzip", true, "Enable gzip compress on file server")
 
 // Flags related to Arozcast (remote projection / screen share)

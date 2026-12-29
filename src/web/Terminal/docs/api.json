@@ -1200,13 +1200,13 @@
         {
           "name": "llm.chat",
           "sig": "llm.chat(prompt, options)",
-          "desc": "Send a single-turn text prompt and return the assistant reply string. options is optional (see llm options). With the mcp option (true for the servers the user switched on, an id or a list of ids) the model may use the tools of MCP servers before it answers, at most max_steps times (default 10).",
+          "desc": "Send a single-turn text prompt and return the assistant reply string. options is optional (see llm options). With the mcp option (true for the servers the user switched on, an id or a list of ids) the model may use the tools of MCP servers before it answers, at most max_steps times (default 10). Only tools their server marks as read only run, unless approve decides: true for all, or a function that gets {server, serverName, tool, title, readOnly, args} before each tool and returns true to let it run.",
           "ret": "string",
           "since": "3.4",
           "changes": [
             {
               "version": "4.7",
-              "note": "Added the mcp and max_steps options: the model may use the tools of MCP servers."
+              "note": "Added the mcp, max_steps and approve options: the model may use the tools of MCP servers."
             }
           ],
           "example": "requirelib(\"llm\");\nvar reply = llm.chat(\"What is 2 + 2?\");\nsendResp(reply);"
@@ -1220,7 +1220,7 @@
           "changes": [
             {
               "version": "4.7",
-              "note": "Added the mcp and max_steps options: the model may use the tools of MCP servers."
+              "note": "Added the mcp, max_steps and approve options: the model may use the tools of MCP servers."
             }
           ],
           "example": "requirelib(\"llm\");\nvar reply = llm.chatWithFile(\n    \"Describe this image.\",\n    \"user:/Photos/holiday.jpg\"\n);\nsendResp(reply);"

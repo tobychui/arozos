@@ -74,7 +74,7 @@ func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//Skip the icon when the client does not need it
-	nic, _ := utils.PostPara(r, "noicon")
+	nic, _ := utils.FormPara(r, "noicon")
 	if nic != "true" {
 		rs.UserIcon = userinfo.GetUserIcon()
 	}

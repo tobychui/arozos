@@ -376,6 +376,7 @@ function exitRenameMode() {
                     let currentInputTextArea = $(this);
                     $.ajax({
                         url: "/system/desktop/opr/renameShortcut",
+                        method: "POST",
                         data: {src: filepath, new: newFilename},
                         success: function(data){
                             if (data.error !== undefined){
@@ -596,6 +597,7 @@ function newitem(object, event) {
     generateCSRFToken(function(token){
         $.ajax({
             url: "system/file_system/newItem",
+            method: "POST",
             data: {type: "file",src: "user:/Desktop/",filename: newfn, csrft: token},
             success: function(data){
                 if (data.error !== undefined){

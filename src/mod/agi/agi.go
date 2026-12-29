@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -351,31 +350,15 @@ func (g *Gateway) ExecuteAGIScript(scriptContent string, fsh *filesystem.FileSys
 		}
 	}()
 
-	//Detect cotent type
-	contentType := r.Header.Get("Content-type")
-	if strings.Contains(contentType, "application/json") {
-		//For people who use Angular
-		body, _ := io.ReadAll(r.Body)
-		fields := map[string]interface{}{}
-		json.Unmarshal(body, &fields)
-		for k, v := range fields {
-			vm.Set(k, v)
-		}
-		vm.Set("POST_data", string(body))
-	} else {
-		r.ParseForm()
-		//Insert all paramters into the vm
-		for k, v := range r.PostForm {
-			if len(v) == 1 {
-				vm.Set(k, v[0])
-			} else {
-				vm.Set(k, v)
-			}
-
-		}
+	//Insert all parameters into the vm. A request can name its fields anything,
+	//so this comes after all of the above and replaces none of it
+	refused, err := injectRequestFields(vm, r)
+	if err != nil {
+		logger.PrintAndLog("Agi", fmt.Sprintf("[AGI][%s] Could not read the request fields for %s (user: %s)", execID, scriptFile, username), err)
 	}
+	logRefusedFields(refused, execID, scriptFile, username)
 
-	_, err := vm.Run(scriptContent)
+	_, err = vm.Run(scriptContent)
 	if reason := rec.reason(); reason != nil {
 		panic(reason) //stopped, however the script ended because of it
 	}

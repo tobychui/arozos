@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -882,28 +881,48 @@ func (r *run) injectUser(vm *otto.Otto, script, source string) {
 	})
 }
 
+// reservedGlobals are names a request field may not take although they do not
+// exist in every script, see agi.request.go of ArozOS
+var reservedGlobals = map[string]bool{
+	"POST_data": true, "PARENT_DETACHED": true, "PARENT_PAYLOAD": true,
+	"REQ_METHOD": true, "getPara": true, "postPara": true, "readBody": true,
+}
+
+// setFields makes the request fields globals. Like ArozOS, it leaves out a
+// field named like something that is there already, such as USERNAME.
+func setFields(vm *otto.Otto, fields map[string]interface{}) {
+	exists, err := vm.Run(`(function (global, has) {
+		return function (name) { return has.call(global, name); };
+	})(this, Object.prototype.hasOwnProperty)`)
+	if err != nil {
+		return
+	}
+	for name, value := range fields {
+		taken, err := exists.Call(otto.UndefinedValue(), name)
+		if err != nil || reservedGlobals[name] {
+			continue
+		}
+		if isTaken, _ := taken.ToBoolean(); !isTaken {
+			vm.Set(name, value)
+		}
+	}
+}
+
 // injectRequest sets what the HTTP request carries: POST fields as globals
 // for a WebApp script, getPara/postPara/readBody for a serverless one.
 func (r *run) injectRequest(vm *otto.Otto) {
 	q := r.req
 	if r.mode() == "webapp" {
-		if strings.Contains(q.ContentType, "application/json") {
-			fields := map[string]interface{}{}
+		fields := map[string]interface{}{}
+		if mediaType, _, _ := strings.Cut(q.ContentType, ";"); strings.EqualFold(strings.TrimSpace(mediaType), "application/json") {
 			json.Unmarshal([]byte(q.Body), &fields)
-			for k, v := range fields {
-				vm.Set(k, v)
-			}
 			vm.Set("POST_data", q.Body)
 		} else if q.Method == "POST" || q.Method == "PUT" || q.Method == "PATCH" {
-			keys := make([]string, 0, len(q.Form))
-			for k := range q.Form {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				vm.Set(k, q.Form[k])
+			for k, v := range q.Form {
+				fields[k] = v
 			}
 		}
+		setFields(vm, fields)
 		return
 	}
 	vm.Set("REQ_METHOD", q.Method)

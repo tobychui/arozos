@@ -50,7 +50,7 @@ Scripts (at the end of `<body>`, after the markup):
 | `icongrid.js` | icon grid, placement, rubber band and click selection |
 | `dragdrop.js` | dragging icons, dropping files / menu entries / uploads |
 | `input.js` | document key bindings, modifier keys, pointer position |
-| `upload.js` | uploading local files to the desktop |
+| `upload.js` | uploading local files and folders to the desktop; folders are read by `script/dropentries.js`, shared with the File Manager |
 | `contextmenu.js` | right click menus, sub menus, the menu building API, placement, hover and keyboard handling |
 | `fileactions.js` | the actions behind the menus: open with, download, zip, rename, delete, copy / cut / paste, new items |
 | `share.js` | share links of desktop files |

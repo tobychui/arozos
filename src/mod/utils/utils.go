@@ -89,15 +89,27 @@ func GetInt(r *http.Request, key string) (int, error) {
 	return rx, nil
 }
 
-// Get POST paramter
+// PostPara reads a value from the body of a POST request. A value in the
+// address does not count, so that a link cannot do what an endpoint does with
+// it: a browser follows links from other websites with the login of the user.
+// See FormPara for endpoints that only read.
 func PostPara(r *http.Request, key string) (string, error) {
 	r.ParseForm()
-	x := r.Form.Get(key)
+	x := r.PostForm.Get(key)
 	if x == "" {
 		return "", errors.New("invalid " + key + " given")
 	} else {
 		return x, nil
 	}
+}
+
+// FormPara reads a value from the body or the address of a request. Only use
+// it for what an endpoint looks up, never for something it changes.
+func FormPara(r *http.Request, key string) (string, error) {
+	if x, err := PostPara(r, key); err == nil {
+		return x, nil
+	}
+	return GetPara(r, key)
 }
 
 func PostBool(r *http.Request, key string) (bool, error) {

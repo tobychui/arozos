@@ -586,7 +586,7 @@ function laSync() {
     var btn = document.getElementById('la-sync-btn');
     btn.disabled = true;
 
-    $.get('../../system/auth/ldap/config/syncorizeUser')
+    $.post('../../system/auth/ldap/config/syncorizeUser')
         .done(function(data) {
             btn.disabled = false;
             if (data.error !== undefined) {

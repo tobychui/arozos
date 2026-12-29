@@ -248,7 +248,7 @@ func (g *Gateway) AddExternalEndPoint(w http.ResponseWriter, r *http.Request) {
 		sysdb.NewTable("external_agi")
 	}
 
-	path, err := utils.GetPara(r, "path")
+	path, err := utils.PostPara(r, "path")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid path given")
 		return
@@ -284,7 +284,7 @@ func (g *Gateway) RemoveExternalEndPoint(w http.ResponseWriter, r *http.Request)
 		sysdb.NewTable("external_agi")
 	}
 
-	endpointUUID, err := utils.GetPara(r, "uuid")
+	endpointUUID, err := utils.PostPara(r, "uuid")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid uuid given")
 		return

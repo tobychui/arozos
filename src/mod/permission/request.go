@@ -48,7 +48,7 @@ func (h *PermissionHandler) HandleListGroup(w http.ResponseWriter, r *http.Reque
 
 // Listing a group's detail for editing or updating the group content
 func (h *PermissionHandler) HandleGroupEdit(w http.ResponseWriter, r *http.Request) {
-	groupname, err := utils.PostPara(r, "groupname")
+	groupname, err := utils.FormPara(r, "groupname")
 	if err != nil {
 		utils.SendErrorResponse(w, "Group name not defined")
 		return

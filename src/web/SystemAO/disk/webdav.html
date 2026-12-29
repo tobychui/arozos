@@ -91,13 +91,13 @@
         if (value == true){
             $("#status").addClass("green");
             $("#status").find(".onlinestatus").text("Status: Online");
-            $.get("../../system/network/webdav/status?set=enable", function(data){
+            $.post("../../system/network/webdav/status", {set: "enable"}, function(data){
                 initServerStatus();
             });
         }else{
             $("#status").removeClass("green");
             $("#status").find(".onlinestatus").text("Status: Offline");
-            $.get("../../system/network/webdav/status?set=disable", function(data){
+            $.post("../../system/network/webdav/status", {set: "disable"}, function(data){
                 initServerStatus();
             });
         }
@@ -239,6 +239,7 @@
         var clientUUID = $(object).attr("clientid");
         $.ajax({
             url: "../../system/network/webdav/edit",
+            method: "POST",
             data: {"opr": "set", "uuid": clientUUID},
             success: function(data){
                 initAccessPendingList();
@@ -251,6 +252,7 @@
         var clientUUID = $(object).attr("clientid");
         $.ajax({
             url: "../../system/network/webdav/edit",
+            method: "POST",
             data: {"opr": "remove", "uuid": clientUUID},
             success: function(data){
                 initAccessPendingList();
@@ -260,7 +262,7 @@
     }
 
     function clearPendings(){
-        $.get("../../system/network/webdav/clear", function(data){
+        $.post("../../system/network/webdav/clear", function(data){
             //Done. Refresh list
             initAccessPendingList();
             initAccessPermittedList();

@@ -208,11 +208,11 @@ func handleViewDarwin(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleMountDarwin handles mount / unmount for macOS via diskutil.
-// It accepts GET parameters: dev (disk identifier), umount (true/false).
+// It accepts POST parameters: dev (disk identifier), umount (true/false).
 // The format and mnt parameters accepted by the Linux handler are ignored here
 // because diskutil determines the mount point automatically.
 func handleMountDarwin(w http.ResponseWriter, r *http.Request) {
-	targetDev, err := utils.GetPara(r, "dev")
+	targetDev, err := utils.PostPara(r, "dev")
 	if err != nil || targetDev == "" {
 		utils.SendErrorResponse(w, "dev not defined")
 		return
@@ -222,7 +222,7 @@ func handleMountDarwin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	umount, _ := utils.GetPara(r, "umount")
+	umount, _ := utils.PostPara(r, "umount")
 
 	var cmd *exec.Cmd
 	if umount == "true" {

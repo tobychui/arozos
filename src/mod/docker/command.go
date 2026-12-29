@@ -7,13 +7,15 @@ package docker
 	environment it needs differs per platform (platform_darwin.go /
 	platform_other.go): on Linux it is `docker` on PATH with ArozOS's own
 	environment, on macOS the CLI and the engine socket may have to be looked up
-	first.
+	first. Compose only gets a part of that environment, see composeEnvironment.
 */
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -82,12 +84,76 @@ func runCommand(cmd *exec.Cmd) ([]byte, error) {
 // composeCommand prepares a compose call: `docker compose`, or the compose v2
 // binary itself when the docker CLI does not find it as a plugin
 func (d *DockerManager) composeCommand(args ...string) *exec.Cmd {
+	var cmd *exec.Cmd
 	if d.composeBinary == "" {
-		return dockerCommand(append([]string{"compose"}, args...)...)
+		cmd = dockerCommand(append([]string{"compose"}, args...)...)
+	} else {
+		cmd = exec.Command(d.composeBinary, args...)
+		cmd.Env = dockerEnvironment()
 	}
-	cmd := exec.Command(d.composeBinary, args...)
-	cmd.Env = dockerEnvironment()
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = composeEnvironment(cmd.Env)
 	return cmd
+}
+
+// composeVariables are the variables compose and the docker CLI need to find
+// their settings, their plugins and the engine
+var composeVariables = nameSet(`
+	PATH HOME USER LOGNAME SHELL TMPDIR LANG LANGUAGE TZ
+	XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+	SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS GNUPGHOME PASSWORD_STORE_DIR SSL_CERT_FILE SSL_CERT_DIR
+	SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC PATHEXT TEMP TMP USERNAME USERDOMAIN USERPROFILE HOMEDRIVE HOMEPATH
+	APPDATA LOCALAPPDATA PROGRAMDATA ALLUSERSPROFILE PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432
+	DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG DOCKER_CERT_PATH DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_API_VERSION
+	DOCKER_DEFAULT_PLATFORM DOCKER_BUILDKIT DOCKER_CONTENT_TRUST DOCKER_CONTENT_TRUST_SERVER
+	BUILDKIT_HOST BUILDKIT_PROGRESS BUILDX_BUILDER BUILDX_CONFIG
+	COMPOSE_ANSI COMPOSE_BAKE COMPOSE_COMPATIBILITY COMPOSE_CONVERT_WINDOWS_PATHS COMPOSE_DISABLE_ENV_FILE
+	COMPOSE_ENV_FILES COMPOSE_EXPERIMENTAL COMPOSE_HTTP_TIMEOUT COMPOSE_IGNORE_ORPHANS COMPOSE_MENU
+	COMPOSE_PARALLEL_LIMIT COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROGRESS COMPOSE_REMOVE_ORPHANS
+	COMPOSE_STATUS_STDOUT`)
+
+// proxyVariables may have a password in them
+var proxyVariables = nameSet(`HTTP_PROXY HTTPS_PROXY ALL_PROXY FTP_PROXY NO_PROXY`)
+
+// composeEnvironment picks what compose may know of the environment of ArozOS.
+// A compose file can put every variable compose sees into a container, with
+// ${NAME} or a setting without a value, and the file may come from an app store
+// or a website. So secrets ArozOS was started with stay out: only known names
+// pass, and a proxy only without a password. A stack that needs a value of its
+// own has it in the .env file next to its compose file
+func composeEnvironment(environ []string) []string {
+	env := make([]string, 0, len(environ))
+	for _, entry := range environ {
+		name, value, _ := strings.Cut(entry, "=")
+		name = strings.ToUpper(name) //Windows does not tell them apart, and http_proxy is used in both forms
+		switch {
+		case composeVariables[name], strings.HasPrefix(name, "LC_"):
+			env = append(env, entry)
+		case proxyVariables[name] && !holdsLogin(value):
+			env = append(env, entry)
+		}
+	}
+	return env
+}
+
+// holdsLogin reports whether the address of a proxy has a user or password in
+// it. One that cannot be read counts as if it had
+func holdsLogin(address string) bool {
+	if !strings.Contains(address, "@") {
+		return false
+	}
+	parsed, err := url.Parse(address)
+	return err != nil || parsed.User != nil || parsed.Host == ""
+}
+
+func nameSet(names string) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range strings.Fields(names) {
+		set[name] = true
+	}
+	return set
 }
 
 // runCompose runs a compose call and returns stdout

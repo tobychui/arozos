@@ -375,12 +375,14 @@ function handleFormSubmit(e) {
 
     $.ajax({
         url: '../../system/register/setDefaultGroup',
+        method: "POST",
         data: { defaultGroup: pg },
         error: function() { showToast('Server communication error', true); }
     });
 
     $.ajax({
         url: '../../system/register/setAllowRegistry',
+        method: "POST",
         data: { allow: regEnabled },
         success: function(data) {
             if (data.error !== undefined) { showToast(data.error, true); }
@@ -423,7 +425,7 @@ function initUserRegisterInfoList() {
 function clearUnregisteredUserInfo() {
     var msg = _loc ? _loc.getString('pubreg/confirm_clear', "Remove all unregistered users' information?") : "Remove all unregistered users' information?";
     ssConfirm({ text: msg, danger: true }, function () {
-        $.get('../../system/register/cleanUserRegisterInfo', function() {
+        $.post('../../system/register/cleanUserRegisterInfo', function() {
             initUserRegisterInfoList();
         });
     });

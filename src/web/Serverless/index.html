@@ -759,7 +759,7 @@ function hideAddPanel() {
 function addEndpoint() {
     var path = document.getElementById('agiPath').value.trim();
     if (!path) { showToast('Please select a script first'); return; }
-    $.getJSON("/api/ajgi/addExt?path=" + encodeURIComponent(path), function(data) {
+    $.post("/api/ajgi/addExt", {path: path}, function(data) {
         if (data.error) { showToast('Error: ' + data.error); return; }
         var newUUID = data.replace(/"/g,'');
         endpoints[newUUID] = {path: path};
@@ -773,7 +773,7 @@ function addEndpoint() {
 
 function deleteEndpoint(uuid) {
     if (!confirm('Remove this endpoint? External services using it will stop working.')) return;
-    $.getJSON("/api/ajgi/rmExt?uuid=" + uuid, function(data) {
+    $.post("/api/ajgi/rmExt", {uuid: uuid}, function(data) {
         if (data && data.error) { showToast('Error: ' + data.error); return; }
         delete endpoints[uuid];
         delete statsData[uuid];

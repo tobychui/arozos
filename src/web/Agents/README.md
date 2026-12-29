@@ -96,7 +96,8 @@ to `user:/Desktop/Agents/`.
   and is kept in the saved chat. A server that does not answer costs only its
   own tools: the user and the model are told. What a server says about its
   tools is not trusted, so *Ask first* asks about every tool, or once per tool
-  and chat; *Auto run* does not ask. Many tools fill a small model quickly, so
+  and chat; *Auto run* does not ask. What it says about itself is quoted line by
+  line in the system prompt, as information and not as orders. Many tools fill a small model quickly, so
   the notice about too little room also says how much of it they take.
 - **The shell over MCP**: `Terminal/backend/mcp/server.js` is the server,
   `lib/mcp.js` the client; inside a conversation they talk within one VM, so the shell keeps its

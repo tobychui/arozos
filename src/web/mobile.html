@@ -961,7 +961,7 @@ function cpAddAccount(){
 }
 function cpSwitch(username){
     cpClose();
-    $.ajax({url:"system/auth/u/switch",data:{username:username},success:function(d){
+    $.ajax({url:"system/auth/u/switch",method:"POST",data:{username:username},success:function(d){
         if(d.error)alert(d.error);else window.location.reload();
     }});
 }

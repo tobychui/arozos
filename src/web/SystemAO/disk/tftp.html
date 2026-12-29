@@ -136,7 +136,7 @@
 
             $.ajax({
                 url: "../../system/storage/tftp/setPort",
-                method: "GET",
+                method: "POST",
                 data: {port: port},
                 success: function(data){
                     if (data.error !== undefined){

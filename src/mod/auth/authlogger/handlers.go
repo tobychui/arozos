@@ -49,7 +49,7 @@ func (l *Logger) HandleIndexListing(w http.ResponseWriter, r *http.Request) {
 // Handle of the listing of a given index (month)
 func (l *Logger) HandleTableListing(w http.ResponseWriter, r *http.Request) {
 	//Get the record name request for listing
-	month, err := utils.PostPara(r, "record")
+	month, err := utils.FormPara(r, "record")
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return

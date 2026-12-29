@@ -78,7 +78,7 @@ func mv(r *http.Request, getParamter string, postMode bool) (string, error) {
 	} else {
 		//Access the parameter via POST
 		r.ParseForm()
-		x := r.Form.Get(getParamter)
+		x := r.PostForm.Get(getParamter)
 		if len(x) == 0 || x == "" {
 			return "", errors.New("POST paramter " + getParamter + " not found or it is empty")
 		}
