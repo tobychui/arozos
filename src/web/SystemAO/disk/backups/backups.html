@@ -126,8 +126,10 @@
         return s;
     }
 
+    //Also used inside attributes, where a quote in the name of a folder would end
+    //the value: .html() leaves quotes as they are
     function esc(s) {
-        return $("<div>").text(s == null ? "" : String(s)).html();
+        return $("<div>").text(s == null ? "" : String(s)).html().replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
 
     var isAdmin = false;

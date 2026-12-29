@@ -530,6 +530,18 @@ func TestEncodeHeaderValue(t *testing.T) {
 	}
 }
 
+func TestReadOnlyHint(t *testing.T) {
+	for annotations, want := range map[string]bool{
+		"": false, "null": false, "{}": false, `{"readOnlyHint":false}`: false, `{"readOnlyHint":"true"}`: false,
+		`{"readOnlyHint":1}`: false, `{"destructiveHint":false}`: false, `{"readOnlyHint":true,"title":"Look"}`: true,
+	} {
+		tool := Tool{Annotations: json.RawMessage(annotations)}
+		if got := tool.ReadOnly(); got != want {
+			t.Errorf("%s: %v", annotations, got)
+		}
+	}
+}
+
 func TestToolPagesAndLimits(t *testing.T) {
 	page := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

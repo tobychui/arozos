@@ -165,6 +165,7 @@ type llmCallOptions struct {
 
 	MCP      json.RawMessage `json:"mcp"`       //chat, chatWithFile: MCP servers the model may use: true (those the user switched on), an id or a list of ids
 	MaxSteps int             `json:"max_steps"` //chat, chatWithFile with mcp: how often the model may use tools before it has to answer
+	Approve  mcpApprover     `json:"-"`         //chat, chatWithFile with mcp: which tools may run, see mcpApproval
 }
 
 // chatOptions returns the part of the options the wire client needs
@@ -204,6 +205,10 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 	vm.Set("_llm_chat", func(call otto.FunctionCall) otto.Value {
 		prompt, _ := call.Argument(0).ToString()
 		opt := parseLLMCallOptions(getOttoStringArg(call, 1))
+		var err error
+		if opt.Approve, err = mcpApproval(call.Argument(2)); err != nil {
+			panic(g.scriptError(vm, "LLMError", err.Error()))
+		}
 
 		messages := []llm.Message{}
 		if strings.TrimSpace(opt.System) != "" {
@@ -226,6 +231,10 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 		prompt, _ := call.Argument(0).ToString()
 		filesJSON := getOttoStringArg(call, 1)
 		opt := parseLLMCallOptions(getOttoStringArg(call, 2))
+		var err error
+		if opt.Approve, err = mcpApproval(call.Argument(3)); err != nil {
+			panic(g.scriptError(vm, "LLMError", err.Error()))
+		}
 
 		var vpaths []string
 		if err := json.Unmarshal([]byte(filesJSON), &vpaths); err != nil || len(vpaths) == 0 {
@@ -412,12 +421,16 @@ func (g *Gateway) injectLLMFunctions(payload *static.AgiLibInjectionPayload) {
 	//Wrap the native functions into a clean llm class
 	vm.Run(`
 		var llm = {};
+		var _llm_approve = function(options){
+			var approve = options ? options.approve : undefined;
+			return typeof approve === "function" ? function(call){ return approve(JSON.parse(call)); } : approve;
+		};
 		llm.chat = function(prompt, options){
-			return _llm_chat(prompt, JSON.stringify(options || {}));
+			return _llm_chat(prompt, JSON.stringify(options || {}), _llm_approve(options));
 		};
 		llm.chatWithFile = function(prompt, files, options){
 			if (typeof files === "string"){ files = [files]; }
-			return _llm_chatWithFile(prompt, JSON.stringify(files || []), JSON.stringify(options || {}));
+			return _llm_chatWithFile(prompt, JSON.stringify(files || []), JSON.stringify(options || {}), _llm_approve(options));
 		};
 		llm.request = function(messages, options){
 			return JSON.parse(_llm_request(JSON.stringify(messages || []), JSON.stringify(options || {})));

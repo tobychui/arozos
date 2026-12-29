@@ -147,7 +147,12 @@ for themselves, and each user switches the ones they want on or off.
 - **Network:** private servers of users who are not administrators go through
   `netguard`, so they cannot be on the local network.
 - **Everything a server sends is untrusted**, its descriptions and its word
-  that a tool only reads included. Keep the size limits.
+  that a tool only reads included. Keep the size limits. Agents quotes what a
+  server says about itself in the prompt; `llm.chat` with `mcp` has nobody to
+  ask, so it only runs tools marked as read only unless the script's `approve`
+  option decides (`mcpApproval`).
+- **Access:** `/system/mcp/*` is for users who may open Agents or System
+  Settings (`mayUseMCP`).
 
 ## What a WebApp is
 
@@ -1160,7 +1165,7 @@ short comment explaining why. Use it sparingly — it is reviewed.
 - [`src/mod/info/`](src/mod/info/) — reading the host: `perfmon` (load samples), `procinfo` (processes), `hwdev` (device tree), `smbios` (mainboard and memory modules), `sysfs` (Linux `/sys` and `/proc`, replaceable in tests), `macinfo` (the IOKit registry, sound and network names of macOS through purego, without CGO; replaceable in tests too. Ask it only for the properties you need, some are huge), `threadtime` (CPU time of one thread); see "What the Task Manager and the Device Manager are".
 - [`src/mod/info/wininfo/`](src/mod/info/wininfo/) — Windows hardware and system information (CPU, memory, drives, disks, USB, network adapters) through the Win32 API. Use it instead of starting PowerShell, `wmic` or helper programs: a console program ArozOS starts shares its console window, and PowerShell's `-WindowStyle Hidden` once hid the window ArozOS was started from.
 - [`src/mod/subservice/`](src/mod/subservice/) — reverse-proxied binary subservices (see "What a SubService is"); wired up in [`src/subservice.go`](src/subservice.go).
-- [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
+- [`src/mod/docker/`](src/mod/docker/) — Docker management through the `docker` CLI (System Settings > Containers and the Docker Manager app), wired in [`src/docker.go`](src/docker.go). Build every call with `dockerCommand` / `composeCommand` ([`command.go`](src/mod/docker/command.go)), never `exec.Command("docker")`: on macOS the CLI, its helpers and the engine socket have to be looked up first ([`engine.go`](src/mod/docker/engine.go): Docker Desktop, OrbStack, Colima), because launchd's `PATH` has none of them. Compose calls get only known variables of ArozOS's environment (`composeEnvironment`), as a compose file can put any it sees into a container. The engine belongs to the logged in user there and may start after ArozOS, so an installed engine app is enough to turn the feature on.
 - [`src/mod/appproxy/`](src/mod/appproxy/) — Container Apps reverse proxy (see "What Container Apps are").
 - [`src/mod/appstore/`](src/mod/appstore/) — app stores of Container Apps (see "What Container Apps are").
 - [`src/web/`](src/web/) — front-end assets and WebApps (one folder per module; see "What a WebApp is").

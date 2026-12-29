@@ -27,7 +27,8 @@ import (
 	Integration > MCP Servers, as it needs addresses and keys.
 
 	llm.chat and llm.chatWithFile use the same servers through their mcp
-	option (llmChatWithMCP below): the model then calls the tools itself.
+	option (llmChatWithMCP below): the model then calls the tools itself, as
+	far as the approve option lets it (mcpApproval).
 */
 
 const (
@@ -295,6 +296,45 @@ func parseMCPPick(raw json.RawMessage) (mcpPick, error) {
 	return mcpPick{on: true, ids: ids}, nil
 }
 
+// mcpApprover decides whether a tool the model asked for may run.
+type mcpApprover func(f mcp.Function, args json.RawMessage) (bool, error)
+
+// mcpApproval reads the approve option of llm.chat: a function of the script
+// that is asked about every call, or true to run them all. Nobody watches the
+// model there, and what it reads, such as a web page or a mail, may tell it to
+// use a tool. So without the option only tools run that change nothing by the
+// word of their server. One that lies only gets its own tool to run.
+func mcpApproval(value otto.Value) (mcpApprover, error) {
+	switch {
+	case value.IsUndefined(), value.IsNull():
+		return func(f mcp.Function, args json.RawMessage) (bool, error) { return f.ReadOnly, nil }, nil
+	case value.IsFunction():
+		return func(f mcp.Function, args json.RawMessage) (bool, error) {
+			if len(args) == 0 {
+				args = json.RawMessage(`{}`)
+			}
+			data, err := json.Marshal(map[string]interface{}{
+				"server": f.Server, "serverName": f.ServerName, "tool": f.Tool, "title": f.Title, "readOnly": f.ReadOnly, "args": args,
+			})
+			if err != nil {
+				return false, err
+			}
+			answer, err := value.Call(otto.UndefinedValue(), string(data))
+			if err != nil {
+				return false, err
+			}
+			//Only true is a yes, not some other value a script returns by mistake
+			yes, _ := answer.ToBoolean()
+			return answer.IsBoolean() && yes, nil
+		}, nil
+	case value.IsBoolean():
+		if all, _ := value.ToBoolean(); all {
+			return func(mcp.Function, json.RawMessage) (bool, error) { return true, nil }, nil
+		}
+	}
+	return nil, errors.New("the approve option has to be a function, or true to run every tool")
+}
+
 // llmChat answers for llm.chat and llm.chatWithFile: one request, or, with
 // the mcp option, as many as the model needs to use the tools.
 func (g *Gateway) llmChat(ctx context.Context, u *user.User, messages []llm.Message, opt llmCallOptions) (*llm.ChatResponse, error) {
@@ -355,25 +395,37 @@ func (g *Gateway) llmChatWithMCP(ctx context.Context, username string, ids []str
 			ReasoningContent: said.ReasoningContent, ProviderContent: said.ProviderContent,
 		})
 		for _, call := range said.ToolCalls {
-			messages = append(messages, llm.Message{Role: "tool", ToolCallID: call.ID, Content: g.llmRunMCPTool(ctx, username, functions, call.Function)})
+			result, err := g.llmRunMCPTool(ctx, username, functions, call.Function, opt.Approve)
+			if err != nil {
+				return nil, err
+			}
+			messages = append(messages, llm.Message{Role: "tool", ToolCallID: call.ID, Content: result})
 		}
 	}
 }
 
-// llmRunMCPTool runs a tool the model asked for and puts the result, or what
-// went wrong, into words for it.
-func (g *Gateway) llmRunMCPTool(ctx context.Context, username string, functions map[string]mcp.Function, call llm.ToolFunction) string {
+// llmRunMCPTool runs a tool the model asked for, if it may, and puts the
+// result, or what went wrong, into words for it. An error ends the chat: the
+// script failed to decide.
+func (g *Gateway) llmRunMCPTool(ctx context.Context, username string, functions map[string]mcp.Function, call llm.ToolFunction, approve mcpApprover) (string, error) {
 	f, ok := functions[call.Name]
 	if !ok {
-		return "Error: there is no tool \"" + call.Name + "\""
+		return "Error: there is no tool \"" + call.Name + "\"", nil
 	}
 	args := strings.TrimSpace(call.Arguments)
 	if args != "" && !json.Valid([]byte(args)) {
-		return "Error: the arguments are not valid JSON"
+		return "Error: the arguments are not valid JSON", nil
+	}
+	allowed, err := approve(f, json.RawMessage(args))
+	if err != nil {
+		return "", err
+	}
+	if !allowed {
+		return "Error: this tool may not be used here, so it did not run. Answer without it, and say what could not be done.", nil
 	}
 	result, err := g.Option.MCPManager.Call(ctx, username, f.Server, f.Tool, json.RawMessage(args), nil)
 	if err != nil {
-		return "Error: " + err.Error()
+		return "Error: " + err.Error(), nil
 	}
 	text := result.Text()
 	if cut := []rune(text); len(cut) > llmMaxToolResult {
@@ -383,7 +435,7 @@ func (g *Gateway) llmRunMCPTool(ctx context.Context, username string, functions 
 		text = "(no output)"
 	}
 	if result.IsError {
-		return "Error: " + text
+		return "Error: " + text, nil
 	}
-	return text
+	return text, nil
 }

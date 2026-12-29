@@ -4,9 +4,26 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestWhoMayUseMCP(t *testing.T) {
+	for modules, want := range map[string]bool{
+		"":                        false,
+		"Photo, Music":            false,
+		"Agents":                  true,
+		"Photo, System Setting":   true,
+		"Agents, System Settings": true,
+		"System Settings":         false, //Not a module
+	} {
+		got := mayUseMCP(func(module string) bool { return slices.Contains(strings.Split(modules, ", "), module) })
+		if got != want {
+			t.Errorf("with %q: %v", modules, got)
+		}
+	}
+}
 
 // The MCP page translates messages of the server by their text.
 func TestMCPPageKnowsTheServerMessages(t *testing.T) {

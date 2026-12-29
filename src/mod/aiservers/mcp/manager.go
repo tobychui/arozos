@@ -400,6 +400,7 @@ type Function struct {
 	ServerName string `json:"serverName"`
 	Tool       string `json:"tool"`
 	Title      string `json:"title"`
+	ReadOnly   bool   `json:"readOnly"` //says the server, see Tool.ReadOnly
 }
 
 // Failure is a server whose tools could not be read.
@@ -502,6 +503,7 @@ func (m *Manager) Toolset(ctx context.Context, username string, ids []string) (*
 				ServerName:  server.Name,
 				Tool:        tool.Name,
 				Title:       firstOf(tool.Title, tool.Name),
+				ReadOnly:    tool.ReadOnly(),
 			})
 		}
 	}
