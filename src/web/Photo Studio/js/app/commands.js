@@ -74,6 +74,9 @@ function press(e) {
     if (dragging() && !/^(Escape)$/.test(e.key)) { e.preventDefault(); return; }
     for (const h of handlers) { if (h(e, k)) { e.preventDefault(); return; } }
     const id = find(k);
+    // the paste key of the browser is left to it: only the paste event it
+    // fires carries what is on the system clipboard (see files.js)
+    if (id === "paste" && k === "Ctrl+V" && (!MAC || e.metaKey)) { if (e.repeat) { e.preventDefault(); } else { stage.temp = null; } return; }
     if (id) { e.preventDefault(); if (e.repeat && !C[id].repeat) { return; } stage.temp = null; run(id); return; }
     const m = /^(Shift\+)?([A-Z])$/.exec(k);
     if (m && letters[m[2]] && pick) { e.preventDefault(); if (!e.repeat) { pick(letters[m[2]], !!m[1]); } return; }

@@ -324,16 +324,14 @@ export const SIZES = {
     "HDTV 1080p": [1920, 1080, 72], "UHD 4K": [3840, 2160, 72], "Icon 512 x 512": [512, 512, 72]
 };
 export function newDialog() {
-    const p = app.prefs, o = Object.assign({ w: 504, h: 360, dpi: 72, unit: "px", deep: false, gray: false, fill: "white" }, p.newDoc), c = app.clip;
-    let preset = "Custom";
-    if (c) { preset = "Clipboard"; o.w = c.box.w; o.h = c.box.h; o.unit = "px"; }
+    const p = app.prefs, o = Object.assign({ w: 504, h: 360, dpi: 72, unit: "px", deep: false, gray: false, fill: "white" }, p.newDoc);
     const name = el("input.field.wide", { type: "text", value: freeTitle(T("Untitled")), spellcheck: "false" }), info = el("div.new-size"), units = Object.keys(UNITS).map(function (u) { return [u, T(UNITS[u])]; });
     const per = function () { return perUnit(o.unit, o.dpi); }, dig = function () { return o.unit === "px" ? 0 : 2; };
     let wf, hf;
     const wBox = el("span"), hBox = el("span");
     const fields = function () { wf = numField({ value: o.w / per(), min: 1 / per(), max: 30000 / per(), digits: dig(), width: 76, title: T("Width"), put: function (v) { o.w = Math.max(1, Math.round(v * per())); custom(); } }); hf = numField({ value: o.h / per(), min: 1 / per(), max: 30000 / per(), digits: dig(), width: 76, title: T("Height"), put: function (v) { o.h = Math.max(1, Math.round(v * per())); custom(); } }); wBox.replaceChildren(wf); hBox.replaceChildren(hf); };
     const uSel = [0, 1].map(function () { return select(units, o.unit, function (v) { o.unit = v; uSel.forEach(function (s) { s.set(v); }); fields(); }); });
-    const opts = [["Custom", T("Custom")], ["Clipboard", T("Clipboard")]].concat([null], Object.keys(SIZES).map(function (k) { return [k, T(k)]; }), app.tabs.length ? [null] : [], app.tabs.map(function (t) { return ["tab" + t.id, t.file.name]; })), pre = select(opts, preset, function (v) { const t = app.tabs.find(function (q) { return "tab" + q.id === v; }), s = v === "Clipboard" ? (c ? [c.box.w, c.box.h, o.dpi] : null) : t ? [t.hist.st.w, t.hist.st.h, t.hist.st.dpi] : SIZES[v]; if (!s) { return; } o.w = s[0]; o.h = s[1]; o.dpi = s[2]; res.set(o.dpi); fields(); fresh(); });
+    const opts = [["Custom", T("Custom")]].concat([null], Object.keys(SIZES).map(function (k) { return [k, T(k)]; }), app.tabs.length ? [null] : [], app.tabs.map(function (t) { return ["tab" + t.id, t.file.name]; })), pre = select(opts, "Custom", function (v) { const t = app.tabs.find(function (q) { return "tab" + q.id === v; }), s = t ? [t.hist.st.w, t.hist.st.h, t.hist.st.dpi] : SIZES[v]; if (!s) { return; } o.w = s[0]; o.h = s[1]; o.dpi = s[2]; res.set(o.dpi); fields(); fresh(); });
     const custom = function () { pre.set("Custom"); fresh(); }, fresh = function () { const n = o.w * o.h * (o.gray ? 1 : 3) * (o.deep ? 2 : 1); info.replaceChildren(el("span", T("Image Size:")), el("b", n > 1048576 ? fmt(n / 1048576, 2) + "M" : fmt(n / 1024, 1) + "K")); };
     const res = numField({ value: o.dpi, min: 1, max: 9999, digits: 2, width: 76, title: T("Resolution"), put: function (v) { if (o.unit !== "px") { o.w = Math.round(o.w * v / o.dpi); o.h = Math.round(o.h * v / o.dpi); } o.dpi = v; fresh(); } });
     fields();
@@ -422,10 +420,13 @@ async function toSystem() {
     if (!c || !navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === "undefined" || c.box.w * c.box.h > 4e7) { return; }
     try { const b = await blobOf(toCanvas({ w: c.box.w, h: c.box.h, max: c.r.max, d: toSRGB(c.r.readRect(c.box.x, c.box.y, c.box.w, c.box.h), c.r.max, wide(now() && now().icc)) }), "image/png"); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); c.out = [c.box.w, c.box.h]; } catch (e) { /* not allowed here */ }
 }
+// puts the mark on the system clipboard, over an older picture of another program
+let marking = false;
+function mark() { marking = true; try { document.execCommand("copy"); } catch (e) { /* not allowed here */ } marking = false; }
 const typingIn = function (e) { const t = e.target; return t && t.closest && t.closest("input,textarea,[contenteditable]"); };
-export function doCopy(all, cut) { if (app.tool && app.tool.clip && app.tool.clip(cut ? "cut" : "copy")) { return; } if (copyPixels(all, cut)) { toSystem(); } }
+export function doCopy(all, cut) { if (app.tool && app.tool.clip && app.tool.clip(cut ? "cut" : "copy")) { return; } if (copyPixels(all, cut)) { mark(); toSystem(); } }
 export function initClipboard() {
-    ["copy", "cut"].forEach(function (n) { document.addEventListener(n, function (e) { if (typingIn(e) || !app.tab || document.querySelector(".modal")) { return; } e.preventDefault(); e.clipboardData.setData(MARK, "1"); run(n); }); });
+    ["copy", "cut"].forEach(function (n) { document.addEventListener(n, function (e) { if (marking) { e.preventDefault(); e.clipboardData.setData(MARK, "1"); return; } if (typingIn(e) || !app.tab || document.querySelector(".modal")) { return; } e.preventDefault(); e.clipboardData.setData(MARK, "1"); run(n); }); });
     document.addEventListener("paste", async function (e) {
         if (typingIn(e) || document.querySelector(".modal")) { return; }
         const d = e.clipboardData, f = Array.from(d.files || []).find(function (q) { return /^image\//.test(q.type); }), own = Array.from(d.types).includes(MARK);
@@ -433,18 +434,16 @@ export function initClipboard() {
         if (app.tab && app.tool && app.tool.clip && app.tool.clip("paste", d.getData("text/plain"))) { return; }
         if (f && !own) {
             const b = new Uint8Array(await f.arrayBuffer());
-            try { const p = await readImage(b, f.name); if (app.clip && app.clip.out && app.clip.out[0] === p.w && app.clip.out[1] === p.h) { run("paste"); return; } fromOutside(p); } catch (x) { toast(T("The picture on the clipboard could not be read."), true); return; }
-            if (app.tab) { run("paste"); } else { newFromClip(); }
-            return;
+            try { const p = await readImage(b, f.name); if (!(app.clip && app.clip.out && app.clip.out[0] === p.w && app.clip.out[1] === p.h)) { fromOutside(p); } } catch (x) { toast(T("The picture on the clipboard could not be read."), true); return; }
         }
-        run("paste");
+        if (app.tab) { run("paste"); } else if ((f || own) && app.clip) { newFromClip(); } else { toast(T("There is nothing to paste."), true); }
     });
 }
 function fromOutside(p) { const r = rasterOf(p); outside = app.clip = { id: -Date.now(), r: r, box: { x: 0, y: 0, w: p.w, h: p.h }, from: 0 }; emit("clip"); }
-function newFromClip() { const c = app.clip, t = newDocument({ w: c.box.w, h: c.box.h, dpi: 72, fill: "white", deep: c.r.max > 255 }, freeTitle(T("Untitled"))); void t; run("paste"); }
-// Edit > Paste: asks the system for a newer picture first, where a page may
-export async function doPaste(how) {
-    if (navigator.clipboard && navigator.clipboard.read && window.isSecureContext && how === undefined && app.fromMenu) { try { for (const i of await navigator.clipboard.read()) { const t = i.types.find(function (q) { return /^image\//.test(q); }); if (t) { const p = await readImage(new Uint8Array(await (await i.getType(t)).arrayBuffer()), "clip.png"); if (!(app.clip && app.clip.out && app.clip.out[0] === p.w && app.clip.out[1] === p.h)) { fromOutside(p); } break; } } } catch (e) { /* only what was copied here */ } }
+function newFromClip() { const c = app.clip, b = c.box; newPicture({ w: b.w, h: b.h, max: c.r.max, d: c.r.readRect(b.x, b.y, b.w, b.h) }, freeTitle(T("Untitled"))); }
+// Edit > Paste: what was copied here, or last came in with Ctrl+V. A page
+// cannot take the system clipboard by itself in every browser, so it does not try
+export function doPaste(how) {
     if (!app.clip) { toast(T("There is nothing to paste."), true); return; }
     paste(how, viewBox());
 }
