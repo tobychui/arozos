@@ -76,3 +76,4 @@ src/system/actdir/secret.key
 # Compose stacks (their files hold passwords) and icons of installed store apps
 /src/system/docker
 /src/system/appproxy
+src/system/mcp/secret.key
