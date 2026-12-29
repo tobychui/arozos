@@ -95,6 +95,11 @@ func AGIInit() {
 	http.HandleFunc("/system/ajgi/interface", func(w http.ResponseWriter, r *http.Request) {
 		//Require login check
 		authAgent.HandleCheckAuth(w, r, func(w http.ResponseWriter, r *http.Request) {
+			//The login cookie also comes with what pages of other websites post
+			if !requireOwnOrigin(w, r) {
+				return
+			}
+
 			//API Call from actual human users
 			thisuser, _ := gw.Option.UserHandler.GetUserInfoFromRequest(w, r)
 			gw.InterfaceHandler(w, r, thisuser)

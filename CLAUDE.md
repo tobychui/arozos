@@ -98,6 +98,17 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
     receive). Both run scripts scoped to the invoking user's permissions.
   - **Serverless / external endpoints**, plus nightly tasks and user-approved
     scheduled (cron) tasks.
+- **Request fields are globals, by design:** every POST field becomes a
+  variable of the script. It never replaces one the gateway set, such as
+  `USERNAME`, and only a JSON body sets `POST_data`
+  ([`src/mod/agi/agi.request.go`](src/mod/agi/agi.request.go)); a new global
+  that only some scripts get belongs in `reservedGlobals`, here and in the
+  playground's `engine.go`. POSTs of other origins, which include other ports
+  and subdomains of the same host, are refused by `requireOwnOrigin`
+  ([`src/origin.go`](src/origin.go), rules in
+  [`src/mod/security/origin/`](src/mod/security/origin/)). An endpoint that
+  acts with the login cookie and is not behind it can be called by any
+  container app next to ArozOS.
 - **Running scripts and ending them:** every VM is registered while it runs
   ([`agi.vm_registry.go`](src/mod/agi/agi.vm_registry.go)): `ListRuntimes`
   and `StopRuntime` serve the Task Manager and the AGI Runtimes settings page.

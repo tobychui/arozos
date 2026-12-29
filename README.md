@@ -251,6 +251,8 @@ The following startup parameters are supported (v3.0.5). Run `./arozos -h` for t
       Temporary storage, can be access via tmp:/. A tmp/ folder will be created in this path. Recommend fast storage devices like SSD (default "./")
   -tmp_time int
       Time before tmp file will be deleted in seconds. Default 86400 seconds = 24 hours (default 86400)
+  -trusted_origins string
+      Addresses ArozOS is opened at that it cannot see itself, separated by commas, e.g. http://nas.example.com. Only needed behind a reverse proxy without HTTPS that passes neither Host nor X-Forwarded-Host
   -upload_async
       Enable file upload buffering to run in async mode (Faster upload, require RAM >= 8GB)
   -upload_buf int

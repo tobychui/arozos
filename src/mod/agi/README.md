@@ -19,7 +19,7 @@ This document is updated to match the current AGI implementation in `mod/agi/agi
 ## AGI Version
 
 - Runtime version: `4.7` (`AgiVersion` in `agi.go`)
-- 4.7 added the `mcp` library (see [mcp API](#mcp-api)) and the `mcp` option of `llm.chat` and `llm.chatWithFile`.
+- 4.7 added the `mcp` library (see [mcp API](#mcp-api)) and the `mcp` option of `llm.chat` and `llm.chatWithFile`. Request fields no longer replace globals of the gateway (see [Request parameters](#request-parameters)).
 - 4.6 added `llm.contextSize`.
 - 4.5 gave `llm.request` and `llm.streamRequest` tool calls (`tools`, `tool_choice`) and thinking levels (`reasoning_effort`), and let the `onDelta` callback of `llm.streamRequest` stop the generation (`return false`, `tick_ms`).
 - 4.4 added the `backup` library (see [backup API](#backup-api)).
@@ -63,6 +63,25 @@ if (requirelib("filelib")) {
 - `USERQUOTA_USED`
 - `USER_VROOTS`
 - `USER_MODULES`
+
+### Request parameters
+
+A script called through `/system/ajgi/interface` (`ao_module_agirun`) gets every
+form field of the request as a global variable of the same name. A JSON body
+(`Content-Type: application/json`, compared exactly) sets one global per top-level
+field instead, plus `POST_data` with the raw body.
+
+- A field never replaces something that exists already: the globals above, every
+  function of the gateway and the JavaScript built-ins keep their value, and so
+  do names only some scripts have (`POST_data`, `REQ_METHOD`, `PARENT_PAYLOAD`,
+  ...). Such a field is left out and noted in the system log. This is what makes
+  `USERNAME` trustworthy, so keep it when changing `agi.request.go`.
+- All other names are up to the request, so give your own variables a value
+  before you read them (`var isAllowed = false;`).
+- A POST made by a page of another website, port or subdomain is refused with
+  403 (`requireOwnOrigin` in `src/origin.go`), because the browser adds the login
+  cookie to it. Calls with a token (`/api/ajgi/*`) and serverless endpoints use
+  no cookie and may come from anywhere.
 
 ### Detached-script globals (`execd` child)
 
