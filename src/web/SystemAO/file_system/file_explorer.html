@@ -12,6 +12,7 @@
         <script type="text/javascript" src="../../script/ao_module.js"></script>
         <script type="text/javascript" src="../../script/applocale.js"></script>
         <script type="text/javascript" src="../../script/chunkupload.js"></script>
+        <script type="text/javascript" src="../../script/dropentries.js"></script>
         <link rel="stylesheet" href="../../script/ao.css">
         <!-- Design tokens and components shared with the File Selector. Loaded
              before file_explorer.css so app rules can override them. -->
@@ -577,7 +578,8 @@
                 </div>
             </div>
             <div class="uploadList" id="uploadProgressList">
-
+                <!-- Stays the last child: the tasks waiting past the rows drawn -->
+                <div class="uploadListMore" id="uploadListMore" onclick="showMoreUploadTasks();" style="display:none;"></div>
             </div>
             <div class="uploadSummary">
                 <span class="uploadSummaryIcon" id="uploadSummaryIcon" data-fsicon="taskProgress"></span>

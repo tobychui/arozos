@@ -136,7 +136,7 @@ function drop(ev) {
         if (sourceFilename == "" && sourceFilepath == "" && ev.dataTransfer.files.length > 0){
             //Drag drop from external source. Upload to desktop
             //Assign the locations for the objects
-            var files = ev.dataTransfer.files;
+            var files = DropEntries.list(ev.dataTransfer);
             var gridMaxX = desktopGrids.length;
             var gridMaxY = desktopGrids[0].length;
             var targetLocation = findClosestGrid((ev.clientX), (ev.clientY), false);
@@ -177,7 +177,7 @@ function drop(ev) {
                 locations.push(JSON.parse(JSON.stringify(nextLocation)));
             }
 
-            console.log(locations, ev.dataTransfer.files);
+            console.log(locations, files);
 
             //Register file locations
             for (var j =0; j < locations.length; j++){
@@ -187,8 +187,7 @@ function drop(ev) {
                 let y = parseInt(locations[j][1]);
                 let uploadIconUUID = generateUploadingIcon(thisFile.name, [x,y]);
                 var refreshTimer;
-                uploadFile(thisFile,function(){
-                    console.log("Uploader callback");
+                let onUploaded = function(){
                     setIconDesktopLocation(thisFilename, x, y, function(){
                         //Refresh the desktop
                         clearTimeout(refreshTimer);
@@ -196,7 +195,12 @@ function drop(ev) {
                             refresh(undefined, false);
                         }, 500)
                     });
-                }, uploadIconUUID);
+                };
+                if (thisFile.folder){
+                    uploadFolder(thisFile, onUploaded, uploadIconUUID);
+                }else{
+                    uploadFile(thisFile.file, onUploaded, uploadIconUUID);
+                }
 
             }
         }else if (sourceFilelist.length > 0 && Array.isArray(sourceFilelist)){

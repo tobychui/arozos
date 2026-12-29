@@ -1928,6 +1928,28 @@ body.darkTheme{
     background-color: var(--fs-fill-hover);
 }
 
+/*
+    The tasks still waiting that have no row yet, see drawWaitingUploadTasks().
+    Stuck to the bottom of the list: rows are added above it all the time, and
+    would push it away from the pointer.
+*/
+#uploadTab .uploadListMore{
+    position: sticky;
+    bottom: 0px;
+    margin: 8px -16px 0px -16px;
+    padding: 9px 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--upload_progressbar);
+    background-color: var(--upload_bg);
+    border-top: 1px solid var(--divider);
+    cursor: pointer;
+}
+#uploadTab .uploadListMore:hover{
+    /* On top of the background, as the hover colour lets the rows show through */
+    background-image: linear-gradient(var(--fs-fill-hover), var(--fs-fill-hover));
+}
+
 /* ---------- Progress bar ---------- */
 #uploadTab .uploadTaskBar{
     grid-column: 1 / -1;

@@ -117,15 +117,7 @@
 
         if (files.length > 0){
             //Upload file via dragdrop
-            msgbox("upload",applocale.getString("message/upload/started", "Upload Started"));
-            let items = event.dataTransfer.items;
-            for (let i=0; i<items.length; i++) {
-                let item = items[i].webkitGetAsEntry();
-                if (item) {
-                    recursiveScanFilesUpload(item);
-                }
-            }
-            
+            uploadDroppedItems(event.dataTransfer, currentPath);
         }else{
             //File transfer within system
             let filedata = event.dataTransfer.getData("filedata");
@@ -201,30 +193,27 @@
     }
 
 
-    function recursiveScanFilesUpload(item, rootpath="", base=""){
-        var filesInside = [];
-        if (item.isDirectory) {
-            //This is a directory
-            let directoryReader = item.createReader();
-                directoryReader.readEntries(function(entries) {
-                entries.forEach(function(entry) {
-                    recursiveScanFilesUpload(entry, rootpath + item.name + "/", base);
-                });
-            });
-        }else{
-            //This is a file. Upload it
-            item.file(function(fileObject){
-                if (isChrome || isSafari){
-                    //WebKits
-                    console.log("Upload Target", fileObject, rootpath);
-                    uploadFile(fileObject, undefined, currentPath + rootpath);
-                }else{
-                    uploadFile(fileObject, undefined, currentPath + base);
-                }
-                
-            });
-        }
-        return filesInside;
+    /*
+        Upload files and folders dropped from the local computer.
+
+        A large folder takes a while to read, so the target is fixed when it is
+        dropped: the user may open another folder before the last file is found.
+    */
+    function uploadDroppedItems(dataTransfer, targetDir){
+        msgbox("upload",applocale.getString("message/upload/started", "Upload Started"));
+        let batch = uploadBatch;
+        DropEntries.read(DropEntries.list(dataTransfer), function(file, path){
+            if (batch != uploadBatch){
+                //"Cancel all" also ends the reading
+                return false;
+            }
+            uploadFile(file, undefined, targetDir + path);
+        }).then(function(unreadable){
+            if (unreadable > 0){
+                msgbox("caution", applocale.getString("message/upload/unreadable",
+                    "%d items could not be read and were not uploaded").replace("%d", unreadable));
+            }
+        });
     }
 
 function dropToFolder(event, folderObject=undefined){
@@ -260,19 +249,11 @@ function dropToFolder(event, folderObject=undefined){
         return;
     }
     if (files.length > 0){
-        //Upload mode. Extract the target folder basename from path
+        //Upload mode
         if (targetPath.substr(targetPath.length -1,1) == "/"){
             targetPath = targetPath.substr(0, targetPath.length-1);
         }
-        var folderBase = targetPath.split("/").pop() + "/";
-        msgbox("upload",applocale.getString("message/upload/started", "Upload Started"));
-        var items = event.dataTransfer.items;
-        for (let i=0; i<items.length; i++) {
-            let item = items[i].webkitGetAsEntry();
-            if (item) {
-                recursiveScanFilesUpload(item, folderBase, folderBase);
-            }
-        }
+        uploadDroppedItems(event.dataTransfer, targetPath + "/");
     }else if (event.dataTransfer.getData("filedata") != ""){
         var targetVroot = targetPath.split(":/").shift();
         //Get the source files

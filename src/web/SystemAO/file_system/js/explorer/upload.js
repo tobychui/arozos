@@ -72,7 +72,9 @@ function releaseUploadSlot(){
     uploadingFileCount--;
     updateUploadFileCount();
     setTimeout(function(){
-        if (uploadPendingList.length > 0){
+        //With every slot taken again the next file keeps its place in the queue:
+        //uploadFile() would put it at the end
+        if (uploadPendingList.length > 0 && uploadingFileCount < maxConcurrentUpload){
             let nextFile = uploadPendingList.shift();
             uploadFile(nextFile.File, nextFile.UUID, nextFile.TargetDir, nextFile.Attempt);
         }

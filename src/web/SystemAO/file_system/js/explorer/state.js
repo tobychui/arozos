@@ -140,6 +140,23 @@ const MAX_CHUNK_RETRIES = 3;    //Maximum retries without any progress before fa
 */
 let uploadTaskInfo = new Map();
 let uploadTransferMap = new Map();
+/*
+    uploadTaskRows holds the row element of every task that has one. A folder
+    with thousands of files would make the browser crawl with a row for each, so
+    only the first unfinished tasks up to uploadRowLimit are drawn. The rest is
+    one "more items" line, which draws UPLOAD_ROWS_PER_EXPAND more when clicked.
+*/
+let uploadTaskRows = new Map();
+const UPLOAD_ROW_LIMIT = 100;
+const UPLOAD_ROWS_PER_EXPAND = 1000;
+let uploadRowLimit = UPLOAD_ROW_LIMIT;
+//Completed tasks past MAX_FINISHED_UPLOAD_ROWS: gone from the list, not from the totals
+let uploadTrimmed = {count: 0, bytes: 0, unknownSize: false};
+//Every change asks for a refresh of the panel, and one refresh answers all of them
+const UPLOAD_REFRESH_MS = 80;
+let uploadRefreshTimer = null;
+let uploadRefreshList = false; //The list changed, not only the progress
+let uploadBatch = 0; //Counts "Cancel all", which also stops folders still being read
 //Panel collapsed to the #fmUploadListBtn in the status bar; a new task expands it
 let uploadPanelCollapsed = false;
 //Panel minimized to the compact card (ring + total only) in the same corner
