@@ -241,8 +241,7 @@ func (s *HLSSession) restart(rest *[]*hwEncoderProfile, failed *hwEncoderProfile
 	for len(*rest) > 0 {
 		hw := (*rest)[0]
 		*rest = (*rest)[1:]
-		logger.PrintAndLog("Transcoder", "HLS transcode with "+profileName(failed)+" failed before its first segment, trying "+
-			profileName(hw)+": "+s.StderrTail(), failure)
+		logger.PrintAndLog("Transcoder", profileName(failed)+" failed, switching to "+profileName(hw)+": "+s.StderrTail(), failure)
 
 		// Drop whatever the failed attempt left behind (a playlist header,
 		// an init segment for a stream that never came).
@@ -537,7 +536,7 @@ func (m *HLSManager) GetOrCreate(owner string, client string, inputFile string, 
 	build := func(hw *hwEncoderProfile) ([]string, error) {
 		return buildHLSArgs(inputFile, session.Dir, resolution, startTime, segmentBaseURL, hw)
 	}
-	chain := transcodeChain()
+	chain := transcodeChainFor(inputFile)
 	args, err := build(chain[0])
 	if err != nil {
 		os.RemoveAll(session.Dir)

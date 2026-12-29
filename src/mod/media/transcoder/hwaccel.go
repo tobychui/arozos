@@ -15,7 +15,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strings"
 	"sync"
 	"time"
 
@@ -31,9 +30,11 @@ type hwEncoderProfile struct {
 	// DecodeArgs are input options, placed right before -i, that turn on
 	// hardware decoding and keep the decoded frames in GPU memory. They are
 	// left out of the probe encode, whose synthetic input has no hardware
-	// decoder to test. ffmpeg decodes a source the GPU cannot handle in
-	// software instead, so ScaleFilter must then accept both kinds of frame.
+	// decoder to test. They are also left out for a source the GPU cannot
+	// decode (see decodecheck.go), and ffmpeg may still switch to software
+	// midway, so ScaleFilter must accept both kinds of frame.
 	DecodeArgs  []string
+	GPUFormat   string                    // ffmpeg pixel format of frames DecodeArgs leaves on the GPU; "" without DecodeArgs
 	ScaleFilter func(scale string) string // -vf value wrapping the given scale filter ("" = no scaling)
 	EncodeArgs  []string                  // encoder-specific args replacing "-preset superfast"
 	ProbeSize   string                    // WxH test frame size for the probe encode; "" uses defaultProbeSize
@@ -75,13 +76,7 @@ func getHWEncoderProfiles() []*hwEncoderProfile {
 		hwProfiles = probeHWEncoders()
 		if len(hwProfiles) == 0 {
 			logger.PrintAndLog("Transcoder", "No usable hardware encoder found, using software (libx264) transcoding", nil)
-			return
 		}
-		names := make([]string, len(hwProfiles))
-		for i, profile := range hwProfiles {
-			names[i] = profile.Name
-		}
-		logger.PrintAndLog("Transcoder", "Hardware transcoding enabled: "+strings.Join(names, ", then "), nil)
 	})
 	return hwProfiles
 }

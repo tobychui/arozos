@@ -37,8 +37,8 @@ const (
 // Sync / AMF on Linux and Windows, VideoToolbox on macOS - it is used in place
 // of libx264 to keep CPU load down (probed once and cached by
 // getHWEncoderProfiles); otherwise this falls back to the original software
-// path. With VAAPI the source is decoded on the GPU as well, which is what
-// keeps an HEVC source from saturating a low-end CPU.
+// path. With VAAPI and Quick Sync the source is decoded on the GPU as well,
+// which is what keeps an HEVC source from saturating a low-end CPU.
 //
 // A pipeline that fails before sending a single byte (see transcodeChain) is
 // retried with the next one, and if every one fails the client gets an error
@@ -56,14 +56,18 @@ func TranscodeAndStream(w http.ResponseWriter, r *http.Request, inputFile string
 	w.Header().Set("Cache-Control", "public, max-age=3600, s-maxage=3600, must-revalidate")
 	w.Header().Set("Accept-Ranges", "bytes")
 
-	wrote, err := runWithFallback(transcodeChain(), func(hw *hwEncoderProfile) (bool, error) {
+	chain := transcodeChainFor(inputFile)
+	wrote, err := runWithFallback(chain, func(hw *hwEncoderProfile) (bool, error) {
+		if hw != chain[0] {
+			logAttempt(hw)
+		}
 		args, err := buildMP4Args(inputFile, resolution, startTime, hw)
 		if err != nil {
 			return false, err
 		}
 		return streamMP4(w, r, args)
 	}, func(hw *hwEncoderProfile, err error) {
-		logger.PrintAndLog("Transcoder", "Transcode with "+profileName(hw)+" failed before producing any video, trying the next encoder", err)
+		logger.PrintAndLog("Transcoder", profileName(hw)+" failed, switching to the next encoder", err)
 	}, func() bool {
 		return r.Context().Err() != nil
 	})
@@ -85,6 +89,11 @@ func profileName(hw *hwEncoderProfile) string {
 		return "software (libx264)"
 	}
 	return hw.Name
+}
+
+// logAttempt records which encoder a transcode is about to use.
+func logAttempt(hw *hwEncoderProfile) {
+	logger.PrintAndLog("Transcoder", "Trying to start transcoding with "+profileName(hw), nil)
 }
 
 // runWithFallback runs attempt with each entry of chain in turn until one

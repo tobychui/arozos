@@ -1,7 +1,11 @@
 package transcoder
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -158,17 +162,81 @@ func TestGetHWEncoderProfile_Cached(t *testing.T) {
 	}
 }
 
-// TestNVENCProfilesForceIDR guards the HLS segment length: without -forced-idr
-// NVENC ignores -force_key_frames for segmenting purposes and cuts ~10s
-// segments at its default GOP. Platforms with no NVENC candidate pass trivially.
-func TestNVENCProfilesForceIDR(t *testing.T) {
+// TestProfilesForceIDR guards the HLS segment length: without their forced IDR
+// option NVENC and QSV turn -force_key_frames into plain I-frames, which the
+// HLS muxer cannot cut on, and segments grow to the default GOP (~10s).
+// Platforms with neither candidate pass trivially.
+func TestProfilesForceIDR(t *testing.T) {
+	// The two encoders spell the option differently
+	options := map[string]string{
+		"h264_nvenc": "-forced-idr",
+		"h264_qsv":   "-forced_idr",
+	}
 	for _, profile := range candidateHWProfiles() {
-		if profile.Codec != "h264_nvenc" {
+		option, ok := options[profile.Codec]
+		if !ok {
 			continue
 		}
-		i := indexOf(profile.EncodeArgs, "-forced-idr")
+		i := indexOf(profile.EncodeArgs, option)
 		if i == -1 || i+1 >= len(profile.EncodeArgs) || profile.EncodeArgs[i+1] != "1" {
-			t.Errorf("%s EncodeArgs = %v, want -forced-idr 1", profile.Name, profile.EncodeArgs)
+			t.Errorf("%s EncodeArgs = %v, want %s 1", profile.Name, profile.EncodeArgs, option)
 		}
+	}
+}
+
+// TestQSVSegmentLength runs a real HLS transcode through Quick Sync and checks
+// that the segments are cut on time, for every Quick Sync pipeline. Skipped on hosts without a working QSV.
+func TestQSVSegmentLength(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed on this host")
+	}
+	tested := false
+	for _, profile := range getHWEncoderProfiles() {
+		if profile.Codec == "h264_qsv" {
+			tested = true
+			t.Run(profile.Name, func(t *testing.T) { checkSegmentLength(t, profile) })
+		}
+	}
+	if !tested {
+		t.Skip("no usable Quick Sync encoder on this host")
+	}
+}
+
+// checkSegmentLength transcodes a test clip to HLS with the given profile and
+// fails when a segment is noticeably longer than hlsSegmentSeconds.
+func checkSegmentLength(t *testing.T, profile *hwEncoderProfile) {
+	t.Helper()
+	dir := t.TempDir()
+	source := filepath.Join(dir, "source.mp4")
+	generateTestVideo(t, source)
+	args, err := buildHLSArgs(source, dir, TranscodeResolution_original, 0, "/seg/", profile)
+	if err != nil {
+		t.Fatalf("buildHLSArgs: %v", err)
+	}
+	if output, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+		t.Fatalf("transcode failed: %v (%s)", err, output)
+	}
+	playlist, err := os.ReadFile(filepath.Join(dir, hlsPlaylistName))
+	if err != nil {
+		t.Fatalf("reading the playlist: %v", err)
+	}
+
+	segments := 0
+	for _, line := range strings.Split(string(playlist), "\n") {
+		value, ok := strings.CutPrefix(strings.TrimSpace(line), "#EXTINF:")
+		if !ok {
+			continue
+		}
+		segments++
+		length, err := strconv.ParseFloat(strings.TrimSuffix(value, ","), 64)
+		if err != nil {
+			t.Fatalf("unreadable segment length %q: %v", line, err)
+		}
+		if length > hlsSegmentSeconds+0.5 {
+			t.Errorf("segment %d is %.2fs long, want about %ds", segments, length, hlsSegmentSeconds)
+		}
+	}
+	if segments == 0 {
+		t.Error("the playlist lists no segments")
 	}
 }

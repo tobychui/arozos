@@ -66,8 +66,8 @@ func vaapiProfiles(device string) []*hwEncoderProfile {
 	name := filepath.Base(device)
 	// -hwaccel_output_format vaapi keeps decoded frames on the GPU. A source
 	// the GPU cannot decode (an unsupported profile, or a codec such as MPEG-4
-	// Part 2 that VAAPI never had) is decoded in software by ffmpeg instead
-	// of failing, and vaapiHWFilter uploads those frames.
+	// Part 2 that VAAPI never had) is decoded in software instead (see
+	// decodecheck.go), and vaapiHWFilter uploads those frames.
 	gpuFrames := []string{"-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"}
 	// Without -hwaccel_output_format, ffmpeg copies each GPU-decoded frame
 	// back to system memory, which is what the software scale filter needs.
@@ -77,35 +77,39 @@ func vaapiProfiles(device string) []*hwEncoderProfile {
 	hybrid := "vaapi-hybrid:" + device
 	return []*hwEncoderProfile{
 		{
-			Name:        "Intel/AMD VAAPI, GPU decode, scale and encode (" + name + ")",
+			Name:        "VAAPI (" + name + ")",
 			Codec:       "h264_vaapi",
 			PreInput:    preInput,
 			DecodeArgs:  gpuFrames,
+			GPUFormat:   "vaapi",
 			ScaleFilter: vaapiHWFilter,
 			Group:       full,
 		},
 		{
-			Name:        "Intel/AMD VAAPI low-power, GPU decode, scale and encode (" + name + ")",
+			Name:        "VAAPI low-power (" + name + ")",
 			Codec:       "h264_vaapi",
 			PreInput:    preInput,
 			DecodeArgs:  gpuFrames,
+			GPUFormat:   "vaapi",
 			ScaleFilter: vaapiHWFilter,
 			EncodeArgs:  lowPower,
 			Group:       full,
 		},
 		{
-			Name:        "Intel/AMD VAAPI, GPU decode and encode, CPU scale (" + name + ")",
+			Name:        "VAAPI with CPU scaling (" + name + ")",
 			Codec:       "h264_vaapi",
 			PreInput:    preInput,
 			DecodeArgs:  cpuFrames,
+			GPUFormat:   "vaapi",
 			ScaleFilter: vaapiUploadFilter,
 			Group:       hybrid,
 		},
 		{
-			Name:        "Intel/AMD VAAPI low-power, GPU decode and encode, CPU scale (" + name + ")",
+			Name:        "VAAPI low-power with CPU scaling (" + name + ")",
 			Codec:       "h264_vaapi",
 			PreInput:    preInput,
 			DecodeArgs:  cpuFrames,
+			GPUFormat:   "vaapi",
 			ScaleFilter: vaapiUploadFilter,
 			EncodeArgs:  lowPower,
 			Group:       hybrid,
