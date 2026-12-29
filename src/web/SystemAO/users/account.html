@@ -638,6 +638,7 @@ function handleEmailChange(event) {
     var newEmail = $('#newemail').val();
     $.ajax({
         url:  '../../system/register/email',
+        method: "POST",
         data: { email: newEmail },
         success: function(data) {
             if (data.error !== undefined) {

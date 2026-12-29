@@ -467,7 +467,7 @@ func cnnMaskToken(token string) string {
 // GET  /system/cnn/config
 // POST /system/cnn/config  (endpoint, timeoutSeconds, token, cleartoken)
 func (g *Gateway) HandleCNNConfig(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		cfg := g.getCNNConfig()
 		js, _ := json.Marshal(map[string]interface{}{
 			"endpoint":       cfg.Endpoint,
@@ -483,15 +483,15 @@ func (g *Gateway) HandleCNNConfig(w http.ResponseWriter, r *http.Request) {
 	//clear the configuration.
 	r.ParseForm()
 	cfg := g.getCNNConfig()
-	cfg.Endpoint = strings.TrimSpace(r.Form.Get("endpoint"))
-	if t, err := strconv.Atoi(strings.TrimSpace(r.Form.Get("timeoutSeconds"))); err == nil && t > 0 {
+	cfg.Endpoint = strings.TrimSpace(r.PostForm.Get("endpoint"))
+	if t, err := strconv.Atoi(strings.TrimSpace(r.PostForm.Get("timeoutSeconds"))); err == nil && t > 0 {
 		cfg.TimeoutSeconds = t
 	}
 
 	//Token: only overwrite when a new, non-sentinel value is supplied.
 	if clear, _ := utils.PostBool(r, "cleartoken"); clear {
 		cfg.Token = ""
-	} else if token := r.Form.Get("token"); token != "" && token != cnnTokenMask {
+	} else if token := r.PostForm.Get("token"); token != "" && token != cnnTokenMask {
 		cfg.Token = token
 	}
 
@@ -512,10 +512,10 @@ func (g *Gateway) HandleCNNTest(w http.ResponseWriter, r *http.Request) {
 	endpoint := cfg.Endpoint
 	token := cfg.Token
 	timeoutSeconds := cfg.TimeoutSeconds
-	if ep := strings.TrimSpace(r.FormValue("endpoint")); ep != "" {
+	if ep := strings.TrimSpace(r.PostFormValue("endpoint")); ep != "" {
 		endpoint = ep
 	}
-	if tk := r.FormValue("token"); tk != "" && tk != cnnTokenMask {
+	if tk := r.PostFormValue("token"); tk != "" && tk != cnnTokenMask {
 		token = tk
 	}
 

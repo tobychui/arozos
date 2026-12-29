@@ -79,7 +79,7 @@ field instead, plus `POST_data` with the raw body.
 - All other names are up to the request, so give your own variables a value
   before you read them (`var isAllowed = false;`).
 - A POST made by a page of another website, port or subdomain is refused with
-  403 (`requireOwnOrigin` in `src/origin.go`), because the browser adds the login
+  403 (`origin.RequireOwn` in `mod/security/origin`), because the browser adds the login
   cookie to it. Calls with a token (`/api/ajgi/*`) and serverless endpoints use
   no cookie and may come from anywhere.
 

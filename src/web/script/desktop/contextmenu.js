@@ -653,6 +653,7 @@ function newitemmenu(target, event) {
     requestCSRFToken(function(token){
         $.ajax({
             url: "system/file_system/newItem",
+            method: "POST",
             data: {csrft: token},
             success: function(data){
                 if (Array.isArray(data) && data.length > 0){

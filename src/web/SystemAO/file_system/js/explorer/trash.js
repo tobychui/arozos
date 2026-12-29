@@ -10,7 +10,7 @@
 
         GET  /system/file_system/listTrash      -> [trashedFile]
         POST /system/file_system/restoreTrash   {src}
-        GET  /system/file_system/clearTrash
+        POST /system/file_system/clearTrash
         POST /system/file_system/fileOpr        {opr:"delete"} to purge entries
 
     Part of the ArozOS File Manager. Loaded as a plain script from
@@ -1019,7 +1019,7 @@ function emptyTrashBin(){
     if (trashItems.length == 0){
         return;
     }
-    $.get("../../system/file_system/clearTrash", function(data){
+    $.post("../../system/file_system/clearTrash", function(data){
         if (data !== null && data !== undefined && data.error !== undefined){
             msgbox("red remove", data.error);
         }else{

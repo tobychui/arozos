@@ -8,12 +8,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	console "imuslab.com/arozos/mod/console"
 	fs "imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/info/logger"
+	"imuslab.com/arozos/mod/security/origin"
 )
 
 /*
@@ -119,6 +121,9 @@ func main() {
 	//Parse startup flags and paramters
 	flag.Parse()
 	logger.SetGlobalJSONOutput(*log_format == "json")
+	if err := origin.SetTrusted(strings.Split(*trusted_origins, ",")); err != nil {
+		logger.PrintAndLog("Security", "Some addresses in -trusted_origins cannot be used", err)
+	}
 
 	//Handle version printing
 	if *show_version {

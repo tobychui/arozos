@@ -413,6 +413,7 @@
         $("#ac-enable").prop('disabled', true);
         $.ajax({
             url: "../../../system/arozcast/turn/setEnabled",
+            method: "POST",
             data: { enable: enabled },
             success: function(data) {
                 if (!data || data.error !== undefined) {

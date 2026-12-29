@@ -108,7 +108,7 @@ func (s *Service) handlePreference(w http.ResponseWriter, r *http.Request) {
 	}
 	username := userinfo.Username
 
-	preferenceType, _ := utils.PostPara(r, "preference")
+	preferenceType, _ := utils.FormPara(r, "preference")
 	value, _ := utils.PostPara(r, "value")
 	remove, _ := utils.PostPara(r, "remove")
 

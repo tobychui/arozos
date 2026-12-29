@@ -372,7 +372,7 @@ func ArozcastInit() {
 
 	// Toggle the relay on/off at runtime and persist the preference.
 	adminRouter.HandleFunc("/system/arozcast/turn/setEnabled", func(w http.ResponseWriter, r *http.Request) {
-		enable, err := utils.GetBool(r, "enable")
+		enable, err := utils.PostBool(r, "enable")
 		if err != nil {
 			utils.SendErrorResponse(w, "Missing or invalid enable parameter")
 			return

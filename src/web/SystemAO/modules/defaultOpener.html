@@ -349,9 +349,10 @@
 
             function changeOpener(sel) {
                 var ext = $(sel).data("ext");
-                var newMod = encodeURIComponent($(sel).val());
                 $.ajax({
-                    url: "../../system/modules/getDefault?opr=set&ext=" + ext + "&module=" + newMod,
+                    url: "../../system/modules/getDefault",
+                    method: "POST",
+                    data: {opr: "set", ext: ext, module: $(sel).val()},
                     success: function() {
                         showToast("Default opener updated");
                         setTimeout(loadDefaultOpener, 400);

@@ -84,6 +84,7 @@ document.addEventListener('keydown', function(event) {
                         deleteFilenameList.forEach(file => {
                             $.ajax({
                                 url: "system/desktop/files",
+                                method: "POST",
                                 data: {del: file},
                                 success: function(data){
                                     if (data.error !== undefined){

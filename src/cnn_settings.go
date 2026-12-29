@@ -49,5 +49,5 @@ func CNNInferenceSettingInit() {
 	})
 
 	adminRouter.HandleFunc("/system/cnn/config", AGIGateway.HandleCNNConfig)
-	adminRouter.HandleFunc("/system/cnn/test", AGIGateway.HandleCNNTest)
+	adminRouter.HandlePost("/system/cnn/test", AGIGateway.HandleCNNTest)
 }

@@ -3,6 +3,7 @@ package utils
 import (
 	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -210,6 +211,55 @@ func TestPostPara(t *testing.T) {
 	_, err = PostPara(req, "missing")
 	if err == nil {
 		t.Error("expected error for missing key, got nil")
+	}
+}
+
+// What is in the address of a request does not count as posted
+func TestPostParaIgnoresTheAddress(t *testing.T) {
+	form := "application/x-www-form-urlencoded"
+	var multi strings.Builder
+	parts := multipart.NewWriter(&multi)
+	parts.WriteField("name", "alice")
+	parts.Close()
+
+	tests := []struct {
+		name        string
+		method      string
+		target      string
+		contentType string
+		body        string
+		posted      string
+		either      string
+	}{
+		{"link", http.MethodGet, "/?name=eve", "", "", "", "eve"},
+		{"head", http.MethodHead, "/?name=eve", "", "", "", "eve"},
+		{"form", http.MethodPost, "/", form, "name=alice", "alice", "alice"},
+		{"form with an address", http.MethodPost, "/?name=eve", form, "name=alice", "alice", "alice"},
+		{"form without the value", http.MethodPost, "/?name=eve", form, "other=1", "", "eve"},
+		{"upload", http.MethodPost, "/?name=eve", parts.FormDataContentType(), multi.String(), "alice", "alice"},
+		{"nothing", http.MethodGet, "/", "", "", "", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			r := httptest.NewRequest(test.method, test.target, strings.NewReader(test.body))
+			if test.contentType != "" {
+				r.Header.Set("Content-Type", test.contentType)
+			}
+			if test.name == "upload" {
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, got := range map[string]func(*http.Request, string) (string, error){"PostPara": PostPara, "FormPara": FormPara} {
+				want := test.posted
+				if name == "FormPara" {
+					want = test.either
+				}
+				if value, err := got(r, "name"); value != want || (err == nil) != (want != "") {
+					t.Errorf("%s = %q, %v, want %q", name, value, err, want)
+				}
+			}
+		})
 	}
 }
 

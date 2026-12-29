@@ -3299,6 +3299,7 @@
                 requestCSRFToken(function(token){
                     $.ajax({
                         url: "../../system/file_system/newItem",
+                        method: "POST",
                         data: {type: "folder", src: currentDir, filename: folderName, csrft: token},
                         success: function(data){
                             if (data.error !== undefined){

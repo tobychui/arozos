@@ -60,7 +60,7 @@ func (d *Discoverer) HandleScanRecord(w http.ResponseWriter, r *http.Request) {
 
 // Send wake on land to target
 func (d *Discoverer) HandleWakeOnLan(w http.ResponseWriter, r *http.Request) {
-	mac, err := utils.GetPara(r, "mac")
+	mac, err := utils.PostPara(r, "mac")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid mac address")
 		return

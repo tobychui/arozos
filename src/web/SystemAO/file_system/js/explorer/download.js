@@ -163,7 +163,7 @@ function followZipDownloadTask(taskUUID, oprid, vzipPath, zipFilename){
     registerUploadTransfer(taskUUID, {
         abort: function(){
             clearInterval(timer);
-            $.get("../../system/file_system/ongoing", {flag: "cancel", oprid: oprid});
+            $.post("../../system/file_system/ongoing", {flag: "cancel", oprid: oprid});
         }
     });
 }

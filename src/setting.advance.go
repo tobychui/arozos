@@ -46,8 +46,8 @@ func AdvanceSettingInit() {
 	autoLoginHandler := autologin.NewAutoLoginHandler(userHandler)
 
 	adminRouter.HandleFunc("/system/autologin/list", autoLoginHandler.HandleUserTokensListing)
-	adminRouter.HandleFunc("/system/autologin/create", autoLoginHandler.HandleUserTokenCreation)
-	adminRouter.HandleFunc("/system/autologin/delete", autoLoginHandler.HandleUserTokenRemoval)
+	adminRouter.HandlePost("/system/autologin/create", autoLoginHandler.HandleUserTokenCreation)
+	adminRouter.HandlePost("/system/autologin/delete", autoLoginHandler.HandleUserTokenRemoval)
 
 	/*
 		Advance Disk Management Interface

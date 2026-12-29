@@ -78,7 +78,7 @@
     initSMBActivationStatusOnThisUser();
 
     function disableAccountForThisUser(){
-        $.get("/system/storage/samba/deactivate", function(data){
+        $.post("/system/storage/samba/deactivate", function(data){
             if (data.error != undefined){
                 msgbox(data.error, false, 6000);
             }else{

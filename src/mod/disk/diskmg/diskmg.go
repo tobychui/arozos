@@ -193,7 +193,7 @@ func HandleView(w http.ResponseWriter, r *http.Request) {
 Mounting a given partition or devices
 Manual translated from mountTool.php
 
-Require GET parameter: dev / format / mnt
+Require POST parameter: dev / format / mnt
 */
 func HandleMount(w http.ResponseWriter, r *http.Request, fsHandlers []*fs.FileSystemHandler) {
 	if runtime.GOOS == "darwin" {
@@ -201,13 +201,13 @@ func HandleMount(w http.ResponseWriter, r *http.Request, fsHandlers []*fs.FileSy
 		return
 	}
 	if runtime.GOOS == "linux" {
-		targetDev, _ := utils.GetPara(r, "dev")
-		format, err := utils.GetPara(r, "format")
+		targetDev, _ := utils.PostPara(r, "dev")
+		format, err := utils.PostPara(r, "format")
 		if err != nil {
 			utils.SendErrorResponse(w, "format not defined")
 			return
 		}
-		mountPt, err := utils.GetPara(r, "mnt")
+		mountPt, err := utils.PostPara(r, "mnt")
 		if err != nil {
 			utils.SendErrorResponse(w, "Mount Point not defined")
 			return
@@ -243,7 +243,7 @@ func HandleMount(w http.ResponseWriter, r *http.Request, fsHandlers []*fs.FileSy
 		}
 
 		//Check if action is mount or umount
-		umount, _ := utils.GetPara(r, "umount")
+		umount, _ := utils.PostPara(r, "umount")
 		if umount == "true" {
 			//Unmount the given mountpoint
 			output, err := Unmount(safeMountPoint, fsHandlers)

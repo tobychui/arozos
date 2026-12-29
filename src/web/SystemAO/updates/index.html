@@ -916,7 +916,7 @@
         useVendorUpdate = true;
         hideAllStatusIncPending();
         $("#checking").slideDown("fast");
-        $.get("/system/update/checksize?webpack=" + vendorUpdateWebpackURL + "&binary=" + vendorUpdateBinaryURL, function(data) {
+        $.post("/system/update/checksize", {webpack: vendorUpdateWebpackURL, binary: vendorUpdateBinaryURL}, function(data) {
             if (data.error != undefined) {
                 cancelUpdateStatus();
                 ssAlert("Update failed: " + data.error);
@@ -937,7 +937,7 @@
         useVendorUpdate = false;
         hideAllStatusIncPending();
         $("#checking").slideDown("fast");
-        $.get("/system/update/checksize?webpack=" + pack + "&binary=" + bin, function(data) {
+        $.post("/system/update/checksize", {webpack: pack, binary: bin}, function(data) {
             if (data.error != undefined) {
                 cancelUpdateStatus();
                 ssAlert("Update failed: " + data.error);
@@ -968,7 +968,7 @@
         $("#downloading").slideDown("fast");
 
         var wsroot  = ao_module_utils.getWebSocketEndpoint();
-        var wsurl   = wsroot + "/system/update/download?webpack=" + pack + "&binary=" + bin + "&checksum=" + checksum + "&ws=true";
+        var wsurl   = wsroot + "/system/update/download?webpack=" + encodeURIComponent(pack) + "&binary=" + encodeURIComponent(bin) + "&checksum=" + encodeURIComponent(checksum) + "&ws=true";
         var isFailed = false;
 
         var socket = new WebSocket(wsurl);
@@ -1016,7 +1016,7 @@
         $("#downloadProgressBar").css("width", "50%");
         $("#downloading .dl-pct").text("…");
         $(".updateBtn").addClass("disabled");
-        $.get("../../system/update/download?webpack=" + pack + "&binary=" + bin + "&checksum=" + checksum, function(data) {
+        $.post("../../system/update/download", {webpack: pack, binary: bin, checksum: checksum}, function(data) {
             if (data.error !== undefined) {
                 hideAllStatusIncPending();
                 $("#failed").slideDown("fast");

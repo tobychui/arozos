@@ -668,6 +668,7 @@
         $(btn).addClass("loading");
         $.ajax({
             url: "../../system/auth/groupdel",
+            method: "POST",
             data: { group: deletePendingGroup, exact: $("#mustbeonegroup")[0].checked },
             success: function() {
                 ulHideModal('deleteConfirmDialog');
@@ -680,6 +681,7 @@
     function confirmImportUsers() {
         $.ajax({
             url: "../../system/auth/csvimport",
+            method: "POST",
             data: { csv: importPendingData },
             success: function(data) {
                 ulHideModal('confirmImport');

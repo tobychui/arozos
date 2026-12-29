@@ -7,6 +7,7 @@ import (
 
 	auth "imuslab.com/arozos/mod/auth"
 	prout "imuslab.com/arozos/mod/prouter"
+	"imuslab.com/arozos/mod/security/origin"
 	"imuslab.com/arozos/mod/utils"
 )
 
@@ -50,7 +51,7 @@ func AuthInit() {
 	//Register the API endpoints for the authentication UI
 	http.HandleFunc("/system/auth/login", authAgent.HandleLogin)
 	http.HandleFunc("/system/auth/logout", authAgent.HandleLogout)
-	http.HandleFunc("/system/auth/register", authAgent.HandleRegister)
+	http.HandleFunc("/system/auth/register", origin.Guard(authAgent.HandleRegister))
 	http.HandleFunc("/system/auth/checkLogin", authAgent.CheckLogin)
 	http.HandleFunc("/api/auth/login", authAgent.HandleAutologinTokenLogin)
 

@@ -374,9 +374,9 @@ func FileServerInit() {
 
 	//Register Endpoints
 	//WebDAV
-	http.HandleFunc("/system/network/webdav/list", WebDAVManager.HandleConnectionList)
+	router.HandleFunc("/system/network/webdav/list", WebDAVManager.HandleConnectionList)
 	router.HandleFunc("/system/network/webdav/edit", WebDAVManager.HandlePermissionEdit)
-	router.HandleFunc("/system/network/webdav/clear", WebDAVManager.HandleClearAllPending)
+	router.HandlePost("/system/network/webdav/clear", WebDAVManager.HandleClearAllPending)
 	router.HandleFunc("/system/network/webdav/status", WebDAVManager.HandleStatusChange)
 
 	//SFTP
@@ -413,7 +413,7 @@ func FileServerInit() {
 			password, _ := utils.PostPara(r, "password")
 			SambaShareManager.ActivateUserAccount(w, r, password)
 		})
-		adminRouter.HandleFunc("/system/storage/samba/deactivate", SambaShareManager.DeactiveUserAccount)
+		adminRouter.HandlePost("/system/storage/samba/deactivate", SambaShareManager.DeactiveUserAccount)
 		adminRouter.HandleFunc("/system/storage/samba/myshare", SambaShareManager.HandleUserSmbStatusList)
 		//adminRouter.HandleFunc("/system/storage/samba/myshare/delete", SambaShareManager.DelUserSambaShare)
 		adminRouter.HandleFunc("/system/storage/samba/status", SambaShareManager.SmbdStates)

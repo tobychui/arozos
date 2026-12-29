@@ -165,6 +165,7 @@
         var $btn = $(this).prop('disabled', true);
         $.ajax({
             url: '../../system/modules/reload',
+            method: "POST",
             success: function () {
                 $btn.prop('disabled', false);
                 loadModules();

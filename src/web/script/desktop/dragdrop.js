@@ -554,6 +554,7 @@ function recycleDroppedFiles(filepaths){
                     let filename = fpath.split("/").pop();
                     $.ajax({
                         url: "system/desktop/files",
+                        method: "POST",
                         data: {del: filename},
                         success: function(){
                             refresh(undefined, true);
@@ -583,6 +584,7 @@ function moveSourceFilesToTarget(sourceList, target, opr="move"){
         let filename = file.split("/").pop();
         $.ajax({
             url: "system/desktop/files",
+            method: "POST",
             data: {del: filename},
             success: function(data){
                 if (data.error !== undefined){

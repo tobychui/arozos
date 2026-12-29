@@ -104,11 +104,9 @@ ffmpeg helpers, SQLite, WebSockets, an LLM/`aimodel` chat library, and more).
   ([`src/mod/agi/agi.request.go`](src/mod/agi/agi.request.go)); a new global
   that only some scripts get belongs in `reservedGlobals`, here and in the
   playground's `engine.go`. POSTs of other origins, which include other ports
-  and subdomains of the same host, are refused by `requireOwnOrigin`
-  ([`src/origin.go`](src/origin.go), rules in
-  [`src/mod/security/origin/`](src/mod/security/origin/)). An endpoint that
-  acts with the login cookie and is not behind it can be called by any
-  container app next to ArozOS.
+  and subdomains of the same host, are refused by `origin.RequireOwn`
+  ([`src/mod/security/origin/`](src/mod/security/origin/)), as they are on
+  every endpoint of the permission router (rule 4).
 - **Running scripts and ending them:** every VM is registered while it runs
   ([`agi.vm_registry.go`](src/mod/agi/agi.vm_registry.go)): `ListRuntimes`
   and `StopRuntime` serve the Task Manager and the AGI Runtimes settings page.
@@ -1052,8 +1050,20 @@ router := prout.NewModuleRouter(prout.RouterOption{
         utils.SendErrorResponse(w, "Permission Denied")
     },
 })
-router.HandleFunc("/system/yourmodule/action", yourHandler)
+router.HandleFunc("/system/yourmodule/list", yourListHandler)
+router.HandlePost("/system/yourmodule/action", yourHandler) // changes something
 ```
+
+The login cookie also comes with a link on another website and with a form of
+another port or subdomain, such as a container app next to ArozOS. The router
+refuses the forms and WebSockets of others, but a link is a GET like any other:
+
+- **An endpoint that changes something is registered with `HandlePost`**, or
+  reads what it changes with `utils.PostPara` / `PostBool` / `PostInt`, which
+  read the body only, never the address.
+- `utils.FormPara` takes a value from the body or the address. Use it only in
+  handlers that look something up.
+- A raw endpoint that acts with the login cookie is wrapped in `origin.Guard`.
 
 Use raw `http.HandleFunc` **only** for deliberately public endpoints (e.g. the
 `/public/...` registration pages) and treat all request input as untrusted —

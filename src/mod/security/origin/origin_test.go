@@ -30,6 +30,15 @@ func TestCheck(t *testing.T) {
 		{"a page without an origin", "POST", map[string]string{"Origin": "null"}, false},
 		{"other methods", "PUT", map[string]string{"Origin": "http://evil.example"}, false},
 
+		{"own WebSocket", "GET", map[string]string{"Upgrade": "websocket", "Origin": "http://nas:8080"}, true},
+		{"own WebSocket, told by the browser", "GET", map[string]string{"Upgrade": "websocket", "Sec-Fetch-Site": "same-origin", "Origin": "https://cloud.example"}, true},
+		{"own WebSocket seen as another scheme", "GET", map[string]string{"Upgrade": "websocket", "Sec-Fetch-Site": "cross-site", "Origin": "http://nas:8080"}, true},
+		{"own WebSocket behind a proxy", "GET", map[string]string{"Upgrade": "websocket", "Origin": "https://cloud.example", "X-Forwarded-Host": "cloud.example"}, true},
+		{"WebSocket of a program", "GET", map[string]string{"Upgrade": "websocket"}, true},
+		{"WebSocket of another port", "GET", map[string]string{"Upgrade": "WebSocket", "Origin": "http://nas:9000"}, false},
+		{"WebSocket of another website", "GET", map[string]string{"Upgrade": "websocket", "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}, false},
+		{"WebSocket of a trusted address", "GET", map[string]string{"Upgrade": "websocket", "Origin": "http://proxy.example.com"}, true},
+
 		{"behind a proxy", "POST", map[string]string{"Origin": "http://cloud.example", "X-Forwarded-Host": "cloud.example"}, true},
 		{"behind two proxies", "POST", map[string]string{"Origin": "http://cloud.example", "X-Forwarded-Host": "Cloud.example, inner:80"}, true},
 		{"another website behind a proxy", "POST", map[string]string{"Origin": "http://evil.example", "X-Forwarded-Host": "cloud.example"}, false},
@@ -48,6 +57,9 @@ func TestCheck(t *testing.T) {
 				r.Header.Set(name, value)
 			}
 			err := c.Check(r)
+			if r.Method != test.method || r.Header.Get("Sec-Fetch-Site") != test.headers["Sec-Fetch-Site"] {
+				t.Error("the request was changed")
+			}
 			if test.allowed && err != nil {
 				t.Errorf("refused: %v", err)
 			}
@@ -68,6 +80,31 @@ func TestNewCheckerReportsBadAddresses(t *testing.T) {
 		r.Header.Set("Origin", "http://good.example")
 		if c.Check(r) != nil {
 			t.Errorf("the address after %q is not trusted", address)
+		}
+	}
+}
+
+func TestGuard(t *testing.T) {
+	t.Cleanup(func() { SetTrusted(nil) })
+	if err := SetTrusted([]string{"http://proxy.example.com", "not an origin"}); err == nil {
+		t.Error("an address that cannot be used was not reported")
+	}
+	handler := Guard(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusAccepted) })
+	for from, want := range map[string]int{
+		"":                         http.StatusAccepted,
+		"http://nas:8080":          http.StatusAccepted,
+		"http://proxy.example.com": http.StatusAccepted,
+		"http://nas:9000":          http.StatusForbidden,
+	} {
+		r := httptest.NewRequest("POST", "/system/auth/register", http.NoBody)
+		r.Host = "nas:8080"
+		if from != "" {
+			r.Header.Set("Origin", from)
+		}
+		w := httptest.NewRecorder()
+		handler(w, r)
+		if w.Code != want {
+			t.Errorf("a page of %q got %d, want %d", from, w.Code, want)
 		}
 	}
 }

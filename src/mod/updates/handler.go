@@ -68,25 +68,33 @@ func HandleUpdateCheckSize(w http.ResponseWriter, r *http.Request) {
 }
 
 func HandleUpdateDownloadRequest(w http.ResponseWriter, r *http.Request) {
-	webpack, err := utils.GetPara(r, "webpack")
+	//A WebSocket has its values in the address, and its origin was checked by
+	//the router. Any other request has to be a POST, or a link could install
+	//the binary it names.
+	requireWebsocket, _ := utils.GetPara(r, "ws")
+	readPara := utils.PostPara
+	if requireWebsocket == "true" {
+		readPara = utils.GetPara
+	}
+
+	webpack, err := readPara(r, "webpack")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid or empty webpack download URL")
 		return
 	}
 
-	binary, err := utils.GetPara(r, "binary")
+	binary, err := readPara(r, "binary")
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid or empty binary download URL")
 		return
 	}
 
-	checksum, err := utils.PostPara(r, "checksum")
+	checksum, err := readPara(r, "checksum")
 	if err != nil {
 		checksum = ""
 	}
 
 	//Update the connection to websocket
-	requireWebsocket, _ := utils.GetPara(r, "ws")
 	if requireWebsocket == "true" {
 		//Upgrade to websocket
 		var upgrader = websocket.Upgrader{}

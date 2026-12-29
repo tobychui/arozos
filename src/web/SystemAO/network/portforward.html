@@ -81,6 +81,7 @@
             //Create port forward rule
             $.ajax({
                 url: "../../system/network/portforward",
+                method: "POST",
                 data: {opr: "add", port: portNumber, name: polyname},
                 success: function(data){
                     if (data.error !== undefined){
@@ -171,6 +172,7 @@
                 ports.forEach(port => {
                     $.ajax({
                     url: "../../system/network/portforward",
+                    method: "POST",
                     data: {opr: "remove", port: port},
                     success: function(data){
                             if (data.error !== undefined){
@@ -192,6 +194,7 @@
             ssConfirm({ text: "Confirm Removing forward to: " + port + "?", danger: true }, function () {
                 $.ajax({
                 url: "../../system/network/portforward",
+                method: "POST",
                 data: {opr: "remove", port: port},
                 success: function(data){
                         if (data.error !== undefined){

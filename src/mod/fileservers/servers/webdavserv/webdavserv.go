@@ -55,7 +55,7 @@ func (m *Manager) HandleStatusChange(w http.ResponseWriter, r *http.Request) {
 	userinfo, _ := m.option.UserHandler.GetUserInfoFromRequest(w, r)
 	isAdmin := userinfo.IsAdmin()
 
-	set, _ := utils.GetPara(r, "set")
+	set, _ := utils.PostPara(r, "set")
 	if set == "" {
 		//Return the current status
 		results := []bool{m.WebDavHandler.Enabled, isAdmin}

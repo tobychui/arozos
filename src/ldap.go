@@ -38,7 +38,7 @@ func ldapInit() {
 	adminRouter.HandleFunc("/system/auth/ldap/config/read", ldapHandler.ReadConfig)
 	adminRouter.HandleFunc("/system/auth/ldap/config/write", ldapHandler.WriteConfig)
 	adminRouter.HandleFunc("/system/auth/ldap/config/testConnection", ldapHandler.TestConnection)
-	adminRouter.HandleFunc("/system/auth/ldap/config/syncorizeUser", ldapHandler.SynchronizeUser)
+	adminRouter.HandlePost("/system/auth/ldap/config/syncorizeUser", ldapHandler.SynchronizeUser)
 
 	//login interface and login handler
 	http.HandleFunc("/system/auth/ldap/login", ldapHandler.HandleLogin)

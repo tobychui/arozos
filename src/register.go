@@ -86,7 +86,7 @@ func RegisterSystemInit() {
 	adminrouter.HandleFunc("/system/register/listUserEmails", register_handleEmailListing)
 
 	//Clear User record that has no longer use this service
-	adminrouter.HandleFunc("/system/register/cleanUserRegisterInfo", register_handleRegisterCleaning)
+	adminrouter.HandlePost("/system/register/cleanUserRegisterInfo", register_handleRegisterCleaning)
 }
 
 func register_handleRegisterCleaning(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +124,7 @@ func register_handleEmailListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func register_handleSetDefaultGroup(w http.ResponseWriter, r *http.Request) {
-	getDefaultGroup, _ := utils.PostPara(r, "get")
+	getDefaultGroup, _ := utils.FormPara(r, "get")
 	if getDefaultGroup == "true" {
 		jsonString, _ := json.Marshal(registerHandler.DefaultUserGroup)
 		utils.SendJSONResponse(w, string(jsonString))

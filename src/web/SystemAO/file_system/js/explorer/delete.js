@@ -167,7 +167,7 @@ function trashFullClearAndRecycle(){
     if (retryList.length == 0){
         return;
     }
-    $.get("../../system/file_system/clearTrash", function(data){
+    $.post("../../system/file_system/clearTrash", function(data){
         if (data !== null && data !== undefined && data.error !== undefined){
             msgbox("red remove", data.error);
             return;

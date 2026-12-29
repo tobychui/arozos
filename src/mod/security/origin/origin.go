@@ -14,6 +14,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
+	"time"
+
+	"imuslab.com/arozos/mod/info/logger"
 )
 
 // ErrForeign is returned for a request that a page of another origin made.
@@ -69,8 +73,12 @@ func normalize(address string) (string, error) {
 
 // Check returns ErrForeign when a page of another origin made the request.
 // GET, HEAD and OPTIONS pass, as links from elsewhere have to work, and so do
-// requests of programs that are not browsers.
+// requests of programs that are not browsers. Opening a WebSocket is a GET that
+// links cannot make, so that is checked too.
 func (c *Checker) Check(r *http.Request) error {
+	if isWebSocket(r) {
+		r = asPost(r)
+	}
 	if c.protection.Check(r) == nil {
 		return nil
 	}
@@ -87,4 +95,74 @@ func (c *Checker) Check(r *http.Request) error {
 		}
 	}
 	return ErrForeign
+}
+
+func isWebSocket(r *http.Request) bool {
+	return strings.Contains(strings.ToLower(r.Header.Get("Upgrade")), "websocket")
+}
+
+// asPost returns the handshake of a WebSocket as a request that needs a check.
+// Browsers always send the Origin with it. What they say in Sec-Fetch-Site
+// compares ws:// with http:// in some versions, so only a yes is kept.
+func asPost(r *http.Request) *http.Request {
+	r = r.WithContext(r.Context())
+	r.Method = http.MethodPost
+	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+		r.Header = r.Header.Clone()
+		r.Header.Del("Sec-Fetch-Site")
+	}
+	return r
+}
+
+/*
+	The rules of this server
+
+	The permission router and the few endpoints outside of it share one Checker.
+	Until SetTrusted is called it only knows the server's own origin.
+*/
+
+var (
+	shared   atomic.Pointer[Checker]
+	lastNote atomic.Int64
+)
+
+// Seconds between two notes in the system log, as anybody can cause them
+const noteInterval = 5
+
+func init() {
+	checker, _ := NewChecker(nil)
+	shared.Store(checker)
+}
+
+// SetTrusted sets the origins that are allowed besides the server's own. The
+// ones it cannot use are left out and reported in the error.
+func SetTrusted(addresses []string) error {
+	checker, err := NewChecker(addresses)
+	shared.Store(checker)
+	return err
+}
+
+// RequireOwn answers 403 and returns false when a page of another website made
+// the request.
+func RequireOwn(w http.ResponseWriter, r *http.Request) bool {
+	err := shared.Load().Check(r)
+	if err == nil {
+		return true
+	}
+	now, last := time.Now().Unix(), lastNote.Load()
+	if now-last >= noteInterval && lastNote.CompareAndSwap(last, now) {
+		logger.PrintAndLog("Security", fmt.Sprintf("Refused a request to %.80q made by a page of %.80q while the server is reached as %.80q. If that page is ArozOS behind a reverse proxy, let the proxy pass the Host header or start ArozOS with -trusted_origins", r.URL.Path, r.Header.Get("Origin"), r.Host), err)
+	}
+	http.Error(w, "403 Forbidden: "+err.Error(), http.StatusForbidden)
+	return false
+}
+
+// Guard puts RequireOwn in front of an endpoint that is not registered through
+// the permission router, which does this by itself.
+func Guard(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if RequireOwn(w, r) {
+			handler(w, r)
+		}
+	}
 }

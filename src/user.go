@@ -25,6 +25,7 @@ import (
 	auth "imuslab.com/arozos/mod/auth"
 	module "imuslab.com/arozos/mod/modules"
 	prout "imuslab.com/arozos/mod/prouter"
+	"imuslab.com/arozos/mod/security/origin"
 	user "imuslab.com/arozos/mod/user"
 	"imuslab.com/arozos/mod/utils"
 )
@@ -68,9 +69,9 @@ func UserSystemInit() {
 	http.HandleFunc("/system/users/list", user_handleList)
 
 	//Everyone logged in should have permission to view their profile and change their password
-	http.HandleFunc("/system/users/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/system/users/userinfo", origin.Guard(func(w http.ResponseWriter, r *http.Request) {
 		authAgent.HandleCheckAuth(w, r, user_handleUserInfo)
-	})
+	}))
 
 	//Interface info should be able to view by everyone logged in
 	http.HandleFunc("/system/users/interfaceinfo", func(w http.ResponseWriter, r *http.Request) {

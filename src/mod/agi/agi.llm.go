@@ -825,7 +825,7 @@ func (g *Gateway) recordLLMUsage(model string, promptTokens int64, completionTok
 // GET  /system/aimodel/config
 // POST /system/aimodel/config  (endpoint, defaultModel, currency, apikey, clearkey)
 func (g *Gateway) HandleAIModelConfig(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		cfg := g.getLLMConfig()
 		js, _ := json.Marshal(map[string]interface{}{
 			"endpoint":     cfg.Endpoint,
@@ -843,22 +843,22 @@ func (g *Gateway) HandleAIModelConfig(w http.ResponseWriter, r *http.Request) {
 	//endpoint / defaultModel (e.g. when intentionally clearing a field).
 	r.ParseForm()
 	cfg := g.getLLMConfig()
-	cfg.Endpoint = strings.TrimSpace(r.Form.Get("endpoint"))
-	cfg.DefaultModel = strings.TrimSpace(r.Form.Get("defaultModel"))
-	if format := strings.TrimSpace(r.Form.Get("apiFormat")); llm.ValidFormat(format) {
+	cfg.Endpoint = strings.TrimSpace(r.PostForm.Get("endpoint"))
+	cfg.DefaultModel = strings.TrimSpace(r.PostForm.Get("defaultModel"))
+	if format := strings.TrimSpace(r.PostForm.Get("apiFormat")); llm.ValidFormat(format) {
 		cfg.APIFormat = format
 	}
 	if cfg.APIFormat == "" {
 		cfg.APIFormat = "openai"
 	}
-	if currency := strings.TrimSpace(r.Form.Get("currency")); currency != "" {
+	if currency := strings.TrimSpace(r.PostForm.Get("currency")); currency != "" {
 		cfg.Currency = currency
 	}
 
 	//API key: only overwrite when a new, non-sentinel value is supplied.
 	if clear, _ := utils.PostBool(r, "clearkey"); clear {
 		cfg.APIKey = ""
-	} else if apikey := r.Form.Get("apikey"); apikey != "" && apikey != llmKeyMask {
+	} else if apikey := r.PostForm.Get("apikey"); apikey != "" && apikey != llmKeyMask {
 		cfg.APIKey = apikey
 	}
 
@@ -874,7 +874,7 @@ func (g *Gateway) HandleAIModelConfig(w http.ResponseWriter, r *http.Request) {
 // GET  /system/aimodel/pricing
 // POST /system/aimodel/pricing  (pricing = JSON of {model:{inputPrice,outputPrice}})
 func (g *Gateway) HandleAIModelPricing(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		js, _ := json.Marshal(g.getLLMPricing())
 		utils.SendJSONResponse(w, string(js))
 		return
@@ -932,15 +932,15 @@ func (g *Gateway) HandleAIModelTest(w http.ResponseWriter, r *http.Request) {
 	endpoint := cfg.Endpoint
 	apikey := cfg.APIKey
 	format := cfg.APIFormat
-	if ep := strings.TrimSpace(r.FormValue("endpoint")); ep != "" {
+	if ep := strings.TrimSpace(r.PostFormValue("endpoint")); ep != "" {
 		endpoint = ep
 	}
-	if k := r.FormValue("apikey"); k != "" && k != llmKeyMask {
+	if k := r.PostFormValue("apikey"); k != "" && k != llmKeyMask {
 		apikey = k
 	} else if clear, _ := utils.PostBool(r, "clearkey"); clear {
 		apikey = "" //it belongs to another server
 	}
-	if f := strings.TrimSpace(r.FormValue("apiFormat")); llm.ValidFormat(f) {
+	if f := strings.TrimSpace(r.PostFormValue("apiFormat")); llm.ValidFormat(f) {
 		format = f
 	}
 
@@ -968,7 +968,7 @@ func (g *Gateway) HandleAIModelTest(w http.ResponseWriter, r *http.Request) {
 // GET  /system/aimodel/quota
 // POST /system/aimodel/quota  (enabled, maxTokens, maxCost, period)
 func (g *Gateway) HandleAIModelQuota(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		q := g.getLLMQuota()
 		usedTokens, usedCost := g.llmCurrentWindowUsage()
 		js, _ := json.Marshal(map[string]interface{}{
@@ -989,14 +989,14 @@ func (g *Gateway) HandleAIModelQuota(w http.ResponseWriter, r *http.Request) {
 	q.Enabled, _ = utils.PostBool(r, "enabled")
 
 	q.MaxTokens = 0
-	if n, err := strconv.ParseInt(strings.TrimSpace(r.Form.Get("maxTokens")), 10, 64); err == nil && n >= 0 {
+	if n, err := strconv.ParseInt(strings.TrimSpace(r.PostForm.Get("maxTokens")), 10, 64); err == nil && n >= 0 {
 		q.MaxTokens = n
 	}
 	q.MaxCost = 0
-	if f, err := strconv.ParseFloat(strings.TrimSpace(r.Form.Get("maxCost")), 64); err == nil && f >= 0 {
+	if f, err := strconv.ParseFloat(strings.TrimSpace(r.PostForm.Get("maxCost")), 64); err == nil && f >= 0 {
 		q.MaxCost = f
 	}
-	if p := strings.TrimSpace(r.Form.Get("period")); p == "total" || p == "daily" || p == "monthly" {
+	if p := strings.TrimSpace(r.PostForm.Get("period")); p == "total" || p == "daily" || p == "monthly" {
 		q.Period = p
 	}
 

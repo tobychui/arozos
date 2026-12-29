@@ -3,6 +3,7 @@ package autologin
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,6 +67,28 @@ func newTestHandler(t *testing.T) (*AutoLoginHandler, *auth.AuthAgent) {
 	return NewAutoLoginHandler(uh), authAgent
 }
 
+// postRequest makes a request with a form of name, value pairs
+func postRequest(action string, pairs ...string) *http.Request {
+	form := url.Values{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		form.Set(pairs[i], pairs[i+1])
+	}
+	r := httptest.NewRequest(http.MethodPost, "/autologin/"+action, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return r
+}
+
+// A link must not make or remove a token
+func TestTokensAreNotChangedByALink(t *testing.T) {
+	h, authAgent := newTestHandler(t)
+	token := authAgent.NewAutologinToken("testuser")
+	h.HandleUserTokenCreation(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/autologin/create?username=testuser", nil))
+	h.HandleUserTokenRemoval(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/autologin/delete?token="+token, nil))
+	if got := authAgent.GetTokensFromUsername("testuser"); len(got) != 1 || got[0].Token != token {
+		t.Errorf("the tokens are now %v", got)
+	}
+}
+
 // TestNewAutoLoginHandler verifies the constructor stores the (nil) handler
 // without panicking.
 func TestNewAutoLoginHandler(t *testing.T) {
@@ -107,7 +130,7 @@ func TestHandleUserTokensListingMissingParam(t *testing.T) {
 func TestHandleUserTokenCreationMissingParam(t *testing.T) {
 	h := NewAutoLoginHandler(nil)
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/create", nil)
+	req := postRequest("create")
 	rr := httptest.NewRecorder()
 
 	h.HandleUserTokenCreation(rr, req)
@@ -126,7 +149,7 @@ func TestHandleUserTokenCreationMissingParam(t *testing.T) {
 func TestHandleUserTokenRemovalMissingParam(t *testing.T) {
 	h := NewAutoLoginHandler(nil)
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/remove", nil)
+	req := postRequest("remove")
 	rr := httptest.NewRecorder()
 
 	h.HandleUserTokenRemoval(rr, req)
@@ -178,7 +201,7 @@ func TestHandleUserTokensListing_Success(t *testing.T) {
 func TestHandleUserTokenCreation_UserNotExists(t *testing.T) {
 	h, _ := newTestHandler(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/create?username=nosuchuser", nil)
+	req := postRequest("create", "username", "nosuchuser")
 	rr := httptest.NewRecorder()
 	h.HandleUserTokenCreation(rr, req)
 
@@ -195,7 +218,7 @@ func TestHandleUserTokenCreation_UserNotExists(t *testing.T) {
 func TestHandleUserTokenCreation_Success(t *testing.T) {
 	h, _ := newTestHandler(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/create?username=testuser", nil)
+	req := postRequest("create", "username", "testuser")
 	rr := httptest.NewRecorder()
 	h.HandleUserTokenCreation(rr, req)
 
@@ -219,7 +242,7 @@ func TestHandleUserTokenRemoval_WithToken(t *testing.T) {
 	// First create a token so we have one to remove.
 	token := authAgent.NewAutologinToken("testuser")
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/remove?token="+token, nil)
+	req := postRequest("remove", "token", token)
 	rr := httptest.NewRecorder()
 	h.HandleUserTokenRemoval(rr, req)
 
@@ -233,7 +256,7 @@ func TestHandleUserTokenRemoval_WithToken(t *testing.T) {
 func TestHandleUserTokenRemoval_NonExistentToken(t *testing.T) {
 	h, _ := newTestHandler(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/autologin/remove?token=nonexistenttoken123", nil)
+	req := postRequest("remove", "token", "nonexistenttoken123")
 	rr := httptest.NewRecorder()
 	h.HandleUserTokenRemoval(rr, req)
 

@@ -8,6 +8,7 @@ import (
 
 	module "imuslab.com/arozos/mod/modules"
 	prout "imuslab.com/arozos/mod/prouter"
+	"imuslab.com/arozos/mod/security/origin"
 	"imuslab.com/arozos/mod/utils"
 )
 
@@ -32,9 +33,9 @@ func ModuleServiceInit() {
 	http.HandleFunc("/system/modules/list", func(w http.ResponseWriter, r *http.Request) {
 		authAgent.HandleCheckAuth(w, r, moduleHandler.ListLoadedModules)
 	})
-	http.HandleFunc("/system/modules/getDefault", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/system/modules/getDefault", origin.Guard(func(w http.ResponseWriter, r *http.Request) {
 		authAgent.HandleCheckAuth(w, r, moduleHandler.HandleDefaultLauncher)
-	})
+	}))
 	http.HandleFunc("/system/modules/getLaunchPara", func(w http.ResponseWriter, r *http.Request) {
 		authAgent.HandleCheckAuth(w, r, moduleHandler.GetLaunchParameter)
 	})
@@ -42,7 +43,7 @@ func ModuleServiceInit() {
 		authAgent.HandleCheckAuth(w, r, moduleHandler.HandleGetExtIcons)
 	})
 
-	adminRouter.HandleFunc("/system/modules/reload", func(w http.ResponseWriter, r *http.Request) {
+	adminRouter.HandlePost("/system/modules/reload", func(w http.ResponseWriter, r *http.Request) {
 		moduleHandler.ReloadAllModules(AGIGateway)
 		utils.SendOK(w)
 	})
@@ -51,7 +52,7 @@ func ModuleServiceInit() {
 	adminRouter.HandleFunc("/system/modules/setEnabled", moduleHandler.HandleSetModuleEnabled)
 
 	//Handle module installer. Require admin
-	http.HandleFunc("/system/modules/installViaZip", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/system/modules/installViaZip", origin.Guard(func(w http.ResponseWriter, r *http.Request) {
 		//Check if the user is admin
 		userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
 		if err != nil {
@@ -89,10 +90,10 @@ func ModuleServiceInit() {
 			utils.SendErrorResponse(w, "Permission Denied")
 		}
 
-	})
+	}))
 
 	// Handle direct zip file upload for module installation (admin only)
-	http.HandleFunc("/system/modules/uploadAndInstall", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/system/modules/uploadAndInstall", origin.Guard(func(w http.ResponseWriter, r *http.Request) {
 		userinfo, err := userHandler.GetUserInfoFromRequest(w, r)
 		if err != nil {
 			utils.SendErrorResponse(w, "User not logged in")
@@ -103,7 +104,7 @@ func ModuleServiceInit() {
 			return
 		}
 		moduleHandler.HandleUploadAndInstall(w, r, AGIGateway)
-	})
+	}))
 
 	//Register setting interface for module configuration
 	registerSetting(settingModule{

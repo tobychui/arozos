@@ -860,7 +860,7 @@ function dockSetTrashFull(full){
 
 //Delete everything in the trash for good (the user confirmed it in the trash menu)
 function dockEmptyTrash(){
-    $.get("system/file_system/clearTrash", function(data){
+    $.post("system/file_system/clearTrash", function(data){
         if (data && data.error !== undefined){
             ssAlert({title: lcontex("Empty Trash Bin"), text: data.error});
         }

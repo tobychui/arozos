@@ -417,7 +417,7 @@
         var remaining = macs.length;
         var wolLabel  = t('neighbour/btn/wol', 'Wake On LAN');
         macs.forEach(function(mac) {
-            $.get("../../system/cluster/wol?mac=" + mac, function() {
+            $.post("../../system/cluster/wol", {mac: mac}, function() {
                 remaining--;
                 if (remaining === 0) {
                     btn.classList.add('sent');

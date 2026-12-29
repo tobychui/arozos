@@ -178,7 +178,7 @@ function requestDirectoryListing(path, callback, selectedFiles, currentScrollTop
     let loadStartPath = currentPath;
     $.ajax({
         url: "../../system/file_system/sortMode",
-        metod: "POST",
+        method: "POST",
         data: {opr: "get", folder: currentPath},
         success: function(data){
             if (data.error == undefined){

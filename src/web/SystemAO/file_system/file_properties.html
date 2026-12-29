@@ -1215,6 +1215,7 @@
                 files.forEach(function(filepath){
                     $.ajax({
                         url: "../../system/file_system/handleFilePermission",
+                        method: "POST",
                         data: {file: filepath, mode: mode},
                         success: function(data){
                             if (data != undefined && data.error !== undefined){

@@ -11,6 +11,7 @@ import (
 	"imuslab.com/arozos/mod/git"
 	"imuslab.com/arozos/mod/notification"
 	prout "imuslab.com/arozos/mod/prouter"
+	"imuslab.com/arozos/mod/security/origin"
 	"imuslab.com/arozos/mod/utils"
 )
 
@@ -96,7 +97,7 @@ func AGIInit() {
 		//Require login check
 		authAgent.HandleCheckAuth(w, r, func(w http.ResponseWriter, r *http.Request) {
 			//The login cookie also comes with what pages of other websites post
-			if !requireOwnOrigin(w, r) {
+			if !origin.RequireOwn(w, r) {
 				return
 			}
 
@@ -148,8 +149,8 @@ func AGIInit() {
 		},
 	})
 	externalAGIRouter.HandleFunc("/api/ajgi/listExt", gw.ListExternalEndpoint)
-	externalAGIRouter.HandleFunc("/api/ajgi/addExt", gw.AddExternalEndPoint)
-	externalAGIRouter.HandleFunc("/api/ajgi/rmExt", gw.RemoveExternalEndPoint)
+	externalAGIRouter.HandlePost("/api/ajgi/addExt", gw.AddExternalEndPoint)
+	externalAGIRouter.HandlePost("/api/ajgi/rmExt", gw.RemoveExternalEndPoint)
 	externalAGIRouter.HandleFunc("/api/ajgi/stats", gw.GetEndpointStats)
 
 	AGIGateway = gw

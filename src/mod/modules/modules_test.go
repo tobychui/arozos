@@ -4,8 +4,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"imuslab.com/arozos/mod/auth"
+	db "imuslab.com/arozos/mod/database"
+	"imuslab.com/arozos/mod/permission"
+	"imuslab.com/arozos/mod/share/shareEntry"
+	"imuslab.com/arozos/mod/storage"
+	"imuslab.com/arozos/mod/user"
 )
 
 func TestModuleInfo_JSON(t *testing.T) {
@@ -394,5 +403,56 @@ func TestSourceFolderNotInJSON(t *testing.T) {
 	}
 	if strings.Contains(string(js), "SourceFolder") {
 		t.Errorf("SourceFolder leaked into module JSON: %s", js)
+	}
+}
+
+// A link must not change which app opens a file type
+func TestDefaultLauncherIsNotSetByALink(t *testing.T) {
+	database, err := db.NewDatabase(filepath.Join(t.TempDir(), "test.db"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	agent := auth.NewAuthenticationAgent("testsession", []byte("supersecretkey1234567890"), database, false, nil)
+	t.Cleanup(func() {
+		agent.Close()
+		database.Close()
+	})
+	groups, err := permission.NewPermissionHandler(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := storage.NewStoragePool(nil, "system")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shares := shareEntry.NewShareEntryTable(database)
+	users, err := user.NewUserHandler(database, agent, groups, pool, &shares)
+	if err != nil {
+		t.Fatal(err)
+	}
+	database.NewTable("module")
+	m := &ModuleHandler{userHandler: users, LoadedModule: []*ModuleInfo{{Name: "Text"}}}
+
+	values := url.Values{"opr": {"set"}, "ext": {".txt"}, "module": {"Text"}}.Encode()
+	post := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(values))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, test := range []struct {
+		request *http.Request
+		want    string
+	}{
+		{httptest.NewRequest(http.MethodGet, "/?"+values, nil), "error"},
+		{post, "OK"},
+	} {
+		w := httptest.NewRecorder()
+		m.HandleDefaultLauncher(w, test.request)
+		if !strings.Contains(w.Body.String(), test.want) {
+			t.Errorf("%s: %s", test.request.Method, w.Body)
+		}
+		w = httptest.NewRecorder()
+		m.HandleDefaultLauncher(w, httptest.NewRequest(http.MethodGet, "/?opr=get&ext=.txt", nil))
+		if set := strings.Contains(w.Body.String(), "Text"); set != (test.want == "OK") {
+			t.Errorf("after the %s the opener is %s", test.request.Method, w.Body)
+		}
 	}
 }

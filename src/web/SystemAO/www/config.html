@@ -462,6 +462,7 @@
         if (ignoreChange) return;
         $.ajax({
             url:  "../../../system/network/www/toggle",
+            method: "POST",
             data: { set: enabled },
             success: function(data) {
                 if (data.error !== undefined) {
@@ -487,6 +488,7 @@
 
         $.ajax({
             url:  "../../../system/network/www/webRoot",
+            method: "POST",
             data: { set: filepath },
             success: function(data) {
                 if (data.error !== undefined) {

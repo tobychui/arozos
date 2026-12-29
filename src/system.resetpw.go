@@ -42,7 +42,7 @@ func system_resetpw_validateResetKeyHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	//Check if the pair is valid
-	err = system_resetpw_validateResetKey(username, rkey)
+	err = system_resetpw_validateResetKey(username, rkey, r)
 	if err != nil {
 		utils.SendErrorResponse(w, err.Error())
 		return
@@ -81,21 +81,14 @@ func system_resetpw_confirmReset(w http.ResponseWriter, r *http.Request) {
 
 }
 
-func system_resetpw_validateResetKey(username string, key string) error {
-	//Get current password from db
-	passwordInDB := ""
-	err := sysdb.Read("auth", "passhash/"+username, &passwordInDB)
-	if err != nil {
-		return err
-	}
-
-	//Get hashed user key
-	hashedKey := auth.Hash(key)
-	if passwordInDB != hashedKey {
+// The reset key is the password of the account, so wrong ones are slowed down
+// the way the login does it
+func system_resetpw_validateResetKey(username string, key string, r *http.Request) error {
+	err := authAgent.CheckPassword(username, key, r)
+	if errors.Is(err, auth.ErrIncorrectPassword) {
 		return errors.New("Invalid Password Reset Key")
 	}
-
-	return nil
+	return err
 }
 
 func system_resetpw_handlePasswordReset(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +106,7 @@ func system_resetpw_handlePasswordReset(w http.ResponseWriter, r *http.Request) 
 	}
 
 	//Check if the code is valid
-	err = system_resetpw_validateResetKey(acc, resetkey)
+	err = system_resetpw_validateResetKey(acc, resetkey, r)
 	if err != nil {
 		utils.SendErrorResponse(w, "Invalid username or resetKey")
 		return

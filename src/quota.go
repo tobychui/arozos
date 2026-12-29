@@ -12,11 +12,12 @@ import (
 	fs "imuslab.com/arozos/mod/filesystem"
 	"imuslab.com/arozos/mod/utils"
 	//user "imuslab.com/arozos/mod/user"
+	"imuslab.com/arozos/mod/security/origin"
 )
 
 func DiskQuotaInit() {
 	//Register Endpoints
-	http.HandleFunc("/system/disk/quota/setQuota", system_disk_quota_setQuota)
+	http.HandleFunc("/system/disk/quota/setQuota", origin.Guard(system_disk_quota_setQuota))
 	http.HandleFunc("/system/disk/quota/quotaInfo", system_disk_quota_handleQuotaInfo)
 	http.HandleFunc("/system/disk/quota/quotaDist", system_disk_quota_handleFileDistributionView)
 

@@ -221,9 +221,9 @@ func (m *ModuleHandler) GetModuleListJSONForUser(username string) string {
 // Handle Default Launcher
 func (m *ModuleHandler) HandleDefaultLauncher(w http.ResponseWriter, r *http.Request) {
 	username, _ := m.userHandler.GetAuthAgent().GetUserName(w, r)
-	opr, _ := utils.GetPara(r, "opr") //Operation, accept {get, set, launch}
-	ext, _ := utils.GetPara(r, "ext")
-	moduleName, _ := utils.GetPara(r, "module")
+	opr, _ := utils.FormPara(r, "opr") //Operation, accept {get, set, launch, list}
+	ext, _ := utils.FormPara(r, "ext")
+	moduleName, _ := utils.FormPara(r, "module")
 
 	ext = strings.ToLower(ext)
 
@@ -269,6 +269,12 @@ func (m *ModuleHandler) HandleDefaultLauncher(w http.ResponseWriter, r *http.Req
 		}
 
 	case "set":
+		if r.Method != http.MethodPost {
+			//A link on another website must not change it
+			utils.SendErrorResponse(w, "Use POST to set the default opener")
+			return
+		}
+
 		//Set the opener for this filetype
 		if moduleName == "" {
 			utils.SendErrorResponse(w, "Missing paratmer 'module'")

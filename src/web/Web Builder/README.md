@@ -176,9 +176,9 @@ present when the server runs with `-allow_homepage`** - the UI degrades to
 | Endpoint | Use |
 |---|---|
 | `GET ../system/network/www/toggle` | is the personal site enabled |
-| `GET ../system/network/www/toggle?set=true\|false` | enable / disable it |
+| `POST ../system/network/www/toggle` with `set=true\|false` | enable / disable it |
 | `GET ../system/network/www/webRoot` | read the web root virtual path |
-| `GET ../system/network/www/webRoot?set=<vpath>` | set it |
+| `POST ../system/network/www/webRoot` with `set=<vpath>` | set it |
 | `GET ../system/desktop/user` | username, for the public URL preview |
 
 **Media files are not written by the AGI script.** `filelib` does text I/O only,
