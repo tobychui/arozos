@@ -12,6 +12,7 @@
         c.warn(msg)         "name: msg" on standard error
         c.fail(msg[, st])   throw: "name: msg", exit status st (default 1)
         c.checkInterrupt()  call inside long loops so Ctrl+C can stop them
+        c.flush()           show the output so far, before a long server call
         c.fs                filelib, c.sh the shell
     and returns its exit status (nothing means 0).
 

@@ -131,6 +131,7 @@ includes("shell/tools.js");
 includes("shell/interactive.js");
 includes("shell/procs.js");
 includes("shell/accounts.js");
+includes("shell/media.js");
 
 var _shellMode    = false;
 var _sh           = null;
@@ -302,6 +303,7 @@ function _shGet() {
         hooks: {
             interrupted: _shInterrupted,
             sleep: function (ms) { delay(ms); },
+            flush: _shFlush,
             clear: function () {
                 _shTakeChunks();
                 websocket.send(JSON.stringify({type: "clear"}));

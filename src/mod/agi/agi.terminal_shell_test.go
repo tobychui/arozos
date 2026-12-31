@@ -15,7 +15,7 @@ import (
 // JavaScript.  These tests load it into a VM with a real filelib, as
 // session.agi does, and run command lines against a temporary drive "test:/".
 
-var terminalShellFiles = []string{"shell.js", "applets.js", "text.js", "awk.js", "files.js", "archive.js", "system.js", "tools.js", "interactive.js", "procs.js", "accounts.js"}
+var terminalShellFiles = []string{"shell.js", "applets.js", "text.js", "awk.js", "files.js", "archive.js", "system.js", "tools.js", "interactive.js", "procs.js", "accounts.js", "media.js"}
 
 // terminalShellLibs are the AGI libraries loaded into the test VM; the sqlite
 // test adds its library on the platforms that have it.

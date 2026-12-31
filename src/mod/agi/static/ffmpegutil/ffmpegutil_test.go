@@ -1,6 +1,7 @@
 package ffmpegutil
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,6 +57,25 @@ func TestConversionJobKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProgressReport(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "out.bin")
+	if err := os.WriteFile(output, []byte("12345"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var got ConversionProgress
+	p := &Progress{Write: func(snapshot []byte) {
+		if err := json.Unmarshal(snapshot, &got); err != nil {
+			t.Errorf("snapshot %q: %v", snapshot, err)
+		}
+	}}
+	p.report(10, output, time.Now(), 42, false)
+	if got.InputSize != 10 || got.OutputSize != 5 || got.Percentage != 42 || got.Completed {
+		t.Errorf("reported %+v", got)
+	}
+	// A job that can only be cancelled has nowhere to report to
+	(&Progress{JobKey: "job"}).report(10, output, time.Now(), 100, true)
 }
 
 func TestConversionJobKeyMatchesNativeSeparator(t *testing.T) {

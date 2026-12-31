@@ -30,7 +30,7 @@
 
     Entry points
         var sh = TermShell.create({fs: filelib, user: USERNAME, home: "user:/",
-                                   hooks: {interrupted, clear, sleep}});
+                                   hooks: {interrupted, clear, sleep, flush}});
         sh.run(line, {out: fn, err: fn, tty: bool})
             -> {status} | {incomplete: true} | {exit: true, status}
         sh.complete(line) -> {candidates, partial}
@@ -1724,7 +1724,9 @@ var TermShell = (function () {
             exists: function (p) { return sh.exists(p); },
             warn: function (msg) { io.err(name + ": " + msg + "\n"); },
             fail: function (msg, status) { throw new ShellError(msg, status); },
-            checkInterrupt: function () { sh.checkInterrupt(); }
+            checkInterrupt: function () { sh.checkInterrupt(); },
+            // show the output so far, before a server call that takes long
+            flush: function () { if (sh.hooks.flush) sh.hooks.flush(); }
         };
     };
 

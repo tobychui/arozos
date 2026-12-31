@@ -2131,6 +2131,12 @@
           "desc": "Convert video to the given resolution. progressFile is a virtual path for JSON progress updates.",
           "ret": "bool",
           "since": "3.2",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "progressFile may be on a network drive, and one the user may not write to throws PermissionDenied."
+            }
+          ],
           "example": "requirelib(\"ffmpeg\");\nffmpeg.videoConvert(\"user:/in.mp4\", \"user:/out.mp4\", \"720p\", 55, \"tmp:/progress.json\");"
         },
         {
@@ -2139,6 +2145,12 @@
           "desc": "Convert audio to the given sample rate.",
           "ret": "bool",
           "since": "3.2",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "progressFile may be on a network drive, and one the user may not write to throws PermissionDenied."
+            }
+          ],
           "example": "requirelib(\"ffmpeg\");\nffmpeg.audioConvert(\"user:/in.wav\", \"user:/out.mp3\", 44100, \"tmp:/audio_progress.json\");"
         },
         {
@@ -2147,6 +2159,12 @@
           "desc": "Convert/resize an image. scaleFactor 0.5 = 50% size. progressFile is optional; it only reports 0% and 100% but makes the job cancellable.",
           "ret": "bool",
           "since": "3.2",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "progressFile may be on a network drive, and one the user may not write to throws PermissionDenied."
+            }
+          ],
           "example": "requirelib(\"ffmpeg\");\nffmpeg.imageConvert(\"user:/in.png\", \"user:/out.jpg\", 0.5, 80, \"tmp:/image_progress.json\");"
         },
         {
@@ -2155,6 +2173,12 @@
           "desc": "Convert between media types without format detection (e.g. mp4 to gif), writing JSON progress updates to progressFile.",
           "ret": "bool",
           "since": "3.2",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "progressFile may be on a network drive, and one the user may not write to throws PermissionDenied."
+            }
+          ],
           "example": "requirelib(\"ffmpeg\");\nffmpeg.convertWithProgress(\"user:/in.mp4\", \"user:/out.gif\", \"tmp:/conv_progress.json\");"
         },
         {
@@ -2163,6 +2187,12 @@
           "desc": "Stop a running conversion, identified by the progress file it was started with. Returns true if a running conversion was terminated, false if it already finished; the cancelled conversion call throws FFmpegError. Call it from a separate request while the conversion request is still open.",
           "ret": "bool",
           "since": "3.7",
+          "changes": [
+            {
+              "version": "4.7",
+              "note": "Throws PermissionDenied when the user may not write to the progress file."
+            }
+          ],
           "example": "requirelib(\"ffmpeg\");\nvar stopped = ffmpeg.cancel(\"tmp:/job42.progress.json\");"
         }
       ]

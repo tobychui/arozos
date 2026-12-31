@@ -36,6 +36,13 @@ ffmpeg.videoConvert("user:/in.mp4", "user:/out.mp4", "720p", 55, "tmp:/video_pro
 ffmpeg.convertWithProgress("user:/in.mp4", "user:/out.gif", "tmp:/conv_progress.json");
 ```
 
+## Progress files
+`progressFile` is a path on any drive the user may write to, network drives
+included. While the conversion runs it is rewritten about twice a second with
+`{input_size, output_size, conversion_time, percentage, completed}`. A path the
+user may not write to throws `PermissionDenied` before anything is converted;
+when a write fails later on, the conversion goes on without it.
+
 ## `ffmpeg.cancel(progressFile)`
 Stops a conversion that is still running, identified by the progress file it was
 started with. Returns `true` when a running conversion was found and terminated,

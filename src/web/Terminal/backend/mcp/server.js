@@ -35,7 +35,7 @@
 var TermMCP = (function () {
     var PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
     var SHELL_FILES = ["shell.js", "applets.js", "text.js", "awk.js", "files.js",
-        "archive.js", "system.js", "tools.js", "interactive.js", "procs.js", "accounts.js"];
+        "archive.js", "system.js", "tools.js", "interactive.js", "procs.js", "accounts.js", "media.js"];
     var DEFAULT_TIMEOUT = 120, MAX_TIMEOUT = 600;    // seconds
 
     var BASH_TOOL = {
@@ -44,7 +44,7 @@ var TermMCP = (function () {
         description: "Run a command line in the ArozOS terminal and return its output. " +
             "The shell is POSIX-like (pipes, redirection, variables, loops, functions, here-documents) with the usual " +
             "commands built in: ls cat cp mv rm mkdir find grep sed awk sort uniq head tail wc cut tr diff tar zip unzip " +
-            "curl wget git sqlite3 du df and more; `help` lists all of them. It works on the user's virtual drives, " +
+            "curl wget git sqlite3 ffmpeg (stripped down) du df and more; `help` lists all of them. It works on the user's virtual drives, " +
             "not on the host: the home folder is user:/ (also ~) and other drives are written like tmp:/. " +
             "Programs such as python, node or apt do not exist. Nobody can answer prompts. " +
             "The working directory and variables are kept between calls of one session.",

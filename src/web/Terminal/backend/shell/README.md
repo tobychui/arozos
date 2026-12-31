@@ -17,6 +17,7 @@ the user's virtual file system.
 | `interactive.js` | nano, less, more and tput |
 | `procs.js` | uptime, ps, top and neofetch (on `sysinfo`; the process list is for administrators) |
 | `accounts.js` | passwd, chpasswd, adduser, deluser (on the AGI account functions) |
+| `media.js` | ffmpeg (on the `ffmpeg` library, only when the host has ffmpeg) |
 
 A new applet file must be added in three places: the `includes()` list in
 `../session.agi`, `terminalShellFiles` in
@@ -24,6 +25,17 @@ A new applet file must be added in three places: the `includes()` list in
 `../mcp/server.js`, which offers this shell to AI agents as the MCP tool
 `bash` (the Agents app, and `../mcp.agi` for other MCP clients). Run the tests with
 `go test -run TestTerminalShell ./mod/agi/` from `src/`.
+
+## ffmpeg
+
+`ffmpeg` is a stripped down one: it reads the usual command line and maps it
+onto the AGI `ffmpeg` library, so it can do what that library can and nothing
+else (`ffmpeg -h` lists the options). Options it has no use for (`-c:v`,
+`-preset`, `-ss`, `-map`, a second `-i`, filters other than `scale`, ...) are
+never an error: one warning names them and the conversion goes on without
+them. `plan()` in `media.js` picks the library function; when the library
+learns something new, add the option there. A conversion is one server call,
+so its warning is sent first (`c.flush()`) and Ctrl+C cannot stop it halfway.
 
 ## The terminal
 

@@ -23,7 +23,7 @@ import (
 */
 
 // ConversionProgress holds the state of an ongoing or completed conversion.
-// It is serialised as JSON and written to the caller-supplied progress file.
+// It is serialised as JSON and handed to Progress.Write.
 type ConversionProgress struct {
 	InputSize      int64   `json:"input_size"`
 	OutputSize     int64   `json:"output_size"`
@@ -32,10 +32,23 @@ type ConversionProgress struct {
 	Completed      bool    `json:"completed"`
 }
 
+// Progress is how a caller follows a conversion. The conversion never opens the
+// caller's progress file itself: that file is on one of the user's drives, which
+// may not be a folder of this host, so only the caller knows how to write it.
+type Progress struct {
+	// JobKey names the conversion for CancelConversion. It has to be unique per
+	// conversion; "" makes the conversion impossible to cancel.
+	JobKey string
+	// Write replaces the content of the progress file with a JSON encoded
+	// ConversionProgress. It is called from another goroutine while the
+	// conversion runs, never by two at once.
+	Write func(snapshot []byte)
+}
+
 // runningConversions maps a conversion job key to the ffmpeg process currently
-// handling that job. The key is the progress file path supplied by the caller,
-// which is unique per conversion task, so another request can look up and stop
-// a running conversion without needing any extra bookkeeping.
+// handling that job. The key is Progress.JobKey, which the caller derives from
+// the progress file, so another request can look up and stop a running
+// conversion without needing any extra bookkeeping.
 var runningConversions sync.Map // string -> *exec.Cmd
 
 // resolutionHeightMap maps common resolution names to their vertical pixel count.
@@ -148,19 +161,19 @@ func isLossyImage(filename string) bool {
 
 // --- Conversion job registry (used for cancelling a running conversion) ---
 
-// conversionJobKey normalises a progress file path so that the path used when a
+// conversionJobKey normalises the path in a job key so that the one used when a
 // conversion starts and the one used when it is cancelled always match.
-func conversionJobKey(progressFile string) string {
-	if progressFile == "" {
+func conversionJobKey(jobKey string) string {
+	if jobKey == "" {
 		return ""
 	}
-	return filepath.ToSlash(filepath.Clean(progressFile))
+	return filepath.ToSlash(filepath.Clean(jobKey))
 }
 
 // registerConversion records the ffmpeg process running the job identified by
-// progressFile. A empty progressFile means the job is not cancellable.
-func registerConversion(progressFile string, cmd *exec.Cmd) {
-	key := conversionJobKey(progressFile)
+// jobKey. An empty jobKey means the job is not cancellable.
+func registerConversion(jobKey string, cmd *exec.Cmd) {
+	key := conversionJobKey(jobKey)
 	if key == "" || cmd == nil {
 		return
 	}
@@ -168,8 +181,8 @@ func registerConversion(progressFile string, cmd *exec.Cmd) {
 }
 
 // unregisterConversion removes a finished job from the registry.
-func unregisterConversion(progressFile string) {
-	key := conversionJobKey(progressFile)
+func unregisterConversion(jobKey string) {
+	key := conversionJobKey(jobKey)
 	if key == "" {
 		return
 	}
@@ -177,9 +190,9 @@ func unregisterConversion(progressFile string) {
 }
 
 // ConversionIsRunning reports whether a cancellable conversion is currently
-// registered under the given progress file path.
-func ConversionIsRunning(progressFile string) bool {
-	key := conversionJobKey(progressFile)
+// registered under the given job key.
+func ConversionIsRunning(jobKey string) bool {
+	key := conversionJobKey(jobKey)
 	if key == "" {
 		return false
 	}
@@ -188,12 +201,11 @@ func ConversionIsRunning(progressFile string) bool {
 }
 
 // CancelConversion terminates the ffmpeg process of the conversion registered
-// under the given progress file path. It returns false when no such conversion
-// is running (already finished, never started, or started without a progress
-// file). The conversion function itself reports the killed process as a normal
+// under the given job key. It returns false when no such conversion is running
+// (already finished, never started, or started without a job key). The conversion function itself reports the killed process as a normal
 // conversion failure, so the caller decides how a cancelled job is presented.
-func CancelConversion(progressFile string) bool {
-	key := conversionJobKey(progressFile)
+func CancelConversion(jobKey string) bool {
+	key := conversionJobKey(jobKey)
 	if key == "" {
 		return false
 	}
@@ -335,26 +347,27 @@ func videoScaleFilter(input, output, resolution string) (string, error) {
 	return evenDimensionFilter, nil
 }
 
-// writeProgressJSON writes a ConversionProgress snapshot as JSON to progressFile.
-// Errors are silently ignored so that a progress-write failure never aborts a conversion.
-func writeProgressJSON(progressFile string, inputSize int64, outputFile string, startTime time.Time, percentage float64, completed bool) {
-	progress := ConversionProgress{
+// report writes a ConversionProgress snapshot to the caller's progress file.
+func (p *Progress) report(inputSize int64, outputFile string, startTime time.Time, percentage float64, completed bool) {
+	if p.Write == nil {
+		return
+	}
+	data, err := json.Marshal(ConversionProgress{
 		InputSize:      inputSize,
 		OutputSize:     fileSize(outputFile),
 		ConversionTime: time.Since(startTime).Seconds(),
 		Percentage:     percentage,
 		Completed:      completed,
-	}
-	data, err := json.Marshal(progress)
+	})
 	if err != nil {
 		return
 	}
-	os.WriteFile(progressFile, data, 0644) //nolint:errcheck
+	p.Write(data)
 }
 
-// monitorFFmpegProgress reads the ffmpeg -progress pipe file every 500 ms and writes
-// updated JSON to userProgressFile.  It exits when done is closed.
-func monitorFFmpegProgress(ffmpegPipeFile, userProgressFile, outputFile string, inputSize, totalDurationMs int64, startTime time.Time, done <-chan struct{}) {
+// monitorFFmpegProgress reads the file ffmpeg -progress writes every 500 ms and
+// reports it to progress. It returns when done is closed.
+func monitorFFmpegProgress(ffmpegPipeFile string, progress *Progress, outputFile string, inputSize, totalDurationMs int64, startTime time.Time, done <-chan struct{}) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -386,34 +399,41 @@ func monitorFFmpegProgress(ffmpegPipeFile, userProgressFile, outputFile string, 
 			if totalDurationMs > 0 {
 				percentage = math.Min(99.0, float64(outTimeUs)/float64(totalDurationMs*1000)*100.0)
 			}
-			writeProgressJSON(userProgressFile, inputSize, outputFile, startTime, percentage, false)
+			progress.report(inputSize, outputFile, startTime, percentage, false)
 		}
 	}
 }
 
-// startProgressMonitor launches the background goroutine that updates userProgressFile.
-// Returns the done channel (to be closed when conversion finishes) and a WaitGroup to
-// wait for the goroutine to exit before removing the pipe file.
-func startProgressMonitor(ffmpegPipeFile, userProgressFile, outputFile string, inputSize, totalDurationMs int64, startTime time.Time) (chan struct{}, *sync.WaitGroup) {
-	doneCh := make(chan struct{})
+// runWithProgress runs ffmpeg with args and output, reporting to progress (nil
+// for none) while it runs and once more when it succeeded. What ffmpeg itself
+// writes about its progress is kept next to output, in the caller's temporary
+// folder, and removed again.
+func runWithProgress(args []string, input, output string, progress *Progress) error {
+	if progress == nil {
+		return runFFmpeg(append(args, output), "")
+	}
+	startTime := time.Now()
+	inputSize := fileSize(input)
+	ffmpegPipeFile := output + ".ffprog"
+	totalDurationMs, _ := getMediaDurationMs(input)
+	progress.report(inputSize, output, startTime, 0.0, false)
+
+	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		monitorFFmpegProgress(ffmpegPipeFile, userProgressFile, outputFile, inputSize, totalDurationMs, startTime, doneCh)
+		monitorFFmpegProgress(ffmpegPipeFile, progress, output, inputSize, totalDurationMs, startTime, done)
 	}()
-	return doneCh, &wg
-}
-
-// stopProgressMonitor signals the goroutine to stop, waits for it, and removes the
-// internal ffmpeg pipe file.  If convErr is nil it also writes the final 100 % entry.
-func stopProgressMonitor(doneCh chan struct{}, wg *sync.WaitGroup, ffmpegPipeFile, userProgressFile, outputFile string, inputSize int64, startTime time.Time, convErr error) {
-	close(doneCh)
+	err := runFFmpeg(append(args, "-progress", ffmpegPipeFile, output), progress.JobKey)
+	close(done)
 	wg.Wait()
 	os.Remove(ffmpegPipeFile)
-	if convErr == nil {
-		writeProgressJSON(userProgressFile, inputSize, outputFile, startTime, 100.0, true)
+
+	if err == nil {
+		progress.report(inputSize, output, startTime, 100.0, true)
 	}
+	return err
 }
 
 // --- New conversion functions ---
@@ -421,35 +441,14 @@ func stopProgressMonitor(doneCh chan struct{}, wg *sync.WaitGroup, ffmpegPipeFil
 // FFmpeg_audio_conv converts an audio (or video-to-audio) file.
 //
 //   - sampleRate  – target sample rate in Hz (e.g. 44100); 0 keeps the original.
-//   - progressFile – real filesystem path to write JSON progress updates; "" disables tracking.
-//
-// The internal ffmpeg progress pipe file is cleaned up before the function returns.
-func FFmpeg_audio_conv(input, output string, sampleRate int, progressFile string) error {
-	startTime := time.Now()
-	inputSize := fileSize(input)
-
+//   - progress – where JSON progress updates go; nil disables tracking.
+func FFmpeg_audio_conv(input, output string, sampleRate int, progress *Progress) error {
 	args := []string{"-i", input, "-y"}
 	if sampleRate > 0 {
 		args = append(args, "-ar", strconv.Itoa(sampleRate))
 	}
 
-	var doneCh chan struct{}
-	var wg *sync.WaitGroup
-	ffmpegPipeFile := ""
-	if progressFile != "" {
-		ffmpegPipeFile = progressFile + ".ffprog"
-		args = append(args, "-progress", ffmpegPipeFile)
-		totalDurationMs, _ := getMediaDurationMs(input)
-		doneCh, wg = startProgressMonitor(ffmpegPipeFile, progressFile, output, inputSize, totalDurationMs, startTime)
-		writeProgressJSON(progressFile, inputSize, output, startTime, 0.0, false)
-	}
-
-	args = append(args, output)
-	err := runFFmpeg(args, progressFile)
-
-	if progressFile != "" {
-		stopProgressMonitor(doneCh, wg, ffmpegPipeFile, progressFile, output, inputSize, startTime, err)
-	}
+	err := runWithProgress(args, input, output, progress)
 	if err != nil {
 		return fmt.Errorf("ffmpeg audio conversion failed: %v", err)
 	}
@@ -462,13 +461,10 @@ func FFmpeg_audio_conv(input, output string, sampleRate int, progressFile string
 //     0 or 1.0 leaves the size unchanged.
 //   - compressionRate – 0-100 quality-loss percentage; only applied to lossy formats
 //     (JPEG, WebP); silently ignored for lossless formats (PNG, BMP, GIF, TIFF).
-//   - progressFile   – real filesystem path used as the cancellation key and to write
-//     the start/finish JSON progress entries; "" disables both. Image conversions have
-//     no timeline, so the progress file only reports 0 % and, on success, 100 %.
-func FFmpeg_image_conv(input, output string, scaleFactor float64, compressionRate int, progressFile string) error {
-	startTime := time.Now()
-	inputSize := fileSize(input)
-
+//   - progress       – makes the conversion cancellable and gets the start/finish JSON
+//     progress entries; nil disables both. Image conversions have no timeline, so it
+//     only reports 0 % and, on success, 100 %.
+func FFmpeg_image_conv(input, output string, scaleFactor float64, compressionRate int, progress *Progress) error {
 	args := []string{"-i", input, "-y"}
 
 	if scaleFactor > 0 && scaleFactor != 1.0 {
@@ -493,16 +489,17 @@ func FFmpeg_image_conv(input, output string, scaleFactor float64, compressionRat
 	}
 
 	args = append(args, output)
-	if progressFile != "" {
-		writeProgressJSON(progressFile, inputSize, output, startTime, 0.0, false)
+	if progress == nil {
+		progress = &Progress{}
 	}
-	err := runFFmpeg(args, progressFile)
+	startTime := time.Now()
+	inputSize := fileSize(input)
+	progress.report(inputSize, output, startTime, 0.0, false)
+	err := runFFmpeg(args, progress.JobKey)
 	if err != nil {
 		return fmt.Errorf("ffmpeg image conversion failed: %v", err)
 	}
-	if progressFile != "" {
-		writeProgressJSON(progressFile, inputSize, output, startTime, 100.0, true)
-	}
+	progress.report(inputSize, output, startTime, 100.0, true)
 	return nil
 }
 
@@ -512,13 +509,8 @@ func FFmpeg_image_conv(input, output string, scaleFactor float64, compressionRat
 //   - resolution     – target height string: "144p", "240p", "360p", "480p", "576p", "720p",
 //     "1080p", "1440p", "2160p", "4k", "8k"; "" keeps the original resolution.
 //   - compressionRate – 0-100; mapped to CRF 1-51 (0 = use encoder default, 100 = most compressed).
-//   - progressFile   – real filesystem path to write JSON progress updates; "" disables tracking.
-//
-// The internal ffmpeg progress pipe file is cleaned up before the function returns.
-func FFmpeg_video_conv(input, output, resolution string, compressionRate int, progressFile string) error {
-	startTime := time.Now()
-	inputSize := fileSize(input)
-
+//   - progress       – where JSON progress updates go; nil disables tracking.
+func FFmpeg_video_conv(input, output, resolution string, compressionRate int, progress *Progress) error {
 	args := []string{"-i", input, "-y"}
 
 	scaleFilter, err := videoScaleFilter(input, output, resolution)
@@ -535,23 +527,7 @@ func FFmpeg_video_conv(input, output, resolution string, compressionRate int, pr
 		args = append(args, "-crf", strconv.Itoa(crf))
 	}
 
-	var doneCh chan struct{}
-	var wg *sync.WaitGroup
-	ffmpegPipeFile := ""
-	if progressFile != "" {
-		ffmpegPipeFile = progressFile + ".ffprog"
-		args = append(args, "-progress", ffmpegPipeFile)
-		totalDurationMs, _ := getMediaDurationMs(input)
-		doneCh, wg = startProgressMonitor(ffmpegPipeFile, progressFile, output, inputSize, totalDurationMs, startTime)
-		writeProgressJSON(progressFile, inputSize, output, startTime, 0.0, false)
-	}
-
-	args = append(args, output)
-	err = runFFmpeg(args, progressFile)
-
-	if progressFile != "" {
-		stopProgressMonitor(doneCh, wg, ffmpegPipeFile, progressFile, output, inputSize, startTime, err)
-	}
+	err = runWithProgress(args, input, output, progress)
 	if err != nil {
 		return fmt.Errorf("ffmpeg video conversion failed: %v", err)
 	}
@@ -562,13 +538,8 @@ func FFmpeg_video_conv(input, output, resolution string, compressionRate int, pr
 // logic.  Suitable for cross-media-type conversions (e.g. MP4 --> GIF) or any format pair
 // that FFmpeg_conv does not recognise.
 //
-//   - progressFile – real filesystem path to write JSON progress updates; "" disables tracking.
-//
-// The internal ffmpeg progress pipe file is cleaned up before the function returns.
-func FFmpeg_conv_with_progress(input, output, progressFile string) error {
-	startTime := time.Now()
-	inputSize := fileSize(input)
-
+//   - progress – where JSON progress updates go; nil disables tracking.
+func FFmpeg_conv_with_progress(input, output string, progress *Progress) error {
 	args := []string{"-i", input, "-y"}
 
 	if isVideo(input) {
@@ -578,23 +549,7 @@ func FFmpeg_conv_with_progress(input, output, progressFile string) error {
 		}
 	}
 
-	var doneCh chan struct{}
-	var wg *sync.WaitGroup
-	ffmpegPipeFile := ""
-	if progressFile != "" {
-		ffmpegPipeFile = progressFile + ".ffprog"
-		args = append(args, "-progress", ffmpegPipeFile)
-		totalDurationMs, _ := getMediaDurationMs(input)
-		doneCh, wg = startProgressMonitor(ffmpegPipeFile, progressFile, output, inputSize, totalDurationMs, startTime)
-		writeProgressJSON(progressFile, inputSize, output, startTime, 0.0, false)
-	}
-
-	args = append(args, output)
-	err := runFFmpeg(args, progressFile)
-
-	if progressFile != "" {
-		stopProgressMonitor(doneCh, wg, ffmpegPipeFile, progressFile, output, inputSize, startTime, err)
-	}
+	err := runWithProgress(args, input, output, progress)
 	if err != nil {
 		return fmt.Errorf("ffmpeg conversion failed: %v", err)
 	}
