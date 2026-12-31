@@ -4,8 +4,8 @@
     The terminal comes from the Terminal's MCP server; the others are here:
     files, documents, AGI scripts, memories and skills.
 
-    AgentTools.create({fs, store, readDocs, runScript, convert, privateSession,
-                       guard, skills, canRun, terminal, useMemory, resolve}) returns
+    AgentTools.create({fs, store, readDocs, runScript, convert, openFile,
+                       privateSession, guard, skills, canRun, terminal, useMemory, resolve}) returns
         definitions       for the chat API
         check(name, args) what is wrong with a call, before the user is asked
         call(name, args)  {text, ok, extra}
@@ -48,7 +48,10 @@ var AgentTools = (function () {
             path: str("The document"),
             output: str("The new file; its extension says the format"),
             overwrite: {type: "boolean", description: "Replace the output if it exists"}
-        }, ["path", "output"])
+        }, ["path", "output"]),
+        def("open_file", "Open a file on the user's desktop, in their app for its type: play music or a video, show a picture, a document or a web page file. A folder opens in the File Manager. It is for the user to see or hear; to learn what is in a file, read it.", {
+            path: str("The file or folder")
+        }, ["path"])
     ];
 
     var SCRIPT_TOOLS = [
@@ -179,6 +182,16 @@ var AgentTools = (function () {
                 if (r.error) throw new Error(r.error);
                 if (!fs.fileExists(out)) throw new Error("the file was not written");
                 return {text: (existed ? "Replaced " : "Created ") + out + ((r.notes || []).length ? "\nLeft out: " + r.notes.join("; ") : ""), extra: {files: [file(out)]}};
+            },
+
+            open_file: function (a) {
+                var p = path(a);
+                if (fs.isDir(p)) p = p.replace(/\/*$/, "/");
+                else if (!fs.fileExists(p)) throw new Error(p + " does not exist");
+                var r = env.openFile(p), extra = {open: p};
+                if (r.error === "blocked") return {text: "The browser did not allow a new window. The user sees a button that opens " + p, ok: false, extra: extra};
+                if (r.error) throw new Error("the user's browser could not open " + p);
+                return {text: r.app ? "Opened " + p + " in " + r.app : "No app is set for this type of file, so the user is asked which one opens " + p, extra: extra};
             },
 
             agi_docs: function (a) {

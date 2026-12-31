@@ -440,9 +440,15 @@
             <div class="item folderonly" onclick="openSelectedFolderInNewWindow();" data-opr="open">
                 <span locale="contextmenu/openNewWindow">Open In New Window</span> <i class="external icon"></i>
             </div>
+            <div class="item folderonly fmTerminalOnly" onclick="openSelectedFolderInTerminal();">
+                <span locale="contextmenu/openTerminal">Open in Terminal</span> <i class="terminal icon"></i>
+            </div>
             <!-- This is the vroot alternative new windows-->
             <div class="item vrootonly" onclick="openSelectedVroot();">
                 <span locale="contextmenu/openNewWindowVroot">Open In New Window</span> <i class="external icon"></i>
+            </div>
+            <div class="item vrootonly fmTerminalOnly" onclick="openSelectedVrootInTerminal();">
+                <span locale="contextmenu/openTerminal">Open in Terminal</span> <i class="terminal icon"></i>
             </div>
             <div class="item shareonly" onclick="openFileLocation();">
                 <span locale="contextmenu/openFileLocation">Open File Location</span> <i class="folder outline icon"></i>
@@ -495,6 +501,9 @@
             <div class="item noSelectionOnly" onclick="refreshList();" data-opr="refresh">
                 <span locale="contextmenu/refresh">Refresh</span> <i class="refresh icon"></i>
             </div>
+            <div class="item noSelectionOnly fmTerminalOnly" onclick="openCurrentDirectoryInTerminal();">
+                <span locale="contextmenu/openTerminal">Open in Terminal</span> <i class="terminal icon"></i>
+            </div>
             <div class="item" onclick="downloadFile();" data-opr="download">
                 <span locale="contextmenu/download">Download</span> <i class="download icon"></i>
             </div>
@@ -526,6 +535,9 @@
             </div>
             <div class="item quickaccessonly" onclick="openQuickAccessInNewWindow();">
                 <span locale="contextmenu/openNewWindow">Open In New Window</span> <i class="external icon"></i>
+            </div>
+            <div class="item quickaccessonly fmTerminalOnly" onclick="openQuickAccessInTerminal();">
+                <span locale="contextmenu/openTerminal">Open in Terminal</span> <i class="terminal icon"></i>
             </div>
             <div class="item quickaccessonly" onclick="shareQuickAccessItem();">
                 <span locale="contextmenu/Share">Share</span> <i class="share alternate icon"></i>

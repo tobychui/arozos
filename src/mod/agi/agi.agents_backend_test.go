@@ -1116,13 +1116,13 @@ func TestAgentsApprovalRules(t *testing.T) {
 	h.runFile(vm, "Agents/backend/lib/approval.js")
 	free := []string{
 		"ls -la", "cat a.txt | grep -i 'x y' | sort -r | uniq -c", "cd sub && ls; pwd", "grep -rn \"foo bar\" .", "ls *.txt",
-		"find . -name '*.js' -type f", "git status", "git log --oneline -5", "sed -n '1,20p' a.txt", "sed -n 5p a", "echo 'a > b; rm x'", "ll", "head -n 3 a || true", "",
+		"find . -name '*.js' -type f", "git status", "git log --oneline -5", "sed -n '1,20p' a.txt", "sed -n 5p a", "echo 'a > b; rm x'", "ll", "head -n 3 a || true", "open 'a b.mp3' dir", "",
 	}
 	asks := []string{
 		"rm a", "ls; rm a", "ls | xargs rm", "echo x > a", "cat < a", "echo `rm a`", "echo $(rm a)", "echo \"$(rm a)\"", "$X", "ls $X", "A=1 rm a",
 		"find . -delete", "find . -exec rm {} +", "find *", "sort -o a b", "sort -ro a b", "sort --output=a b", "uniq a b", "sed -i s/a/b/ f", "sed -n 'w x' f", "sed -n 1p -i f",
 		"git push", "git diff --output=x", "git", "curl http://x", "wget x", "sh x.sh", "./x.sh", "ls & rm a", "ls\nrm a", "ls \\\nrm", "{ rm a; }", "( rm a )", "f() { rm a; }",
-		"'rm' a", "r'm' a", "echo 'open", "ls # x", "awk 'BEGIN{system(\"rm\")}'", "tee a", "kill 1", "mv a b", "cp a b", "eval ls", "env rm a",
+		"'rm' a", "r'm' a", "echo 'open", "ls # x", "awk 'BEGIN{system(\"rm\")}'", "tee a", "kill 1", "mv a b", "cp a b", "eval ls", "env rm a", "open $(rm a)", "open a > b",
 	}
 	check := func(line string, shell string) string {
 		v, err := vm.Run(`AgentApproval.bashReason(` + asJSON(line) + `, ` + shell + `)`)

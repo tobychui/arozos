@@ -1,13 +1,16 @@
 /*
     Tests of the Terminal page's own code (js/): the key decoder, the line
-    editor, nano and the pager, drawn on a small terminal emulator.
+    editor, nano, the pager and the page itself (terminal.js, with a stand-in
+    for the session), drawn on a small terminal emulator.
 
         node src/web/Terminal/tests/run.js
 */
 "use strict";
 
 var assert = require("assert");
+var fs = require("fs");
 var path = require("path");
+var vm = require("vm");
 var js = function (f) { return require(path.join(__dirname, "..", "js", f)); };
 var W = js("wcwidth.js"), K = js("keys.js"), LineEditor = js("lineedit.js"), TermScreen = js("screen.js");
 var Nano = js("nano.js"), Pager = js("pager.js"), Top = js("top.js");
@@ -638,6 +641,216 @@ test("top shows a failed reading and keeps going", function () {
     assert.strictEqual(h.t.row(1), "the sysinfo library is not available");
     h.tick();
     assert.strictEqual(h.t.row(0), "top - 10:00:00 up 1 day,  2:03");
+});
+
+// ── The page ───────────────────────────────────────────────────────────
+
+// Loads terminal.js as index.html does, opened with input (what the address
+// carries).  sent holds what it sends, say() answers for the session.
+function openPage(input) {
+    var p = {sent: [], opened: [], closed: 0, sockets: [], banner: {style: {display: "none"}}};
+    var element = {style: {}, className: "", textContent: ""};
+    function PageTerm() {
+        FakeTerm.call(this, 110, 40);
+        p.t = this;
+    }
+    PageTerm.prototype = Object.create(FakeTerm.prototype);
+    ["loadAddon", "open", "attachCustomKeyEventHandler", "onResize", "focus"].forEach(function (f) { PageTerm.prototype[f] = function () {}; });
+    PageTerm.prototype.onData = function (fn) { p.type = fn; };
+    PageTerm.prototype.reset = function () { this.grid = this.main = this.blank(); this.cx = this.cy = 0; };
+    function Socket() { this.readyState = 1; p.sockets.push(this); }
+    Socket.OPEN = 1;
+    Socket.prototype.send = function (s) { p.sent.push(JSON.parse(s)); };
+    Socket.prototype.close = function () { this.readyState = 3; if (this.onclose) this.onclose(); };
+    var box = {
+        Terminal: PageTerm, FitAddon: {FitAddon: function () { this.fit = function () {}; }}, WebSocket: Socket,
+        TermKeys: K, LineEditor: LineEditor, TermWidth: W, navigator: {}, location: {protocol: "http:", host: "h"},
+        document: {getElementById: function (id) { return id === "pendingBanner" ? p.banner : element; }, addEventListener: function () {}},
+        addEventListener: function () {}, setInterval: function () {}, clearTimeout: function () {},
+        setTimeout: function (fn, ms) { if (ms === 150) fn(); },
+        ao_module_loadInputFiles: function () { return input === undefined ? null : input; },
+        ao_module_agirun: function (script, data, done) { done("1 + 1"); },
+        ao_module_close: function () { p.closed++; },
+        ao_module_openFile: function (file, done) { p.opened.push(file); done({app: "X", error: p.openError || ""}); }
+    };
+    box.window = box;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "terminal.js"), "utf8"), box);
+    p.page = box.TerminalPage;
+    p.say = function () {
+        for (var i = 0; i < arguments.length; i++) p.sockets[p.sockets.length - 1].onmessage({data: JSON.stringify(arguments[i])});
+    };
+    // code lines sent since the last call
+    p.ran = function () {
+        var out = p.sent.filter(function (m) { return m.type === "exec"; }).map(function (m) { return m.code; });
+        p.sent = [];
+        return out;
+    };
+    // the session's answers
+    p.enterShell = function () { p.say({type: "shellmode", active: true, prompt: "~$ "}, {type: "result", output: "", error: false, logs: []}); };
+    p.leaveShell = function () { p.say({type: "shellmode", active: false}, {type: "result", chunks: [], status: 0, logs: [], shellPrompt: ""}); };
+    p.prompt = function () { var rows = p.t.screen().split("\n"); return rows[rows.length - 1]; };
+    p.page.init();
+    p.say({type: "ready", user: "alice", build: "test"});
+    return p;
+}
+
+test("the page starts in the shell, and exit twice closes the window", function () {
+    var p = openPage();
+    assert.deepStrictEqual(p.ran(), ["bash()"]);
+    p.type("ls");       // typed before the shell is there
+    p.enterShell();
+    assert.strictEqual(p.prompt(), "~$ ls");
+    p.type("\r");
+    assert.deepStrictEqual(p.ran(), ["ls"]);
+    p.say({type: "result", chunks: [], status: 0, logs: [], shellPrompt: "~$ "});
+    p.type("exit\r");
+    assert.deepStrictEqual(p.ran(), ["exit"]);
+    assert.strictEqual(p.closed, 0);
+    p.leaveShell();
+    assert.strictEqual(p.prompt(), ">");
+    p.type("1 + 1\r");
+    assert.deepStrictEqual(p.ran(), ["1 + 1"]);
+    p.say({type: "result", output: "2", error: false, logs: []});
+    p.type("exit()\r");
+    assert.strictEqual(p.closed, 1);
+    assert.strictEqual(p.sockets[0].readyState, 3, "the session ends too");
+});
+
+test("only exit itself closes the window", function () {
+    ["exit", "exit()", " exit( 0 ) ; "].forEach(function (s) {
+        var p = openPage(); p.enterShell(); p.type("exit\r"); p.leaveShell(); p.type(s + "\r");
+        assert.strictEqual(p.closed, 1, s);
+    });
+    ["exit2", "exits()", "if (x) exit()", "exit() + 1"].forEach(function (s) {
+        var p = openPage(); p.enterShell(); p.type("exit\r"); p.leaveShell(); p.ran(); p.type(s + "\r");
+        assert.strictEqual(p.closed, 0, s);
+        assert.deepStrictEqual(p.ran(), [s]);
+    });
+});
+
+test("the shell starts in the folder of the address", function () {
+    var p = openPage({cwd: "user:/It's here/"});
+    assert.deepStrictEqual(p.ran(), ["bash()"]);
+    p.enterShell();
+    assert.deepStrictEqual(p.ran(), ["cd 'user:/It'\\''s here/'"]);
+    p.say({type: "result", chunks: [], status: 0, logs: [], shellPrompt: "~/It's here$ "});
+    assert.strictEqual(p.prompt(), "~/It's here$");
+    assert.deepStrictEqual(p.ran(), []);
+    p.type("exit\r"); p.leaveShell(); p.type("bash()\r"); p.ran();
+    p.enterShell();
+    assert.deepStrictEqual(p.ran(), [], "bash() later goes back to where the shell was");
+    p.page.reconnect();
+    p.say({type: "ready", user: "alice"});
+    p.enterShell();
+    assert.deepStrictEqual(p.ran(), ["bash()", "cd 'user:/It'\\''s here/'"]);
+});
+
+test("scripts for the console open there, shell scripts in the shell", function () {
+    var p = openPage([{filepath: "user:/a.agi", filename: "a.agi"}]);
+    assert.deepStrictEqual(p.ran(), []);
+    assert.strictEqual(p.prompt(), ">");
+    p.type("\r");
+    assert.deepStrictEqual(p.ran(), ["1 + 1"]);
+    p = openPage([{filepath: "user:/b/a.sh", filename: "a.sh"}]);
+    assert.deepStrictEqual(p.ran(), ["bash()"]);
+    p.enterShell();
+    assert.strictEqual(p.prompt(), "Run a.sh here? [y/N]");
+    p.type("y\r");
+    assert.deepStrictEqual(p.ran(), ["cd 'user:/b' && sh 'a.sh'"]);
+});
+
+test("examples and names of the docs panel go to the console", function () {
+    var p = openPage(); p.enterShell(); p.ran();
+    p.page.runCode("var a = 1;\na + 1", "var a = 1; ...");
+    assert.deepStrictEqual(p.ran(), ["exit"]);
+    p.leaveShell();
+    assert.deepStrictEqual(p.ran(), ["var a = 1;\na + 1"]);
+    p.say({type: "result", output: "2", error: false, logs: []});
+    p.page.insertText("filelib.readFile(path)");
+    assert.strictEqual(p.prompt(), "> filelib.readFile(path)");
+    assert.deepStrictEqual(p.ran(), []);
+});
+
+test("without a shell the page stays in the console", function () {
+    var p = openPage({cwd: "user:/Music/"}); p.ran();
+    p.say({type: "result", output: "Error: no shell", error: true, logs: []});
+    assert.ok(p.t.screen().indexOf("Error: no shell") > 0);
+    assert.strictEqual(p.prompt(), ">");
+    assert.deepStrictEqual(p.ran(), []);
+});
+
+test("open shows a file on the desktop and tells the session", function () {
+    var p = openPage();
+    assert.strictEqual(p.sent[0].open, true, "hello says that it can");
+    p.enterShell();
+    p.type("open 'a b.mp3'\r");
+    p.sent = [];
+    p.say({type: "open", id: 4, path: "user:/a b.mp3"});
+    p.openError = "blocked";
+    p.say({type: "open", id: 5, path: "user:/dir/"});
+    assert.deepStrictEqual(p.opened, ["user:/a b.mp3", "user:/dir/"]);
+    assert.deepStrictEqual(p.sent, [{type: "opened", id: 4, error: ""}, {type: "opened", id: 5, error: "blocked"}]);
+});
+
+// ── opening files (ao_module.js) ───────────────────────────────────────
+
+// ao_module_openFile on the desktop (or not), where the server answers with
+// info about the default app
+function openWith(file, info, options) {
+    var o = options || {}, r = {fw: [], tabs: []}, src = fs.readFileSync(path.join(__dirname, "..", "..", "script", "ao_module.js"), "utf8");
+    function part(name) {
+        var from = src.indexOf("function " + name + "(");
+        return src.substring(from, src.indexOf("\n}\n", from) + 3);
+    }
+    var box = {
+        ao_module_virtualDesktop: !o.tab, ao_root: "../",
+        parent: {newFloatWindow: function (w) { r.fw.push(w); }},
+        open: function (url) { r.tabs.push(url); return o.blocked ? null : {}; },
+        $: {ajax: function (q) { r.asked = q.url + " " + q.data.ext; if (info) q.success(info); else q.error(); }}
+    };
+    box.window = box;
+    vm.runInNewContext(part("ao_module_openPath") + part("ao_module_openFile"), box);
+    box.ao_module_openFile(file, function (result) { r.result = JSON.parse(JSON.stringify(result)); });
+    r.url = r.fw.length ? r.fw[0].url : r.tabs[0];
+    if (r.url) r.files = decodeURIComponent(r.url.replace(/^[^#]*#/, ""));
+    return r;
+}
+
+test("a file opens in its default app", function () {
+    var info = {Name: "Music", StartDir: "M/index.html", IconPath: "M/i.png", SupportFW: true, LaunchFWDir: "M/fw.html", InitFWSize: [1, 2],
+        SupportEmb: true, LaunchEmb: "M/embedded.html", InitEmbSize: null};
+    var name = "50% #1 it's.MP3", file = JSON.stringify([{filepath: "user:/a/" + name, filename: name}]);
+    var r = openWith("user:/a/" + name, info);
+    assert.strictEqual(r.asked, "../system/modules/getDefault .MP3");
+    assert.strictEqual(r.fw[0].url.indexOf("M/embedded.html#"), 0);
+    assert.strictEqual(r.files, file);
+    assert.deepStrictEqual([r.fw[0].width, r.fw[0].height, r.fw[0].appicon, r.fw[0].title], [1, 2, "M/i.png", "Music"]);
+    assert.deepStrictEqual(r.result, {app: "Music", error: ""});
+    r = openWith("user:/a/" + name, {Name: "Old", StartDir: "O/index.html", IconPath: "", SupportFW: false, SupportEmb: false}, {tab: true});
+    assert.strictEqual(r.tabs[0].indexOf("../O/index.html#"), 0);
+    assert.strictEqual(r.files, file);
+    assert.deepStrictEqual(r.result, {app: "Old", error: ""});
+});
+
+test("a file of a type without an app opens the chooser", function () {
+    var r = openWith("user:/a.xyz", {error: "none"});
+    assert.strictEqual(r.fw[0].url.indexOf("SystemAO/file_system/defaultOpener.html#"), 0);
+    assert.strictEqual(r.files, JSON.stringify({filepath: "user:/a.xyz", filename: "a.xyz"}));
+    assert.deepStrictEqual(r.result, {app: "", error: ""});
+});
+
+test("a folder opens in the File Manager", function () {
+    var r = openWith("user:/My Music/", null);
+    assert.strictEqual(r.files, "user:/My Music");
+    assert.strictEqual(r.asked, undefined);
+    assert.deepStrictEqual(r.result, {app: "File Manager", error: ""});
+});
+
+test("a window that did not open is reported", function () {
+    assert.strictEqual(openWith("user:/a.mp3", {Name: "M", StartDir: "M/"}, {tab: true, blocked: true}).result.error, "blocked");
+    assert.strictEqual(openWith("user:/dir/", null, {tab: true, blocked: true}).result.error, "blocked");
+    assert.strictEqual(openWith("user:/dir/", null, {tab: true}).result.error, "");
+    assert.strictEqual(openWith("user:/a.mp3", null).result.error, "failed");
 });
 
 // ── run ────────────────────────────────────────────────────────────────

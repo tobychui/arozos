@@ -1095,6 +1095,14 @@ body.darkTheme{
     display: none;
 }
 
+/*
+    "Open in Terminal" is only for users who may open the Terminal WebApp. The
+    menu shows and hides entries with inline styles, hence the !important.
+*/
+body:not(.fmHasTerminal) .contextmenu .item.fmTerminalOnly{
+    display: none !important;
+}
+
 /* Hotkey hint, pushed to the trailing edge */
 .contextmenu .item .description{
     margin-left: 18px;

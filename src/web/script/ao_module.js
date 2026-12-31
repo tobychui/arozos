@@ -302,7 +302,8 @@ function ao_module_selectFiles(callback, fileType="file", accept="*", allowMulti
     input.click();
 }
 
-//Open a path with File Manager, optional highligh filename
+//Open a path with File Manager, optional highligh filename. Returns null when
+//the browser refused to open a new tab for it
 function ao_module_openPath(path, filename=undefined){
     //Trim away the last / if exists
     if (path.substr(path.length - 1, 1) == "/"){
@@ -319,7 +320,7 @@ function ao_module_openPath(path, filename=undefined){
                 title: "File Manager"
             });
         }else{
-            window.open(ao_root + "SystemAO/file_system/file_explorer.html#" + encodeURIComponent(path))
+            return window.open(ao_root + "SystemAO/file_system/file_explorer.html#" + encodeURIComponent(path))
         }
     }else{
         var fileObject = [{
@@ -335,11 +336,79 @@ function ao_module_openPath(path, filename=undefined){
                 title: "File Manager"
             });
         }else{
-            window.open(ao_root + "SystemAO/file_system/file_explorer.html#" + encodeURIComponent(JSON.stringify(fileObject)))
+            return window.open(ao_root + "SystemAO/file_system/file_explorer.html#" + encodeURIComponent(JSON.stringify(fileObject)))
         }
     }
 
    
+}
+
+/*
+    ao_module_openFile(filepath, callback)
+
+    Open a file with the user's default WebApp for its type, as a double click
+    in the File Manager does. When the type has none, the user is asked which
+    WebApp to use. A path that ends with / is a folder and opens in the
+    File Manager.
+
+    callback(result), optional:
+        result.app   => name of the WebApp, "" when the user is asked for one
+        result.error => "", or why nothing was opened:
+                        "blocked" the browser refused a new tab. That only happens
+                                  outside of the desktop, without a recent click or key
+                        "failed"  the server did not answer
+*/
+function ao_module_openFile(filepath, callback=undefined){
+    function done(app, error){
+        if (callback != undefined){
+            callback({app: app, error: error});
+        }
+    }
+
+    function launch(app, url, files, width, height, icon, title){
+        url += "#" + encodeURIComponent(JSON.stringify(files));
+        if (ao_module_virtualDesktop){
+            parent.newFloatWindow({url: url, width: width, height: height, appicon: icon, title: title});
+        }else if (!window.open(ao_root + url)){
+            done(app, "blocked");
+            return;
+        }
+        done(app, "");
+    }
+
+    if (filepath.substr(filepath.length - 1, 1) == "/"){
+        done("File Manager", ao_module_openPath(filepath) === null ? "blocked" : "");
+        return;
+    }
+
+    var filename = filepath.split("/").pop();
+    var file = {filepath: filepath, filename: filename};
+    $.ajax({
+        url: ao_root + "system/modules/getDefault",
+        method: "GET",
+        data: {opr: "launch", ext: "." + filename.split(".").pop(), mode: "launch"},
+        success: function(info){
+            if (info.error !== undefined){
+                launch("", "SystemAO/file_system/defaultOpener.html", file, 380, 560, "SystemAO/file_system/img/opener.png", "Select an opener WebApp: ");
+                return;
+            }
+            var url = info.StartDir;
+            var size = null;
+            if (info.SupportFW && info.LaunchFWDir){
+                url = info.LaunchFWDir;
+                size = info.InitFWSize;
+            }
+            if (info.SupportEmb && info.LaunchEmb){
+                url = info.LaunchEmb;
+                size = info.InitEmbSize || size;
+            }
+            size = size || [undefined, undefined];
+            launch(info.Name, url, [file], size[0], size[1], info.IconPath || "img/system/favicon.png", info.Name);
+        },
+        error: function(){
+            done("", "failed");
+        }
+    });
 }
 
 /*

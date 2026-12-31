@@ -77,6 +77,7 @@ $(document).ready(function(){
             if (data && typeof data === "object") { extIconRegistry = data; }
         });
 
+        initOpenInTerminal();
         initRootDirs();
         initSystemInfo();
         initUploadMode();

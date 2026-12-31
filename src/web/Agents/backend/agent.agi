@@ -85,7 +85,7 @@ includes("lib/agent.js");
             TermMCP.loadShell("../../Terminal/backend/shell/");
             var server = TermMCP.create({
                 fs: env.fs, user: USERNAME, cwd: o.cwd, maxOutput: 12000,
-                onOutput: o.onOutput, interrupted: o.interrupted
+                onOutput: o.onOutput, interrupted: o.interrupted, open: o.open
             });
             var client = AgentMCP.connect(function (msg) { return server.handle(msg); });
             client.shell = server.shell;

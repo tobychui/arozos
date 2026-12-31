@@ -65,6 +65,8 @@ let currentPathHash = "";   //The folder content hash
 let enableAutoRefresh = true; //Enable directory updates on file change
 let filesIconTheme = "default";
 
+let terminalModule = null;           //Launch info of the Terminal WebApp, null when this user cannot open it
+
 //File operations
 let clipboard = []; //System clipboard
 let cutMode = false; //If set to true, this is cut mode. Else copy mode

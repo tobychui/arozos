@@ -14,7 +14,7 @@
 var AgentApproval = (function () {
     var PLAIN = words("ls cat head tail wc pwd echo printf cd grep cut tr nl rev paste diff cmp file stat du df tree " +
         "basename dirname realpath date cal true false test [ which type help uname whoami id groups free uptime ps " +
-        "md5sum sha1sum sha256sum hexdump printenv neofetch");
+        "md5sum sha1sum sha256sum hexdump printenv neofetch open");
 
     var GIT = words("status log diff show");
 
@@ -117,7 +117,7 @@ var AgentApproval = (function () {
         return "";
     }
 
-    var FREE = words("read_file web_search agi_docs memory_read memory_save skill_read settings_docs settings_read settings_open");
+    var FREE = words("read_file web_search agi_docs memory_read memory_save skill_read settings_docs settings_read settings_open open_file");
 
     function reason(tool, args, shell) {
         if (has(FREE, tool)) return "";

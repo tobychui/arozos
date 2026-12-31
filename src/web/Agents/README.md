@@ -11,8 +11,9 @@ LM Studio, OpenAI with its Codex models, or Anthropic).
 - **Chat** with a model and thinking level per message, attachments (upload,
   drop, paste, or a file on ArozOS), editing and answering again.
 - **Tools**: `bash` (the Terminal over MCP), `read_file`, `write_file`,
-  `edit_file`, `run_agi` (an AGI script in a VM of its own), `agi_docs`, and
-  the memory and skill tools. They run with the permissions of the user.
+  `edit_file`, `open_file` (shows a file to the user in its default app),
+  `run_agi` (an AGI script in a VM of its own), `agi_docs`, and the memory and
+  skill tools. They run with the permissions of the user.
 - **Web**: `web_search` asks DuckDuckGo, `web_fetch` reads a page as Markdown
   (`http.readPage`). There is no browser: scripts of a page do not run.
 - **MCP servers**: the tools of servers added in System Settings > AI
@@ -136,6 +137,11 @@ to `user:/Desktop/Agents/`.
 - **convert_document** runs in the user's browser, since the PDFs of Docs and
   Slides are drawn there: `js/convert.js` loads the editor with
   `?job=convert` (`Office/common/CONTRACT.md`) and stops after five minutes.
+- **open_file**, and `open` in the shell, ask the page to open a window
+  (`ao_module_openFile`), which changes nothing and so needs no permission: the
+  Terminal, the app for scripts, asks before it runs one. The card keeps a
+  button to open the file again. Outside of the desktop the browser may block
+  the new tab; the model is told, and the user has the button.
 - **Ready-made skills** are files of the app in `skills/<name>/`, read in
   English and updated with the app. A user can switch one off, or edit it,
   which makes a copy of their own that is used instead. The name and
@@ -187,5 +193,6 @@ the settings tools ask when they should, keep what they do not change, and only
 use addresses the server has (`agi.agents_settings_test.go`), and that web_fetch
 asks about the right sites (`agi.agents_web_test.go`), that the search follows
 its limits (`agi.agents_search_test.go`), what the ready-made skills do
-(`agi.agents_skills_test.go`, `agi.agents_weather_test.go`), and that long chats
+(`agi.agents_skills_test.go`, `agi.agents_weather_test.go`), how files are
+opened (`agi.agents_open_test.go`), and that long chats
 are compacted without losing anything (`agi.agents_compact_test.go`).

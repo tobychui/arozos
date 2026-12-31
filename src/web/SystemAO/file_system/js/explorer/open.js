@@ -301,6 +301,58 @@ function openPathInNewWindow(path){
     });
 }
 
+/*
+    Open in Terminal
+
+    Starts the Terminal WebApp in a folder. The entries carrying .fmTerminalOnly
+    stay hidden (file_explorer.css) until the module list says that this user
+    may open the Terminal, which an administrator can also switch off.
+*/
+function initOpenInTerminal(){
+    $.get("../../system/modules/list", function(data){
+        if (!Array.isArray(data)){
+            return;
+        }
+        terminalModule = data.find(function(thisModule){
+            return thisModule.Name == "Terminal";
+        }) || null;
+        $("body").toggleClass("fmHasTerminal", terminalModule != null);
+    });
+}
+
+function openPathInTerminal(path){
+    if (terminalModule == null){
+        return;
+    }
+    let size = terminalModule.InitFWSize || [900, 580];
+    ao_module_newfw({
+        url: (terminalModule.LaunchFWDir || terminalModule.StartDir) + "#" +
+            encodeURIComponent(JSON.stringify({cwd: path})),
+        appicon: terminalModule.IconPath,
+        title: terminalModule.Name,
+        width: size[0],
+        height: size[1],
+    });
+}
+
+function openSelectedFolderInTerminal(){
+    $(".fileObject.selected").each(function(){
+        if ($(this).attr("type") == "folder"){
+            openPathInTerminal($(this).attr("filepath"));
+        }
+    });
+}
+
+function openCurrentDirectoryInTerminal(){
+    openPathInTerminal(currentPath);
+}
+
+function openSelectedVrootInTerminal(){
+    $("#storageroot").find(".dir.item.active").each(function(){
+        openPathInTerminal($(this).attr("filepath"));
+    });
+}
+
 
 /*
     Reachable from outside this file: inline on* attributes in the markup,
@@ -310,5 +362,8 @@ function openPathInNewWindow(path){
 window.openFileLocation = openFileLocation;
 window.openSelectedFolderInNewWindow = openSelectedFolderInNewWindow;
 window.openSelectedVroot = openSelectedVroot;
+window.openSelectedFolderInTerminal = openSelectedFolderInTerminal;
+window.openCurrentDirectoryInTerminal = openCurrentDirectoryInTerminal;
+window.openSelectedVrootInTerminal = openSelectedVrootInTerminal;
 window.openViaButton = openViaButton;
 window.openthis = openthis;

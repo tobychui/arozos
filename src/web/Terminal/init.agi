@@ -1,17 +1,17 @@
 /*
     Terminal Module Registration
 
-    Registers the AGI Terminal as a Development tool.
-    Handles .agi and .js files (loaded into the AGI REPL) and shell
-    scripts: .ash (ArozOS shell) runs in bash() mode at once, .sh (written
-    for Linux shells) asks first.  Opened from the file manager.
+    Registers the Terminal as a Development tool.  It starts in the shell.
+    Handles .agi and .js files (loaded into the AGI console) and .ash / .sh
+    shell scripts, which run in the shell once confirmed.  The File Manager
+    opens files with it, and folders (Open in Terminal).
 */
 
 newDBTableIfNotExists("Terminal");
 
 var moduleLaunchInfo = {
     Name: "Terminal",
-    Desc: "Interactive AGI script execution terminal with persistent VM session",
+    Desc: "Shell on your files and console for AGI scripts",
     Group: "Development",
     IconPath: "Terminal/img/module_icon.png",
     Version: "1.0",

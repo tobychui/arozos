@@ -1,8 +1,9 @@
 # Terminal shell
 
-The shell mode of the Terminal WebApp (`bash()` in the AGI REPL): an ash-like
-shell written in ES5 JavaScript that runs in the session's AGI VM and works on
-the user's virtual file system.
+The shell of the Terminal WebApp, which starts in it: an ash-like shell written
+in ES5 JavaScript that runs in the session's AGI VM and works on the user's
+virtual file system. `exit` leads to the AGI console (the JavaScript
+REPL of the same session), where `bash()` goes back and `exit` closes the window.
 
 | File | Contents |
 |------|----------|
@@ -14,7 +15,7 @@ the user's virtual file system.
 | `archive.js` | tar, gzip, zip, unzip, 7z, unrar (on the `ziplib` library) |
 | `system.js` | wget, curl, date, cal, uname, id, free |
 | `tools.js` | git (on the `git` library), sqlite3 (on the `sqlite` library) |
-| `interactive.js` | nano, less, more and tput |
+| `interactive.js` | nano, less, more, open and tput |
 | `procs.js` | uptime, ps, top and neofetch (on `sysinfo`; the process list is for administrators) |
 | `accounts.js` | passwd, chpasswd, adduser, deluser (on the AGI account functions) |
 | `media.js` | ffmpeg (on the `ffmpeg` library, only when the host has ffmpeg) |
@@ -57,6 +58,16 @@ ANSI terminal (`Shell.terminal()`, `c.term` and `c.color` in applets):
   `interactive.js`); `top` (`js/top.js`) asks `procs.js` for a reading
   every few seconds and sorts, filters and scrolls it itself. `more` prints on the normal screen page by page. They
   print like `cat` when there is no terminal.
+- `open FILE...` shows files in the user's default app for their type, and
+  folders in the File Manager (`c.open`, message `open`). The page does it
+  with `ao_module_openFile` and answers when the window is there. The shell of
+  the Agents app has it too; Code Studio's terminal and `../mcp.agi` have no
+  windows and say so.
+- The page starts the shell itself, by sending `bash()` after `ready`, and
+  then changes to the folder in its address, if there is one:
+  `index.html#{"cwd": "user:/Music/"}` (URL encoded), which is how the File
+  Manager's *Open in Terminal* opens it. With `.agi` or `.js` files it stays
+  in the AGI console, which runs them.
 - The page edits lines itself (`js/lineedit.js`: history, Ctrl+R, Tab,
   the readline keys) and keeps keys typed while a command runs for the next
   prompt.

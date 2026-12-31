@@ -1,12 +1,18 @@
 /*
     Terminal: the page
 
-    One xterm.js terminal for both the AGI REPL and the shell (bash()).
+    One xterm.js terminal for both the shell and the AGI console (the
+    JavaScript REPL).  It starts in the shell; "exit" leads to the console,
+    where bash() goes back and "exit" closes the window.  Opened with .agi
+    or .js files it starts in the console, which runs them.  The address
+    may name the folder to start in: #{"cwd": "user:/Music/"}, URL encoded.
+
     The session runs in backend/session.agi over a WebSocket; its protocol
     is described there.  This page says "hello" so the shell knows it is
     talking to an ANSI terminal, edits lines itself (lineedit.js), answers
     "input" requests of commands that read the keyboard, and runs the
     full-screen apps (nano.js, pager.js, top.js) when the shell starts one.
+    The command "open" has it open files in their app, on the desktop.
 
     Needs: xterm.js and its fit addon, wcwidth.js, keys.js, lineedit.js,
     screen.js, pager.js, nano.js, top.js, and ao_module.js for loading files.
@@ -17,10 +23,20 @@
     var ESC = "\x1b";
     var COLORS = {ok: "32", err: "91", log: "33", sys: "94", file: "38;5;173", dim: "90", "in": ""};
 
+    // What closes the window when typed at the console.  Other code that
+    // calls exit() only ends the session, so its output can still be read.
+    var EXIT_LINE = /^exit\s*(\([^()]*\))?\s*;?$/;
+
     var term, fit, ed, ws = null;
     var st = {
         ready: false,
         shell: false,
+        // the shell is being started for a new session
+        autoShell: false,
+        // folder the shell starts in ("" for the home folder)
+        startDir: "",
+        // what to do at the console's next prompt, see atConsole
+        onConsole: null,
         busy: false,
         prompt: "$ ",
         pendingCode: null,
@@ -99,6 +115,11 @@
                     },
                     onEof: st.shell ? function () { submit("exit"); } : null
                 });
+                if (st.onConsole && !st.shell) {
+                    var fn = st.onConsole;
+                    st.onConsole = null;
+                    fn();
+                }
                 feedTypeahead();
             });
         });
@@ -151,6 +172,7 @@
             if (cmd === ".reset") { reconnect(); return; }
             if (cmd === ".history") { showHistory(); startPrompt(); return; }
             if (cmd === ".docs") { toggleDocs(); startPrompt(); return; }
+            if (EXIT_LINE.test(cmd)) { closeWindow(); return; }
         }
         exec(text);
     }
@@ -168,24 +190,28 @@
             case "ready":
                 st.ready = true;
                 setConn("connected", "Connected - " + msg.user);
-                send({type: "hello", term: "xterm", cols: term.cols, rows: term.rows});
-                line("sys", "# AGI Terminal - ArozOS " + (msg.build || "") + "  |  user: " + msg.user);
-                line("sys", "# All AGI globals and requirelib() are available.");
-                line("sys", "# Type .help for commands, bash() for the shell.  Variables persist for this session.");
-                term.write("\r\n");
-                if (st.pendingFiles.length) {
-                    st.pendingFiles.forEach(loadFile);
-                    st.pendingFiles = [];
+                send({type: "hello", term: "xterm", cols: term.cols, rows: term.rows, open: true});
+                line("sys", "# ArozOS Terminal " + (msg.build || "") + "  |  user: " + msg.user);
+                if (!st.pendingFiles.length) {
+                    st.autoShell = true;
+                    exec("bash()");
+                    return;
                 }
+                // .agi and .js files run in the console
+                consoleIntro();
+                term.write("\r\n");
+                st.pendingFiles.forEach(loadFile);
+                st.pendingFiles = [];
                 startPrompt();
                 return;
             case "shellmode":
                 st.shell = !!msg.active;
                 if (st.shell) {
                     st.prompt = msg.prompt || "$ ";
-                    line("sys", "# Shell mode on your virtual file system.  Type 'help' for commands, 'exit' to return to the AGI REPL.");
+                    line("sys", "# The shell, on your virtual file system.  Type 'help' for commands, 'exit' for the AGI console.");
+                    if (st.autoShell) term.write("\r\n");
                 } else {
-                    line("sys", "# Returned to the AGI REPL.");
+                    consoleIntro();
                 }
                 return;
             case "clear":
@@ -211,8 +237,11 @@
                 } else {
                     line("dim", "<- undefined");
                 }
+                var started = st.autoShell && st.shell;
+                st.autoShell = false;
                 st.busy = false;
-                startPrompt();
+                if (started && st.startDir) exec("cd " + shQuote(st.startDir));
+                else startPrompt();
                 return;
             case "input":
                 startInput(msg);
@@ -224,6 +253,9 @@
                 var fn = pendingReqs[msg.id];
                 delete pendingReqs[msg.id];
                 if (fn) fn(msg);
+                return;
+            case "open":
+                ao_module_openFile(msg.path, function (r) { send({type: "opened", id: msg.id, error: r.error}); });
                 return;
         }
     }
@@ -368,6 +400,8 @@
         st.ready = false;
         st.busy = false;
         st.shell = false;
+        st.autoShell = false;
+        st.onConsole = null;
         st.app = null;
         st.typeahead = [];
         ed.stop();
@@ -375,6 +409,15 @@
         term.reset();
         term.write(ESC + "[?2004h");
         setTimeout(connect, 150);
+    }
+
+    // Ends the session and closes the window
+    function closeWindow() {
+        if (ws) { var old = ws; ws = null; old.onclose = null; old.close(); }
+        st.ready = false;
+        cancelPending();
+        setConn("error", "Disconnected");
+        ao_module_close();
     }
 
     setInterval(function () { send({type: "ping"}); }, 30000);
@@ -389,19 +432,49 @@
         });
     }
 
+    function consoleIntro() {
+        line("sys", "# The AGI console runs JavaScript on the server, with all AGI globals and requirelib().");
+        line("sys", "# Type .help for commands, bash() for the shell, exit() to close the window.");
+    }
+
+    // Runs fn at the prompt of the AGI console, leaving the shell for it.
+    // Not while something else reads the keyboard or a line is half typed.
+    function atConsole(fn) {
+        if (!ed.active || st.app) return;
+        if (!st.shell) { fn(); return; }
+        if (st.busy || st.scripts.length || st.prompt === "> ") return;
+        st.onConsole = fn;
+        ed.setText("exit");
+        ed.finish("");
+        exec("exit");
+    }
+
     function showHelp() {
-        [
+        (st.shell ? [
+            "# -- Shell ---------------------------------------------------",
+            "#  help           list the commands, help NAME explains one",
+            "#  exit           go to the AGI console, exit there closes the window",
+            "#  open FILE      open a file with its default app, or a folder",
+            "#  clear          clear the screen (also Ctrl+L)",
+            "# ",
+            "# -- Keys ----------------------------------------------------",
+            "#  Up / Down      history, Ctrl+R searches it",
+            "#  Tab            complete names",
+            "#  Ctrl+C         stop the running command, or copy a selection",
+            "#  Ctrl+Shift+V   paste (also Ctrl+V and Shift+Insert)",
+            "#  Ctrl+A / E     start / end of line, Ctrl+K / U / W cut, Ctrl+Y paste it"
+        ] : [
             "# -- Commands ------------------------------------------------",
             "#  .help     show this help",
             "#  .clear    clear the screen (also Ctrl+L)",
             "#  .reset    reconnect / new session",
             "#  .history  show command history",
             "#  .docs     toggle the API reference panel",
+            "#  exit()    close the window",
             "# ",
             "# -- Keys ----------------------------------------------------",
             "#  Enter          run (or run a loaded file)",
             "#  Up / Down      history, Ctrl+R searches it",
-            "#  Tab            complete names (shell)",
             "#  Ctrl+C         stop the running command, or copy a selection",
             "#  Ctrl+Shift+V   paste (also Ctrl+V and Shift+Insert)",
             "#  Ctrl+A / E     start / end of line, Ctrl+K / U / W cut, Ctrl+Y paste it",
@@ -415,7 +488,7 @@
             "#  .ash shell scripts run in the shell (.sh ones ask first).",
             "#  bash()                 the shell: ls | grep x, nano, less, loops, ...",
             "#  bash(\"ls | wc -l\")     run one shell line, get its output"
-        ].forEach(function (l) { line("sys", l); });
+        ]).forEach(function (l) { line("sys", l); });
     }
 
     function showHistory() {
@@ -513,12 +586,11 @@
         if (b && b.style.display !== "none") { b.style.display = "none"; fitSoon(); }
     }
 
-    // Text from the docs panel goes into the line being edited
+    // Text from the docs panel goes into the line of the console
     function insertText(sig) {
-        if (!ed.active || st.app) return;
         var pos;
         if (/\)$/.test(sig) && sig.lastIndexOf("(") >= 0) pos = sig.lastIndexOf("(") + 1;
-        ed.setText(sig, pos);
+        atConsole(function () { ed.setText(sig, pos); });
         term.focus();
     }
 
@@ -580,7 +652,8 @@
         term.focus();
 
         var list = ao_module_loadInputFiles();
-        if (list != null) {
+        if (list && typeof list.cwd === "string") st.startDir = list.cwd;
+        if (Array.isArray(list)) {
             // the file manager passes {filepath, filename}; plain paths are kept too
             list.forEach(function (item) {
                 var vpath = String(item && typeof item === "object" ? item.filepath || "" : item).trim();
@@ -600,11 +673,12 @@
         insertText: insertText,
         // the docs panel's examples, shown on the prompt by their first line
         runCode: function (code, label) {
-            if (!ed.active || st.shell || st.app) return;
-            ed.setText(label || "");
-            ed.finish("");
-            remember(st.histories.repl, code);
-            exec(code);
+            atConsole(function () {
+                ed.setText(label || "");
+                ed.finish("");
+                remember(st.histories.repl, code);
+                exec(code);
+            });
             term.focus();
         },
         clear: function () { clearScreen(false); term.focus(); },

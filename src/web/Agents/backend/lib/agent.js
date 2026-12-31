@@ -20,6 +20,8 @@
         {type: "run-result", id, result}      a script finished (run.agi)
         {type: "setting-result", id, result}  the answer to a "setting" request
         {type: "convert-result", id, result}  the answer to a "convert" request
+        {type: "open-result", id, result}     the answer to an "open" request:
+                      {app, error}, see ao_module_openFile
         {type: "shell", line}                 the user types in the terminal
         {type: "complete", line}              Tab in the terminal
         {type: "ping"}
@@ -27,7 +29,7 @@
     Messages to the browser
         ready, step, reasoning, delta, tool-draft, assistant, tool-start, tool-run,
         tool-output, tool-progress, tool-end, approval, run, run-stop, setting, convert, convert-stop,
-        notice, saved, state, turn-end, shell-output, shell-end, complete, pong,
+        open (path: a file, or a folder with "/" at its end), notice, saved, state, turn-end, shell-output, shell-end, complete, pong,
         compacting, compacted (index and message of a summary), context (how full
         the model is: used, size, limit in tokens)
 
@@ -137,11 +139,18 @@ var AgentCore = (function () {
                     interrupted: function () {
                         if (outBuf.length && Date.now() - outTime > 250) flushOutput();
                         return poll();
+                    },
+                    open: function (path) {
+                        try { return openFile(path).error || ""; }
+                        catch (e) {
+                            if (e && e.agentStop) return "";    // the shell asks interrupted() next
+                            throw e;
+                        }
                     }
                 });
             }
             tools = AgentTools.create({
-                fs: fs, store: store, readDocs: env.readDocs, runScript: runScript, convert: convert,
+                fs: fs, store: store, readDocs: env.readDocs, runScript: runScript, convert: convert, openFile: openFile,
                 privateSession: priv, guard: guard, skills: skills, terminal: !!terminal, canRun: !!terminal && !priv,
                 useMemory: !priv && settings.useMemory,
                 resolve: function (p) { return terminal ? terminal.resolve(p) : absolute(p); }
@@ -580,6 +589,13 @@ var AgentCore = (function () {
                 send({type: "convert-stop", id: id});
                 throw e;
             }
+        }
+
+        // A window on the user's desktop, for open_file and "open" in the shell
+        function openFile(path) {
+            var id = store.newSessionId();
+            send({type: "open", id: id, path: path});
+            return waitFor(function (m) { return m.type === "open-result" && m.id === id; }).result || {};
         }
 
         function callServer(id, name, args) {

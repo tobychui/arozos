@@ -6,11 +6,13 @@
     defined in one command are accessible in the next.
 
     Typing "bash()" (or calling bash("cmd") for one command) switches to the
-    shell in shell/: shell.js is the shell itself, applets.js the core file
-    commands, and text.js, awk.js, files.js, archive.js, system.js,
-    tools.js and interactive.js the rest.  They work on the user's virtual file system through
-    filelib and load other AGI libraries (ziplib, http, git, sqlite, ...)
-    only when a command needs one.
+    shell in shell/, and "exit" back; the clients send "bash()" as soon as a
+    session starts.  "exit()" outside the shell ends the session.
+
+    shell.js is the shell itself, applets.js the core file commands, and
+    the other files there the rest.  They work on the user's virtual file
+    system through filelib and load other AGI libraries (ziplib, http, git,
+    sqlite, ...) only when a command needs one.
 
     Protocol (JSON)
     ───────────────
@@ -19,12 +21,14 @@
       { type: "complete", line }                     Tab completion (shell)
       { type: "interrupt" }                          Ctrl+C (shell)
       { type: "ping" }                               keep-alive
-      { type: "hello", term: "xterm", cols, rows }   a real terminal (below)
+      { type: "hello", term: "xterm", cols, rows,
+                       open }                        a real terminal (below)
       { type: "resize", cols, rows }                 its size changed
       { type: "input", text }                        a line asked for by "input"
       { type: "eof" }                                Ctrl+D at that prompt
       { type: "app-req", id, op, ... }               file request of an app
       { type: "app-exit", status }                   the app was closed
+      { type: "opened", id, error }                  answer to an "open"
 
     Server → Client
       { type: "ready",     user, build }             session started
@@ -39,6 +43,8 @@
       { type: "input",     prompt, secret, history } a command reads a line
       { type: "app",       app, ... }                start a full-screen app
       { type: "app-res",   id, ok, ... }             answer to an app-req
+      { type: "open",      id, path }                show a file, or a folder
+                                                     ("/" at the end)
 
     A chunk is { s: "out" | "err", t: "<text>" }.  Shell output streams in
     "output" messages while a line runs; the "result" carries the rest.
@@ -47,8 +53,11 @@
     the shell then colours its prompt, ls and grep, lets commands read the
     keyboard ("input" asks for one line, shown after the output so far)
     and runs nano and less in it ("app"; the app's file requests are
-    answered until "app-exit").  Without it (Code Studio's terminal) the
-    output is plain text and standard input is empty.
+    answered until "app-exit").  With open: true it also opens files in
+    their app for the command "open", and answers each with "opened", where
+    error is "" or why it could not (see ao_module_openFile).  Without
+    "hello" (Code Studio's terminal) the output is plain text and standard
+    input is empty.
 */
 
 requirelib("websocket");
@@ -141,7 +150,7 @@ var _shLastFlush  = 0;
 var _shLastPoll   = 0;
 var _shStopped    = false;
 var _queuedMsgs   = [];
-var _term         = null;   // {cols, rows, color, input, apps} after "hello"
+var _term         = null;   // {cols, rows, color, input, apps, open} after "hello"
 
 // Size of the terminal from a "hello" or "resize" message.
 function _shResize(msg) {
@@ -285,6 +294,18 @@ function _shRunApp(app, payload, handler) {
     return r ? r.status : 130;
 }
 
+// A file or folder in a window of the client (hooks.open): "" or why not.
+var _shOpens = 0;
+function _shOpen(path) {
+    if (!_term || !_term.open) return "this terminal cannot open windows";
+    var id = ++_shOpens;
+    websocket.send(JSON.stringify({type: "open", id: id, path: path}));
+    var r = _shWait(function (msg) {
+        return msg.type === "opened" && msg.id === id ? {error: msg.error ? String(msg.error) : ""} : undefined;
+    });
+    return r ? r.error : "";    // Ctrl+C: the shell stops by itself
+}
+
 function _shIO() {
     return {
         out: function (s) { _shEmit("out", s); },
@@ -310,7 +331,8 @@ function _shGet() {
             },
             terminal: function () { return _term; },
             readLine: _shReadLine,
-            runApp: _shRunApp
+            runApp: _shRunApp,
+            open: _shOpen
         }
     });
     _shTermVars(_sh);
@@ -341,6 +363,8 @@ function _shSendResult(status, prompt) {
 // Run one line typed in shell mode.
 function _shRunLine(code) {
     var sh = _shGet(), r;
+    // exit() as in JavaScript; a shell would wait for the function's body
+    if (sh.pending === "" && /^\s*exit\s*\(\s*\)\s*;?\s*$/.test(code)) code = "exit";
     _shStopped = false;
     _shLastFlush = Date.now();
     try {
@@ -351,9 +375,11 @@ function _shRunLine(code) {
     }
     if (r.interrupted) _shEmit("err", "^C\n");
     if (r.exit) {
+        // the mode goes before the result, after which clients show a prompt
         _shellMode = false;
-        _shSendResult(r.status, "");
+        _shFlush();
         websocket.send(JSON.stringify({type: "shellmode", active: false}));
+        _shSendResult(r.status, "");
         return;
     }
     _shSendResult(r.status === undefined ? 0 : r.status, r.incomplete ? "> " : _shellBuildPrompt());
@@ -428,7 +454,7 @@ while (_sessionRunning && !websocket.isClosed()) {
 
     // The xterm.js page says what it can do (see the protocol above)
     if (req.type === "hello") {
-        _term = {cols: 80, rows: 24, color: true, input: true, apps: true};
+        _term = {cols: 80, rows: 24, color: true, input: true, apps: true, open: req.open === true};
         _shResize(req);
         if (_sh) _shTermVars(_sh);
         continue;

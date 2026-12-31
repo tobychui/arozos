@@ -221,6 +221,13 @@ function openQuickAccessInNewWindow(){
     }
 }
 
+function openQuickAccessInTerminal(){
+    let path = quickAccessMenuPath();
+    if (path != ""){
+        openPathInTerminal(path);
+    }
+}
+
 function shareQuickAccessItem(){
     let path = quickAccessMenuPath();
     if (path != ""){
@@ -254,6 +261,7 @@ function showQuickAccessProperties(){
 */
 window.openQuickAccessItem = openQuickAccessItem;
 window.openQuickAccessInNewWindow = openQuickAccessInNewWindow;
+window.openQuickAccessInTerminal = openQuickAccessInTerminal;
 window.shareQuickAccessItem = shareQuickAccessItem;
 window.pasteIntoQuickAccessItem = pasteIntoQuickAccessItem;
 window.createQuickAccessShortcut = createQuickAccessShortcut;

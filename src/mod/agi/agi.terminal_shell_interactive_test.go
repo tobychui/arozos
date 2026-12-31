@@ -1,6 +1,7 @@
 package agi
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -247,4 +248,36 @@ func TestTerminalShellApps(t *testing.T) {
 			}
 		})
 	}
+}
+
+// open hands files and folders to the desktop through hooks.open, which
+// answers "" or why it did not work
+func TestTerminalShellOpen(t *testing.T) {
+	const desktop = `__sh.hooks.open = function (path) {
+		if (/blocked/.test(path)) return "blocked";
+		if (/other/.test(path)) return "some reason";
+		__sh.vars.OPENED = (__sh.vars.OPENED || "") + "<" + path + ">";
+		return "";
+	};`
+	files := map[string]string{"a b.mp3": "", "-x.txt": "", "dir/c.png": "", "blocked.txt": "", "other.txt": ""}
+	many := map[string]string{}
+	for i := 0; i < 21; i++ {
+		many[fmt.Sprintf("%02d.txt", i)] = ""
+	}
+	runShellCases(t, []shellCase{
+		{name: "files and folders", files: files, setup: desktop,
+			lines: []string{`open "a b.mp3" dir dir/c.png -- -x.txt; echo $? "$OPENED"`},
+			out:   "0 <test:/a b.mp3><test:/dir/><test:/dir/c.png><test:/-x.txt>\n"},
+		{name: "missing files do not stop the others", files: files, setup: desktop,
+			lines: []string{`open nope.mp3 dir; echo $? "$OPENED"`}, out: "1 <test:/dir/>\n", err: "open: nope.mp3: No such file or directory\n"},
+		{name: "what the browser refused", files: files, setup: desktop,
+			lines: []string{`open blocked.txt`}, err: "open: blocked.txt: the browser blocked the new window", status: 1},
+		{name: "another reason", files: files, setup: desktop,
+			lines: []string{`open other.txt`}, err: "open: other.txt: some reason\n", status: 1},
+		{name: "no file", setup: desktop, lines: []string{`open`}, err: "open: missing file operand", status: 1},
+		{name: "too many windows", files: many, setup: desktop,
+			lines: []string{`open *; echo "$? [$OPENED]"`}, out: "1 []\n", err: "at most 20"},
+		{name: "without a desktop", files: files,
+			lines: []string{`open dir`}, err: "open: there is no desktop here", status: 1},
+	})
 }

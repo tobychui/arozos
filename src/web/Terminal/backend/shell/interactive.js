@@ -1,8 +1,9 @@
 /*
-    Terminal shell applets: full-screen programs
+    Terminal shell applets: full-screen programs and windows
 
     nano       text editor
     less/more  pager
+    open       files and folders in windows of the desktop
     tput       terminal capabilities for scripts
 
     nano and the pager run in the browser, drawn on the xterm.js terminal
@@ -183,6 +184,30 @@
     });
     applet("more", "[FILE]...", "page through text one screen at a time", function (c) {
         return pager(c, true);
+    });
+
+    // ── open ────────────────────────────────────────────────────────────────
+
+    // Each file gets a window, so "open *" must not open a whole photo album
+    var MAX_WINDOWS = 20;
+
+    var NOT_OPENED = {
+        blocked: "the browser blocked the new window, allow pop-ups for this site",
+        failed: "the server did not answer"
+    };
+
+    applet("open", "FILE...", "open files with their default app, folders in the File Manager", function (c) {
+        var args = U.getopt(c.args, "").args, status = 0;
+        if (!args.length) c.fail("missing file operand");
+        if (args.length > MAX_WINDOWS) c.fail("that would be " + args.length + " windows, at most " + MAX_WINDOWS + " open at once");
+        args.forEach(function (arg) {
+            var path = c.resolve(arg), dir = c.isDir(path), error = "No such file or directory";
+            if (dir || c.fileExists(path)) error = c.open(dir ? P.dirSlash(path) : path);
+            if (!error) return;
+            c.warn(arg + ": " + (NOT_OPENED[error] || error));
+            status = 1;
+        });
+        return status;
     });
 
     // ── tput ────────────────────────────────────────────────────────────────

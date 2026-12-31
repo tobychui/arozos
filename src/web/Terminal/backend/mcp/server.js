@@ -25,6 +25,8 @@
         cwd           folder to start in (default "user:/")
         onOutput      function (stream, text): output while a command runs
         interrupted   function () -> true to stop the running command
+        open          function (path) that shows a file or folder on the user's
+                      desktop for the command "open": "" or why it did not
         maxOutput     characters of output an answer may carry (default 30000)
 
     handle() returns null for a notification, which has no answer.  A command
@@ -95,7 +97,8 @@ var TermMCP = (function () {
                 home: "user:/",
                 hooks: {
                     interrupted: interrupted,
-                    sleep: function (ms) { delay(ms); }
+                    sleep: function (ms) { delay(ms); },
+                    open: opts.open
                 }
             });
             if (opts.cwd) sh.run("cd " + quote(opts.cwd), {out: noop, err: noop, tty: false});

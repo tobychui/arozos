@@ -1718,6 +1718,14 @@ var TermShell = (function () {
                 sh.checkInterrupt();
                 return st === undefined || st === null ? 0 : st;
             },
+            // show a file, or a folder (its path ends with "/"), in a window
+            // of the user's desktop: "" or why it did not open
+            open: function (path) {
+                if (!sh.hooks.open) throw new ShellError("there is no desktop here to open files on");
+                var error = sh.hooks.open(path);
+                sh.checkInterrupt();
+                return error;
+            },
             resolve: function (p) { return sh.resolve(p); },
             isDir: function (p) { return sh.isDir(p); },
             fileExists: function (p) { return sh.fileExists(p); },

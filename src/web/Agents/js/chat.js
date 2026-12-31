@@ -149,6 +149,7 @@ Conversation.prototype.receive = function (m) {
     case "run": this.runScript(m); break;
     case "setting": this.setting(m); break;
     case "convert": this.convert(m); break;
+    case "open": this.openFile(m); break;
     case "convert-stop":
     case "run-stop": if (this.scripts[m.id]) this.scripts[m.id].stop(); break;
     case "notice": this.notice(T.apply(null, [m.text].concat(m.args || []))); break;
@@ -463,6 +464,14 @@ Conversation.prototype.runScript = function (m) {
 
 Conversation.prototype.convert = function (m) { this.job(m, convertDocument(m.request), "convert-result"); };
 
+// For the tool open_file, or "open" in the terminal
+Conversation.prototype.openFile = function (m) {
+    var self = this;
+    ao_module_openFile(m.path, function (r) {
+        if (self.link.ready) self.link.send({type: "open-result", id: m.id, result: r});
+    });
+};
+
 Conversation.prototype.setting = function (m) {
     var self = this, card = this.tools[m.tool];
     settingRequest(m.request, function (secret) { if (card) card.secret(secret); }).then(function (result) {
@@ -483,6 +492,7 @@ var TOOL_LOOKS = {
     read_file: {icon: "file", title: function (a) { return T("Read %1", base(a.path)); }},
     write_file: {icon: "file", title: function (a) { return T("Write %1", base(a.path)); }},
     edit_file: {icon: "edit", title: function (a) { return T("Edit %1", base(a.path)); }},
+    open_file: {icon: "file", title: function (a) { return T("Open %1", base(a.path)); }},
     agi_docs: {icon: "book", title: function (a) { return a.library || a.search ? T("Look up %1", a.library || a.search) : T("Look up the AGI libraries"); }},
     run_agi: {icon: "code", title: function (a) { return a.purpose || T("Run an AGI script"); }},
     memory_save: {icon: "memory", title: function (a) { return T("Remember: %1", a.description || a.name || ""); }},
@@ -532,7 +542,8 @@ ToolCard.prototype.input = function () {
         path();
         b.appendChild(el("pre.diff", null, diffLines(String(a.old_text || ""), "-").concat(diffLines(String(a.new_text || ""), "+"))));
         break;
-    case "read_file": path(); break;
+    case "read_file":
+    case "open_file": path(); break;
     case "convert_document": b.appendChild(argList({path: a.path, output: a.output})); break;
     case "skill_run": b.appendChild(argList(typeof a.args === "object" && a.args || {})); break;
     case "web_search":
@@ -676,6 +687,11 @@ ToolCard.prototype.end = function (m) {
     if (m.extra && m.extra.page) {
         var page = m.extra.page;
         this.node.after(el("div", null, el("button.button", {type: "button", onclick: function () { ao_module_openSetting(page.group, page.name); }}, T("Open %1", page.name))));
+    }
+    if (m.extra && m.extra.open) {
+        // to open it again, or when the browser did not allow it
+        var path = String(m.extra.open);
+        this.node.after(el("div", null, el("button.button", {type: "button", onclick: function () { ao_module_openFile(path); }}, T("Open %1", base(path)))));
     }
     if (this.after) this.after();
 };
