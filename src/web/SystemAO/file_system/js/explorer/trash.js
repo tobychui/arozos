@@ -357,9 +357,8 @@ function updateTrashLiveCounters(){
 function currentTrashUsedBytes(){
     let usedBytes = 0;
     for (let i = 0; i < trashItems.length; i++){
-        if (!trashItems[i].IsDir){
-            usedBytes += trashItems[i].Filesize;
-        }
+        //A folder's Filesize is the total of everything inside it
+        usedBytes += trashItems[i].Filesize;
     }
     return usedBytes;
 }
@@ -595,13 +594,10 @@ function renderTrashCard(item){
     //file list uses, so a trashed item looks like it did before it was deleted
     let icon = FileThumb.smallGlyph(displayName, item.IsDir);
     let key = encodeURIComponent(item.Filepath);
-    /*
-        Folders report no meaningful size, so they say what they are instead -
-        the "--" the table shows would read as missing information here.
-    */
-    let meta = item.IsDir
-        ? applocale.getString("trash/typeFolder", "Folder")
-        : bytesToSize(item.Filesize) + '  &middot;  ' + escapeTrashText(item.RemoveDate);
+    let meta = bytesToSize(item.Filesize) + '  &middot;  ' + escapeTrashText(item.RemoveDate);
+    if (item.IsDir){
+        meta = applocale.getString("trash/typeFolder", "Folder") + '  &middot;  ' + meta;
+    }
 
     return '<div class="fmTrashRow fmTrashCardRow" data-key="' + key + '">' +
         '<span class="fmTrashCheck" onclick="toggleTrashRow(&quot;' + key + '&quot;);"></span>' +
@@ -680,7 +676,7 @@ function renderTrashRow(item){
     */
     let displayName = item.OriginalFilename;
     let icon = item.IsDir ? FSIcons.folder : FileThumb.smallGlyph(displayName, false);
-    let size = item.IsDir ? "--" : bytesToSize(item.Filesize);
+    let size = bytesToSize(item.Filesize);
     let key = encodeURIComponent(item.Filepath);
 
     return '<tr class="fmTrashRow" data-key="' + key + '">' +
@@ -1116,8 +1112,7 @@ function applyTrashSort(){
         }else if (trashSortKey == "origin"){
             result = String(a.OriginalPath).localeCompare(String(b.OriginalPath));
         }else if (trashSortKey == "size"){
-            //Folders report no size, so they sort as zero rather than drifting
-            result = (a.IsDir ? 0 : a.Filesize) - (b.IsDir ? 0 : b.Filesize);
+            result = a.Filesize - b.Filesize;
         }else{
             /*
                 "deleted" and "remaining" are the same underlying number: time
@@ -1233,7 +1228,7 @@ function showTrashItemDetails(key){
         [applocale.getString("trash/col/name", "Name"), escapeTrashText(item.OriginalFilename)],
         [applocale.getString("trash/col/origin", "Original Location"), escapeTrashText(item.OriginalPath)],
         [applocale.getString("trash/col/deleted", "Deleted"), escapeTrashText(item.RemoveDate)],
-        [applocale.getString("trash/col/size", "Size"), item.IsDir ? "--" : bytesToSize(item.Filesize)],
+        [applocale.getString("trash/col/size", "Size"), bytesToSize(item.Filesize)],
         [applocale.getString("trash/col/remaining", "Time Left"), formatTrashRemaining(item.RemoveTimestamp)]
     ];
     let html = rows.map(function(r){
