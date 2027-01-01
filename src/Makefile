@@ -69,37 +69,18 @@ web.tar.gz:
 	@echo "Moving subfolders to build folder"
 	-cp -r ./web ./dist/web/
 	# cp -r ./subservice ./dist/subservice/
-	-cp -r ./system ./dist/system/
-
-	@ echo "Remove sensitive information"
-	-rm ./dist/system/dev.uuid
-	-rm ./dist/system/ao.db
-	-rm ./dist/system/smtp_conf.json
-	-rm ./dist/system/storage.json
-	# -mv ./dist/system/storage.json ./dist/system/storage.json.example
-	-rm -rf ./dist/system/aecron/
-	-rm -rf ./dist/system/logs/
-	-rm -rf ./dist/system/cache/
-	-rm -rf ./dist/system/storage/
-	-rm ./dist/system/cron.json
-	-rm ./dist/system/bridge.json
-	-rm ./dist/system/auth/authlog.db
-	-rm -rf ./dist/system/git/
-	-rm -rf ./dist/system/mail/
-	-rm -rf ./dist/system/actdir/
-	-rm -rf ./dist/system/smb/
-	-rm -rf ./dist/system/cluster/
-	-rm ./dist/system/cluster.db
-	-rm ./dist/system/telegram_conf.json
-	-rm -rf ./dist/system/backup/
-	
-	@ echo "Remove ip2country, todo: Add binary base searching for this function"
-	-rm -rf "./dist/system/ip2country"
+	@# system/ also holds the data of a server run from this folder (keys,
+	@# databases, download tasks), so only the files tracked by git are packed.
+	@# Never copy the folder as a whole. A new shipped file must be git added.
+	git rev-parse --is-inside-work-tree
+	git ls-files -z -- system ':(exclude)system/sftp' | tar --null -T - -cf - | tar -xf - -C ./dist/
 
 	@ echo "Remove modules that should not go into the build folder"
 	-rm -rf "./dist/web/Cyinput"
 	-rm -rf "./dist/web/Label Maker"
 	-rm -rf "./dist/web/Dummy"
+	-rm -rf "./dist/web/Yoru no Hana/assets/unused"
+	-rm -rf "./dist/web/.metadata"
 	
 
 	@echo "Adding the restore tool that Backup Center puts onto backup disks"
@@ -109,7 +90,7 @@ web.tar.gz:
 
 	@echo "Creating tarball for all required files"
 	-rm ./dist/web.tar.gz
-	-cd ./dist/ && COPYFILE_DISABLE=1 tar --exclude='*.psd' --exclude='.DS_Store' --exclude='._*' -czf ./web.tar.gz system/ web/
+	-cd ./dist/ && COPYFILE_DISABLE=1 tar --exclude='*.psd' --exclude='.DS_Store' --exclude='._*' --exclude='*.bak' -czf ./web.tar.gz system/ web/
 
 	@echo "Clearing up unzipped folder structures"
 	-rm -rf "./dist/web"

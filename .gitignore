@@ -77,3 +77,6 @@ src/system/actdir/secret.key
 /src/system/docker
 /src/system/appproxy
 src/system/mcp/secret.key
+
+# SFTP host key, generated per install
+/src/system/sftp/
