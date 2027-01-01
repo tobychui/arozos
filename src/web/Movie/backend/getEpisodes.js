@@ -56,22 +56,14 @@ function main() {
     }
 
     var episodes = [];
-    var idx = 0;
-    for (var i = 0; i < VALID_VIDEO_FORMATS.length; i++) {
-        var found = filelib.aglob(ensure + "*." + VALID_VIDEO_FORMATS[i]);
-        if (!found) { continue; }
-        for (var j = 0; j < found.length; j++) {
-            var fname = basename(found[j]);
-            // skip macOS resource fork files
-            if (fname.substr(0, 2) === "._") { continue; }
-            episodes.push({
-                name    : displayName(found[j]),
-                filepath: found[j],
-                ext     : fileExt(found[j]),
-                index   : idx
-            });
-            idx++;
-        }
+    var found = listVideosInFolder(ensure);
+    for (var i = 0; i < found.length; i++) {
+        episodes.push({
+            name    : displayName(found[i]),
+            filepath: found[i],
+            ext     : fileExt(found[i]),
+            index   : i
+        });
     }
 
     // Natural sort by name

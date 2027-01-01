@@ -64,21 +64,6 @@ function shouldSkipRoot(rootPath) {
     return false;
 }
 
-// Return video files directly inside a folder (non-recursive, skips macOS forks)
-function listVideosInFolder(folderPath) {
-    var ensure = ensureSlash(folderPath);
-    var videos = [];
-    for (var i = 0; i < VALID_VIDEO_FORMATS.length; i++) {
-        var found = filelib.aglob(ensure + "*." + VALID_VIDEO_FORMATS[i]);
-        if (found && found.length > 0) {
-            for (var j = 0; j < found.length; j++) {
-                if (basename(found[j]).substr(0, 2) !== "._") { videos.push(found[j]); }
-            }
-        }
-    }
-    return videos;
-}
-
 // Return immediate subdirectories only (depth = 1)
 function listSubdirs(folderPath) {
     var ensure = ensureSlash(folderPath);

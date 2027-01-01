@@ -756,3 +756,31 @@ var SKIP_ROOT_PREFIXES  = ["tmp:/", "trash:/"];    // roots to skip entirely
 var VIDEO_FOLDER_NAME   = "Video";                 // expected folder inside each root
 var MOVIE_FOLDER_NAMES  = ["movie", "movies"];     // folder names (case-insensitive) treated as movie containers
 var ANIME_FOLDER_NAMES  = ["anime"];               // folder names (case-insensitive) treated as anime containers
+
+// ── Folder listing (backend scripts only, needs requirelib("filelib")) ───────
+
+// Return the video files directly inside a folder (non-recursive).
+// The folder is read with readdir and never used as a glob pattern, so names
+// containing [ and ] work. Hidden files (macOS "._" forks included) and
+// everything inside a hidden folder (.metadata, ...) are left out. A folder
+// that cannot be read gives an empty list, so it does not stop a library scan.
+function listVideosInFolder(folderPath) {
+    var segments = folderPath.split("/");
+    for (var s = 1; s < segments.length; s++) {
+        if (segments[s].charAt(0) === ".") { return []; }
+    }
+
+    var entries;
+    try { entries = filelib.readdir(folderPath); } catch (e) { return []; }
+
+    var videos = [];
+    for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i];
+        var dot   = entry.Filename.lastIndexOf(".");
+        if (entry.IsDir || dot < 0) { continue; }
+        if (VALID_VIDEO_FORMATS.indexOf(entry.Filename.substring(dot + 1)) >= 0) {
+            videos.push(entry.Filepath);
+        }
+    }
+    return videos;
+}
