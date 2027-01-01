@@ -1628,7 +1628,7 @@ func system_fs_getTrashedFileInfo(item trashItem) trashedFile {
 		Filepath:         item.Fsh.UUID + ":" + item.Subpath,
 		FileExt:          originalExt,
 		IsDir:            isDir,
-		Filesize:         int64(fshAbs.GetFileSize(item.Realpath)),
+		Filesize:         system_fs_getTrashEntrySize(item.Fsh, item.Realpath),
 		RemoveTimestamp:  item.Timestamp,
 		RemoveDate:       time.Unix(item.Timestamp, 0).Format("2006-01-02 15:04:05"),
 		OriginalPath:     item.Fsh.UUID + ":" + path.Dir(item.OriginalSubpath),

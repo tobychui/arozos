@@ -351,3 +351,38 @@ func TestPruneTrashParentsStaysInTrash(t *testing.T) {
 		t.Errorf("folder outside the trash was removed: %v", err)
 	}
 }
+
+// A trashed folder is listed with the size of everything in it, hidden files included
+func TestTrashedFileInfoSize(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		want  int64
+	}{
+		{"file", []string{".trash/a.txt.1712345678"}, 1},
+		{"empty folder", []string{".trash/Photos.1712345678/"}, 0},
+		{"nested folder", []string{".trash/Photos.1712345678/a.jpg", ".trash/Photos.1712345678/b/c.jpg", ".trash/Photos.1712345678/.hidden"}, 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTrashFixture(t, root, tt.files)
+			fsh := &filesystem.FileSystemHandler{
+				UUID:                  "test",
+				FileSystemAbstraction: localfs.NewLocalFileSystemAbstraction("test", root, "public", false),
+			}
+			got := []int64{}
+			err := system_fs_scanTrashOf(fsh, "alice", func(item trashItem) error {
+				got = append(got, system_fs_getTrashedFileInfo(item).Filesize)
+				return nil
+			})
+			if err != nil || len(got) != 1 {
+				t.Fatalf("scan = %v, %v; want one item", got, err)
+			}
+			if got[0] != tt.want {
+				t.Errorf("Filesize = %d, want %d", got[0], tt.want)
+			}
+		})
+	}
+}
